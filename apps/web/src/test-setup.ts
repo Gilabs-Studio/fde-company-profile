@@ -1,4 +1,5 @@
 import '@testing-library/jest-dom';
+import 'vitest-axe/extend-expect';
 import * as matchers from 'vitest-axe/matchers.js';
 import { expect } from 'vitest';
 

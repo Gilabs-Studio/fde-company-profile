@@ -61,7 +61,7 @@ export const FormField: React.FC<FormFieldProps> = ({
 
 FormField.displayName = 'FormField';
 
-export interface FieldLabelProps extends React.LabelHTMLAttributes<HTMLLabelElement> {}
+export type FieldLabelProps = React.LabelHTMLAttributes<HTMLLabelElement>;
 
 export const FieldLabel: React.FC<FieldLabelProps> = ({ className, children, ...props }) => {
   const { id, isRequired } = useFormField();
@@ -83,7 +83,7 @@ export const FieldLabel: React.FC<FieldLabelProps> = ({ className, children, ...
 
 FieldLabel.displayName = 'FieldLabel';
 
-export interface FieldDescriptionProps extends React.HTMLAttributes<HTMLParagraphElement> {}
+export type FieldDescriptionProps = React.HTMLAttributes<HTMLParagraphElement>;
 
 export const FieldDescription: React.FC<FieldDescriptionProps> = ({
   className,
@@ -107,7 +107,7 @@ export const FieldDescription: React.FC<FieldDescriptionProps> = ({
 
 FieldDescription.displayName = 'FieldDescription';
 
-export interface FieldErrorProps extends React.HTMLAttributes<HTMLParagraphElement> {}
+export type FieldErrorProps = React.HTMLAttributes<HTMLParagraphElement>;
 
 export const FieldError: React.FC<FieldErrorProps> = ({ className, children, ...props }) => {
   const { errorId, isError } = useFormField();

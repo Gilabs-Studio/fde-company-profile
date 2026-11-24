@@ -1,5 +1,5 @@
-import * as React from 'react';
 import { describe, it, expect, vi } from 'vitest';
+import 'vitest-axe/extend-expect';
 import { render, screen, fireEvent, waitFor } from '@testing-library/react';
 import { axe } from 'vitest-axe';
 import {
@@ -14,11 +14,9 @@ import {
   FormField,
   FieldLabel,
   FieldDescription,
-  FieldError,
   Dialog,
   DialogHeader,
   DialogTitle,
-  DialogDescription,
   DialogContent,
   ConfirmDialog,
   Drawer,
@@ -49,7 +47,6 @@ import {
   EmptyState,
   ErrorState,
   PageHeader,
-  Breadcrumb,
 } from './index';
 
 describe('Aksesibilitas Otomatis Komponen (axe audit)', () => {

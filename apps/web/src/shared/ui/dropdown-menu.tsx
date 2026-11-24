@@ -159,14 +159,17 @@ export const DropdownMenu: React.FC<DropdownMenuProps> = ({
           )}
         >
           {React.Children.map(children, (child) => {
-            if (React.isValidElement(child) && (child.type as any).displayName === 'DropdownMenuItem') {
-              const itemChild = child as React.ReactElement<{ onClick?: (e: React.MouseEvent<HTMLButtonElement>) => void }>;
-              return React.cloneElement(itemChild, {
-                onClick: (e: React.MouseEvent<HTMLButtonElement>) => {
-                  itemChild.props.onClick?.(e);
-                  close();
-                },
-              });
+            if (React.isValidElement(child)) {
+              const childType = child.type as { displayName?: string };
+              if (childType.displayName === 'DropdownMenuItem') {
+                const itemChild = child as React.ReactElement<{ onClick?: (e: React.MouseEvent<HTMLButtonElement>) => void }>;
+                return React.cloneElement(itemChild, {
+                  onClick: (e: React.MouseEvent<HTMLButtonElement>) => {
+                    itemChild.props.onClick?.(e);
+                    close();
+                  },
+                });
+              }
             }
             return child;
           })}
