@@ -8,6 +8,7 @@ import {
   Palette,
   ShieldCheck,
   FolderGit2,
+  User as UserIcon,
 } from 'lucide-react';
 import type { Session } from './session/types';
 
@@ -59,7 +60,14 @@ export const navigationConfig: NavItem[] = [
     title: 'Anggota Tim',
     href: '/team',
     icon: Users,
-    permission: 'team:read',
+    permission: 'team:manage',
+    section: 'management',
+  },
+  {
+    id: 'account',
+    title: 'Akun & Profil',
+    href: '/account',
+    icon: UserIcon,
     section: 'management',
   },
   {
@@ -106,7 +114,12 @@ export function getNavigationItems(session: Session | null): NavItem[] {
 
     // Periksa peran jika dispesifikasikan
     if (item.roles && item.roles.length > 0) {
-      const userRole = session.user?.staff_role || 'client_owner';
+      const isOwner =
+        session.permissions.includes('*') ||
+        session.permissions.includes('team:manage') ||
+        session.permissions.includes('org:update');
+      const userRole =
+        session.user?.staff_role || (isOwner ? 'client_owner' : 'client_member');
       if (!item.roles.includes(userRole)) {
         return false;
       }

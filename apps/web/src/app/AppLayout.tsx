@@ -157,12 +157,15 @@ export const AppLayout: React.FC = () => {
             >
               Profil Saya
             </DropdownMenuItem>
-            <DropdownMenuItem
-              icon={<Shield className="w-4 h-4" />}
-              onClick={() => navigate('/team')}
-            >
-              Kelola Tim
-            </DropdownMenuItem>
+            {(session.permissions.includes('*') ||
+              session.permissions.includes('team:manage')) && (
+              <DropdownMenuItem
+                icon={<Shield className="w-4 h-4" />}
+                onClick={() => navigate('/team')}
+              >
+                Kelola Tim
+              </DropdownMenuItem>
+            )}
             <DropdownMenuDivider />
             <DropdownMenuItem
               variant="danger"
