@@ -42,3 +42,9 @@ coverage/
 # Temp folders
 tmp/
 .temp/
+
+# Tooling and skill artifacts
+graphify-out/
+.graphify/
+/graphify
+/modern-web-guidance
