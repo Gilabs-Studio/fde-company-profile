@@ -1,0 +1,4 @@
+-- +goose Up
+INVALID_SQL_SYNTAX_THAT_CANNOT_EXECUTE;
+
+-- +goose Down

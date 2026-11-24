@@ -1,0 +1,15 @@
+package httpx
+
+// Error code constants conforming to UPPER_SNAKE conventions.
+const (
+	ErrCodeInternal         = "INTERNAL_ERROR"
+	ErrCodeBadRequest       = "BAD_REQUEST"
+	ErrCodeNotFound         = "NOT_FOUND"
+	ErrCodeUnauthorized     = "UNAUTHORIZED"
+	ErrCodeForbidden        = "FORBIDDEN"
+	ErrCodeValidationFailed = "VALIDATION_FAILED"
+	ErrCodeConflict         = "CONFLICT"
+	ErrCodeRateLimited      = "RATE_LIMITED"
+	ErrCodeOrgSuspended     = "AUTH_ORG_SUSPENDED"
+	ErrCodeSlotFull         = "BACKLOG_SLOT_FULL"
+)

@@ -1,0 +1,26 @@
+# Catatan Keputusan Arsitektur (Architecture Decisions Record - ADR)
+
+Dokumen ini mencatat keputusan-keputusan teknis yang diambil selama pengembangan GiLabs Portal sesuai prinsip Aturan 2.1 (satu paragraf per keputusan).
+
+---
+
+## ADR-001: Monorepo Menggunakan pnpm Workspace Tanpa Turborepo
+Kami memilih monorepo berbasis pnpm workspace standar tanpa menambahkan orkestrator seperti Turborepo atau Nx guna menjaga kompleksitas tetap minimal dan menghindari dependensi berlebih yang belum diperlukan pada skala proyek ini.
+
+## ADR-002: Backend Go dengan Gin, GORM, dan Migrasi Goose Mandiri
+Backend menggunakan Go dengan Gin dan driver GORM PostgreSQL untuk performa tinggi dan kesederhanaan, dengan migrasi berbasis Goose SQL murni yang di-embed langsung per modul dan memiliki tabel versi mandiri (`goose_<modul>`) untuk mencegah keterikatan skema antar modul tanpa menggunakan AutoMigrate.
+
+## ADR-003: Frontend Single Page Application (SPA) Vite + React 19 + Tailwind v4
+Aplikasi seluruhnya berada di balik autentikasi login sehingga tidak memerlukan Server-Side Rendering (SSR) maupun SEO publik; oleh karenanya Vite + React 19 dengan code splitting lazy routing dan Tailwind CSS v4 berbasis token semantik dipilih karena jauh lebih sederhana, ringan, dan cepat dalam pengembangan.
+
+## ADR-004: Penetapan Port Database Lokal Default 5434
+Karena port standar PostgreSQL 5432 dan 5433 pada mesin host pengembang telah digunakan oleh service lokal lain, port mapping container PostgreSQL di `docker-compose.yml` diset default ke `5434:5432` dengan fleksibilitas konfigurasi melalui environment variable `DB_PORT`.
+
+## ADR-005: Fallback Otomatis Eksekusi Bruno CLI via npx
+Untuk menjamin pengujian API otomatis (`pnpm qa:api`) dapat berjalan tanpa kegagalan baik pada mesin pengembang lokal yang belum menginstal `bru` secara global maupun pada lingkungan CI/CD, script runner mendeteksi ketersediaan binary `bru` dan melakukan fallback otomatis ke `npx @usebruno/cli`.
+
+## ADR-006: Pemisahan Kontrak Interface Modul ke Package platform/module
+Untuk menghindari siklus impor (import cycle) antara `internal/modules/registry.go` dengan subpackage modul (`internal/modules/<id>`), kontrak interface `Module` dan struct `Permission` diletakkan di `internal/platform/module`, sehingga modul dapat mengimpor platform secara sah sesuai Aturan 2.2 tanpa melanggar batasan arsitektur.
+
+## ADR-007: Penetapan Port API Server Backend Default 8085
+Karena port 8080 pada mesin host pengembang sedang digunakan oleh service lokal lain, port listening server API Go dan proxy Vite diatur default ke `8085` dengan fleksibilitas konfigurasi melalui flag `--port` dan environment variable `PORT`.

@@ -1,0 +1,142 @@
+@import "tailwindcss";
+
+:root {
+  /* ==========================================================================
+     Lapis 1: Primitif Tokens (Palet Mentah & Skala)
+     ========================================================================== */
+  --primitive-slate-50: oklch(0.984 0.006 247.858);
+  --primitive-slate-100: oklch(0.968 0.007 247.896);
+  --primitive-slate-200: oklch(0.929 0.013 255.508);
+  --primitive-slate-300: oklch(0.869 0.022 252.894);
+  --primitive-slate-400: oklch(0.704 0.04 256.788);
+  --primitive-slate-500: oklch(0.554 0.046 257.417);
+  --primitive-slate-600: oklch(0.446 0.043 257.281);
+  --primitive-slate-700: oklch(0.372 0.044 257.287);
+  --primitive-slate-800: oklch(0.279 0.041 260.031);
+  --primitive-slate-900: oklch(0.208 0.042 265.755);
+  --primitive-slate-950: oklch(0.129 0.042 264.695);
+
+  --primitive-blue-400: oklch(0.707 0.165 254.624);
+  --primitive-blue-500: oklch(0.623 0.214 259.815);
+  --primitive-blue-600: oklch(0.546 0.245 262.881);
+  --primitive-blue-700: oklch(0.488 0.243 264.376);
+
+  --primitive-emerald-500: oklch(0.696 0.17 162.48);
+  --primitive-amber-500: oklch(0.769 0.188 70.08);
+  --primitive-rose-500: oklch(0.645 0.246 16.439);
+  --primitive-rose-600: oklch(0.577 0.245 27.325);
+  --primitive-cyan-500: oklch(0.715 0.143 215.221);
+
+  --primitive-white: #ffffff;
+  --primitive-black: #000000;
+
+  /* ==========================================================================
+     Lapis 2: Semantik Tokens (Default Terang)
+     ========================================================================== */
+  color-scheme: light;
+  --semantic-surface: var(--primitive-white);
+  --semantic-surface-raised: var(--primitive-slate-50);
+  --semantic-border: var(--primitive-slate-200);
+  --semantic-border-subtle: var(--primitive-slate-100);
+  --semantic-text: var(--primitive-slate-900);
+  --semantic-text-muted: var(--primitive-slate-500);
+
+  --semantic-primary: var(--primitive-blue-600);
+  --semantic-primary-hover: var(--primitive-blue-700);
+  --semantic-primary-foreground: var(--primitive-white);
+
+  --semantic-secondary: var(--primitive-slate-100);
+  --semantic-secondary-hover: var(--primitive-slate-200);
+  --semantic-secondary-foreground: var(--primitive-slate-800);
+
+  --semantic-success: var(--primitive-emerald-500);
+  --semantic-warning: var(--primitive-amber-500);
+  --semantic-danger: var(--primitive-rose-600);
+  --semantic-danger-hover: var(--primitive-rose-500);
+  --semantic-danger-foreground: var(--primitive-white);
+  --semantic-info: var(--primitive-cyan-500);
+  --semantic-focus-ring: var(--primitive-blue-500);
+
+  --semantic-radius-sm: 0.25rem;
+  --semantic-radius-md: 0.375rem;
+  --semantic-radius-lg: 0.5rem;
+}
+
+/* Dark mode by prefers-color-scheme */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --semantic-surface: var(--primitive-slate-950);
+    --semantic-surface-raised: var(--primitive-slate-900);
+    --semantic-border: var(--primitive-slate-800);
+    --semantic-border-subtle: var(--primitive-slate-800);
+    --semantic-text: var(--primitive-slate-100);
+    --semantic-text-muted: var(--primitive-slate-400);
+
+    --semantic-primary: var(--primitive-blue-500);
+    --semantic-primary-hover: var(--primitive-blue-600);
+    --semantic-primary-foreground: var(--primitive-white);
+
+    --semantic-secondary: var(--primitive-slate-800);
+    --semantic-secondary-hover: var(--primitive-slate-700);
+    --semantic-secondary-foreground: var(--primitive-slate-100);
+
+    --semantic-danger: var(--primitive-rose-500);
+    --semantic-danger-hover: var(--primitive-rose-600);
+    --semantic-danger-foreground: var(--primitive-white);
+    --semantic-focus-ring: var(--primitive-blue-400);
+  }
+}
+
+/* Dark mode override by data-theme="dark" attribute */
+[data-theme="dark"] {
+  color-scheme: dark;
+  --semantic-surface: var(--primitive-slate-950);
+  --semantic-surface-raised: var(--primitive-slate-900);
+  --semantic-border: var(--primitive-slate-800);
+  --semantic-border-subtle: var(--primitive-slate-800);
+  --semantic-text: var(--primitive-slate-100);
+  --semantic-text-muted: var(--primitive-slate-400);
+
+  --semantic-primary: var(--primitive-blue-500);
+  --semantic-primary-hover: var(--primitive-blue-600);
+  --semantic-primary-foreground: var(--primitive-white);
+
+  --semantic-secondary: var(--primitive-slate-800);
+  --semantic-secondary-hover: var(--primitive-slate-700);
+  --semantic-secondary-foreground: var(--primitive-slate-100);
+
+  --semantic-danger: var(--primitive-rose-500);
+  --semantic-danger-hover: var(--primitive-rose-600);
+  --semantic-danger-foreground: var(--primitive-white);
+  --semantic-focus-ring: var(--primitive-blue-400);
+}
+
+@theme {
+  --color-surface: var(--semantic-surface);
+  --color-surface-raised: var(--semantic-surface-raised);
+  --color-border: var(--semantic-border);
+  --color-border-subtle: var(--semantic-border-subtle);
+  --color-text: var(--semantic-text);
+  --color-text-muted: var(--semantic-text-muted);
+
+  --color-primary: var(--semantic-primary);
+  --color-primary-hover: var(--semantic-primary-hover);
+  --color-primary-foreground: var(--semantic-primary-foreground);
+
+  --color-secondary: var(--semantic-secondary);
+  --color-secondary-hover: var(--semantic-secondary-hover);
+  --color-secondary-foreground: var(--semantic-secondary-foreground);
+
+  --color-success: var(--semantic-success);
+  --color-warning: var(--semantic-warning);
+  --color-danger: var(--semantic-danger);
+  --color-danger-hover: var(--semantic-danger-hover);
+  --color-danger-foreground: var(--semantic-danger-foreground);
+  --color-info: var(--semantic-info);
+  --color-focus-ring: var(--semantic-focus-ring);
+
+  --radius-sm: var(--semantic-radius-sm);
+  --radius-md: var(--semantic-radius-md);
+  --radius-lg: var(--semantic-radius-lg);
+}
