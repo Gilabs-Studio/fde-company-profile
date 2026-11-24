@@ -1,0 +1,26 @@
+meta {
+  name: Staff Get Draft Release
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/api/v1/staff/releases/{{deliveryDraftId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{deliveryStaffToken}}
+}
+
+headers {
+  X-Requested-With: app
+}
+
+assert {
+  res.status: eq 200
+  res.body.success: eq true
+  res.body.data.id: eq {{deliveryDraftId}}
+  res.body.data.status: eq draft
+}

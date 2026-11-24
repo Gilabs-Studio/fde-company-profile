@@ -1,0 +1,32 @@
+meta {
+  name: Staff Assign Subscription
+  type: http
+  seq: 4
+}
+
+put {
+  url: {{baseUrl}}/api/v1/staff/orgs/{{billingOrgId}}/subscription
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{authToken}}
+}
+
+headers {
+  X-Requested-With: app
+}
+
+body:json {
+  {
+    "plan_id": "starter"
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.success: eq true
+  res.body.data.status: eq active
+  res.body.data.plan_id: isDefined
+}

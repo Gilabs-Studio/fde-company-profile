@@ -1,0 +1,29 @@
+meta {
+  name: Backlog Staff Get Orgs
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{baseUrl}}/api/v1/staff/orgs
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{backlogStaffToken}}
+}
+
+headers {
+  X-Requested-With: app
+}
+
+vars:post-response {
+  backlogOrgId: res.body.data && res.body.data.length > 0 ? res.body.data[0].id : ''
+}
+
+assert {
+  res.status: eq 200
+  res.body.success: eq true
+  res.body.data: isDefined
+}

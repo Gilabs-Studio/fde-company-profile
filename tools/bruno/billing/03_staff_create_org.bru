@@ -1,0 +1,43 @@
+meta {
+  name: Staff Create Org for Billing
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/api/v1/staff/orgs
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{authToken}}
+}
+
+headers {
+  X-Requested-With: app
+}
+
+body:json {
+  {
+    "name": "PT Billing Mandiri",
+    "slug": "billing-org-test"
+  }
+}
+
+script:pre-request {
+  req.setBody({
+    name: "PT Billing Mandiri",
+    slug: "billing-org-" + Math.floor(Math.random() * 1000000)
+  });
+}
+
+vars:post-response {
+  billingOrgId: res.body.data.id
+}
+
+assert {
+  res.status: in [200, 201]
+  res.body.success: eq true
+  res.body.data.id: isDefined
+}

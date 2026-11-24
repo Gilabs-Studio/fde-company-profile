@@ -1,0 +1,31 @@
+meta {
+  name: Staff Reject Payment Validation Note Required
+  type: http
+  seq: 9
+}
+
+post {
+  url: {{baseUrl}}/api/v1/staff/payments/invalid_id/reject
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{authToken}}
+}
+
+headers {
+  X-Requested-With: app
+}
+
+body:json {
+  {
+    "review_note": ""
+  }
+}
+
+assert {
+  res.status: eq 400
+  res.body.success: eq false
+  res.body.error.code: eq VALIDATION_FAILED
+}

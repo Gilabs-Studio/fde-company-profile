@@ -1,0 +1,46 @@
+meta {
+  name: Staff Create Invoice
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/api/v1/staff/orgs/{{billingOrgId}}/invoices
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{authToken}}
+}
+
+headers {
+  X-Requested-With: app
+}
+
+body:json {
+  {
+    "period_start": "2026-11-01T00:00:00Z",
+    "period_end": "2026-11-30T00:00:00Z",
+    "due_date": "2026-12-14T00:00:00Z",
+    "items": [
+      {
+        "description": "Langganan Paket Starter",
+        "qty": 1,
+        "unit_price": 7500000
+      }
+    ]
+  }
+}
+
+vars:post-response {
+  invoiceId: res.body.data.id
+}
+
+assert {
+  res.status: eq 201
+  res.body.success: eq true
+  res.body.data.status: eq draft
+  res.body.data.total: eq 7500000
+  res.body.data.number: isDefined
+}

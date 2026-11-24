@@ -1,0 +1,31 @@
+meta {
+  name: Edit Published Locked Field Rejected
+  type: http
+  seq: 7
+}
+
+patch {
+  url: {{baseUrl}}/api/v1/staff/releases/{{deliveryDraftId}}
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{deliveryStaffToken}}
+}
+
+headers {
+  X-Requested-With: app
+}
+
+body:json {
+  {
+    "title": "Judul Baru Ilegal yang Harus Ditolak"
+  }
+}
+
+assert {
+  res.status: eq 400
+  res.body.success: eq false
+  res.body.error.code: eq VALIDATION_FAILED
+}

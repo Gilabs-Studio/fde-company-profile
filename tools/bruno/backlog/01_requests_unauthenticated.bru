@@ -1,0 +1,21 @@
+meta {
+  name: Requests Unauthenticated
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/api/v1/requests
+  body: none
+  auth: none
+}
+
+headers {
+  X-Requested-With: app
+}
+
+assert {
+  res.status: eq 401
+  res.body.success: eq false
+  res.body.error.code: eq UNAUTHORIZED
+}

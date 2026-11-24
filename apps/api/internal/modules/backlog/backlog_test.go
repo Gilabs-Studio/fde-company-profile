@@ -1,0 +1,683 @@
+package backlog_test
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"sync"
+	"sync/atomic"
+	"testing"
+	"time"
+
+	"github.com/google/uuid"
+	"gilabs.id/portal/api/internal/core"
+	"gilabs.id/portal/api/internal/modules/backlog"
+	"gilabs.id/portal/api/internal/platform/db"
+	"gilabs.id/portal/api/internal/platform/migrator"
+	"gorm.io/gorm"
+)
+
+type testEnv struct {
+	db        *gorm.DB
+	svc       backlog.Service
+	repo      backlog.Repository
+	coreOrgs  *core.OrgsService
+	numbering *core.NumberingService
+}
+
+func setupTestBacklog(t *testing.T) *testEnv {
+	dbURL := os.Getenv("DATABASE_URL")
+	if dbURL == "" {
+		dbURL = "postgres://postgres:postgres@localhost:5434/gilabs_dev?sslmode=disable"
+	}
+
+	gormDB, sqlDB, err := db.Connect(dbURL, db.DefaultOptions())
+	if err != nil {
+		t.Skipf("skipping backlog integration test, postgres unreachable: %v", err)
+		return nil
+	}
+
+	// 1. Run core migrations
+	if err := core.Migrate(sqlDB); err != nil {
+		t.Fatalf("core migration failed: %v", err)
+	}
+
+	// 2. Run backlog migrations
+	mod := backlog.New()
+	if err := migrator.RunModule(sqlDB, mod); err != nil {
+		t.Fatalf("backlog migration failed: %v", err)
+	}
+
+	repo := backlog.NewRepository(gormDB)
+	numbering := core.NewNumberingService(gormDB)
+	coreOrgs := core.NewOrgsService(gormDB)
+	svc := backlog.NewService(repo, numbering, coreOrgs, nil)
+
+	return &testEnv{
+		db:        gormDB,
+		svc:       svc,
+		repo:      repo,
+		coreOrgs:  coreOrgs,
+		numbering: numbering,
+	}
+}
+
+func createTestOrg(t *testing.T, gdb *gorm.DB, slotLimit int) (string, string) {
+	orgUUID, err := uuid.NewV7()
+	if err != nil {
+		t.Fatalf("uuid failed: %v", err)
+	}
+	orgID := orgUUID.String()
+	userUUID, _ := uuid.NewV7()
+	userID := userUUID.String()
+
+	org := core.Organization{
+		ID:              orgID,
+		Name:            fmt.Sprintf("Org Test %s", orgID),
+		Slug:            fmt.Sprintf("org-%s", orgID),
+		Status:          core.OrgStatusActive,
+		ActiveSlotLimit: slotLimit,
+		CreatedAt:       time.Now().UTC(),
+		UpdatedAt:       time.Now().UTC(),
+	}
+	if err := gdb.Create(&org).Error; err != nil {
+		t.Fatalf("failed to insert test org: %v", err)
+	}
+
+	user := core.User{
+		ID:           userID,
+		Email:        fmt.Sprintf("user-%s@example.com", userID),
+		Name:         "Test User",
+		PasswordHash: "hashedpassword",
+		CreatedAt:    time.Now().UTC(),
+		UpdatedAt:    time.Now().UTC(),
+	}
+	if err := gdb.Create(&user).Error; err != nil {
+		t.Fatalf("failed to insert test user: %v", err)
+	}
+
+	return orgID, userID
+}
+
+// TC-01: Matriks Transisi Status Lengkap per Peran
+func TestStatusTransitionMatrix(t *testing.T) {
+	env := setupTestBacklog(t)
+	if env == nil {
+		return
+	}
+
+	ctx := context.Background()
+	orgID, userID := createTestOrg(t, env.db, 5)
+
+	// Helper to create fresh inbox request
+	createReq := func() *backlog.Request {
+		req, err := env.svc.CreateRequest(ctx, orgID, userID, "Client User", backlog.CreateRequestInput{
+			Title:              "Test Request Title",
+			Description:        "This is a valid description with enough characters.",
+			AcceptanceCriteria: "Criteria 1",
+			Kind:               backlog.KindFeature,
+			Priority:           backlog.PriorityHigh,
+		})
+		if err != nil {
+			t.Fatalf("failed to create request: %v", err)
+		}
+		return req
+	}
+
+	// 1. INBOX transitions
+	t.Run("Inbox Transitions", func(t *testing.T) {
+		// Inbox -> Planned: client forbidden, staff allowed
+		req := createReq()
+		_, err := env.svc.TransitionStatus(ctx, orgID, req.ID, backlog.TransitionInput{ToStatus: backlog.StatusPlanned}, userID, "Client", backlog.ActorTypeClient)
+		if err != backlog.ErrTransitionForbidden {
+			t.Errorf("expected ErrTransitionForbidden for client inbox->planned, got: %v", err)
+		}
+
+		req, err = env.svc.TransitionStatus(ctx, orgID, req.ID, backlog.TransitionInput{ToStatus: backlog.StatusPlanned}, "staff_1", "Staff", backlog.ActorTypeStaff)
+		if err != nil {
+			t.Fatalf("staff inbox->planned failed: %v", err)
+		}
+		if req.Status != backlog.StatusPlanned {
+			t.Errorf("expected status planned, got %s", req.Status)
+		}
+
+		// Inbox -> Cancelled: client allowed
+		req2 := createReq()
+		req2, err = env.svc.TransitionStatus(ctx, orgID, req2.ID, backlog.TransitionInput{ToStatus: backlog.StatusCancelled}, userID, "Client", backlog.ActorTypeClient)
+		if err != nil {
+			t.Fatalf("client inbox->cancelled failed: %v", err)
+		}
+		if req2.Status != backlog.StatusCancelled {
+			t.Errorf("expected status cancelled, got %s", req2.Status)
+		}
+
+		// Inbox -> Invalid direct to active or done
+		req3 := createReq()
+		_, err = env.svc.TransitionStatus(ctx, orgID, req3.ID, backlog.TransitionInput{ToStatus: backlog.StatusActive}, "staff_1", "Staff", backlog.ActorTypeStaff)
+		if err != backlog.ErrInvalidTransition {
+			t.Errorf("expected ErrInvalidTransition for inbox->active, got: %v", err)
+		}
+		_, err = env.svc.TransitionStatus(ctx, orgID, req3.ID, backlog.TransitionInput{ToStatus: backlog.StatusDone}, "staff_1", "Staff", backlog.ActorTypeStaff)
+		if err != backlog.ErrInvalidTransition {
+			t.Errorf("expected ErrInvalidTransition for inbox->done, got: %v", err)
+		}
+	})
+
+	// 2. PLANNED transitions
+	t.Run("Planned Transitions", func(t *testing.T) {
+		req := createReq()
+		req, _ = env.svc.TransitionStatus(ctx, orgID, req.ID, backlog.TransitionInput{ToStatus: backlog.StatusPlanned}, "staff_1", "Staff", backlog.ActorTypeStaff)
+
+		// Planned -> Active: client forbidden, staff allowed
+		_, err := env.svc.TransitionStatus(ctx, orgID, req.ID, backlog.TransitionInput{ToStatus: backlog.StatusActive}, userID, "Client", backlog.ActorTypeClient)
+		if err != backlog.ErrTransitionForbidden {
+			t.Errorf("expected ErrTransitionForbidden for client planned->active, got: %v", err)
+		}
+
+		req, err = env.svc.TransitionStatus(ctx, orgID, req.ID, backlog.TransitionInput{ToStatus: backlog.StatusActive}, "staff_1", "Staff", backlog.ActorTypeStaff)
+		if err != nil {
+			t.Fatalf("staff planned->active failed: %v", err)
+		}
+		if req.Status != backlog.StatusActive {
+			t.Errorf("expected status active, got %s", req.Status)
+		}
+	})
+
+	// 3. ACTIVE transitions
+	t.Run("Active Transitions", func(t *testing.T) {
+		req := createReq()
+		req, _ = env.svc.TransitionStatus(ctx, orgID, req.ID, backlog.TransitionInput{ToStatus: backlog.StatusPlanned}, "staff_1", "Staff", backlog.ActorTypeStaff)
+		req, _ = env.svc.TransitionStatus(ctx, orgID, req.ID, backlog.TransitionInput{ToStatus: backlog.StatusActive}, "staff_1", "Staff", backlog.ActorTypeStaff)
+
+		// Active -> InReview: client forbidden, staff allowed
+		_, err := env.svc.TransitionStatus(ctx, orgID, req.ID, backlog.TransitionInput{ToStatus: backlog.StatusInReview}, userID, "Client", backlog.ActorTypeClient)
+		if err != backlog.ErrTransitionForbidden {
+			t.Errorf("expected ErrTransitionForbidden for client active->in_review, got: %v", err)
+		}
+
+		req, err = env.svc.TransitionStatus(ctx, orgID, req.ID, backlog.TransitionInput{ToStatus: backlog.StatusInReview}, "staff_1", "Staff", backlog.ActorTypeStaff)
+		if err != nil {
+			t.Fatalf("staff active->in_review failed: %v", err)
+		}
+		if req.Status != backlog.StatusInReview {
+			t.Errorf("expected status in_review, got %s", req.Status)
+		}
+	})
+
+	// 4. IN_REVIEW transitions (Accept vs Revision)
+	t.Run("InReview Transitions", func(t *testing.T) {
+		// Revision requires notes
+		req := createReq()
+		req, _ = env.svc.TransitionStatus(ctx, orgID, req.ID, backlog.TransitionInput{ToStatus: backlog.StatusPlanned}, "staff_1", "Staff", backlog.ActorTypeStaff)
+		req, _ = env.svc.TransitionStatus(ctx, orgID, req.ID, backlog.TransitionInput{ToStatus: backlog.StatusActive}, "staff_1", "Staff", backlog.ActorTypeStaff)
+		req, _ = env.svc.TransitionStatus(ctx, orgID, req.ID, backlog.TransitionInput{ToStatus: backlog.StatusInReview}, "staff_1", "Staff", backlog.ActorTypeStaff)
+
+		// Revision with empty notes must fail
+		_, err := env.svc.TransitionStatus(ctx, orgID, req.ID, backlog.TransitionInput{ToStatus: backlog.StatusActive, Notes: "   "}, userID, "Client", backlog.ActorTypeClient)
+		if err != backlog.ErrRevisionNotesRequired {
+			t.Errorf("expected ErrRevisionNotesRequired for revision without notes, got: %v", err)
+		}
+
+		// Revision with valid notes succeeds
+		reqRev, err := env.svc.TransitionStatus(ctx, orgID, req.ID, backlog.TransitionInput{ToStatus: backlog.StatusActive, Notes: "Tolong perbaiki warna tombol."}, userID, "Client", backlog.ActorTypeClient)
+		if err != nil {
+			t.Fatalf("client in_review->active revision failed: %v", err)
+		}
+		if reqRev.Status != backlog.StatusActive {
+			t.Errorf("expected status active after revision, got %s", reqRev.Status)
+		}
+
+		// Acceptance (in_review -> done) by client
+		req2 := createReq()
+		req2, _ = env.svc.TransitionStatus(ctx, orgID, req2.ID, backlog.TransitionInput{ToStatus: backlog.StatusPlanned}, "staff_1", "Staff", backlog.ActorTypeStaff)
+		req2, _ = env.svc.TransitionStatus(ctx, orgID, req2.ID, backlog.TransitionInput{ToStatus: backlog.StatusActive}, "staff_1", "Staff", backlog.ActorTypeStaff)
+		req2, _ = env.svc.TransitionStatus(ctx, orgID, req2.ID, backlog.TransitionInput{ToStatus: backlog.StatusInReview}, "staff_1", "Staff", backlog.ActorTypeStaff)
+
+		reqDone, err := env.svc.TransitionStatus(ctx, orgID, req2.ID, backlog.TransitionInput{ToStatus: backlog.StatusDone}, userID, "Client", backlog.ActorTypeClient)
+		if err != nil {
+			t.Fatalf("client in_review->done failed: %v", err)
+		}
+		if reqDone.Status != backlog.StatusDone {
+			t.Errorf("expected status done, got %s", reqDone.Status)
+		}
+		if reqDone.DoneAt == nil {
+			t.Errorf("expected DoneAt to be set upon completion")
+		}
+	})
+
+	// 5. PARKED transitions (any -> parked, parked -> planned)
+	t.Run("Parked Transitions", func(t *testing.T) {
+		req := createReq()
+		// Inbox -> Parked (staff only)
+		reqParked, err := env.svc.TransitionStatus(ctx, orgID, req.ID, backlog.TransitionInput{ToStatus: backlog.StatusParked}, "staff_1", "Staff", backlog.ActorTypeStaff)
+		if err != nil {
+			t.Fatalf("staff inbox->parked failed: %v", err)
+		}
+		if reqParked.Status != backlog.StatusParked {
+			t.Errorf("expected status parked, got %s", reqParked.Status)
+		}
+
+		// Parked -> Planned (staff only)
+		reqPlanned, err := env.svc.TransitionStatus(ctx, orgID, req.ID, backlog.TransitionInput{ToStatus: backlog.StatusPlanned}, "staff_1", "Staff", backlog.ActorTypeStaff)
+		if err != nil {
+			t.Fatalf("staff parked->planned failed: %v", err)
+		}
+		if reqPlanned.Status != backlog.StatusPlanned {
+			t.Errorf("expected status planned, got %s", reqPlanned.Status)
+		}
+	})
+}
+
+// TC-02: Balapan Slot: 20 transisi paralel dengan batas 2 menghasilkan tepat 2 sukses
+func TestActiveSlotRaceCondition(t *testing.T) {
+	env := setupTestBacklog(t)
+	if env == nil {
+		return
+	}
+
+	ctx := context.Background()
+	limit := 2
+	totalGoroutines := 20
+	orgID, userID := createTestOrg(t, env.db, limit)
+
+	// Create 20 requests in Planned status
+	requests := make([]*backlog.Request, totalGoroutines)
+	for i := 0; i < totalGoroutines; i++ {
+		req, err := env.svc.CreateRequest(ctx, orgID, userID, "User", backlog.CreateRequestInput{
+			Title:       fmt.Sprintf("Concurrent Request %d", i+1),
+			Description: "Adequate description for concurrent testing in backlog.",
+			Kind:        backlog.KindFeature,
+			Priority:    backlog.PriorityNormal,
+		})
+		if err != nil {
+			t.Fatalf("failed to create request %d: %v", i, err)
+		}
+		reqPlanned, err := env.svc.TransitionStatus(ctx, orgID, req.ID, backlog.TransitionInput{ToStatus: backlog.StatusPlanned}, "staff_1", "Staff", backlog.ActorTypeStaff)
+		if err != nil {
+			t.Fatalf("failed to transition request %d to planned: %v", i, err)
+		}
+		requests[i] = reqPlanned
+	}
+
+	var successCount int64
+	var slotFullCount int64
+	var otherErrorCount int64
+
+	startBarrier := make(chan struct{})
+	var wg sync.WaitGroup
+	wg.Add(totalGoroutines)
+
+	for i := 0; i < totalGoroutines; i++ {
+		reqID := requests[i].ID
+		go func(id string) {
+			defer wg.Done()
+			<-startBarrier // synchronize start of all 20 goroutines
+
+			_, err := env.svc.TransitionStatus(ctx, orgID, id, backlog.TransitionInput{
+				ToStatus: backlog.StatusActive,
+			}, "staff_engineer", "Staff Engineer", backlog.ActorTypeStaff)
+
+			if err == nil {
+				atomic.AddInt64(&successCount, 1)
+			} else if err == backlog.ErrSlotFull {
+				atomic.AddInt64(&slotFullCount, 1)
+			} else {
+				atomic.AddInt64(&otherErrorCount, 1)
+			}
+		}(reqID)
+	}
+
+	// Release all 20 goroutines simultaneously
+	close(startBarrier)
+	wg.Wait()
+
+	t.Logf("Race result: %d success, %d slot full, %d other errors", successCount, slotFullCount, otherErrorCount)
+
+	if successCount != int64(limit) {
+		t.Errorf("expected EXACTLY %d successes, got %d", limit, successCount)
+	}
+	expectedFull := int64(totalGoroutines - limit)
+	if slotFullCount != expectedFull {
+		t.Errorf("expected EXACTLY %d BACKLOG_SLOT_FULL rejections, got %d", expectedFull, slotFullCount)
+	}
+	if otherErrorCount != 0 {
+		t.Errorf("expected 0 other errors, got %d", otherErrorCount)
+	}
+
+	// Double check actual active count in database
+	activeInDB, err := env.repo.CountActiveRequests(ctx, nil, orgID)
+	if err != nil {
+		t.Fatalf("failed to count active in db: %v", err)
+	}
+	if activeInDB != limit {
+		t.Errorf("expected active in DB to be %d, got %d", limit, activeInDB)
+	}
+}
+
+// TC-03: Catatan Internal Tidak Pernah Bocor ke Respons Klien
+func TestInternalCommentsIsolation(t *testing.T) {
+	env := setupTestBacklog(t)
+	if env == nil {
+		return
+	}
+
+	ctx := context.Background()
+	orgID, userID := createTestOrg(t, env.db, 5)
+
+	req, err := env.svc.CreateRequest(ctx, orgID, userID, "Client User", backlog.CreateRequestInput{
+		Title:       "Test Comments Isolation",
+		Description: "Detailed description for comments test.",
+		Kind:        backlog.KindBug,
+		Priority:    backlog.PriorityNormal,
+	})
+	if err != nil {
+		t.Fatalf("create request: %v", err)
+	}
+
+	// 1. Staff adds public comment
+	_, err = env.svc.CreateComment(ctx, orgID, req.ID, "staff_1", "Staff Engineer", backlog.CreateCommentInput{
+		Body:       "Komentar publik dari staf",
+		IsInternal: false,
+	}, true)
+	if err != nil {
+		t.Fatalf("staff create public comment: %v", err)
+	}
+
+	// 2. Staff adds internal note
+	_, err = env.svc.CreateComment(ctx, orgID, req.ID, "staff_1", "Staff Engineer", backlog.CreateCommentInput{
+		Body:       "Catatan internal rahasia staf (investigasi root cause)",
+		IsInternal: true,
+	}, true)
+	if err != nil {
+		t.Fatalf("staff create internal comment: %v", err)
+	}
+
+	// 3. Client attempts to add internal comment -> MUST be forced to is_internal: false
+	clientComment, err := env.svc.CreateComment(ctx, orgID, req.ID, userID, "Client User", backlog.CreateCommentInput{
+		Body:       "Komentar dari klien mencoba internal",
+		IsInternal: true, // Should be overridden to false
+	}, false)
+	if err != nil {
+		t.Fatalf("client create comment: %v", err)
+	}
+	if clientComment.IsInternal {
+		t.Errorf("client comment MUST NOT be internal")
+	}
+
+	// 4. Client lists comments: isStaff = false -> MUST NOT see internal note
+	clientComments, err := env.svc.ListComments(ctx, orgID, req.ID, false)
+	if err != nil {
+		t.Fatalf("client list comments: %v", err)
+	}
+
+	if len(clientComments) != 2 {
+		t.Fatalf("expected client to see exactly 2 public comments, got %d", len(clientComments))
+	}
+	for _, c := range clientComments {
+		if c.IsInternal {
+			t.Errorf("LEAK: client received an internal comment! id=%s, body=%s", c.ID, c.Body)
+		}
+	}
+
+	// 5. Staff lists comments: isStaff = true -> MUST see all 3 comments
+	staffComments, err := env.svc.ListComments(ctx, orgID, req.ID, true)
+	if err != nil {
+		t.Fatalf("staff list comments: %v", err)
+	}
+	if len(staffComments) != 3 {
+		t.Fatalf("expected staff to see all 3 comments, got %d", len(staffComments))
+	}
+}
+
+// TC-04: Request Organisasi Lain Menghasilkan 404 (Not Found, bukan 403)
+func TestTenantIsolation404(t *testing.T) {
+	env := setupTestBacklog(t)
+	if env == nil {
+		return
+	}
+
+	ctx := context.Background()
+	orgA, userA := createTestOrg(t, env.db, 5)
+	orgB, _ := createTestOrg(t, env.db, 5)
+
+	reqA, err := env.svc.CreateRequest(ctx, orgA, userA, "User A", backlog.CreateRequestInput{
+		Title:       "Secret Request Org A",
+		Description: "Confidential task only visible to tenant Org A.",
+		Kind:        backlog.KindFeature,
+		Priority:    backlog.PriorityHigh,
+	})
+	if err != nil {
+		t.Fatalf("create request Org A: %v", err)
+	}
+
+	// Org B attempts GetRequest on Org A's ID
+	_, err = env.svc.GetRequest(ctx, orgB, reqA.ID)
+	if err != backlog.ErrRequestNotFound {
+		t.Errorf("expected ErrRequestNotFound (404) when Org B accesses Org A request, got: %v", err)
+	}
+
+	// Org B attempts UpdateRequest on Org A's ID
+	newTitle := "Hacked Title"
+	_, err = env.svc.UpdateRequest(ctx, orgB, reqA.ID, backlog.UpdateRequestInput{Title: &newTitle}, false)
+	if err != backlog.ErrRequestNotFound {
+		t.Errorf("expected ErrRequestNotFound (404) when Org B updates Org A request, got: %v", err)
+	}
+
+	// Org B attempts TransitionStatus on Org A's ID
+	_, err = env.svc.TransitionStatus(ctx, orgB, reqA.ID, backlog.TransitionInput{ToStatus: backlog.StatusCancelled}, "user_b", "User B", backlog.ActorTypeClient)
+	if err != backlog.ErrRequestNotFound {
+		t.Errorf("expected ErrRequestNotFound (404) when Org B transitions Org A request, got: %v", err)
+	}
+
+	// Org B attempts CreateComment on Org A's ID
+	_, err = env.svc.CreateComment(ctx, orgB, reqA.ID, "user_b", "User B", backlog.CreateCommentInput{Body: "Spam"}, false)
+	if err != backlog.ErrRequestNotFound {
+		t.Errorf("expected ErrRequestNotFound (404) when Org B comments on Org A request, got: %v", err)
+	}
+
+	// Org B attempts ListComments on Org A's ID
+	_, err = env.svc.ListComments(ctx, orgB, reqA.ID, false)
+	if err != backlog.ErrRequestNotFound {
+		t.Errorf("expected ErrRequestNotFound (404) when Org B lists comments for Org A request, got: %v", err)
+	}
+}
+
+// TC-05: Client Edit Restriction (Hanya Saat Inbox)
+func TestClientEditOnlyDuringInbox(t *testing.T) {
+	env := setupTestBacklog(t)
+	if env == nil {
+		return
+	}
+
+	ctx := context.Background()
+	orgID, userID := createTestOrg(t, env.db, 5)
+
+	req, err := env.svc.CreateRequest(ctx, orgID, userID, "Client User", backlog.CreateRequestInput{
+		Title:       "Original Title",
+		Description: "Original description with adequate length.",
+		Kind:        backlog.KindFeature,
+		Priority:    backlog.PriorityNormal,
+	})
+	if err != nil {
+		t.Fatalf("create request: %v", err)
+	}
+
+	// 1. Client edits while in inbox -> Allowed
+	updatedTitle := "Updated Title in Inbox"
+	req, err = env.svc.UpdateRequest(ctx, orgID, req.ID, backlog.UpdateRequestInput{Title: &updatedTitle}, false)
+	if err != nil {
+		t.Fatalf("client update in inbox failed: %v", err)
+	}
+	if req.Title != updatedTitle {
+		t.Errorf("expected title '%s', got '%s'", updatedTitle, req.Title)
+	}
+
+	// 2. Staff transitions to planned
+	req, err = env.svc.TransitionStatus(ctx, orgID, req.ID, backlog.TransitionInput{ToStatus: backlog.StatusPlanned}, "staff_1", "Staff", backlog.ActorTypeStaff)
+	if err != nil {
+		t.Fatalf("transition to planned failed: %v", err)
+	}
+
+	// 3. Client attempts to edit while in planned -> MUST fail with ErrOnlyInboxEditable
+	forbiddenTitle := "Attempted Title in Planned"
+	_, err = env.svc.UpdateRequest(ctx, orgID, req.ID, backlog.UpdateRequestInput{Title: &forbiddenTitle}, false)
+	if err != backlog.ErrOnlyInboxEditable {
+		t.Errorf("expected ErrOnlyInboxEditable when editing in planned, got: %v", err)
+	}
+
+	// 4. Staff can still edit in planned
+	staffTitle := "Staff Updated Title in Planned"
+	req, err = env.svc.UpdateRequest(ctx, orgID, req.ID, backlog.UpdateRequestInput{Title: &staffTitle}, true)
+	if err != nil {
+		t.Fatalf("staff update in planned failed: %v", err)
+	}
+	if req.Title != staffTitle {
+		t.Errorf("expected title '%s', got '%s'", staffTitle, req.Title)
+	}
+}
+
+// TC-06: Pagination, Filter, dan Pembatasan per_page > 100
+func TestPaginationAndFiltering(t *testing.T) {
+	env := setupTestBacklog(t)
+	if env == nil {
+		return
+	}
+
+	ctx := context.Background()
+	orgID, userID := createTestOrg(t, env.db, 10)
+
+	// Create 15 items with various kinds & priorities
+	for i := 1; i <= 15; i++ {
+		kind := backlog.KindFeature
+		if i%3 == 0 {
+			kind = backlog.KindBug
+		} else if i%3 == 1 {
+			kind = backlog.KindImprovement
+		}
+
+		prio := backlog.PriorityNormal
+		if i%2 == 0 {
+			prio = backlog.PriorityHigh
+		}
+
+		_, err := env.svc.CreateRequest(ctx, orgID, userID, "Client", backlog.CreateRequestInput{
+			Title:       fmt.Sprintf("Item %02d Title", i),
+			Description: fmt.Sprintf("Detailed description for item %d in backlog.", i),
+			Kind:        kind,
+			Priority:    prio,
+		})
+		if err != nil {
+			t.Fatalf("failed to create item %d: %v", i, err)
+		}
+	}
+
+	// 1. Pagination: Limit 5, Page 1
+	items, total, err := env.svc.ListRequests(ctx, backlog.ListRequestsFilter{
+		OrgID:  orgID,
+		Offset: 0,
+		Limit:  5,
+	})
+	if err != nil {
+		t.Fatalf("list page 1: %v", err)
+	}
+	if total != 15 {
+		t.Errorf("expected total 15, got %d", total)
+	}
+	if len(items) != 5 {
+		t.Errorf("expected 5 items, got %d", len(items))
+	}
+
+	// 2. Filter by Kind
+	bugs, bugTotal, err := env.svc.ListRequests(ctx, backlog.ListRequestsFilter{
+		OrgID: orgID,
+		Kind:  backlog.KindBug,
+	})
+	if err != nil {
+		t.Fatalf("list bugs: %v", err)
+	}
+	if bugTotal != 5 {
+		t.Errorf("expected 5 bugs, got %d", bugTotal)
+	}
+	for _, b := range bugs {
+		if b.Kind != backlog.KindBug {
+			t.Errorf("expected kind bug, got %s", b.Kind)
+		}
+	}
+
+	// 3. Search query
+	results, searchTotal, err := env.svc.ListRequests(ctx, backlog.ListRequestsFilter{
+		OrgID: orgID,
+		Query: "Item 03",
+	})
+	if err != nil {
+		t.Fatalf("search: %v", err)
+	}
+	if searchTotal != 1 || len(results) != 1 {
+		t.Errorf("expected 1 match for 'Item 03', got %d", searchTotal)
+	}
+
+	// 4. per_page > 100 capped to 100
+	cappedItems, _, err := env.svc.ListRequests(ctx, backlog.ListRequestsFilter{
+		OrgID: orgID,
+		Limit: 500, // Above 100
+	})
+	if err != nil {
+		t.Fatalf("list limit 500: %v", err)
+	}
+	if len(cappedItems) > 100 {
+		t.Errorf("limit above 100 must be capped, got %d", len(cappedItems))
+	}
+}
+
+// TC-07: Capacity Summary Info
+func TestCapacityInfo(t *testing.T) {
+	env := setupTestBacklog(t)
+	if env == nil {
+		return
+	}
+
+	ctx := context.Background()
+	slotLimit := 3
+	orgID, userID := createTestOrg(t, env.db, slotLimit)
+
+	// Initially 0 active, 0 total
+	capInfo, err := env.svc.GetCapacity(ctx, orgID)
+	if err != nil {
+		t.Fatalf("get capacity: %v", err)
+	}
+	if capInfo.ActiveSlotLimit != slotLimit {
+		t.Errorf("expected limit %d, got %d", slotLimit, capInfo.ActiveSlotLimit)
+	}
+	if capInfo.ActiveSlotsUsed != 0 {
+		t.Errorf("expected 0 used, got %d", capInfo.ActiveSlotsUsed)
+	}
+
+	// Create 1 request and transition to active
+	req, err := env.svc.CreateRequest(ctx, orgID, userID, "Client", backlog.CreateRequestInput{
+		Title:       "Task to be activated",
+		Description: "Detailed task description for capacity check.",
+		Kind:        backlog.KindFeature,
+		Priority:    backlog.PriorityNormal,
+	})
+	if err != nil {
+		t.Fatalf("create request: %v", err)
+	}
+
+	_, _ = env.svc.TransitionStatus(ctx, orgID, req.ID, backlog.TransitionInput{ToStatus: backlog.StatusPlanned}, "staff_1", "Staff", backlog.ActorTypeStaff)
+	_, err = env.svc.TransitionStatus(ctx, orgID, req.ID, backlog.TransitionInput{ToStatus: backlog.StatusActive}, "staff_1", "Staff", backlog.ActorTypeStaff)
+	if err != nil {
+		t.Fatalf("transition to active: %v", err)
+	}
+
+	// Now active slots used must be 1
+	capInfo, err = env.svc.GetCapacity(ctx, orgID)
+	if err != nil {
+		t.Fatalf("get capacity after activation: %v", err)
+	}
+	if capInfo.ActiveSlotsUsed != 1 {
+		t.Errorf("expected 1 used, got %d", capInfo.ActiveSlotsUsed)
+	}
+	if capInfo.StatusCounts[backlog.StatusActive] != 1 {
+		t.Errorf("expected status_counts[active] == 1, got %d", capInfo.StatusCounts[backlog.StatusActive])
+	}
+}

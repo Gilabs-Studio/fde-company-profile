@@ -79,9 +79,14 @@ try {
     fs.writeFileSync(routerFile, lines.join('\n'), 'utf-8');
   }
 
-  const examplePageFile = path.join(tempDir, 'apps', 'web', 'src', 'routes', 'ExamplePage.tsx');
-  if (fs.existsSync(examplePageFile) && moduleId === 'example') {
-    fs.rmSync(examplePageFile, { force: true });
+  const capitalizedModule = moduleId.charAt(0).toUpperCase() + moduleId.slice(1);
+  const routePageFile = path.join(tempDir, 'apps', 'web', 'src', 'routes', `${capitalizedModule}Page.tsx`);
+  if (fs.existsSync(routePageFile)) {
+    fs.rmSync(routePageFile, { force: true });
+  }
+  const routePageDir = path.join(tempDir, 'apps', 'web', 'src', 'routes', moduleId);
+  if (fs.existsSync(routePageDir)) {
+    fs.rmSync(routePageDir, { recursive: true, force: true });
   }
 
   const homePageFile = path.join(tempDir, 'apps', 'web', 'src', 'routes', 'HomePage.tsx');

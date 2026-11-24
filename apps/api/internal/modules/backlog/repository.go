@@ -1,0 +1,267 @@
+package backlog
+
+import (
+	"context"
+	"errors"
+	"strings"
+
+	"gilabs.id/portal/api/internal/platform/db"
+	"gorm.io/gorm"
+)
+
+// Repository defines data access methods for backlog entities.
+type Repository interface {
+	DB() *gorm.DB
+	CreateRequest(ctx context.Context, tx *gorm.DB, req *Request) error
+	GetRequestByID(ctx context.Context, orgID, id string) (*Request, error)
+	ListRequests(ctx context.Context, filter ListRequestsFilter) ([]Request, int64, error)
+	UpdateRequest(ctx context.Context, tx *gorm.DB, req *Request) error
+	CountActiveRequests(ctx context.Context, tx *gorm.DB, orgID string) (int, error)
+	CountRequestsByStatus(ctx context.Context, orgID string) (map[string]int, error)
+	CreateStatusHistory(ctx context.Context, tx *gorm.DB, history *StatusHistory) error
+	ListStatusHistory(ctx context.Context, orgID, requestID string) ([]StatusHistory, error)
+	CreateComment(ctx context.Context, comment *Comment) error
+	ListComments(ctx context.Context, orgID, requestID string, includeInternal bool) ([]Comment, error)
+	FindUserEmailByID(ctx context.Context, userID string) (string, error)
+}
+
+type repository struct {
+	db *gorm.DB
+}
+
+// NewRepository creates a new backlog repository instance.
+func NewRepository(gdb *gorm.DB) Repository {
+	return &repository{db: gdb}
+}
+
+func (r *repository) DB() *gorm.DB {
+	return r.db
+}
+
+func (r *repository) CreateRequest(ctx context.Context, tx *gorm.DB, req *Request) error {
+	target := r.db
+	if tx != nil {
+		target = tx
+	}
+	return target.WithContext(ctx).Create(req).Error
+}
+
+func (r *repository) GetRequestByID(ctx context.Context, orgID, id string) (*Request, error) {
+	var req Request
+	q := r.db.WithContext(ctx)
+	if orgID != "" {
+		q = q.Scopes(db.TenantScope(orgID))
+	}
+	err := q.Where("id = ?", id).First(&req).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrRequestNotFound
+		}
+		return nil, err
+	}
+	req.AfterFind(nil)
+	return &req, nil
+}
+
+func (r *repository) ListRequests(ctx context.Context, filter ListRequestsFilter) ([]Request, int64, error) {
+	var items []Request
+	var total int64
+
+	q := r.db.WithContext(ctx).Model(&Request{})
+
+	if filter.OrgID != "" {
+		q = q.Scopes(db.TenantScope(filter.OrgID))
+	}
+
+	if filter.Status != "" {
+		q = q.Where("status = ?", filter.Status)
+	}
+
+	if filter.Kind != "" {
+		q = q.Where("kind = ?", filter.Kind)
+	}
+
+	if filter.Priority != "" {
+		q = q.Where("priority = ?", filter.Priority)
+	}
+
+	if filter.Query != "" {
+		term := "%" + strings.ToLower(filter.Query) + "%"
+		q = q.Where("LOWER(title) LIKE ? OR LOWER(description) LIKE ?", term, term)
+	}
+
+	if err := q.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+
+	// Order resolution
+	orderClause := "created_at DESC"
+	switch filter.Sort {
+	case "position_asc":
+		orderClause = "position ASC, created_at DESC"
+	case "created_asc":
+		orderClause = "created_at ASC"
+	case "created_desc":
+		orderClause = "created_at DESC"
+	case "priority_desc":
+		orderClause = "CASE priority WHEN 'urgent' THEN 1 WHEN 'high' THEN 2 WHEN 'normal' THEN 3 WHEN 'low' THEN 4 ELSE 5 END, created_at DESC"
+	default:
+		orderClause = "created_at DESC"
+	}
+
+	limit := filter.Limit
+	if limit <= 0 {
+		limit = 20
+	}
+	if limit > 100 {
+		limit = 100
+	}
+
+	if err := q.Order(orderClause).Offset(filter.Offset).Limit(limit).Find(&items).Error; err != nil {
+		return nil, 0, err
+	}
+
+	for i := range items {
+		items[i].AfterFind(nil)
+	}
+
+	return items, total, nil
+}
+
+func (r *repository) UpdateRequest(ctx context.Context, tx *gorm.DB, req *Request) error {
+	target := r.db
+	if tx != nil {
+		target = tx
+	}
+
+	res := target.WithContext(ctx).
+		Model(&Request{}).
+		Scopes(db.TenantScope(req.OrgID)).
+		Where("id = ?", req.ID).
+		Updates(map[string]any{
+			"title":               req.Title,
+			"description":         req.Description,
+			"acceptance_criteria": req.AcceptanceCriteria,
+			"kind":                req.Kind,
+			"priority":            req.Priority,
+			"status":              req.Status,
+			"position":            req.Position,
+			"started_at":          req.StartedAt,
+			"done_at":             req.DoneAt,
+			"updated_at":          req.UpdatedAt,
+		})
+
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return ErrRequestNotFound
+	}
+	return nil
+}
+
+func (r *repository) CountActiveRequests(ctx context.Context, tx *gorm.DB, orgID string) (int, error) {
+	target := r.db
+	if tx != nil {
+		target = tx
+	}
+	var count int64
+	err := target.WithContext(ctx).
+		Model(&Request{}).
+		Scopes(db.TenantScope(orgID)).
+		Where("status = ?", StatusActive).
+		Count(&count).Error
+	if err != nil {
+		return 0, err
+	}
+	return int(count), nil
+}
+
+func (r *repository) CountRequestsByStatus(ctx context.Context, orgID string) (map[string]int, error) {
+	counts := map[string]int{
+		StatusInbox:     0,
+		StatusPlanned:   0,
+		StatusActive:    0,
+		StatusInReview:  0,
+		StatusDone:      0,
+		StatusParked:    0,
+		StatusCancelled: 0,
+	}
+
+	type result struct {
+		Status string
+		Count  int
+	}
+	var results []result
+
+	err := r.db.WithContext(ctx).
+		Model(&Request{}).
+		Scopes(db.TenantScope(orgID)).
+		Select("status, count(*) as count").
+		Group("status").
+		Scan(&results).Error
+	if err != nil {
+		return nil, err
+	}
+
+	for _, res := range results {
+		counts[res.Status] = res.Count
+	}
+
+	return counts, nil
+}
+
+func (r *repository) CreateStatusHistory(ctx context.Context, tx *gorm.DB, history *StatusHistory) error {
+	target := r.db
+	if tx != nil {
+		target = tx
+	}
+	return target.WithContext(ctx).Create(history).Error
+}
+
+func (r *repository) ListStatusHistory(ctx context.Context, orgID, requestID string) ([]StatusHistory, error) {
+	var histories []StatusHistory
+	err := r.db.WithContext(ctx).
+		Scopes(db.TenantScope(orgID)).
+		Where("request_id = ?", requestID).
+		Order("created_at ASC").
+		Find(&histories).Error
+	if err != nil {
+		return nil, err
+	}
+	return histories, nil
+}
+
+func (r *repository) CreateComment(ctx context.Context, comment *Comment) error {
+	return r.db.WithContext(ctx).Create(comment).Error
+}
+
+func (r *repository) ListComments(ctx context.Context, orgID, requestID string, includeInternal bool) ([]Comment, error) {
+	var comments []Comment
+	q := r.db.WithContext(ctx).
+		Scopes(db.TenantScope(orgID)).
+		Where("request_id = ?", requestID)
+
+	if !includeInternal {
+		q = q.Where("is_internal = ?", false)
+	}
+
+	err := q.Order("created_at ASC").Find(&comments).Error
+	if err != nil {
+		return nil, err
+	}
+	return comments, nil
+}
+
+func (r *repository) FindUserEmailByID(ctx context.Context, userID string) (string, error) {
+	var email string
+	err := r.db.WithContext(ctx).
+		Table("core_users").
+		Select("email").
+		Where("id = ?", userID).
+		Scan(&email).Error
+	if err != nil {
+		return "", err
+	}
+	return email, nil
+}

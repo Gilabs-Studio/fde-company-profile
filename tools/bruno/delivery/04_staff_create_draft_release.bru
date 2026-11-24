@@ -1,0 +1,56 @@
+meta {
+  name: Staff Create Draft Release
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/api/v1/staff/orgs/{{deliveryOrgId}}/releases
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{deliveryStaffToken}}
+}
+
+headers {
+  X-Requested-With: app
+}
+
+body:json {
+  {
+    "title": "Rilis Minggu 48 QA",
+    "summary": "Ringkasan rilis draft minggu 48 untuk pengujian",
+    "period_start": "2026-11-15",
+    "period_end": "2026-11-22",
+    "items": [
+      {
+        "title_snapshot": "Integrasi Payment Gateway Baru",
+        "kind": "feature",
+        "request_ref": "REQ-QA-01",
+        "note": "Menambahkan dukungan QRIS dan Virtual Account",
+        "sort_order": 1
+      },
+      {
+        "title_snapshot": "Optimasi Paginasi Catatan Rilis",
+        "kind": "improvement",
+        "request_ref": "REQ-QA-02",
+        "note": "Mempercepat response query hingga 50%",
+        "sort_order": 2
+      }
+    ]
+  }
+}
+
+vars:post-response {
+  deliveryDraftId: res.body.data.id
+  firstItemId: res.body.data.items[0].id
+}
+
+assert {
+  res.status: eq 201
+  res.body.success: eq true
+  res.body.data.status: eq draft
+  res.body.data.title: eq Rilis Minggu 48 QA
+}

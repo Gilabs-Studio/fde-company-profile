@@ -71,10 +71,13 @@ export async function apiClient<T>(
     }
   }
 
-  const defaultHeaders: HeadersInit = {
+  const defaultHeaders: Record<string, string> = {
     'X-Requested-With': 'app',
-    'Content-Type': 'application/json',
   };
+
+  if (typeof FormData === 'undefined' || !(customConfig.body instanceof FormData)) {
+    defaultHeaders['Content-Type'] = 'application/json';
+  }
 
   const config: RequestInit = {
     method: 'GET',

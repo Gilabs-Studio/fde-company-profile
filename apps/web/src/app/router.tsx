@@ -12,6 +12,10 @@ const HomePage = React.lazy(() => import('@/routes/HomePage'));
 const ExamplePage = React.lazy(() => import('@/routes/ExamplePage'));
 const AccountPage = React.lazy(() => import('@/routes/AccountPage'));
 const TeamPage = React.lazy(() => import('@/routes/TeamPage'));
+const DeliveryReleasesPage = React.lazy(() => import('@/routes/releases/ReleasesPage')); // delivery
+const DeliveryDetailPage = React.lazy(() => import('@/routes/releases/ReleaseDetailPage')); // delivery
+const RequestsPage = React.lazy(() => import('@/routes/RequestsPage')); // backlog
+const BillingPage = React.lazy(() => import('@/routes/BillingPage')); // billing
 
 const LoginPage = React.lazy(() => import('@/routes/auth/LoginPage'));
 const ForgotPasswordPage = React.lazy(() => import('@/routes/auth/ForgotPasswordPage'));
@@ -123,6 +127,25 @@ export const router = createBrowserRouter([
           </RequirePermission>
         ),
       },
+      {
+        path: 'releases', // delivery
+        element: (
+          <React.Suspense fallback={<PageFallback />}>
+            <DeliveryReleasesPage />
+          </React.Suspense>
+        ),
+      },
+      {
+        path: 'releases/:id', // delivery
+        element: (
+          <React.Suspense fallback={<PageFallback />}>
+            <DeliveryDetailPage />
+          </React.Suspense>
+        ),
+      },
+      { path: 'requests', element: <React.Suspense fallback={<PageFallback />}><RequestsPage /></React.Suspense> }, // backlog
+      { path: 'backlog', element: <React.Suspense fallback={<PageFallback />}><RequestsPage /></React.Suspense> }, // backlog
+      { path: 'billing', element: <React.Suspense fallback={<PageFallback />}><BillingPage /></React.Suspense> }, // billing
       ...devRoutes,
       {
         path: '*',

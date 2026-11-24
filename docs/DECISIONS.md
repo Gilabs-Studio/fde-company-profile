@@ -24,3 +24,11 @@ Untuk menghindari siklus impor (import cycle) antara `internal/modules/registry.
 
 ## ADR-007: Penetapan Port API Server Backend Default 8085
 Karena port 8080 pada mesin host pengembang sedang digunakan oleh service lokal lain, port listening server API Go dan proxy Vite diatur default ke `8085` dengan fleksibilitas konfigurasi melalui flag `--port` dan environment variable `PORT`.
+
+## ADR-008: Status Task in_review Tidak Menghabiskan Kuota Slot Aktif
+Kami menetapkan asumsi bahwa hanya status `active` yang menghabiskan kuota slot task aktif organisasi (`core_orgs.active_slot_limit`), sedangkan status `in_review` tidak menghabiskan kuota slot karena pekerjaan rekayasa staf telah tuntas dan menunggu verifikasi atau penerimaan klien, sehingga slot rekayasa dapat dialokasikan untuk memproses task terencana berikutnya tanpa memblokir kapasitas produksi.
+
+## ADR-009: Penyimpanan Berkas Bukti Bayar Terisolasi Melalui Platform Storage
+Sesuai arsitektur AGENTS.md 2.2 dan instruksi Prompt P4c, berkas bukti pembayaran klien disimpan di luar folder publik melalui package `internal/platform/storage` dengan nama berkas acak UUIDv7. Package ini menyediakan validasi tipe berkas asli melalui magic bytes sniffing (PNG, JPEG, PDF) dan batas ukuran 5 MB guna mencegah berkas tipuan, serta hanya dapat diunduh melalui endpoint terautentikasi yang menegakkan isolasi tenant tanpa URL publik langsung.
+
+

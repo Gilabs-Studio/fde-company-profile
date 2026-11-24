@@ -1,0 +1,26 @@
+meta {
+  name: Staff List Invoices for Org
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{baseUrl}}/api/v1/staff/orgs/{{billingOrgId}}/invoices
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{authToken}}
+}
+
+headers {
+  X-Requested-With: app
+}
+
+assert {
+  res.status: eq 200
+  res.body.success: eq true
+  res.body.data: isDefined
+  res.body.data.length: gte 1
+}

@@ -1,0 +1,711 @@
+package billing
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"gilabs.id/portal/api/internal/core"
+	"gilabs.id/portal/api/internal/platform/storage"
+	"gorm.io/gorm"
+)
+
+var (
+	ErrNoteRequired      = errors.New("REVIEW_NOTE_REQUIRED")
+	ErrCannotVoidPaid    = errors.New("CANNOT_VOID_PAID_INVOICE")
+	ErrCannotVoidActive  = errors.New("CANNOT_VOID_WITH_CONFIRMED_PAYMENT")
+	ErrInvoiceNotDraft   = errors.New("INVOICE_NOT_DRAFT")
+	ErrInvoiceNotSent    = errors.New("INVOICE_NOT_SENT")
+	ErrSubscriptionEmpty = errors.New("SUBSCRIPTION_NOT_FOUND")
+	ErrInvalidAmount     = errors.New("INVALID_PAYMENT_AMOUNT")
+)
+
+type Service struct {
+	repo          *Repository
+	storage       storage.Storage
+	coreOrgs      *core.OrgsService
+	coreNumbering *core.NumberingService
+	coreAudit     *core.AuditRecorder
+	coreRepo      *core.Repository
+	notifier      *core.Notifier
+}
+
+func NewService(
+	repo *Repository,
+	store storage.Storage,
+	coreOrgs *core.OrgsService,
+	coreNumbering *core.NumberingService,
+	coreAudit *core.AuditRecorder,
+	coreRepo *core.Repository,
+	notifier *core.Notifier,
+) *Service {
+	return &Service{
+		repo:          repo,
+		storage:       store,
+		coreOrgs:      coreOrgs,
+		coreNumbering: coreNumbering,
+		coreAudit:     coreAudit,
+		coreRepo:      coreRepo,
+		notifier:      notifier,
+	}
+}
+
+// AddCalendarMonth menghitung penambahan tepat satu bulan kalender dengan aman,
+// menjaga tanggal akhir bulan seperti 31 Januari -> 28/29 Februari dan 29 Februari -> 29 Maret.
+func AddCalendarMonth(base time.Time) time.Time {
+	year, month, day := base.Date()
+	loc := base.Location()
+
+	targetYear := year
+	targetMonth := month + 1
+	if targetMonth > 12 {
+		targetYear++
+		targetMonth = 1
+	}
+
+	// Menghitung jumlah hari pada bulan target (tanggal 0 dari bulan berikutnya)
+	daysInTargetMonth := time.Date(targetYear, targetMonth+1, 0, 0, 0, 0, 0, loc).Day()
+
+	clampedDay := day
+	if clampedDay > daysInTargetMonth {
+		clampedDay = daysInTargetMonth
+	}
+
+	return time.Date(
+		targetYear,
+		targetMonth,
+		clampedDay,
+		base.Hour(),
+		base.Minute(),
+		base.Second(),
+		base.Nanosecond(),
+		loc,
+	)
+}
+
+// --- Plans ---
+
+func (s *Service) ListPlans(ctx context.Context, onlyActive bool) ([]Plan, error) {
+	return s.repo.ListPlans(ctx, onlyActive)
+}
+
+func (s *Service) UpdatePlan(ctx context.Context, id string, input UpdatePlanInput, staffID, ip, ua string) (*Plan, error) {
+	plan, err := s.repo.GetPlanByID(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+
+	if input.Name != nil {
+		plan.Name = strings.TrimSpace(*input.Name)
+	}
+	if input.PriceIDR != nil {
+		plan.PriceIDR = *input.PriceIDR
+	}
+	if input.ActiveSlots != nil {
+		plan.ActiveSlots = *input.ActiveSlots
+	}
+	if input.Description != nil {
+		plan.Description = strings.TrimSpace(*input.Description)
+	}
+	if input.IsActive != nil {
+		plan.IsActive = *input.IsActive
+	}
+	plan.UpdatedAt = time.Now().UTC()
+
+	if err := s.repo.UpdatePlan(ctx, plan); err != nil {
+		return nil, err
+	}
+
+	details, _ := json.Marshal(map[string]interface{}{
+		"plan_code":    plan.Code,
+		"price_idr":    plan.PriceIDR,
+		"active_slots": plan.ActiveSlots,
+	})
+	_ = s.coreAudit.Log(ctx, nil, nil, &staffID, "BILLING_PLAN_UPDATE", "plan", plan.ID, details, ip, ua)
+
+	return plan, nil
+}
+
+// --- Subscriptions ---
+
+func (s *Service) GetClientSubscription(ctx context.Context, orgID string) (*Subscription, error) {
+	return s.repo.GetSubscriptionByOrgID(ctx, orgID)
+}
+
+func (s *Service) StaffGetSubscription(ctx context.Context, orgID string) (*Subscription, error) {
+	return s.repo.GetSubscriptionByOrgID(ctx, orgID)
+}
+
+func (s *Service) AssignSubscription(
+	ctx context.Context,
+	orgID string,
+	input AssignSubscriptionInput,
+	staffID, ip, ua string,
+) (*Subscription, error) {
+	plan, err := s.repo.GetPlanByID(ctx, input.PlanID)
+	if err != nil {
+		// Coba cari berdasarkan kode jika ID tidak cocok
+		plan, err = s.repo.GetPlanByCode(ctx, input.PlanID)
+		if err != nil {
+			return nil, fmt.Errorf("plan not found: %w", err)
+		}
+	}
+
+	slots := plan.ActiveSlots
+	if input.ActiveSlots != nil && *input.ActiveSlots > 0 {
+		slots = *input.ActiveSlots
+	}
+
+	now := time.Now().UTC()
+	start := now
+	if input.CurrentPeriodStart != nil {
+		start = *input.CurrentPeriodStart
+	}
+
+	end := AddCalendarMonth(start)
+	if input.CurrentPeriodEnd != nil {
+		end = *input.CurrentPeriodEnd
+	}
+
+	var savedSub Subscription
+
+	err = s.repo.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// 1. Kunci dan atur active_slot_limit di core_orgs
+		if err := s.coreOrgs.SetActiveSlotLimit(ctx, tx, orgID, slots); err != nil {
+			return fmt.Errorf("updating active slot limit: %w", err)
+		}
+
+		existing, _ := s.repo.GetSubscriptionByOrgID(ctx, orgID)
+		subID := ""
+		if existing != nil {
+			subID = existing.ID
+		} else {
+			uid, _ := uuid.NewV7()
+			subID = uid.String()
+		}
+
+		sub := Subscription{
+			ID:                 subID,
+			OrgID:              orgID,
+			PlanID:             plan.ID,
+			Status:             SubscriptionStatusActive,
+			CurrentPeriodStart: start,
+			CurrentPeriodEnd:   end,
+			CreatedAt:          now,
+			UpdatedAt:          now,
+		}
+
+		if err := s.repo.UpsertSubscription(ctx, tx, &sub); err != nil {
+			return fmt.Errorf("saving subscription: %w", err)
+		}
+
+		details, _ := json.Marshal(map[string]interface{}{
+			"plan_id":      plan.ID,
+			"plan_code":    plan.Code,
+			"active_slots": slots,
+			"period_start": start,
+			"period_end":   end,
+		})
+		_ = s.coreAudit.Log(ctx, tx, &orgID, &staffID, "BILLING_SUBSCRIPTION_ASSIGN", "subscription", sub.ID, details, ip, ua)
+
+		savedSub = sub
+		savedSub.Plan = plan
+		return nil
+	})
+
+	if err != nil {
+		return nil, err
+	}
+
+	return &savedSub, nil
+}
+
+// --- Invoices ---
+
+func (s *Service) ClientListInvoices(ctx context.Context, orgID string, limit, offset int) ([]Invoice, int64, error) {
+	if limit <= 0 || limit > 100 {
+		limit = 20
+	}
+	return s.repo.ClientListInvoices(ctx, orgID, limit, offset)
+}
+
+func (s *Service) ClientGetInvoice(ctx context.Context, orgID, invoiceID string) (*Invoice, error) {
+	return s.repo.ClientGetInvoice(ctx, orgID, invoiceID)
+}
+
+func (s *Service) StaffListInvoices(ctx context.Context, orgID string, limit, offset int) ([]Invoice, int64, error) {
+	if limit <= 0 || limit > 100 {
+		limit = 20
+	}
+	return s.repo.StaffListInvoices(ctx, orgID, limit, offset)
+}
+
+func (s *Service) StaffGetInvoice(ctx context.Context, invoiceID string) (*Invoice, error) {
+	return s.repo.StaffGetInvoice(ctx, invoiceID)
+}
+
+func (s *Service) CreateInvoice(
+	ctx context.Context,
+	orgID string,
+	input CreateInvoiceInput,
+	staffID, ip, ua string,
+) (*Invoice, error) {
+	if len(input.Items) == 0 {
+		return nil, errors.New("invoice must have at least one line item")
+	}
+
+	now := time.Now().UTC()
+	var total int64 = 0
+	items := make([]InvoiceItem, len(input.Items))
+
+	for i, it := range input.Items {
+		if it.Qty < 1 {
+			return nil, errors.New("item qty must be at least 1")
+		}
+		if it.UnitPrice < 0 {
+			return nil, errors.New("item unit price cannot be negative")
+		}
+
+		amount := int64(it.Qty) * it.UnitPrice
+		total += amount
+
+		itemID, _ := uuid.NewV7()
+		items[i] = InvoiceItem{
+			ID:          itemID.String(),
+			Description: strings.TrimSpace(it.Description),
+			Qty:         it.Qty,
+			UnitPrice:   it.UnitPrice,
+			Amount:      amount,
+			CreatedAt:   now,
+			UpdatedAt:   now,
+		}
+	}
+
+	invID, _ := uuid.NewV7()
+	var inv Invoice
+
+	err := s.repo.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// Dapatkan nomor urut invoice dari core.NumberingService
+		seq, err := s.coreNumbering.Next(ctx, tx, "INV", orgID)
+		if err != nil {
+			return fmt.Errorf("generating invoice number: %w", err)
+		}
+		invoiceNumber := fmt.Sprintf("INV-%d-%04d", now.Year(), seq)
+
+		inv = Invoice{
+			ID:          invID.String(),
+			OrgID:       orgID,
+			Number:      invoiceNumber,
+			PeriodStart: input.PeriodStart,
+			PeriodEnd:   input.PeriodEnd,
+			Total:       total,
+			Status:      InvoiceStatusDraft,
+			DueDate:     input.DueDate,
+			CreatedAt:   now,
+			UpdatedAt:   now,
+		}
+
+		if err := s.repo.CreateInvoiceWithItems(ctx, tx, &inv, items); err != nil {
+			return fmt.Errorf("creating invoice: %w", err)
+		}
+
+		details, _ := json.Marshal(map[string]interface{}{
+			"number":       invoiceNumber,
+			"total":        total,
+			"items_count":  len(items),
+			"period_start": input.PeriodStart,
+			"period_end":   input.PeriodEnd,
+		})
+		_ = s.coreAudit.Log(ctx, tx, &orgID, &staffID, "BILLING_INVOICE_CREATE", "invoice", inv.ID, details, ip, ua)
+
+		inv.Items = items
+		return nil
+	})
+
+	if err != nil {
+		return nil, err
+	}
+
+	return &inv, nil
+}
+
+func (s *Service) UpdateInvoice(
+	ctx context.Context,
+	invoiceID string,
+	input UpdateInvoiceInput,
+	staffID, ip, ua string,
+) (*Invoice, error) {
+	inv, err := s.repo.StaffGetInvoice(ctx, invoiceID)
+	if err != nil {
+		return nil, err
+	}
+
+	if inv.Status != InvoiceStatusDraft {
+		return nil, ErrInvoiceNotDraft
+	}
+
+	now := time.Now().UTC()
+	if input.PeriodStart != nil {
+		inv.PeriodStart = *input.PeriodStart
+	}
+	if input.PeriodEnd != nil {
+		inv.PeriodEnd = *input.PeriodEnd
+	}
+	if input.DueDate != nil {
+		inv.DueDate = *input.DueDate
+	}
+	inv.UpdatedAt = now
+
+	var newItems *[]InvoiceItem
+	if input.Items != nil {
+		var total int64 = 0
+		parsedItems := make([]InvoiceItem, len(*input.Items))
+		for i, it := range *input.Items {
+			amount := int64(it.Qty) * it.UnitPrice
+			total += amount
+			itemID, _ := uuid.NewV7()
+			parsedItems[i] = InvoiceItem{
+				ID:          itemID.String(),
+				InvoiceID:   inv.ID,
+				Description: strings.TrimSpace(it.Description),
+				Qty:         it.Qty,
+				UnitPrice:   it.UnitPrice,
+				Amount:      amount,
+				CreatedAt:   now,
+				UpdatedAt:   now,
+			}
+		}
+		inv.Total = total
+		newItems = &parsedItems
+	}
+
+	err = s.repo.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := s.repo.UpdateInvoiceWithItems(ctx, tx, inv, newItems); err != nil {
+			return err
+		}
+
+		details, _ := json.Marshal(map[string]interface{}{
+			"invoice_id": inv.ID,
+			"total":      inv.Total,
+		})
+		_ = s.coreAudit.Log(ctx, tx, &inv.OrgID, &staffID, "BILLING_INVOICE_UPDATE", "invoice", inv.ID, details, ip, ua)
+		return nil
+	})
+
+	if err != nil {
+		return nil, err
+	}
+
+	return inv, nil
+}
+
+func (s *Service) SendInvoice(ctx context.Context, invoiceID, staffID, ip, ua string) (*Invoice, error) {
+	inv, err := s.repo.StaffGetInvoice(ctx, invoiceID)
+	if err != nil {
+		return nil, err
+	}
+
+	if inv.Status != InvoiceStatusDraft {
+		return nil, ErrInvoiceNotDraft
+	}
+
+	now := time.Now().UTC()
+	err = s.repo.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := s.repo.UpdateInvoiceStatus(ctx, tx, invoiceID, InvoiceStatusSent, &now, nil); err != nil {
+			return err
+		}
+
+		details, _ := json.Marshal(map[string]interface{}{
+			"number": inv.Number,
+			"total":  inv.Total,
+		})
+		_ = s.coreAudit.Log(ctx, tx, &inv.OrgID, &staffID, "BILLING_INVOICE_SEND", "invoice", inv.ID, details, ip, ua)
+		return nil
+	})
+
+	if err != nil {
+		return nil, err
+	}
+
+	inv.Status = InvoiceStatusSent
+	inv.IssuedAt = &now
+
+	// Kirim email notifikasi ke seluruh client_owner organisasi
+	if s.notifier != nil && s.coreRepo != nil {
+		members, err := s.coreRepo.ListMembers(ctx, inv.OrgID)
+		if err == nil {
+			for _, m := range members {
+				if m.Role == core.RoleClientOwner && m.User != nil {
+					subject := fmt.Sprintf("Tagihan Baru Diterbitkan: %s", inv.Number)
+					text := fmt.Sprintf(
+						"Halo %s,\n\nTagihan %s untuk periode %s s/d %s sebesar Rp%d telah diterbitkan. Silakan masuk ke GiLabs Portal untuk melihat rincian dan melakukan konfirmasi pembayaran.\n\nSalam,\nTim GiLabs",
+						m.User.Name, inv.Number, inv.PeriodStart.Format("02 Jan 2006"), inv.PeriodEnd.Format("02 Jan 2006"), inv.Total,
+					)
+					html := fmt.Sprintf(
+						"<p>Halo <strong>%s</strong>,</p><p>Tagihan <strong>%s</strong> sebesar <strong>Rp%d</strong> telah diterbitkan.</p><p>Silakan masuk ke GiLabs Portal untuk memeriksa rincian tagihan Anda.</p><p>Salam,<br>Tim GiLabs</p>",
+						m.User.Name, inv.Number, inv.Total,
+					)
+					s.notifier.Send(ctx, m.User.Email, subject, text, html)
+				}
+			}
+		}
+	}
+
+	return inv, nil
+}
+
+func (s *Service) VoidInvoice(ctx context.Context, invoiceID, staffID, ip, ua string) (*Invoice, error) {
+	inv, err := s.repo.StaffGetInvoice(ctx, invoiceID)
+	if err != nil {
+		return nil, err
+	}
+
+	// Hanya boleh void jika status draft atau sent tanpa pembayaran terkonfirmasi
+	if inv.Status == InvoiceStatusPaid || inv.Status == InvoiceStatusVoid {
+		return nil, ErrCannotVoidPaid
+	}
+
+	for _, p := range inv.Payments {
+		if p.Status == PaymentStatusConfirmed {
+			return nil, ErrCannotVoidActive
+		}
+	}
+
+	err = s.repo.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := s.repo.UpdateInvoiceStatus(ctx, tx, invoiceID, InvoiceStatusVoid, nil, nil); err != nil {
+			return err
+		}
+
+		details, _ := json.Marshal(map[string]interface{}{
+			"number":          inv.Number,
+			"previous_status": inv.Status,
+		})
+		_ = s.coreAudit.Log(ctx, tx, &inv.OrgID, &staffID, "BILLING_INVOICE_VOID", "invoice", inv.ID, details, ip, ua)
+		return nil
+	})
+
+	if err != nil {
+		return nil, err
+	}
+
+	inv.Status = InvoiceStatusVoid
+	return inv, nil
+}
+
+// --- Payments ---
+
+func (s *Service) UploadPaymentProof(
+	ctx context.Context,
+	orgID, invoiceID string,
+	amount int64,
+	r io.Reader,
+	originalFilename string,
+	userID, ip, ua string,
+) (*Payment, error) {
+	if amount <= 0 {
+		return nil, ErrInvalidAmount
+	}
+
+	inv, err := s.repo.ClientGetInvoice(ctx, orgID, invoiceID)
+	if err != nil {
+		return nil, err
+	}
+
+	if inv.Status != InvoiceStatusSent {
+		return nil, ErrInvoiceNotSent
+	}
+
+	// Generate safe random proof key in storage
+	payID, _ := uuid.NewV7()
+	ext := ".png"
+	if strings.HasSuffix(strings.ToLower(originalFilename), ".jpg") || strings.HasSuffix(strings.ToLower(originalFilename), ".jpeg") {
+		ext = ".jpg"
+	} else if strings.HasSuffix(strings.ToLower(originalFilename), ".pdf") {
+		ext = ".pdf"
+	}
+	proofKey := fmt.Sprintf("proofs/%s/%s%s", orgID, payID.String(), ext)
+
+	// Save to storage (verifies magic bytes & 5MB limit)
+	_, err = s.storage.Save(ctx, proofKey, r)
+	if err != nil {
+		return nil, err
+	}
+
+	now := time.Now().UTC()
+	payment := Payment{
+		ID:        payID.String(),
+		InvoiceID: invoiceID,
+		OrgID:     orgID,
+		Amount:    amount,
+		PaidDate:  now,
+		ProofKey:  proofKey,
+		Status:    PaymentStatusPending,
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+
+	if err := s.repo.CreatePayment(ctx, &payment); err != nil {
+		_ = s.storage.Delete(ctx, proofKey)
+		return nil, err
+	}
+
+	details, _ := json.Marshal(map[string]interface{}{
+		"invoice_id": invoiceID,
+		"amount":     amount,
+		"proof_key":  proofKey,
+	})
+	_ = s.coreAudit.Log(ctx, nil, &orgID, &userID, "BILLING_PAYMENT_UPLOAD", "payment", payment.ID, details, ip, ua)
+
+	return &payment, nil
+}
+
+func (s *Service) GetPaymentProof(ctx context.Context, orgID, paymentID string, isStaff bool) (io.ReadCloser, string, error) {
+	var payment *Payment
+	var err error
+
+	if isStaff {
+		payment, err = s.repo.GetPaymentByID(ctx, paymentID)
+	} else {
+		payment, err = s.repo.ClientGetPayment(ctx, orgID, paymentID)
+	}
+
+	if err != nil {
+		return nil, "", ErrNotFound
+	}
+
+	return s.storage.Open(ctx, payment.ProofKey)
+}
+
+func (s *Service) StaffListPayments(ctx context.Context, status string, limit, offset int) ([]Payment, int64, error) {
+	if limit <= 0 || limit > 100 {
+		limit = 20
+	}
+	return s.repo.StaffListPayments(ctx, status, limit, offset)
+}
+
+func (s *Service) ConfirmPayment(
+	ctx context.Context,
+	paymentID string,
+	reviewerSnapshot string,
+	staffID, ip, ua string,
+) (*Payment, error) {
+	payment, err := s.repo.GetPaymentByID(ctx, paymentID)
+	if err != nil {
+		return nil, err
+	}
+
+	// Idempotensi: jika sudah terkonfirmasi, kembalikan tanpa mengulang perpanjangan periode
+	if payment.Status == PaymentStatusConfirmed {
+		return payment, nil
+	}
+
+	inv, err := s.repo.StaffGetInvoice(ctx, payment.InvoiceID)
+	if err != nil {
+		return nil, err
+	}
+
+	now := time.Now().UTC()
+
+	err = s.repo.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		// 1. Update status pembayaran menjadi confirmed
+		payment.Status = PaymentStatusConfirmed
+		payment.ReviewedBy = reviewerSnapshot
+		payment.ReviewedAt = &now
+		payment.UpdatedAt = now
+
+		if err := s.repo.UpdatePayment(ctx, tx, payment); err != nil {
+			return err
+		}
+
+		// 2. Update status invoice menjadi paid
+		if err := s.repo.UpdateInvoiceStatus(ctx, tx, inv.ID, InvoiceStatusPaid, nil, &now); err != nil {
+			return err
+		}
+
+		// 3. Perpanjang periode langganan satu bulan kalender
+		sub, err := s.repo.GetSubscriptionByOrgID(ctx, payment.OrgID)
+		if err != nil && !errors.Is(err, ErrNotFound) {
+			return err
+		}
+
+		if sub != nil {
+			// Jika subscription sudah ada: perpanjang dari current_period_end (atau period_start invoice jika pertama kali)
+			baseDate := sub.CurrentPeriodEnd
+			if baseDate.Before(inv.PeriodStart) {
+				baseDate = inv.PeriodStart
+			}
+
+			newEnd := AddCalendarMonth(baseDate)
+			sub.CurrentPeriodEnd = newEnd
+			sub.Status = SubscriptionStatusActive
+			sub.UpdatedAt = now
+
+			if err := s.repo.UpsertSubscription(ctx, tx, sub); err != nil {
+				return err
+			}
+		}
+
+		details, _ := json.Marshal(map[string]interface{}{
+			"invoice_id": payment.InvoiceID,
+			"amount":     payment.Amount,
+		})
+		_ = s.coreAudit.Log(ctx, tx, &payment.OrgID, &staffID, "BILLING_PAYMENT_CONFIRM", "payment", payment.ID, details, ip, ua)
+
+		return nil
+	})
+
+	if err != nil {
+		return nil, err
+	}
+
+	return payment, nil
+}
+
+func (s *Service) RejectPayment(
+	ctx context.Context,
+	paymentID string,
+	note string,
+	reviewerSnapshot string,
+	staffID, ip, ua string,
+) (*Payment, error) {
+	note = strings.TrimSpace(note)
+	if note == "" {
+		return nil, ErrNoteRequired
+	}
+
+	payment, err := s.repo.GetPaymentByID(ctx, paymentID)
+	if err != nil {
+		return nil, err
+	}
+
+	now := time.Now().UTC()
+	err = s.repo.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		payment.Status = PaymentStatusRejected
+		payment.ReviewNote = note
+		payment.ReviewedBy = reviewerSnapshot
+		payment.ReviewedAt = &now
+		payment.UpdatedAt = now
+
+		if err := s.repo.UpdatePayment(ctx, tx, payment); err != nil {
+			return err
+		}
+
+		details, _ := json.Marshal(map[string]interface{}{
+			"invoice_id":  payment.InvoiceID,
+			"review_note": note,
+		})
+		_ = s.coreAudit.Log(ctx, tx, &payment.OrgID, &staffID, "BILLING_PAYMENT_REJECT", "payment", payment.ID, details, ip, ua)
+		return nil
+	})
+
+	if err != nil {
+		return nil, err
+	}
+
+	return payment, nil
+}

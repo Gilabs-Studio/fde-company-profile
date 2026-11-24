@@ -1,0 +1,26 @@
+meta {
+  name: Staff Send Invoice
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/api/v1/staff/invoices/{{invoiceId}}/send
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{authToken}}
+}
+
+headers {
+  X-Requested-With: app
+}
+
+assert {
+  res.status: eq 200
+  res.body.success: eq true
+  res.body.data.status: eq sent
+  res.body.data.issued_at: isDefined
+}
