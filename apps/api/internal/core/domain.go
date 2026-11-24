@@ -219,3 +219,26 @@ type Counter struct {
 func (Counter) TableName() string {
 	return "core_counters"
 }
+
+// NotificationPref represents a user's notification preferences for a specific notification type.
+type NotificationPref struct {
+	UserID    string    `gorm:"primaryKey;column:user_id" json:"user_id"`
+	Key       string    `gorm:"primaryKey;column:key" json:"key"`
+	Enabled   bool      `gorm:"column:enabled;not null" json:"enabled"`
+	CreatedAt time.Time `gorm:"column:created_at" json:"created_at"`
+	UpdatedAt time.Time `gorm:"column:updated_at" json:"updated_at"`
+}
+
+func (NotificationPref) TableName() string {
+	return "core_notification_prefs"
+}
+
+// NotificationPreferenceDTO is sent to the client with descriptive metadata.
+type NotificationPreferenceDTO struct {
+	Key         string `json:"key"`
+	Label       string `json:"label"`
+	Description string `json:"description"`
+	Category    string `json:"category"`
+	Enabled     bool   `json:"enabled"`
+	IsSecurity  bool   `json:"is_security"`
+}

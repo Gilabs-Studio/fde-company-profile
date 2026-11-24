@@ -535,6 +535,7 @@ func (h *Handler) StaffListOrgs(c *gin.Context) {
 	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
 	perPage, _ := strconv.Atoi(c.DefaultQuery("per_page", "20"))
 	q := c.Query("q")
+	status := c.Query("status")
 
 	if page < 1 {
 		page = 1
@@ -543,7 +544,7 @@ func (h *Handler) StaffListOrgs(c *gin.Context) {
 		perPage = 20
 	}
 
-	orgs, total, err := h.service.ListOrgs(c.Request.Context(), page, perPage, q)
+	orgs, total, err := h.service.ListOrgs(c.Request.Context(), page, perPage, q, status)
 	if err != nil {
 		httpx.Error(c, http.StatusInternalServerError, httpx.ErrCodeInternal, "Gagal memuat daftar organisasi.", "Failed to load organizations.", nil)
 		return
@@ -673,6 +674,9 @@ func (h *Handler) StaffListAuditLogs(c *gin.Context) {
 	if o := c.Query("org_id"); o != "" {
 		orgID = &o
 	}
+	action := c.Query("action")
+	from := c.Query("from")
+	to := c.Query("to")
 
 	if page < 1 {
 		page = 1
@@ -681,7 +685,7 @@ func (h *Handler) StaffListAuditLogs(c *gin.Context) {
 		perPage = 20
 	}
 
-	logs, total, err := h.service.ListAuditLogs(c.Request.Context(), orgID, page, perPage)
+	logs, total, err := h.service.ListAuditLogs(c.Request.Context(), orgID, action, from, to, page, perPage)
 	if err != nil {
 		httpx.Error(c, http.StatusInternalServerError, httpx.ErrCodeInternal, "Gagal memuat log audit.", "Failed to load audit logs.", nil)
 		return
@@ -692,4 +696,86 @@ func (h *Handler) StaffListAuditLogs(c *gin.Context) {
 		PerPage: perPage,
 		Total:   total,
 	})
+}
+
+// --- Notification Preferences Handlers ---
+
+func (h *Handler) GetNotificationPreferences(c *gin.Context) {
+	userID := c.GetString(ContextKeyUserID)
+	if userID == "" {
+		httpx.Error(c, http.StatusUnauthorized, httpx.ErrCodeUnauthorized, "Autentikasi diperlukan.", "Authentication required.", nil)
+		return
+	}
+
+	prefs, err := h.service.GetNotificationPreferences(c.Request.Context(), userID)
+	if err != nil {
+		httpx.Error(c, http.StatusInternalServerError, httpx.ErrCodeInternal, "Gagal memuat preferensi notifikasi.", "Failed to load notification preferences.", nil)
+		return
+	}
+
+	httpx.Ok(c, gin.H{"preferences": prefs}, nil)
+}
+
+type updateNotificationPrefRequest struct {
+	Key     string `json:"key" binding:"required"`
+	Enabled bool   `json:"enabled"`
+}
+
+func (h *Handler) UpdateNotificationPreferences(c *gin.Context) {
+	userID := c.GetString(ContextKeyUserID)
+	if userID == "" {
+		httpx.Error(c, http.StatusUnauthorized, httpx.ErrCodeUnauthorized, "Autentikasi diperlukan.", "Authentication required.", nil)
+		return
+	}
+
+	var req updateNotificationPrefRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		httpx.Error(c, http.StatusBadRequest, httpx.ErrCodeValidationFailed, "Kunci preferensi tidak valid.", "Invalid preference key.", nil)
+		return
+	}
+
+	err := h.service.UpdateNotificationPreference(c.Request.Context(), userID, req.Key, req.Enabled)
+	if err != nil {
+		if errors.Is(err, ErrSecurityNotificationCannotBeDisabled) {
+			httpx.Error(c, http.StatusBadRequest, "NOTIFICATION_SECURITY_LOCKED", "Email keamanan dan keselamatan tidak dapat dinonaktifkan.", "Security notifications cannot be disabled.", nil)
+			return
+		}
+		if errors.Is(err, ErrInvalidNotificationKey) {
+			httpx.Error(c, http.StatusBadRequest, httpx.ErrCodeValidationFailed, "Kategori notifikasi tidak valid.", "Invalid notification category.", nil)
+			return
+		}
+		httpx.Error(c, http.StatusInternalServerError, httpx.ErrCodeInternal, "Gagal memperbarui preferensi notifikasi.", "Failed to update notification preferences.", nil)
+		return
+	}
+
+	prefs, err := h.service.GetNotificationPreferences(c.Request.Context(), userID)
+	if err != nil {
+		httpx.Ok(c, gin.H{"message": "Preferensi berhasil disimpan."}, nil)
+		return
+	}
+
+	httpx.Ok(c, gin.H{
+		"message":     "Preferensi notifikasi berhasil diperbarui.",
+		"preferences": prefs,
+	}, nil)
+}
+
+// StaffListTeamMembers lists members and pending invites for a specific organization in staff console.
+func (h *Handler) StaffListTeamMembers(c *gin.Context) {
+	orgID := c.Param("id")
+	if orgID == "" {
+		httpx.Error(c, http.StatusBadRequest, httpx.ErrCodeBadRequest, "ID organisasi diperlukan.", "Organization ID is required.", nil)
+		return
+	}
+
+	members, invites, err := h.service.ListTeam(c.Request.Context(), orgID)
+	if err != nil {
+		httpx.Error(c, http.StatusInternalServerError, httpx.ErrCodeInternal, "Gagal memuat tim klien.", "Failed to load client team.", nil)
+		return
+	}
+
+	httpx.Ok(c, gin.H{
+		"members": members,
+		"invites": invites,
+	}, nil)
 }

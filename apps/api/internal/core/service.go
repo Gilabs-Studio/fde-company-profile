@@ -22,8 +22,10 @@ var (
 	ErrLastOwnerCannotBeDemoted = errors.New("LAST_OWNER_CANNOT_BE_DEMOTED")
 	ErrLastOwnerCannotBeRemoved = errors.New("LAST_OWNER_CANNOT_BE_REMOVED")
 	ErrInvalidResetToken       = errors.New("INVALID_RESET_TOKEN")
-	ErrInviteNotFound          = errors.New("INVITE_NOT_FOUND")
-	ErrUserAlreadyExists       = errors.New("USER_ALREADY_EXISTS")
+	ErrInviteNotFound                       = errors.New("INVITE_NOT_FOUND")
+	ErrUserAlreadyExists                    = errors.New("USER_ALREADY_EXISTS")
+	ErrSecurityNotificationCannotBeDisabled = errors.New("SECURITY_NOTIFICATION_CANNOT_BE_DISABLED")
+	ErrInvalidNotificationKey               = errors.New("INVALID_NOTIFICATION_KEY")
 )
 
 // Service provides high-level business logic for authentication, tenant, and team administration.
@@ -45,6 +47,12 @@ func NewService(
 	notifier *Notifier,
 	rateLimiter *RateLimiter,
 ) *Service {
+	if notifier != nil && repo != nil {
+		notifier.SetPreferencesChecker(repo)
+	}
+	if notifier != nil && audit != nil {
+		notifier.SetAuditLogger(audit)
+	}
 	return &Service{
 		repo:        repo,
 		audit:       audit,
@@ -655,9 +663,9 @@ func (s *Service) DeleteMember(ctx context.Context, orgID, userID, membershipID,
 
 // --- Staff Services ---
 
-// ListOrgs lists organizations with optional search query and pagination.
-func (s *Service) ListOrgs(ctx context.Context, page, perPage int, q string) ([]Organization, int64, error) {
-	return s.repo.ListOrgs(ctx, page, perPage, q)
+// ListOrgs lists organizations with optional search query, status filter, and pagination.
+func (s *Service) ListOrgs(ctx context.Context, page, perPage int, q, status string) ([]Organization, int64, error) {
+	return s.repo.ListOrgs(ctx, page, perPage, q, status)
 }
 
 // CreateOrg creates a new client organization.
@@ -731,8 +739,8 @@ func (s *Service) InviteFirstOwner(ctx context.Context, staffUserID, orgID, emai
 }
 
 // ListAuditLogs lists audit logs for staff inspection.
-func (s *Service) ListAuditLogs(ctx context.Context, orgID *string, page, perPage int) ([]AuditLog, int64, error) {
-	return s.repo.ListAuditLogs(ctx, orgID, page, perPage)
+func (s *Service) ListAuditLogs(ctx context.Context, orgID *string, action, from, to string, page, perPage int) ([]AuditLog, int64, error) {
+	return s.repo.ListAuditLogs(ctx, orgID, action, from, to, page, perPage)
 }
 
 // CreateStaff creates or updates a staff user (used by CLI create-staff). Idempotent.
@@ -782,4 +790,112 @@ func (s *Service) CreateStaff(ctx context.Context, email, name, password, staffR
 
 	_ = s.audit.Log(ctx, nil, nil, &user.ID, "STAFF_USER_UPSERT", "user", user.ID, map[string]string{"staff_role": staffRole}, "cli", "cli")
 	return user, nil
+}
+
+// GetNotificationPreferences returns the full catalog of notification options and current user states.
+func (s *Service) GetNotificationPreferences(ctx context.Context, userID string) ([]NotificationPreferenceDTO, error) {
+	catalog := []struct {
+		Key         string
+		Label       string
+		Description string
+		Category    string
+		IsSecurity  bool
+	}{
+		{
+			Key:         PrefKeyRequestStatus,
+			Label:       "Pembaruan Status Request",
+			Description: "Notifikasi email saat status request atau revisi backlog Anda diperbarui oleh tim rekayasa.",
+			Category:    "backlog",
+			IsSecurity:  false,
+		},
+		{
+			Key:         PrefKeyReleasePublished,
+			Label:       "Penerbitan Catatan Rilis",
+			Description: "Notifikasi email mingguan saat catatan rilis baru diterbitkan untuk organisasi Anda.",
+			Category:    "delivery",
+			IsSecurity:  false,
+		},
+		{
+			Key:         PrefKeyInvoiceCreated,
+			Label:       "Tagihan Baru Diterbitkan",
+			Description: "Notifikasi email saat faktur tagihan langganan baru diterbitkan.",
+			Category:    "billing",
+			IsSecurity:  false,
+		},
+		{
+			Key:         PrefKeyPaymentReviewed,
+			Label:       "Hasil Tinjauan Pembayaran",
+			Description: "Notifikasi email saat bukti pembayaran tagihan Anda dikonfirmasi atau ditolak oleh staf.",
+			Category:    "billing",
+			IsSecurity:  false,
+		},
+		{
+			Key:         PrefKeyAuthInvite,
+			Label:       "Undangan Organisasi & Tim",
+			Description: "Email keamanan penting saat Anda diundang ke sebuah organisasi (tidak dapat dimatikan).",
+			Category:    "security",
+			IsSecurity:  true,
+		},
+		{
+			Key:         PrefKeyPasswordReset,
+			Label:       "Atur Ulang Kata Sandi Akun",
+			Description: "Email keamanan untuk verifikasi pengaturan ulang kata sandi akun (tidak dapat dimatikan).",
+			Category:    "security",
+			IsSecurity:  true,
+		},
+	}
+
+	userPrefs, err := s.repo.GetNotificationPrefs(ctx, userID)
+	if err != nil {
+		return nil, err
+	}
+
+	enabledMap := make(map[string]bool)
+	for _, p := range userPrefs {
+		enabledMap[p.Key] = p.Enabled
+	}
+
+	result := make([]NotificationPreferenceDTO, 0, len(catalog))
+	for _, item := range catalog {
+		enabled := true
+		if item.IsSecurity {
+			enabled = true
+		} else if val, exists := enabledMap[item.Key]; exists {
+			enabled = val
+		}
+
+		result = append(result, NotificationPreferenceDTO{
+			Key:         item.Key,
+			Label:       item.Label,
+			Description: item.Description,
+			Category:    item.Category,
+			Enabled:     enabled,
+			IsSecurity:  item.IsSecurity,
+		})
+	}
+
+	return result, nil
+}
+
+// UpdateNotificationPreference updates a user preference for a non-security notification key.
+func (s *Service) UpdateNotificationPreference(ctx context.Context, userID, key string, enabled bool) error {
+	key = strings.TrimSpace(key)
+	if IsSecurityKey(key) && !enabled {
+		return ErrSecurityNotificationCannotBeDisabled
+	}
+
+	validKeys := map[string]bool{
+		PrefKeyRequestStatus:    true,
+		PrefKeyReleasePublished: true,
+		PrefKeyInvoiceCreated:   true,
+		PrefKeyPaymentReviewed:  true,
+		PrefKeyAuthInvite:       true,
+		PrefKeyPasswordReset:    true,
+	}
+
+	if !validKeys[key] {
+		return ErrInvalidNotificationKey
+	}
+
+	return s.repo.SetNotificationPref(ctx, userID, key, enabled)
 }

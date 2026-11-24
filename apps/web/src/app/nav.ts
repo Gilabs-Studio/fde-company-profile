@@ -6,9 +6,11 @@ import {
   CreditCard,
   Users,
   Palette,
-  ShieldCheck,
+  Building2,
   FolderGit2,
   User as UserIcon,
+  Inbox,
+  ScrollText,
 } from 'lucide-react';
 import type { Session } from './session/types';
 
@@ -23,7 +25,7 @@ export interface NavItem {
   section?: 'main' | 'management' | 'dev';
 }
 
-export const navigationConfig: NavItem[] = [
+export const clientNavigationConfig: NavItem[] = [
   {
     id: 'dashboard',
     title: 'Dashboard',
@@ -77,15 +79,40 @@ export const navigationConfig: NavItem[] = [
     icon: FolderGit2,
     section: 'management',
   },
+];
+
+export const staffNavigationConfig: NavItem[] = [
   {
-    id: 'staff-console',
-    title: 'Konsol Staf',
-    href: '/staff/orgs',
-    icon: ShieldCheck,
-    roles: ['staff_admin', 'staff_engineer'],
+    id: 'admin-queue',
+    title: 'Antrean Tindakan',
+    href: '/admin',
+    icon: Inbox,
+    section: 'main',
+  },
+  {
+    id: 'admin-clients',
+    title: 'Daftar Klien',
+    href: '/admin/clients',
+    icon: Building2,
+    section: 'main',
+  },
+  {
+    id: 'admin-audit',
+    title: 'Log Audit',
+    href: '/admin/audit-logs',
+    icon: ScrollText,
+    section: 'main',
+  },
+  {
+    id: 'account',
+    title: 'Akun & Profil',
+    href: '/account',
+    icon: UserIcon,
     section: 'management',
   },
-  // Galeri Dev UI: hanya muncul pada lingkungan pengembangan
+];
+
+const devNavItems: NavItem[] = [
   {
     id: 'dev-ui',
     title: 'Galeri Desain (Dev)',
@@ -97,35 +124,27 @@ export const navigationConfig: NavItem[] = [
 ];
 
 /**
- * Filter item navigasi berdasarkan sesi aktif pengguna dan environment.
+ * Filter item navigasi berdasarkan peran aktif pengguna (staf vs klien) dan environment.
+ * Menegakkan aturan: staf hanya melihat menu konsol staf, klien hanya melihat menu portal klien.
  */
 export function getNavigationItems(session: Session | null): NavItem[] {
   const isDev = import.meta.env.DEV;
 
-  return navigationConfig.filter((item) => {
-    // Saring item dev jika bukan mode pengembangan
-    if (item.section === 'dev' && !isDev) {
-      return false;
-    }
+  if (!session || session.status !== 'authenticated') {
+    return isDev ? devNavItems : [];
+  }
 
-    if (!session || session.status !== 'authenticated') {
-      return item.section === 'dev' && isDev;
+  // Jika staf: tampilkan HANYA menu staf
+  if (session.user?.staff_role) {
+    const items = [...staffNavigationConfig];
+    if (isDev) {
+      items.push(...devNavItems);
     }
+    return items;
+  }
 
-    // Periksa peran jika dispesifikasikan
-    if (item.roles && item.roles.length > 0) {
-      const isOwner =
-        session.permissions.includes('*') ||
-        session.permissions.includes('team:manage') ||
-        session.permissions.includes('org:update');
-      const userRole =
-        session.user?.staff_role || (isOwner ? 'client_owner' : 'client_member');
-      if (!item.roles.includes(userRole)) {
-        return false;
-      }
-    }
-
-    // Periksa izin jika dispesifikasikan
+  // Jika klien: saring berdasarkan izin
+  const items = clientNavigationConfig.filter((item) => {
     if (item.permission) {
       const hasPerm =
         session.permissions.includes('*') ||
@@ -134,7 +153,13 @@ export function getNavigationItems(session: Session | null): NavItem[] {
         return false;
       }
     }
-
     return true;
   });
+
+  if (isDev) {
+    items.push(...devNavItems);
+  }
+
+  return items;
 }
+

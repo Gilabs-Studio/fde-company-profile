@@ -50,6 +50,14 @@ func RegisterRoutes(rg *gin.RouterGroup, svc *Service) {
 		staffGroup.GET("/orgs/:id", h.StaffGetOrg)
 		staffGroup.PATCH("/orgs/:id", RequirePermission(PermStaffOrgsManage), h.StaffUpdateOrg)
 		staffGroup.POST("/orgs/:id/invites", RequirePermission(PermStaffOrgsManage), h.StaffInviteFirstOwner)
+		staffGroup.GET("/orgs/:id/members", h.StaffListTeamMembers)
 		staffGroup.GET("/audit-logs", RequirePermission(PermStaffAuditRead), h.StaffListAuditLogs)
+	}
+
+	// --- User Account & Notification Preferences ---
+	accountGroup := rg.Group("/account", authMW)
+	{
+		accountGroup.GET("/notifications", h.GetNotificationPreferences)
+		accountGroup.PUT("/notifications", h.UpdateNotificationPreferences)
 	}
 }

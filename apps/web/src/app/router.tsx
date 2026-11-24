@@ -16,6 +16,14 @@ const DeliveryReleasesPage = React.lazy(() => import('@/routes/releases/Releases
 const DeliveryDetailPage = React.lazy(() => import('@/routes/releases/ReleaseDetailPage')); // delivery
 const RequestsPage = React.lazy(() => import('@/routes/RequestsPage')); // backlog
 const BillingPage = React.lazy(() => import('@/routes/BillingPage')); // billing
+const AccountNotificationsPage = React.lazy(() => import('@/routes/account/AccountNotificationsPage'));
+
+// Admin / Staff Console Routes
+const AdminLayout = React.lazy(() => import('@/routes/admin/AdminLayout'));
+const ActionQueuePage = React.lazy(() => import('@/routes/admin/ActionQueuePage'));
+const ClientsListPage = React.lazy(() => import('@/routes/admin/ClientsListPage'));
+const ClientDetailPage = React.lazy(() => import('@/routes/admin/ClientDetailPage'));
+const AuditLogsPage = React.lazy(() => import('@/routes/admin/AuditLogsPage'));
 
 const LoginPage = React.lazy(() => import('@/routes/auth/LoginPage'));
 const ForgotPasswordPage = React.lazy(() => import('@/routes/auth/ForgotPasswordPage'));
@@ -118,6 +126,14 @@ export const router = createBrowserRouter([
         ),
       },
       {
+        path: 'account/notifications',
+        element: (
+          <React.Suspense fallback={<PageFallback />}>
+            <AccountNotificationsPage />
+          </React.Suspense>
+        ),
+      },
+      {
         path: 'team',
         element: (
           <RequirePermission permission="team:manage">
@@ -147,6 +163,57 @@ export const router = createBrowserRouter([
       { path: 'backlog', element: <React.Suspense fallback={<PageFallback />}><RequestsPage /></React.Suspense> }, // backlog
       { path: 'billing', element: <React.Suspense fallback={<PageFallback />}><BillingPage /></React.Suspense> }, // billing
       ...devRoutes,
+      {
+        path: '*',
+        element: <NotFoundPage />,
+      },
+    ],
+  },
+
+  // Staff Console Routes (AdminLayout with RequireAuth)
+  {
+    path: '/admin',
+    element: (
+      <RequireAuth>
+        <React.Suspense fallback={<PageFallback />}>
+          <AdminLayout />
+        </React.Suspense>
+      </RequireAuth>
+    ),
+    errorElement: <RouteErrorBoundary />,
+    children: [
+      {
+        index: true,
+        element: (
+          <React.Suspense fallback={<PageFallback />}>
+            <ActionQueuePage />
+          </React.Suspense>
+        ),
+      },
+      {
+        path: 'clients',
+        element: (
+          <React.Suspense fallback={<PageFallback />}>
+            <ClientsListPage />
+          </React.Suspense>
+        ),
+      },
+      {
+        path: 'clients/:id',
+        element: (
+          <React.Suspense fallback={<PageFallback />}>
+            <ClientDetailPage />
+          </React.Suspense>
+        ),
+      },
+      {
+        path: 'audit-logs',
+        element: (
+          <React.Suspense fallback={<PageFallback />}>
+            <AuditLogsPage />
+          </React.Suspense>
+        ),
+      },
       {
         path: '*',
         element: <NotFoundPage />,

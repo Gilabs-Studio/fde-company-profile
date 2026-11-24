@@ -1,0 +1,26 @@
+meta {
+  name: Staff List Audit Logs
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/api/v1/staff/audit-logs?per_page=10
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{notifAuthToken}}
+}
+
+headers {
+  X-Requested-With: app
+}
+
+assert {
+  res.status: eq 200
+  res.body.success: eq true
+  res.body.data: isDefined
+  res.body.meta: isDefined
+}

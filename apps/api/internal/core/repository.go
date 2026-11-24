@@ -9,6 +9,7 @@ import (
 
 	"gilabs.id/portal/api/internal/platform/db"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // Repository handles database interactions for the core system.
@@ -112,7 +113,7 @@ func (r *Repository) UpdateOrg(ctx context.Context, org *Organization) error {
 	return r.db.WithContext(ctx).Save(org).Error
 }
 
-func (r *Repository) ListOrgs(ctx context.Context, page, perPage int, q string) ([]Organization, int64, error) {
+func (r *Repository) ListOrgs(ctx context.Context, page, perPage int, q, status string) ([]Organization, int64, error) {
 	var orgs []Organization
 	var total int64
 
@@ -120,6 +121,9 @@ func (r *Repository) ListOrgs(ctx context.Context, page, perPage int, q string) 
 	if q != "" {
 		like := "%" + strings.ToLower(q) + "%"
 		query = query.Where("LOWER(name) LIKE ? OR LOWER(slug) LIKE ?", like, like)
+	}
+	if status != "" && status != "all" {
+		query = query.Where("status = ?", status)
 	}
 
 	if err := query.Count(&total).Error; err != nil {
@@ -383,13 +387,30 @@ func (r *Repository) MarkPasswordResetUsed(ctx context.Context, tx *gorm.DB, id 
 
 // --- Audit Logs ---
 
-func (r *Repository) ListAuditLogs(ctx context.Context, orgID *string, page, perPage int) ([]AuditLog, int64, error) {
+func (r *Repository) ListAuditLogs(ctx context.Context, orgID *string, action, from, to string, page, perPage int) ([]AuditLog, int64, error) {
 	var logs []AuditLog
 	var total int64
 
 	query := r.db.WithContext(ctx).Model(&AuditLog{})
 	if orgID != nil && *orgID != "" {
 		query = query.Where("org_id = ?", *orgID)
+	}
+	if action != "" && action != "all" {
+		query = query.Where("action = ?", action)
+	}
+	if from != "" {
+		if t, err := time.Parse(time.RFC3339, from); err == nil {
+			query = query.Where("created_at >= ?", t)
+		} else if t, err := time.Parse("2006-01-02", from); err == nil {
+			query = query.Where("created_at >= ?", t)
+		}
+	}
+	if to != "" {
+		if t, err := time.Parse(time.RFC3339, to); err == nil {
+			query = query.Where("created_at <= ?", t)
+		} else if t, err := time.Parse("2006-01-02", to); err == nil {
+			query = query.Where("created_at <= ?", t.Add(24*time.Hour-time.Nanosecond))
+		}
 	}
 
 	if err := query.Count(&total).Error; err != nil {
@@ -399,4 +420,50 @@ func (r *Repository) ListAuditLogs(ctx context.Context, orgID *string, page, per
 	offset := (page - 1) * perPage
 	err := query.Order("created_at DESC").Offset(offset).Limit(perPage).Find(&logs).Error
 	return logs, total, err
+}
+
+// --- Notification Preferences ---
+
+func (r *Repository) GetNotificationPrefs(ctx context.Context, userID string) ([]NotificationPref, error) {
+	var prefs []NotificationPref
+	err := r.db.WithContext(ctx).Where("user_id = ?", userID).Find(&prefs).Error
+	return prefs, err
+}
+
+func (r *Repository) SetNotificationPref(ctx context.Context, userID, key string, enabled bool) error {
+	now := time.Now().UTC()
+	pref := NotificationPref{
+		UserID:    userID,
+		Key:       key,
+		Enabled:   enabled,
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+	return r.db.WithContext(ctx).
+		Clauses(clause.OnConflict{
+			Columns: []clause.Column{{Name: "user_id"}, {Name: "key"}},
+			DoUpdates: clause.Assignments(map[string]interface{}{
+				"enabled":    enabled,
+				"updated_at": now,
+			}),
+		}).
+		Create(&pref).Error
+}
+
+func (r *Repository) IsNotificationEnabled(ctx context.Context, userEmailOrID, key string) (bool, error) {
+	var pref NotificationPref
+	// Match either by direct user_id or by email in core_users
+	err := r.db.WithContext(ctx).
+		Table("core_notification_prefs").
+		Joins("LEFT JOIN core_users ON core_users.id = core_notification_prefs.user_id").
+		Where("(core_notification_prefs.user_id = ? OR core_users.email = ?) AND core_notification_prefs.key = ?", userEmailOrID, userEmailOrID, key).
+		First(&pref).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			// By default, notifications are enabled if not explicitly disabled
+			return true, nil
+		}
+		return true, err
+	}
+	return pref.Enabled, nil
 }

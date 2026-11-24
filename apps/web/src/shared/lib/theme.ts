@@ -6,7 +6,11 @@ const STORAGE_KEY = 'gilabs_theme_preference';
 
 export function getStoredTheme(): Theme {
   if (typeof window === 'undefined') return 'system';
-  return (localStorage.getItem(STORAGE_KEY) as Theme) || 'system';
+  try {
+    return (window.localStorage?.getItem(STORAGE_KEY) as Theme) || 'system';
+  } catch {
+    return 'system';
+  }
 }
 
 export function applyTheme(theme: Theme) {
@@ -25,7 +29,9 @@ export function useTheme() {
 
   const setTheme = React.useCallback((newTheme: Theme) => {
     setThemeState(newTheme);
-    localStorage.setItem(STORAGE_KEY, newTheme);
+    try {
+      window.localStorage?.setItem(STORAGE_KEY, newTheme);
+    } catch {}
     applyTheme(newTheme);
   }, []);
 

@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { Outlet, NavLink, Link, useNavigate, useLocation } from 'react-router-dom';
-import { Menu, LogOut, User, Shield, Building2 } from 'lucide-react';
+import { Menu, LogOut, User, Shield, Building2, Bell } from 'lucide-react';
 import { useSession } from './session';
 import { getNavigationItems, type NavItem } from './nav';
 import { ThemeToggle } from './ThemeToggle';
@@ -157,14 +157,29 @@ export const AppLayout: React.FC = () => {
             >
               Profil Saya
             </DropdownMenuItem>
-            {(session.permissions.includes('*') ||
-              session.permissions.includes('team:manage')) && (
+            <DropdownMenuItem
+              icon={<Bell className="w-4 h-4" />}
+              onClick={() => navigate('/account/notifications')}
+            >
+              Preferensi Notifikasi
+            </DropdownMenuItem>
+            {user?.staff_role ? (
               <DropdownMenuItem
                 icon={<Shield className="w-4 h-4" />}
-                onClick={() => navigate('/team')}
+                onClick={() => navigate('/admin')}
               >
-                Kelola Tim
+                Konsol Staf
               </DropdownMenuItem>
+            ) : (
+              (session.permissions.includes('*') ||
+                session.permissions.includes('team:manage')) && (
+                <DropdownMenuItem
+                  icon={<Shield className="w-4 h-4" />}
+                  onClick={() => navigate('/team')}
+                >
+                  Kelola Tim
+                </DropdownMenuItem>
+              )
             )}
             <DropdownMenuDivider />
             <DropdownMenuItem

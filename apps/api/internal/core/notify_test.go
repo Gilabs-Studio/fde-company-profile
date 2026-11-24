@@ -1,0 +1,257 @@
+package core_test
+
+import (
+	"context"
+	"os"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+
+	"gilabs.id/portal/api/internal/core"
+	"gilabs.id/portal/api/internal/platform/db"
+	"gilabs.id/portal/api/internal/platform/logger"
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+)
+
+// MockMailer captures sent emails for assertions in unit tests.
+type MockMailer struct {
+	mu    sync.Mutex
+	Mails []CapturedMail
+}
+
+type CapturedMail struct {
+	To       string
+	Subject  string
+	BodyText string
+	BodyHTML string
+}
+
+func (m *MockMailer) SendMail(ctx context.Context, to string, subject string, bodyText string, bodyHTML string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.Mails = append(m.Mails, CapturedMail{
+		To:       to,
+		Subject:  subject,
+		BodyText: bodyText,
+		BodyHTML: bodyHTML,
+	})
+	return nil
+}
+
+func (m *MockMailer) Count() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return len(m.Mails)
+}
+
+func (m *MockMailer) Last() *CapturedMail {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if len(m.Mails) == 0 {
+		return nil
+	}
+	return &m.Mails[len(m.Mails)-1]
+}
+
+func setupNotifyTestDB(t *testing.T) (*gorm.DB, *core.Repository, *core.Service, *MockMailer, *core.Notifier) {
+	t.Helper()
+	dbURL := os.Getenv("DATABASE_URL")
+	if dbURL == "" {
+		dbURL = "postgres://postgres:postgres@localhost:5434/gilabs_dev?sslmode=disable"
+	}
+
+	gormDB, sqlDB, err := db.Connect(dbURL, db.DefaultOptions())
+	if err != nil {
+		t.Skipf("skipping notify integration test, postgres unreachable: %v", err)
+		return nil, nil, nil, nil, nil
+	}
+
+	// Apply core migrations
+	if err := core.Migrate(sqlDB); err != nil {
+		t.Fatalf("core migration failed: %v", err)
+	}
+
+	l := logger.New("test")
+	repo := core.NewRepository(gormDB)
+	audit := core.NewAuditRecorder(gormDB, l)
+	numbering := core.NewNumberingService(gormDB)
+	orgs := core.NewOrgsService(gormDB)
+	mailer := &MockMailer{}
+	notifier := core.NewNotifier(mailer, l)
+	rateLimiter := core.NewRateLimiter(5, 15*time.Minute, 15*time.Minute)
+
+	svc := core.NewService(repo, audit, numbering, orgs, notifier, rateLimiter)
+	return gormDB, repo, svc, mailer, notifier
+}
+
+func TestNotificationPreferences_DefaultsAndUpdates(t *testing.T) {
+	ctx := context.Background()
+	_, repo, svc, _, _ := setupNotifyTestDB(t)
+
+	userID := uuid.NewString()
+	user := &core.User{
+		ID:           userID,
+		Email:        "client_" + userID[:8] + "@example.com",
+		Name:         "Client User",
+		PasswordHash: "hash1234567890",
+		CreatedAt:    time.Now().UTC(),
+		UpdatedAt:    time.Now().UTC(),
+	}
+	if err := repo.CreateUser(ctx, nil, user); err != nil {
+		t.Fatalf("failed to create user: %v", err)
+	}
+
+	// 1. Initial preferences must contain full catalog with defaults (all enabled)
+	prefs, err := svc.GetNotificationPreferences(ctx, userID)
+	if err != nil {
+		t.Fatalf("unexpected error getting initial prefs: %v", err)
+	}
+
+	if len(prefs) < 6 {
+		t.Fatalf("expected at least 6 preference items, got %d", len(prefs))
+	}
+
+	for _, p := range prefs {
+		if !p.Enabled {
+			t.Errorf("expected preference %s to default to true, got false", p.Key)
+		}
+	}
+
+	// 2. Disable a non-security notification (request_status)
+	if err := svc.UpdateNotificationPreference(ctx, userID, core.PrefKeyRequestStatus, false); err != nil {
+		t.Fatalf("failed to disable request_status: %v", err)
+	}
+
+	// Verify updated
+	updatedPrefs, err := svc.GetNotificationPreferences(ctx, userID)
+	if err != nil {
+		t.Fatalf("unexpected error: %v", err)
+	}
+
+	var foundReqStatus bool
+	for _, p := range updatedPrefs {
+		if p.Key == core.PrefKeyRequestStatus {
+			foundReqStatus = true
+			if p.Enabled {
+				t.Errorf("expected request_status to be false after update")
+			}
+		}
+	}
+	if !foundReqStatus {
+		t.Fatalf("request_status key not found in catalog")
+	}
+
+	// 3. Attempt to disable a security notification (auth_invite or password_reset) must be REJECTED
+	err = svc.UpdateNotificationPreference(ctx, userID, core.PrefKeyPasswordReset, false)
+	if err == nil {
+		t.Fatalf("expected error when trying to disable password_reset, got nil")
+	}
+	if err != core.ErrSecurityNotificationCannotBeDisabled {
+		t.Errorf("expected ErrSecurityNotificationCannotBeDisabled, got %v", err)
+	}
+
+	err = svc.UpdateNotificationPreference(ctx, userID, core.PrefKeyAuthInvite, false)
+	if err == nil {
+		t.Fatalf("expected error when trying to disable auth_invite, got nil")
+	}
+}
+
+func TestNotifier_HonorsPreferencesAndProtectsSecurity(t *testing.T) {
+	ctx := context.Background()
+	_, repo, svc, mailer, notifier := setupNotifyTestDB(t)
+
+	userID := uuid.NewString()
+	email := "testuser_" + userID[:8] + "@gilabs.id"
+	user := &core.User{
+		ID:           userID,
+		Email:        email,
+		Name:         "User Testing",
+		PasswordHash: "securehash123",
+		CreatedAt:    time.Now().UTC(),
+		UpdatedAt:    time.Now().UTC(),
+	}
+	if err := repo.CreateUser(ctx, nil, user); err != nil {
+		t.Fatalf("failed to create user: %v", err)
+	}
+
+	// 1. Send request status update when enabled -> MUST be sent
+	notifier.SendRequestStatusUpdate(ctx, email, "User Testing", 42, "Integrasi Payment Gateway", "inbox", "planned", "Staf Engineer", "Akan dikerjakan minggu depan")
+	time.Sleep(50 * time.Millisecond) // wait for async goroutine
+
+	if mailer.Count() != 1 {
+		t.Fatalf("expected 1 mail sent, got %d", mailer.Count())
+	}
+	lastMail := mailer.Last()
+	if !strings.Contains(lastMail.Subject, "#42") {
+		t.Errorf("subject mismatch: %s", lastMail.Subject)
+	}
+	if !strings.Contains(lastMail.BodyText, "Halo User Testing") {
+		t.Errorf("greeting mismatch: %s", lastMail.BodyText)
+	}
+	if !strings.Contains(lastMail.BodyHTML, "<strong>User Testing</strong>") {
+		t.Errorf("html greeting mismatch: %s", lastMail.BodyHTML)
+	}
+
+	// 2. Disable request_status preference
+	if err := svc.UpdateNotificationPreference(ctx, userID, core.PrefKeyRequestStatus, false); err != nil {
+		t.Fatalf("failed to disable preference: %v", err)
+	}
+
+	// Try sending request status update again -> MUST BE SUPPRESSED
+	notifier.SendRequestStatusUpdate(ctx, email, "User Testing", 43, "Bug Fix Mobile", "planned", "active", "Staf Engineer", "Sedang dikerjakan")
+	time.Sleep(50 * time.Millisecond)
+
+	if mailer.Count() != 1 {
+		t.Errorf("expected mail count to remain 1 because request_status was disabled, got %d", mailer.Count())
+	}
+
+	// 3. Security email (password reset) -> MUST STILL BE SENT regardless of preferences
+	notifier.SendPasswordReset(ctx, email, "User Testing", "https://app.gilabs.id/auth/reset-password?token=abc")
+	time.Sleep(50 * time.Millisecond)
+
+	if mailer.Count() != 2 {
+		t.Fatalf("expected mail count to be 2 after sending password reset, got %d", mailer.Count())
+	}
+	lastMail = mailer.Last()
+	if !strings.Contains(lastMail.Subject, "Atur Ulang Kata Sandi") {
+		t.Errorf("expected password reset subject, got %s", lastMail.Subject)
+	}
+}
+
+func TestEmailTemplates_UnifiedToneAndFormatting(t *testing.T) {
+	ctx := context.Background()
+	_, _, _, mailer, notifier := setupNotifyTestDB(t)
+
+	// Send all 6 email types and verify unified tone
+	notifier.SendPasswordReset(ctx, "a@gilabs.id", "User A", "https://app.gilabs.id/reset")
+	notifier.SendInvite(ctx, "b@gilabs.id", "PT Maju Terus", core.RoleClientOwner, "https://app.gilabs.id/invite")
+	notifier.SendRequestStatusUpdate(ctx, "c@gilabs.id", "User C", 101, "Fitur Ekspor PDF", "active", "in_review", "Staf QA", "Silakan review")
+	notifier.SendReleasePublished(ctx, "d@gilabs.id", "User D", "Rilis Minggu 48", "24 Nov - 30 Nov 2026", "Perbaikan performa dashboard")
+	notifier.SendInvoiceCreated(ctx, "e@gilabs.id", "User E", "INV/2026/11/001", 7500000, "Nov 2026")
+	notifier.SendPaymentReviewed(ctx, "f@gilabs.id", "User F", "INV/2026/11/001", true, "")
+	notifier.SendPaymentReviewed(ctx, "g@gilabs.id", "User G", "INV/2026/11/002", false, "Bukti transfer buram")
+
+	time.Sleep(100 * time.Millisecond)
+
+	if mailer.Count() != 7 {
+		t.Fatalf("expected 7 emails sent, got %d", mailer.Count())
+	}
+
+	for i, m := range mailer.Mails {
+		// All emails must have unified tone: Halo ..., Salam,\nTim GiLabs
+		if !strings.Contains(m.BodyText, "Halo") {
+			t.Errorf("email #%d missing 'Halo' greeting in text: %s", i, m.BodyText)
+		}
+		if !strings.Contains(m.BodyText, "Salam,\nTim GiLabs") {
+			t.Errorf("email #%d missing 'Salam,\nTim GiLabs' signoff in text: %s", i, m.BodyText)
+		}
+		if !strings.Contains(m.BodyHTML, "Salam,<br>Tim GiLabs") {
+			t.Errorf("email #%d missing 'Salam,<br>Tim GiLabs' in html: %s", i, m.BodyHTML)
+		}
+		if !strings.Contains(m.BodyHTML, "<p>") || !strings.Contains(m.BodyHTML, "</p>") {
+			t.Errorf("email #%d missing basic paragraph tags in html: %s", i, m.BodyHTML)
+		}
+	}
+}

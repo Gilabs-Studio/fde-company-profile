@@ -1,0 +1,32 @@
+meta {
+  name: Update Notification Preferences
+  type: http
+  seq: 4
+}
+
+put {
+  url: {{baseUrl}}/api/v1/account/notifications
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{notifAuthToken}}
+}
+
+headers {
+  X-Requested-With: app
+}
+
+body:json {
+  {
+    "key": "request_status",
+    "enabled": false
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.success: eq true
+  res.body.data.preferences: isDefined
+}
