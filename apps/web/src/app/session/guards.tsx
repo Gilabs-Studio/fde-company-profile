@@ -1,6 +1,6 @@
 import * as React from 'react';
 import { Navigate, useLocation } from 'react-router-dom';
-import { useSession } from './SessionContext';
+import { useSession, sanitizeReturnUrl } from './SessionContext';
 import { Skeleton } from '@/shared/ui/skeleton';
 import type { UserRole } from './types';
 
@@ -29,7 +29,8 @@ export const RequireAuth: React.FC<RequireAuthProps> = ({
   }
 
   if (status === 'unauthenticated') {
-    const returnUrl = encodeURIComponent(location.pathname + location.search);
+    const rawTarget = location.pathname + location.search;
+    const returnUrl = encodeURIComponent(sanitizeReturnUrl(rawTarget));
     return <Navigate to={`/login?return_url=${returnUrl}`} replace />;
   }
 
@@ -47,7 +48,7 @@ export const RequireRole: React.FC<RequireRoleProps> = ({
   roles,
   fallback,
 }) => {
-  const { user } = useSession();
+  const { user, permissions } = useSession();
 
   if (!user) {
     return null;
@@ -58,8 +59,12 @@ export const RequireRole: React.FC<RequireRoleProps> = ({
   if (user.staff_role) {
     currentRole = user.staff_role;
   } else {
-    // For client users, check if owner from permission or default
-    currentRole = 'client_owner'; // default stub for owner
+    // For client users, check if owner from permission
+    const isOwner =
+      permissions.includes('*') ||
+      permissions.includes('team:manage') ||
+      permissions.includes('org:update');
+    currentRole = isOwner ? 'client_owner' : 'client_member';
   }
 
   const hasRole = roles.includes(currentRole);
