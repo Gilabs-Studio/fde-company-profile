@@ -1,0 +1,695 @@
+package core
+
+import (
+	"errors"
+	"net/http"
+	"strconv"
+	"strings"
+
+	"github.com/gin-gonic/gin"
+	"gilabs.id/portal/api/internal/platform/httpx"
+	"gorm.io/gorm"
+)
+
+// Handler handles HTTP requests for core authentication, teams, and organizations.
+type Handler struct {
+	service *Service
+}
+
+// NewHandler creates a new Handler.
+func NewHandler(service *Service) *Handler {
+	return &Handler{service: service}
+}
+
+// --- Auth Endpoints ---
+
+type loginRequest struct {
+	Email    string `json:"email" binding:"required,email"`
+	Password string `json:"password" binding:"required"`
+}
+
+func (h *Handler) Login(c *gin.Context) {
+	var req loginRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		httpx.Error(c, http.StatusBadRequest, httpx.ErrCodeValidationFailed,
+			"Email dan kata sandi wajib diisi dengan benar.",
+			"Valid email and password are required.",
+			nil,
+		)
+		return
+	}
+
+	ip := c.ClientIP()
+	ua := c.Request.UserAgent()
+
+	user, org, role, token, err := h.service.Login(c.Request.Context(), req.Email, req.Password, ip, ua)
+	if err != nil {
+		if errors.Is(err, ErrRateLimited) {
+			httpx.Error(c, http.StatusTooManyRequests, httpx.ErrCodeRateLimited,
+				"Terlalu banyak percobaan masuk yang gagal. Silakan coba lagi dalam 15 menit.",
+				"Too many failed login attempts. Please try again in 15 minutes.",
+				nil,
+			)
+			return
+		}
+		if errors.Is(err, ErrOrgSuspended) {
+			httpx.Error(c, http.StatusForbidden, "AUTH_ORG_SUSPENDED",
+				"Organisasi Anda sedang ditangguhkan. Silakan hubungi dukungan GiLabs.",
+				"Your organization is suspended. Please contact GiLabs support.",
+				nil,
+			)
+			return
+		}
+		if errors.Is(err, ErrInvalidCredentials) {
+			httpx.Error(c, http.StatusUnauthorized, "AUTH_INVALID_CREDENTIALS",
+				"Email atau kata sandi tidak valid.",
+				"Invalid email or password.",
+				nil,
+			)
+			return
+		}
+
+		httpx.Error(c, http.StatusInternalServerError, httpx.ErrCodeInternal,
+			"Gagal melakukan proses masuk.",
+			"Failed to process login.",
+			nil,
+		)
+		return
+	}
+
+	// Set HttpOnly session cookie
+	c.SetCookie(SessionCookieName, token, 30*24*3600, "/", "", false, true)
+
+	httpx.Ok(c, gin.H{
+		"user":        user,
+		"org":         org,
+		"role":        role,
+		"permissions": PermissionsForRole(user.StaffRole, role),
+		"token":       token, // For Bruno / Bearer header clients
+	}, nil)
+}
+
+func (h *Handler) Logout(c *gin.Context) {
+	sessionID := c.GetString(ContextKeySessionID)
+	userID := c.GetString(ContextKeyUserID)
+	var orgID *string
+	if o := c.GetString(ContextKeyOrgID); o != "" {
+		orgID = &o
+	}
+
+	ip := c.ClientIP()
+	ua := c.Request.UserAgent()
+
+	_ = h.service.Logout(c.Request.Context(), sessionID, userID, orgID, ip, ua)
+
+	// Clear session cookie
+	c.SetCookie(SessionCookieName, "", -1, "/", "", false, true)
+
+	httpx.Ok(c, gin.H{
+		"message": "Berhasil keluar dari sesi.",
+	}, nil)
+}
+
+func (h *Handler) Me(c *gin.Context) {
+	user, _ := c.Get(ContextKeyUser)
+	org, _ := c.Get(ContextKeyOrg)
+	role := c.GetString(ContextKeyClientRole)
+	perms, _ := c.Get(ContextKeyPermissions)
+
+	httpx.Ok(c, gin.H{
+		"user":        user,
+		"org":         org,
+		"role":        role,
+		"permissions": perms,
+	}, nil)
+}
+
+type forgotPasswordRequest struct {
+	Email string `json:"email" binding:"required,email"`
+}
+
+func (h *Handler) ForgotPassword(c *gin.Context) {
+	var req forgotPasswordRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		httpx.Error(c, http.StatusBadRequest, httpx.ErrCodeValidationFailed,
+			"Email tidak valid.",
+			"Invalid email address.",
+			nil,
+		)
+		return
+	}
+
+	ip := c.ClientIP()
+	ua := c.Request.UserAgent()
+
+	baseURL := c.Request.Header.Get("Origin")
+	if baseURL == "" {
+		baseURL = "http://localhost:5174"
+	}
+	resetBaseURL := baseURL + "/auth/reset-password"
+
+	if err := h.service.ForgotPassword(c.Request.Context(), req.Email, resetBaseURL, ip, ua); err != nil {
+		if errors.Is(err, ErrRateLimited) {
+			httpx.Error(c, http.StatusTooManyRequests, httpx.ErrCodeRateLimited,
+				"Terlalu banyak permintaan reset kata sandi. Silakan coba lagi nanti.",
+				"Too many password reset requests. Please try again later.",
+				nil,
+			)
+			return
+		}
+	}
+
+	// Always return generic success message to prevent user enumeration
+	httpx.Ok(c, gin.H{
+		"message": "Jika email terdaftar, instruksi reset kata sandi telah dikirimkan.",
+	}, nil)
+}
+
+type resetPasswordRequest struct {
+	Token       string `json:"token" binding:"required"`
+	NewPassword string `json:"new_password" binding:"required,min=10"`
+}
+
+func (h *Handler) ResetPassword(c *gin.Context) {
+	var req resetPasswordRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		httpx.Error(c, http.StatusBadRequest, httpx.ErrCodeValidationFailed,
+			"Kata sandi baru minimal 10 karakter.",
+			"New password must be at least 10 characters.",
+			nil,
+		)
+		return
+	}
+
+	ip := c.ClientIP()
+	ua := c.Request.UserAgent()
+
+	if err := h.service.ResetPassword(c.Request.Context(), req.Token, req.NewPassword, ip, ua); err != nil {
+		if errors.Is(err, ErrInvalidResetToken) {
+			httpx.Error(c, http.StatusBadRequest, httpx.ErrCodeBadRequest,
+				"Tautan reset kata sandi tidak valid atau telah kedaluwarsa.",
+				"Password reset token is invalid or has expired.",
+				nil,
+			)
+			return
+		}
+		if errors.Is(err, ErrPasswordTooShort) {
+			httpx.Error(c, http.StatusBadRequest, httpx.ErrCodeValidationFailed,
+				"Kata sandi baru minimal 10 karakter.",
+				"New password must be at least 10 characters.",
+				nil,
+			)
+			return
+		}
+
+		httpx.Error(c, http.StatusInternalServerError, httpx.ErrCodeInternal,
+			"Gagal mengatur ulang kata sandi.",
+			"Failed to reset password.",
+			nil,
+		)
+		return
+	}
+
+	httpx.Ok(c, gin.H{
+		"message": "Kata sandi berhasil diatur ulang. Silakan masuk dengan kata sandi baru Anda.",
+	}, nil)
+}
+
+type changePasswordRequest struct {
+	CurrentPassword string `json:"current_password" binding:"required"`
+	NewPassword     string `json:"new_password" binding:"required,min=10"`
+}
+
+func (h *Handler) ChangePassword(c *gin.Context) {
+	var req changePasswordRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		httpx.Error(c, http.StatusBadRequest, httpx.ErrCodeValidationFailed,
+			"Kata sandi baru minimal 10 karakter.",
+			"New password must be at least 10 characters.",
+			nil,
+		)
+		return
+	}
+
+	userID := c.GetString(ContextKeyUserID)
+	sessionID := c.GetString(ContextKeySessionID)
+	ip := c.ClientIP()
+	ua := c.Request.UserAgent()
+
+	if err := h.service.ChangePassword(c.Request.Context(), userID, sessionID, req.CurrentPassword, req.NewPassword, ip, ua); err != nil {
+		if errors.Is(err, ErrInvalidCredentials) {
+			httpx.Error(c, http.StatusBadRequest, httpx.ErrCodeBadRequest,
+				"Kata sandi lama tidak sesuai.",
+				"Current password does not match.",
+				nil,
+			)
+			return
+		}
+		if errors.Is(err, ErrPasswordTooShort) {
+			httpx.Error(c, http.StatusBadRequest, httpx.ErrCodeValidationFailed,
+				"Kata sandi baru minimal 10 karakter.",
+				"New password must be at least 10 characters.",
+				nil,
+			)
+			return
+		}
+
+		httpx.Error(c, http.StatusInternalServerError, httpx.ErrCodeInternal,
+			"Gagal mengubah kata sandi.",
+			"Failed to change password.",
+			nil,
+		)
+		return
+	}
+
+	httpx.Ok(c, gin.H{
+		"message": "Kata sandi berhasil diperbarui.",
+	}, nil)
+}
+
+// --- Invites ---
+
+func (h *Handler) PreviewInvite(c *gin.Context) {
+	token := c.Param("token")
+	if token == "" {
+		httpx.Error(c, http.StatusBadRequest, httpx.ErrCodeBadRequest, "Token undangan wajib ada.", "Invite token is required.", nil)
+		return
+	}
+
+	invite, err := h.service.PreviewInvite(c.Request.Context(), token)
+	if err != nil {
+		httpx.Error(c, http.StatusNotFound, httpx.ErrCodeNotFound,
+			"Undangan tidak ditemukan atau telah kedaluwarsa.",
+			"Invite not found or has expired.",
+			nil,
+		)
+		return
+	}
+
+	orgName := ""
+	if invite.Org != nil {
+		orgName = invite.Org.Name
+	}
+
+	httpx.Ok(c, gin.H{
+		"email":      invite.Email,
+		"role":       invite.Role,
+		"org_name":   orgName,
+		"expires_at": invite.ExpiresAt,
+	}, nil)
+}
+
+type acceptInviteRequest struct {
+	Name     string `json:"name" binding:"required"`
+	Password string `json:"password"`
+}
+
+func (h *Handler) AcceptInvite(c *gin.Context) {
+	token := c.Param("token")
+	var req acceptInviteRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		httpx.Error(c, http.StatusBadRequest, httpx.ErrCodeValidationFailed, "Nama wajib diisi.", "Name is required.", nil)
+		return
+	}
+
+	ip := c.ClientIP()
+	ua := c.Request.UserAgent()
+
+	user, org, role, sessionToken, err := h.service.AcceptInvite(c.Request.Context(), token, req.Name, req.Password, ip, ua)
+	if err != nil {
+		if errors.Is(err, ErrInviteNotFound) {
+			httpx.Error(c, http.StatusNotFound, httpx.ErrCodeNotFound,
+				"Undangan tidak ditemukan atau telah kedaluwarsa.",
+				"Invite not found or has expired.",
+				nil,
+			)
+			return
+		}
+		if errors.Is(err, ErrPasswordTooShort) {
+			httpx.Error(c, http.StatusBadRequest, httpx.ErrCodeValidationFailed,
+				"Kata sandi akun baru minimal 10 karakter.",
+				"New user password must be at least 10 characters.",
+				nil,
+			)
+			return
+		}
+
+		httpx.Error(c, http.StatusInternalServerError, httpx.ErrCodeInternal,
+			"Gagal menerima undangan.",
+			"Failed to accept invite.",
+			nil,
+		)
+		return
+	}
+
+	c.SetCookie(SessionCookieName, sessionToken, 30*24*3600, "/", "", false, true)
+
+	httpx.Ok(c, gin.H{
+		"user":        user,
+		"org":         org,
+		"role":        role,
+		"permissions": PermissionsForRole(user.StaffRole, role),
+		"token":       sessionToken,
+	}, nil)
+}
+
+// --- Organization Endpoints ---
+
+func (h *Handler) GetCurrentOrg(c *gin.Context) {
+	orgVal, exists := c.Get(ContextKeyOrg)
+	if !exists {
+		httpx.Error(c, http.StatusNotFound, httpx.ErrCodeNotFound, "Organisasi tidak ditemukan.", "Organization not found.", nil)
+		return
+	}
+	httpx.Ok(c, orgVal, nil)
+}
+
+type updateOrgRequest struct {
+	Name string `json:"name" binding:"required"`
+}
+
+func (h *Handler) UpdateCurrentOrg(c *gin.Context) {
+	var req updateOrgRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		httpx.Error(c, http.StatusBadRequest, httpx.ErrCodeValidationFailed, "Nama usaha wajib diisi.", "Business name is required.", nil)
+		return
+	}
+
+	orgID := c.GetString(ContextKeyOrgID)
+	userID := c.GetString(ContextKeyUserID)
+	ip := c.ClientIP()
+	ua := c.Request.UserAgent()
+
+	org, err := h.service.UpdateCurrentOrg(c.Request.Context(), orgID, userID, req.Name, ip, ua)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			httpx.Error(c, http.StatusNotFound, httpx.ErrCodeNotFound, "Organisasi tidak ditemukan.", "Organization not found.", nil)
+			return
+		}
+		httpx.Error(c, http.StatusInternalServerError, httpx.ErrCodeInternal, "Gagal memperbarui organisasi.", "Failed to update organization.", nil)
+		return
+	}
+
+	httpx.Ok(c, org, nil)
+}
+
+// --- Team Endpoints ---
+
+func (h *Handler) ListTeamMembers(c *gin.Context) {
+	orgID := c.GetString(ContextKeyOrgID)
+	members, invites, err := h.service.ListTeam(c.Request.Context(), orgID)
+	if err != nil {
+		httpx.Error(c, http.StatusInternalServerError, httpx.ErrCodeInternal, "Gagal memuat tim.", "Failed to load team.", nil)
+		return
+	}
+
+	httpx.Ok(c, gin.H{
+		"members": members,
+		"invites": invites,
+	}, nil)
+}
+
+type inviteTeamRequest struct {
+	Email string `json:"email" binding:"required,email"`
+	Role  string `json:"role" binding:"required"`
+}
+
+func (h *Handler) InviteTeamMember(c *gin.Context) {
+	var req inviteTeamRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		httpx.Error(c, http.StatusBadRequest, httpx.ErrCodeValidationFailed, "Email dan peran wajib diisi dengan benar.", "Valid email and role are required.", nil)
+		return
+	}
+
+	if req.Role != RoleClientOwner && req.Role != RoleClientMember {
+		httpx.Error(c, http.StatusBadRequest, httpx.ErrCodeValidationFailed, "Peran harus client_owner atau client_member.", "Role must be client_owner or client_member.", nil)
+		return
+	}
+
+	orgID := c.GetString(ContextKeyOrgID)
+	userID := c.GetString(ContextKeyUserID)
+	ip := c.ClientIP()
+	ua := c.Request.UserAgent()
+
+	baseURL := c.Request.Header.Get("Origin")
+	if baseURL == "" {
+		baseURL = "http://localhost:5174"
+	}
+	inviteBaseURL := baseURL + "/auth/invite"
+
+	invite, err := h.service.InviteTeamMember(c.Request.Context(), orgID, userID, req.Email, req.Role, inviteBaseURL, ip, ua)
+	if err != nil {
+		httpx.Error(c, http.StatusInternalServerError, httpx.ErrCodeInternal, "Gagal membuat undangan tim.", "Failed to create team invite.", nil)
+		return
+	}
+
+	httpx.Ok(c, invite, nil)
+}
+
+func (h *Handler) DeleteTeamInvite(c *gin.Context) {
+	inviteID := c.Param("id")
+	orgID := c.GetString(ContextKeyOrgID)
+	userID := c.GetString(ContextKeyUserID)
+	ip := c.ClientIP()
+	ua := c.Request.UserAgent()
+
+	if err := h.service.DeleteInvite(c.Request.Context(), orgID, userID, inviteID, ip, ua); err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			httpx.Error(c, http.StatusNotFound, httpx.ErrCodeNotFound, "Undangan tidak ditemukan.", "Invite not found.", nil)
+			return
+		}
+		httpx.Error(c, http.StatusInternalServerError, httpx.ErrCodeInternal, "Gagal membatalkan undangan.", "Failed to cancel invite.", nil)
+		return
+	}
+
+	httpx.Ok(c, gin.H{"message": "Undangan berhasil dibatalkan."}, nil)
+}
+
+type updateMemberRoleRequest struct {
+	Role string `json:"role" binding:"required"`
+}
+
+func (h *Handler) UpdateMemberRole(c *gin.Context) {
+	memberID := c.Param("id")
+	var req updateMemberRoleRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		httpx.Error(c, http.StatusBadRequest, httpx.ErrCodeValidationFailed, "Peran baru wajib diisi.", "New role is required.", nil)
+		return
+	}
+
+	orgID := c.GetString(ContextKeyOrgID)
+	userID := c.GetString(ContextKeyUserID)
+	ip := c.ClientIP()
+	ua := c.Request.UserAgent()
+
+	if err := h.service.UpdateMemberRole(c.Request.Context(), orgID, userID, memberID, req.Role, ip, ua); err != nil {
+		if errors.Is(err, ErrLastOwnerCannotBeDemoted) {
+			httpx.Error(c, http.StatusConflict, httpx.ErrCodeConflict,
+				"Organisasi wajib memiliki minimal satu pemilik.",
+				"Organization must have at least one owner.",
+				nil,
+			)
+			return
+		}
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			httpx.Error(c, http.StatusNotFound, httpx.ErrCodeNotFound, "Anggota tidak ditemukan.", "Member not found.", nil)
+			return
+		}
+		httpx.Error(c, http.StatusInternalServerError, httpx.ErrCodeInternal, "Gagal memperbarui peran anggota.", "Failed to update member role.", nil)
+		return
+	}
+
+	httpx.Ok(c, gin.H{"message": "Peran anggota berhasil diperbarui."}, nil)
+}
+
+func (h *Handler) DeleteTeamMember(c *gin.Context) {
+	memberID := c.Param("id")
+	orgID := c.GetString(ContextKeyOrgID)
+	userID := c.GetString(ContextKeyUserID)
+	ip := c.ClientIP()
+	ua := c.Request.UserAgent()
+
+	if err := h.service.DeleteMember(c.Request.Context(), orgID, userID, memberID, ip, ua); err != nil {
+		if errors.Is(err, ErrLastOwnerCannotBeRemoved) {
+			httpx.Error(c, http.StatusConflict, httpx.ErrCodeConflict,
+				"Pemilik terakhir tidak dapat dihapus dari organisasi.",
+				"Last owner cannot be removed from organization.",
+				nil,
+			)
+			return
+		}
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			httpx.Error(c, http.StatusNotFound, httpx.ErrCodeNotFound, "Anggota tidak ditemukan.", "Member not found.", nil)
+			return
+		}
+		httpx.Error(c, http.StatusInternalServerError, httpx.ErrCodeInternal, "Gagal menghapus anggota.", "Failed to remove member.", nil)
+		return
+	}
+
+	httpx.Ok(c, gin.H{"message": "Anggota berhasil dihapus dari organisasi."}, nil)
+}
+
+// --- Staff Endpoints ---
+
+func (h *Handler) StaffListOrgs(c *gin.Context) {
+	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+	perPage, _ := strconv.Atoi(c.DefaultQuery("per_page", "20"))
+	q := c.Query("q")
+
+	if page < 1 {
+		page = 1
+	}
+	if perPage < 1 || perPage > 100 {
+		perPage = 20
+	}
+
+	orgs, total, err := h.service.ListOrgs(c.Request.Context(), page, perPage, q)
+	if err != nil {
+		httpx.Error(c, http.StatusInternalServerError, httpx.ErrCodeInternal, "Gagal memuat daftar organisasi.", "Failed to load organizations.", nil)
+		return
+	}
+
+	httpx.Ok(c, orgs, &httpx.Meta{
+		Page:    page,
+		PerPage: perPage,
+		Total:   total,
+	})
+}
+
+type staffCreateOrgRequest struct {
+	Name            string `json:"name" binding:"required"`
+	Slug            string `json:"slug" binding:"required"`
+	ActiveSlotLimit int    `json:"active_slot_limit"`
+}
+
+func (h *Handler) StaffCreateOrg(c *gin.Context) {
+	var req staffCreateOrgRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		httpx.Error(c, http.StatusBadRequest, httpx.ErrCodeValidationFailed, "Nama dan slug organisasi wajib diisi.", "Name and slug are required.", nil)
+		return
+	}
+
+	staffUserID := c.GetString(ContextKeyUserID)
+	ip := c.ClientIP()
+	ua := c.Request.UserAgent()
+
+	org, err := h.service.CreateOrg(c.Request.Context(), staffUserID, req.Name, req.Slug, req.ActiveSlotLimit, ip, ua)
+	if err != nil {
+		if strings.Contains(err.Error(), "duplicate") || strings.Contains(err.Error(), "unique") {
+			httpx.Error(c, http.StatusConflict, httpx.ErrCodeConflict, "Slug organisasi sudah digunakan.", "Organization slug is already in use.", nil)
+			return
+		}
+		httpx.Error(c, http.StatusInternalServerError, httpx.ErrCodeInternal, "Gagal membuat organisasi.", "Failed to create organization.", nil)
+		return
+	}
+
+	httpx.Ok(c, org, nil)
+}
+
+func (h *Handler) StaffGetOrg(c *gin.Context) {
+	id := c.Param("id")
+	org, err := h.service.GetOrg(c.Request.Context(), id)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			httpx.Error(c, http.StatusNotFound, httpx.ErrCodeNotFound, "Organisasi tidak ditemukan.", "Organization not found.", nil)
+			return
+		}
+		httpx.Error(c, http.StatusInternalServerError, httpx.ErrCodeInternal, "Gagal memuat organisasi.", "Failed to get organization.", nil)
+		return
+	}
+	httpx.Ok(c, org, nil)
+}
+
+type staffUpdateOrgRequest struct {
+	Name            *string `json:"name"`
+	Status          *string `json:"status"`
+	ActiveSlotLimit *int    `json:"active_slot_limit"`
+}
+
+func (h *Handler) StaffUpdateOrg(c *gin.Context) {
+	id := c.Param("id")
+	var req staffUpdateOrgRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		httpx.Error(c, http.StatusBadRequest, httpx.ErrCodeValidationFailed, "Format data tidak valid.", "Invalid request format.", nil)
+		return
+	}
+
+	staffUserID := c.GetString(ContextKeyUserID)
+	ip := c.ClientIP()
+	ua := c.Request.UserAgent()
+
+	org, err := h.service.UpdateOrg(c.Request.Context(), staffUserID, id, req.Name, req.Status, req.ActiveSlotLimit, ip, ua)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			httpx.Error(c, http.StatusNotFound, httpx.ErrCodeNotFound, "Organisasi tidak ditemukan.", "Organization not found.", nil)
+			return
+		}
+		httpx.Error(c, http.StatusInternalServerError, httpx.ErrCodeInternal, "Gagal memperbarui organisasi.", "Failed to update organization.", nil)
+		return
+	}
+
+	httpx.Ok(c, org, nil)
+}
+
+type staffInviteFirstOwnerRequest struct {
+	Email string `json:"email" binding:"required,email"`
+}
+
+func (h *Handler) StaffInviteFirstOwner(c *gin.Context) {
+	orgID := c.Param("id")
+	var req staffInviteFirstOwnerRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		httpx.Error(c, http.StatusBadRequest, httpx.ErrCodeValidationFailed, "Email pemilik pertama wajib diisi dengan benar.", "Valid email is required.", nil)
+		return
+	}
+
+	staffUserID := c.GetString(ContextKeyUserID)
+	ip := c.ClientIP()
+	ua := c.Request.UserAgent()
+
+	baseURL := c.Request.Header.Get("Origin")
+	if baseURL == "" {
+		baseURL = "http://localhost:5174"
+	}
+	inviteBaseURL := baseURL + "/auth/invite"
+
+	invite, err := h.service.InviteFirstOwner(c.Request.Context(), staffUserID, orgID, req.Email, inviteBaseURL, ip, ua)
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			httpx.Error(c, http.StatusNotFound, httpx.ErrCodeNotFound, "Organisasi tidak ditemukan.", "Organization not found.", nil)
+			return
+		}
+		httpx.Error(c, http.StatusInternalServerError, httpx.ErrCodeInternal, "Gagal membuat undangan pemilik.", "Failed to create owner invite.", nil)
+		return
+	}
+
+	httpx.Ok(c, invite, nil)
+}
+
+func (h *Handler) StaffListAuditLogs(c *gin.Context) {
+	page, _ := strconv.Atoi(c.DefaultQuery("page", "1"))
+	perPage, _ := strconv.Atoi(c.DefaultQuery("per_page", "20"))
+	var orgID *string
+	if o := c.Query("org_id"); o != "" {
+		orgID = &o
+	}
+
+	if page < 1 {
+		page = 1
+	}
+	if perPage < 1 || perPage > 100 {
+		perPage = 20
+	}
+
+	logs, total, err := h.service.ListAuditLogs(c.Request.Context(), orgID, page, perPage)
+	if err != nil {
+		httpx.Error(c, http.StatusInternalServerError, httpx.ErrCodeInternal, "Gagal memuat log audit.", "Failed to load audit logs.", nil)
+		return
+	}
+
+	httpx.Ok(c, logs, &httpx.Meta{
+		Page:    page,
+		PerPage: perPage,
+		Total:   total,
+	})
+}

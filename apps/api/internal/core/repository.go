@@ -1,0 +1,402 @@
+package core
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"gilabs.id/portal/api/internal/platform/db"
+	"gorm.io/gorm"
+)
+
+// Repository handles database interactions for the core system.
+type Repository struct {
+	db *gorm.DB
+}
+
+// NewRepository creates a new Repository.
+func NewRepository(db *gorm.DB) *Repository {
+	return &Repository{db: db}
+}
+
+// DB returns the underlying gorm.DB.
+func (r *Repository) DB() *gorm.DB {
+	return r.db
+}
+
+// --- Users ---
+
+func (r *Repository) FindUserByEmail(ctx context.Context, email string) (*User, error) {
+	var user User
+	email = strings.ToLower(strings.TrimSpace(email))
+	err := r.db.WithContext(ctx).Where("LOWER(email) = ?", email).First(&user).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("finding user by email: %w", err)
+	}
+	return &user, nil
+}
+
+func (r *Repository) FindUserByID(ctx context.Context, id string) (*User, error) {
+	var user User
+	err := r.db.WithContext(ctx).First(&user, "id = ?", id).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("finding user by id: %w", err)
+	}
+	return &user, nil
+}
+
+func (r *Repository) CreateUser(ctx context.Context, tx *gorm.DB, user *User) error {
+	user.Email = strings.ToLower(strings.TrimSpace(user.Email))
+	target := r.db
+	if tx != nil {
+		target = tx
+	}
+	return target.WithContext(ctx).Create(user).Error
+}
+
+func (r *Repository) UpdateUserPassword(ctx context.Context, tx *gorm.DB, userID, passwordHash string) error {
+	target := r.db
+	if tx != nil {
+		target = tx
+	}
+	return target.WithContext(ctx).Model(&User{}).Where("id = ?", userID).Update("password_hash", passwordHash).Error
+}
+
+func (r *Repository) UpdateUserName(ctx context.Context, userID, name string) error {
+	return r.db.WithContext(ctx).Model(&User{}).Where("id = ?", userID).Update("name", strings.TrimSpace(name)).Error
+}
+
+// --- Organizations ---
+
+func (r *Repository) FindOrgByID(ctx context.Context, id string) (*Organization, error) {
+	var org Organization
+	err := r.db.WithContext(ctx).First(&org, "id = ?", id).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("finding org by id: %w", err)
+	}
+	return &org, nil
+}
+
+func (r *Repository) FindOrgBySlug(ctx context.Context, slug string) (*Organization, error) {
+	var org Organization
+	err := r.db.WithContext(ctx).First(&org, "slug = ?", slug).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("finding org by slug: %w", err)
+	}
+	return &org, nil
+}
+
+func (r *Repository) CreateOrg(ctx context.Context, tx *gorm.DB, org *Organization) error {
+	target := r.db
+	if tx != nil {
+		target = tx
+	}
+	return target.WithContext(ctx).Create(org).Error
+}
+
+func (r *Repository) UpdateOrg(ctx context.Context, org *Organization) error {
+	return r.db.WithContext(ctx).Save(org).Error
+}
+
+func (r *Repository) ListOrgs(ctx context.Context, page, perPage int, q string) ([]Organization, int64, error) {
+	var orgs []Organization
+	var total int64
+
+	query := r.db.WithContext(ctx).Model(&Organization{})
+	if q != "" {
+		like := "%" + strings.ToLower(q) + "%"
+		query = query.Where("LOWER(name) LIKE ? OR LOWER(slug) LIKE ?", like, like)
+	}
+
+	if err := query.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+
+	offset := (page - 1) * perPage
+	err := query.Order("created_at DESC").Offset(offset).Limit(perPage).Find(&orgs).Error
+	return orgs, total, err
+}
+
+// --- Memberships ---
+
+func (r *Repository) FindMembershipsByUserID(ctx context.Context, userID string) ([]Membership, error) {
+	var memberships []Membership
+	err := r.db.WithContext(ctx).
+		Preload("Org").
+		Where("user_id = ?", userID).
+		Find(&memberships).Error
+	return memberships, err
+}
+
+func (r *Repository) FindMembership(ctx context.Context, orgID, userID string) (*Membership, error) {
+	var m Membership
+	err := r.db.WithContext(ctx).
+		Scopes(db.TenantScope(orgID)).
+		Preload("Org").
+		Preload("User").
+		Where("user_id = ?", userID).
+		First(&m).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return &m, nil
+}
+
+func (r *Repository) FindMembershipByID(ctx context.Context, orgID, membershipID string) (*Membership, error) {
+	var m Membership
+	err := r.db.WithContext(ctx).
+		Scopes(db.TenantScope(orgID)).
+		Preload("User").
+		First(&m, "id = ?", membershipID).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return &m, nil
+}
+
+func (r *Repository) ListMembers(ctx context.Context, orgID string) ([]Membership, error) {
+	var members []Membership
+	err := r.db.WithContext(ctx).
+		Scopes(db.TenantScope(orgID)).
+		Preload("User").
+		Order("created_at ASC").
+		Find(&members).Error
+	return members, err
+}
+
+func (r *Repository) CreateMembership(ctx context.Context, tx *gorm.DB, m *Membership) error {
+	target := r.db
+	if tx != nil {
+		target = tx
+	}
+	return target.WithContext(ctx).Create(m).Error
+}
+
+func (r *Repository) UpdateMembershipRole(ctx context.Context, orgID, membershipID, newRole string) error {
+	res := r.db.WithContext(ctx).
+		Model(&Membership{}).
+		Scopes(db.TenantScope(orgID)).
+		Where("id = ?", membershipID).
+		Update("role", newRole)
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return gorm.ErrRecordNotFound
+	}
+	return nil
+}
+
+func (r *Repository) DeleteMembership(ctx context.Context, orgID, membershipID string) error {
+	res := r.db.WithContext(ctx).
+		Scopes(db.TenantScope(orgID)).
+		Delete(&Membership{}, "id = ?", membershipID)
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return gorm.ErrRecordNotFound
+	}
+	return nil
+}
+
+func (r *Repository) CountOwners(ctx context.Context, orgID string) (int64, error) {
+	var count int64
+	err := r.db.WithContext(ctx).
+		Model(&Membership{}).
+		Scopes(db.TenantScope(orgID)).
+		Where("role = ?", RoleClientOwner).
+		Count(&count).Error
+	return count, err
+}
+
+// --- Sessions ---
+
+func (r *Repository) CreateSession(ctx context.Context, session *Session) error {
+	return r.db.WithContext(ctx).Create(session).Error
+}
+
+func (r *Repository) FindSessionByTokenHash(ctx context.Context, tokenHash string) (*Session, error) {
+	var session Session
+	err := r.db.WithContext(ctx).
+		Preload("User").
+		Where("token_hash = ?", tokenHash).
+		First(&session).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return &session, nil
+}
+
+func (r *Repository) UpdateSessionLastSeen(ctx context.Context, sessionID string) error {
+	return r.db.WithContext(ctx).
+		Model(&Session{}).
+		Where("id = ?", sessionID).
+		Update("last_seen_at", time.Now().UTC()).Error
+}
+
+func (r *Repository) DeleteSession(ctx context.Context, sessionID string) error {
+	return r.db.WithContext(ctx).Delete(&Session{}, "id = ?", sessionID).Error
+}
+
+func (r *Repository) RevokeAllUserSessions(ctx context.Context, userID string) error {
+	return r.db.WithContext(ctx).Where("user_id = ?", userID).Delete(&Session{}).Error
+}
+
+func (r *Repository) RevokeOtherUserSessions(ctx context.Context, userID, currentSessionID string) error {
+	return r.db.WithContext(ctx).Where("user_id = ? AND id != ?", userID, currentSessionID).Delete(&Session{}).Error
+}
+
+// --- Invites ---
+
+func (r *Repository) CreateInvite(ctx context.Context, tx *gorm.DB, invite *Invite) error {
+	target := r.db
+	if tx != nil {
+		target = tx
+	}
+	return target.WithContext(ctx).Create(invite).Error
+}
+
+func (r *Repository) FindInviteByTokenHash(ctx context.Context, tokenHash string) (*Invite, error) {
+	var invite Invite
+	err := r.db.WithContext(ctx).
+		Preload("Org").
+		Where("token_hash = ?", tokenHash).
+		First(&invite).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return &invite, nil
+}
+
+func (r *Repository) FindInviteByID(ctx context.Context, orgID, inviteID string) (*Invite, error) {
+	var invite Invite
+	err := r.db.WithContext(ctx).
+		Scopes(db.TenantScope(orgID)).
+		First(&invite, "id = ?", inviteID).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return &invite, nil
+}
+
+func (r *Repository) ListInvites(ctx context.Context, orgID string) ([]Invite, error) {
+	var invites []Invite
+	err := r.db.WithContext(ctx).
+		Scopes(db.TenantScope(orgID)).
+		Where("accepted_at IS NULL AND expires_at > ?", time.Now().UTC()).
+		Order("created_at DESC").
+		Find(&invites).Error
+	return invites, err
+}
+
+func (r *Repository) DeleteInvite(ctx context.Context, orgID, inviteID string) error {
+	res := r.db.WithContext(ctx).
+		Scopes(db.TenantScope(orgID)).
+		Delete(&Invite{}, "id = ?", inviteID)
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return gorm.ErrRecordNotFound
+	}
+	return nil
+}
+
+func (r *Repository) MarkInviteAccepted(ctx context.Context, tx *gorm.DB, inviteID string) error {
+	now := time.Now().UTC()
+	target := r.db
+	if tx != nil {
+		target = tx
+	}
+	return target.WithContext(ctx).
+		Model(&Invite{}).
+		Where("id = ?", inviteID).
+		Update("accepted_at", now).Error
+}
+
+// --- Password Resets ---
+
+func (r *Repository) CreatePasswordReset(ctx context.Context, tx *gorm.DB, pr *PasswordReset) error {
+	target := r.db
+	if tx != nil {
+		target = tx
+	}
+	return target.WithContext(ctx).Create(pr).Error
+}
+
+func (r *Repository) FindPasswordResetByTokenHash(ctx context.Context, tokenHash string) (*PasswordReset, error) {
+	var pr PasswordReset
+	err := r.db.WithContext(ctx).
+		Preload("User").
+		Where("token_hash = ?", tokenHash).
+		First(&pr).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return &pr, nil
+}
+
+func (r *Repository) MarkPasswordResetUsed(ctx context.Context, tx *gorm.DB, id string) error {
+	now := time.Now().UTC()
+	target := r.db
+	if tx != nil {
+		target = tx
+	}
+	return target.WithContext(ctx).
+		Model(&PasswordReset{}).
+		Where("id = ?", id).
+		Update("used_at", now).Error
+}
+
+// --- Audit Logs ---
+
+func (r *Repository) ListAuditLogs(ctx context.Context, orgID *string, page, perPage int) ([]AuditLog, int64, error) {
+	var logs []AuditLog
+	var total int64
+
+	query := r.db.WithContext(ctx).Model(&AuditLog{})
+	if orgID != nil && *orgID != "" {
+		query = query.Where("org_id = ?", *orgID)
+	}
+
+	if err := query.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+
+	offset := (page - 1) * perPage
+	err := query.Order("created_at DESC").Offset(offset).Limit(perPage).Find(&logs).Error
+	return logs, total, err
+}

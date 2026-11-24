@@ -1,15 +1,19 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"database/sql"
+	"flag"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
+	"gilabs.id/portal/api/internal/core"
 	"gilabs.id/portal/api/internal/modules"
 	"gilabs.id/portal/api/internal/platform/config"
 	"gilabs.id/portal/api/internal/platform/db"
@@ -52,11 +56,77 @@ func printUsage() {
 	fmt.Println("  serve         Start the HTTP API server")
 	fmt.Println("  migrate       Execute pending goose database migrations")
 	fmt.Println("  version       Print application version")
-	fmt.Println("  create-staff  Create initial staff account (skeleton)")
+	fmt.Println("  create-staff  Create or update staff account (--email, --name)")
 }
 
 func runCreateStaff(args []string) {
-	fmt.Println("create-staff skeleton: to be implemented in P2a")
+	fs := flag.NewFlagSet("create-staff", flag.ContinueOnError)
+	email := fs.String("email", "", "Staff email address (required)")
+	name := fs.String("name", "", "Staff full name (required)")
+	role := fs.String("role", core.StaffRoleAdmin, "Staff role (staff_admin or staff_engineer)")
+	dbURL := fs.String("database-url", "", "PostgreSQL connection URL (optional)")
+
+	if err := fs.Parse(args); err != nil {
+		fmt.Fprintf(os.Stderr, "Flags error: %v\n", err)
+		os.Exit(1)
+	}
+
+	if *email == "" || *name == "" {
+		fmt.Fprintln(os.Stderr, "Error: both --email and --name flags are required")
+		fs.Usage()
+		os.Exit(1)
+	}
+
+	// Read password from stdin
+	fmt.Print("Enter staff password (min 10 characters): ")
+	reader := bufio.NewReader(os.Stdin)
+	passBytes, _, err := reader.ReadLine()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Error reading password from stdin: %v\n", err)
+		os.Exit(1)
+	}
+	password := strings.TrimSpace(string(passBytes))
+	if len(password) < 10 {
+		fmt.Fprintln(os.Stderr, "Error: password must be at least 10 characters")
+		os.Exit(1)
+	}
+
+	cfg, err := config.Load(nil)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Config error: %v\n", err)
+		os.Exit(1)
+	}
+	if *dbURL != "" {
+		cfg.DatabaseURL = *dbURL
+	}
+
+	l := logger.New(cfg.Env)
+	gormDB, sqlDB, err := db.Connect(cfg.DatabaseURL, db.DefaultOptions())
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Database connection failed: %v\n", err)
+		os.Exit(1)
+	}
+	defer sqlDB.Close()
+
+	if err := core.Migrate(sqlDB); err != nil {
+		fmt.Fprintf(os.Stderr, "Core migration failed: %v\n", err)
+		os.Exit(1)
+	}
+
+	coreRepo := core.NewRepository(gormDB)
+	coreAudit := core.NewAuditRecorder(gormDB, l)
+	coreNumbering := core.NewNumberingService(gormDB)
+	coreOrgs := core.NewOrgsService(gormDB)
+	coreSvc := core.NewService(coreRepo, coreAudit, coreNumbering, coreOrgs, nil, nil)
+
+	ctx := context.Background()
+	user, err := coreSvc.CreateStaff(ctx, *email, *name, password, *role)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "Failed to create staff: %v\n", err)
+		os.Exit(1)
+	}
+
+	fmt.Printf("Staff user successfully created/updated: %s (%s, role: %s)\n", user.Name, user.Email, user.StaffRole)
 }
 
 func runMigrate(args []string) {
@@ -76,8 +146,16 @@ func runMigrate(args []string) {
 	}
 	defer sqlDB.Close()
 
+	// 1. Run core migrations first
+	if err := core.Migrate(sqlDB); err != nil {
+		l.Error("Core migration execution failed", slog.Any("error", err))
+		os.Exit(1)
+	}
+	l.Info("Core migrations applied successfully")
+
+	// 2. Run all module migrations
 	if err := migrator.RunAll(sqlDB, modules.GetAll()); err != nil {
-		l.Error("Migration execution failed", slog.Any("error", err))
+		l.Error("Module migration execution failed", slog.Any("error", err))
 		os.Exit(1)
 	}
 
@@ -111,7 +189,22 @@ func runServe(args []string) {
 	}
 	defer sqlDB.Close()
 
-	router := setupRouter(l, gormDB, sqlDB)
+	// Ensure core migrations are up
+	if err := core.Migrate(sqlDB); err != nil {
+		l.Error("Applying core migrations failed", slog.Any("error", err))
+		os.Exit(1)
+	}
+
+	coreRepo := core.NewRepository(gormDB)
+	coreAudit := core.NewAuditRecorder(gormDB, l)
+	coreNumbering := core.NewNumberingService(gormDB)
+	coreOrgs := core.NewOrgsService(gormDB)
+	mailer := core.NewLogMailer(l)
+	notifier := core.NewNotifier(mailer, l)
+	rateLimiter := core.NewRateLimiter(5, 15*time.Minute, 15*time.Minute)
+	coreSvc := core.NewService(coreRepo, coreAudit, coreNumbering, coreOrgs, notifier, rateLimiter)
+
+	router := setupRouter(l, gormDB, sqlDB, coreSvc)
 
 	addr := fmt.Sprintf(":%d", cfg.Port)
 	srv := &http.Server{
@@ -128,7 +221,7 @@ func runServe(args []string) {
 	}
 }
 
-func setupRouter(l *slog.Logger, gormDB *gorm.DB, sqlDB *sql.DB) *gin.Engine {
+func setupRouter(l *slog.Logger, gormDB *gorm.DB, sqlDB *sql.DB, coreSvc *core.Service) *gin.Engine {
 	r := gin.New()
 
 	// Global middlewares
@@ -168,6 +261,9 @@ func setupRouter(l *slog.Logger, gormDB *gorm.DB, sqlDB *sql.DB) *gin.Engine {
 				"database": "connected",
 			}, nil)
 		})
+
+		// Register core API routes
+		core.RegisterRoutes(v1, coreSvc)
 
 		// Register routes for all active modules
 		for _, m := range modules.GetAll() {

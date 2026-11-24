@@ -1,0 +1,785 @@
+package core
+
+import (
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/google/uuid"
+	"gorm.io/gorm"
+)
+
+var (
+	ErrInvalidCredentials       = errors.New("AUTH_INVALID_CREDENTIALS")
+	ErrOrgSuspended            = errors.New("AUTH_ORG_SUSPENDED")
+	ErrRateLimited             = errors.New("RATE_LIMITED")
+	ErrPasswordTooShort        = errors.New("PASSWORD_TOO_SHORT")
+	ErrLastOwnerCannotBeDemoted = errors.New("LAST_OWNER_CANNOT_BE_DEMOTED")
+	ErrLastOwnerCannotBeRemoved = errors.New("LAST_OWNER_CANNOT_BE_REMOVED")
+	ErrInvalidResetToken       = errors.New("INVALID_RESET_TOKEN")
+	ErrInviteNotFound          = errors.New("INVITE_NOT_FOUND")
+	ErrUserAlreadyExists       = errors.New("USER_ALREADY_EXISTS")
+)
+
+// Service provides high-level business logic for authentication, tenant, and team administration.
+type Service struct {
+	repo        *Repository
+	audit       *AuditRecorder
+	numbering   *NumberingService
+	orgs        *OrgsService
+	notifier    *Notifier
+	rateLimiter *RateLimiter
+}
+
+// NewService constructs a new core Service.
+func NewService(
+	repo *Repository,
+	audit *AuditRecorder,
+	numbering *NumberingService,
+	orgs *OrgsService,
+	notifier *Notifier,
+	rateLimiter *RateLimiter,
+) *Service {
+	return &Service{
+		repo:        repo,
+		audit:       audit,
+		numbering:   numbering,
+		orgs:        orgs,
+		notifier:    notifier,
+		rateLimiter: rateLimiter,
+	}
+}
+
+// Numbering returns the numbering service instance.
+func (s *Service) Numbering() *NumberingService {
+	return s.numbering
+}
+
+// Orgs returns the orgs service instance.
+func (s *Service) Orgs() *OrgsService {
+	return s.orgs
+}
+
+// Audit returns the audit recorder instance.
+func (s *Service) Audit() *AuditRecorder {
+	return s.audit
+}
+
+// GenerateRandomToken generates n bytes of cryptographically secure random bytes and returns hex string.
+func GenerateRandomToken(n int) (string, error) {
+	b := make([]byte, n)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	return hex.EncodeToString(b), nil
+}
+
+// HashToken computes the SHA-256 hex string of a raw token.
+func HashToken(rawToken string) string {
+	sum := sha256.Sum256([]byte(rawToken))
+	return hex.EncodeToString(sum[:])
+}
+
+// --- Authentication ---
+
+// Login authenticates a user and returns a new session.
+func (s *Service) Login(ctx context.Context, email, password, ip, ua string) (*User, *Organization, string, string, error) {
+	email = strings.ToLower(strings.TrimSpace(email))
+
+	// Check rate limiter by IP and by Email
+	if locked, _ := s.rateLimiter.IsLocked("ip:" + ip); locked {
+		return nil, nil, "", "", ErrRateLimited
+	}
+	if locked, _ := s.rateLimiter.IsLocked("email:" + email); locked {
+		return nil, nil, "", "", ErrRateLimited
+	}
+
+	user, err := s.repo.FindUserByEmail(ctx, email)
+	if err != nil {
+		return nil, nil, "", "", err
+	}
+
+	if user == nil {
+		s.rateLimiter.RecordFailure("ip:" + ip)
+		s.rateLimiter.RecordFailure("email:" + email)
+		return nil, nil, "", "", ErrInvalidCredentials
+	}
+
+	valid, err := VerifyPassword(password, user.PasswordHash)
+	if err != nil || !valid {
+		s.rateLimiter.RecordFailure("ip:" + ip)
+		s.rateLimiter.RecordFailure("email:" + email)
+		return nil, nil, "", "", ErrInvalidCredentials
+	}
+
+	// Login successful: reset rate limiter
+	s.rateLimiter.RecordSuccess("ip:" + ip)
+	s.rateLimiter.RecordSuccess("email:" + email)
+
+	// Determine organization and membership
+	var primaryOrg *Organization
+	var clientRole string
+
+	if user.StaffRole == "" {
+		memberships, err := s.repo.FindMembershipsByUserID(ctx, user.ID)
+		if err != nil {
+			return nil, nil, "", "", err
+		}
+
+		if len(memberships) > 0 {
+			// Find first active org
+			var activeMembership *Membership
+			allSuspended := true
+
+			for _, m := range memberships {
+				if m.Org != nil {
+					if m.Org.Status == OrgStatusActive {
+						activeMembership = &m
+						allSuspended = false
+						break
+					}
+				}
+			}
+
+			if allSuspended {
+				return nil, nil, "", "", ErrOrgSuspended
+			}
+
+			if activeMembership != nil {
+				primaryOrg = activeMembership.Org
+				clientRole = activeMembership.Role
+			}
+		}
+	}
+
+	// Create new session (token 32 bytes)
+	rawToken, err := GenerateRandomToken(32)
+	if err != nil {
+		return nil, nil, "", "", fmt.Errorf("generating session token: %w", err)
+	}
+
+	sessionID, _ := uuid.NewV7()
+	now := time.Now().UTC()
+	session := Session{
+		ID:         sessionID.String(),
+		UserID:     user.ID,
+		TokenHash:  HashToken(rawToken),
+		IPAddress:  ip,
+		UserAgent:  ua,
+		ExpiresAt:  now.Add(30 * 24 * time.Hour), // 30 days absolute
+		LastSeenAt: now,
+		CreatedAt:  now,
+	}
+
+	if err := s.repo.CreateSession(ctx, &session); err != nil {
+		return nil, nil, "", "", fmt.Errorf("creating session: %w", err)
+	}
+
+	var orgID *string
+	if primaryOrg != nil {
+		orgID = &primaryOrg.ID
+	}
+	_ = s.audit.Log(ctx, nil, orgID, &user.ID, "AUTH_LOGIN", "session", session.ID, nil, ip, ua)
+
+	return user, primaryOrg, clientRole, rawToken, nil
+}
+
+// Logout terminates the current session.
+func (s *Service) Logout(ctx context.Context, sessionID, userID string, orgID *string, ip, ua string) error {
+	if err := s.repo.DeleteSession(ctx, sessionID); err != nil {
+		return err
+	}
+	_ = s.audit.Log(ctx, nil, orgID, &userID, "AUTH_LOGOUT", "session", sessionID, nil, ip, ua)
+	return nil
+}
+
+// AuthenticateToken verifies a session token, enforces 30-day absolute & 7-day idle timeout, and touches last_seen.
+func (s *Service) AuthenticateToken(ctx context.Context, rawToken string) (*Session, *User, *Organization, string, error) {
+	tokenHash := HashToken(rawToken)
+	session, err := s.repo.FindSessionByTokenHash(ctx, tokenHash)
+	if err != nil || session == nil {
+		return nil, nil, nil, "", ErrInvalidCredentials
+	}
+
+	now := time.Now().UTC()
+	// Absolute expiration (30 days)
+	if now.After(session.ExpiresAt) {
+		_ = s.repo.DeleteSession(ctx, session.ID)
+		return nil, nil, nil, "", ErrInvalidCredentials
+	}
+
+	// Idle timeout (7 days)
+	if now.Sub(session.LastSeenAt) > 7*24*time.Hour {
+		_ = s.repo.DeleteSession(ctx, session.ID)
+		return nil, nil, nil, "", ErrInvalidCredentials
+	}
+
+	user := session.User
+	if user == nil {
+		user, err = s.repo.FindUserByID(ctx, session.UserID)
+		if err != nil || user == nil {
+			return nil, nil, nil, "", ErrInvalidCredentials
+		}
+	}
+
+	// Determine organization and role
+	var primaryOrg *Organization
+	var clientRole string
+
+	if user.StaffRole == "" {
+		memberships, err := s.repo.FindMembershipsByUserID(ctx, user.ID)
+		if err != nil {
+			return nil, nil, nil, "", err
+		}
+
+		if len(memberships) > 0 {
+			var activeMembership *Membership
+			allSuspended := true
+
+			for _, m := range memberships {
+				if m.Org != nil {
+					if m.Org.Status == OrgStatusActive {
+						activeMembership = &m
+						allSuspended = false
+						break
+					}
+				}
+			}
+
+			if allSuspended {
+				return nil, nil, nil, "", ErrOrgSuspended
+			}
+
+			if activeMembership != nil {
+				primaryOrg = activeMembership.Org
+				clientRole = activeMembership.Role
+			}
+		}
+	}
+
+	// Update last_seen_at if more than 2 minutes since last update
+	if now.Sub(session.LastSeenAt) > 2*time.Minute {
+		_ = s.repo.UpdateSessionLastSeen(ctx, session.ID)
+	}
+
+	return session, user, primaryOrg, clientRole, nil
+}
+
+// ForgotPassword initiates a password reset flow without leaking email existence.
+func (s *Service) ForgotPassword(ctx context.Context, email, resetBaseURL, ip, ua string) error {
+	email = strings.ToLower(strings.TrimSpace(email))
+
+	// Check rate limiter
+	if locked, _ := s.rateLimiter.IsLocked("ip:" + ip); locked {
+		return ErrRateLimited
+	}
+
+	user, err := s.repo.FindUserByEmail(ctx, email)
+	if err != nil {
+		return err
+	}
+
+	if user != nil {
+		rawToken, err := GenerateRandomToken(32)
+		if err != nil {
+			return err
+		}
+
+		resetID, _ := uuid.NewV7()
+		now := time.Now().UTC()
+		pr := PasswordReset{
+			ID:        resetID.String(),
+			UserID:    user.ID,
+			TokenHash: HashToken(rawToken),
+			ExpiresAt: now.Add(1 * time.Hour), // 1 hour validity
+			CreatedAt: now,
+		}
+
+		if err := s.repo.CreatePasswordReset(ctx, nil, &pr); err != nil {
+			return err
+		}
+
+		resetURL := fmt.Sprintf("%s?token=%s", resetBaseURL, rawToken)
+		s.notifier.SendPasswordReset(ctx, user.Email, user.Name, resetURL)
+		_ = s.audit.Log(ctx, nil, nil, &user.ID, "AUTH_PASSWORD_FORGOT", "user", user.ID, nil, ip, ua)
+	}
+
+	return nil
+}
+
+// ResetPassword completes a password reset using a reset token, revoking all sessions.
+func (s *Service) ResetPassword(ctx context.Context, rawToken, newPassword, ip, ua string) error {
+	if len(newPassword) < 10 {
+		return ErrPasswordTooShort
+	}
+
+	tokenHash := HashToken(rawToken)
+	pr, err := s.repo.FindPasswordResetByTokenHash(ctx, tokenHash)
+	if err != nil || pr == nil {
+		return ErrInvalidResetToken
+	}
+
+	if pr.UsedAt != nil || time.Now().UTC().After(pr.ExpiresAt) {
+		return ErrInvalidResetToken
+	}
+
+	hash, err := HashPassword(newPassword)
+	if err != nil {
+		return fmt.Errorf("hashing password: %w", err)
+	}
+
+	tx := s.repo.DB().Begin()
+	defer tx.Rollback()
+
+	if err := s.repo.UpdateUserPassword(ctx, tx, pr.UserID, hash); err != nil {
+		return err
+	}
+
+	if err := s.repo.MarkPasswordResetUsed(ctx, tx, pr.ID); err != nil {
+		return err
+	}
+
+	// Revoke all existing sessions
+	if err := s.repo.RevokeAllUserSessions(ctx, pr.UserID); err != nil {
+		return err
+	}
+
+	if err := tx.Commit().Error; err != nil {
+		return err
+	}
+
+	_ = s.audit.Log(ctx, nil, nil, &pr.UserID, "AUTH_PASSWORD_RESET", "user", pr.UserID, nil, ip, ua)
+	return nil
+}
+
+// ChangePassword changes the current user's password, revoking other sessions.
+func (s *Service) ChangePassword(ctx context.Context, userID, currentSessionID, currentPassword, newPassword, ip, ua string) error {
+	if len(newPassword) < 10 {
+		return ErrPasswordTooShort
+	}
+
+	user, err := s.repo.FindUserByID(ctx, userID)
+	if err != nil || user == nil {
+		return ErrInvalidCredentials
+	}
+
+	valid, err := VerifyPassword(currentPassword, user.PasswordHash)
+	if err != nil || !valid {
+		return ErrInvalidCredentials
+	}
+
+	hash, err := HashPassword(newPassword)
+	if err != nil {
+		return fmt.Errorf("hashing new password: %w", err)
+	}
+
+	tx := s.repo.DB().Begin()
+	defer tx.Rollback()
+
+	if err := s.repo.UpdateUserPassword(ctx, tx, user.ID, hash); err != nil {
+		return err
+	}
+
+	// Revoke all OTHER sessions
+	if err := s.repo.RevokeOtherUserSessions(ctx, user.ID, currentSessionID); err != nil {
+		return err
+	}
+
+	if err := tx.Commit().Error; err != nil {
+		return err
+	}
+
+	_ = s.audit.Log(ctx, nil, nil, &user.ID, "AUTH_PASSWORD_CHANGE", "user", user.ID, nil, ip, ua)
+	return nil
+}
+
+// --- Invites ---
+
+// PreviewInvite returns preview information for an invitation token.
+func (s *Service) PreviewInvite(ctx context.Context, rawToken string) (*Invite, error) {
+	tokenHash := HashToken(rawToken)
+	invite, err := s.repo.FindInviteByTokenHash(ctx, tokenHash)
+	if err != nil || invite == nil {
+		return nil, ErrInviteNotFound
+	}
+
+	if invite.AcceptedAt != nil || time.Now().UTC().After(invite.ExpiresAt) {
+		return nil, ErrInviteNotFound
+	}
+
+	return invite, nil
+}
+
+// AcceptInvite accepts an invitation, creating a new user or linking an existing user, and creates a session.
+func (s *Service) AcceptInvite(ctx context.Context, rawToken, name, password, ip, ua string) (*User, *Organization, string, string, error) {
+	invite, err := s.PreviewInvite(ctx, rawToken)
+	if err != nil {
+		return nil, nil, "", "", err
+	}
+
+	tx := s.repo.DB().Begin()
+	defer tx.Rollback()
+
+	user, err := s.repo.FindUserByEmail(ctx, invite.Email)
+	if err != nil {
+		return nil, nil, "", "", err
+	}
+
+	if user == nil {
+		if len(password) < 10 {
+			return nil, nil, "", "", ErrPasswordTooShort
+		}
+		hash, err := HashPassword(password)
+		if err != nil {
+			return nil, nil, "", "", err
+		}
+
+		userID, _ := uuid.NewV7()
+		now := time.Now().UTC()
+		user = &User{
+			ID:           userID.String(),
+			Email:        invite.Email,
+			Name:         strings.TrimSpace(name),
+			PasswordHash: hash,
+			StaffRole:    "",
+			CreatedAt:    now,
+			UpdatedAt:    now,
+		}
+		if err := s.repo.CreateUser(ctx, tx, user); err != nil {
+			return nil, nil, "", "", err
+		}
+	}
+
+	// Create membership if not already existing
+	existingM, err := s.repo.FindMembership(ctx, invite.OrgID, user.ID)
+	if err != nil {
+		return nil, nil, "", "", err
+	}
+
+	if existingM == nil {
+		mID, _ := uuid.NewV7()
+		now := time.Now().UTC()
+		newM := Membership{
+			ID:        mID.String(),
+			UserID:    user.ID,
+			OrgID:     invite.OrgID,
+			Role:      invite.Role,
+			CreatedAt: now,
+			UpdatedAt: now,
+		}
+		if err := s.repo.CreateMembership(ctx, tx, &newM); err != nil {
+			return nil, nil, "", "", err
+		}
+	}
+
+	if err := s.repo.MarkInviteAccepted(ctx, tx, invite.ID); err != nil {
+		return nil, nil, "", "", err
+	}
+
+	// Create a new session
+	rawSessionToken, err := GenerateRandomToken(32)
+	if err != nil {
+		return nil, nil, "", "", err
+	}
+
+	sessionID, _ := uuid.NewV7()
+	now := time.Now().UTC()
+	session := Session{
+		ID:         sessionID.String(),
+		UserID:     user.ID,
+		TokenHash:  HashToken(rawSessionToken),
+		IPAddress:  ip,
+		UserAgent:  ua,
+		ExpiresAt:  now.Add(30 * 24 * time.Hour),
+		LastSeenAt: now,
+		CreatedAt:  now,
+	}
+	if err := tx.Create(&session).Error; err != nil {
+		return nil, nil, "", "", err
+	}
+
+	if err := tx.Commit().Error; err != nil {
+		return nil, nil, "", "", err
+	}
+
+	_ = s.audit.Log(ctx, nil, &invite.OrgID, &user.ID, "INVITE_ACCEPTED", "invite", invite.ID, nil, ip, ua)
+
+	return user, invite.Org, invite.Role, rawSessionToken, nil
+}
+
+// --- Organizations & Team ---
+
+// UpdateCurrentOrg updates current organization details (e.g. name).
+func (s *Service) UpdateCurrentOrg(ctx context.Context, orgID, userID, newName, ip, ua string) (*Organization, error) {
+	org, err := s.repo.FindOrgByID(ctx, orgID)
+	if err != nil || org == nil {
+		return nil, gorm.ErrRecordNotFound
+	}
+
+	org.Name = strings.TrimSpace(newName)
+	org.UpdatedAt = time.Now().UTC()
+	if err := s.repo.UpdateOrg(ctx, org); err != nil {
+		return nil, err
+	}
+
+	_ = s.audit.Log(ctx, nil, &orgID, &userID, "ORG_UPDATE", "org", org.ID, map[string]string{"name": org.Name}, ip, ua)
+	return org, nil
+}
+
+// ListTeam returns all members and active invites for an organization.
+func (s *Service) ListTeam(ctx context.Context, orgID string) ([]Membership, []Invite, error) {
+	members, err := s.repo.ListMembers(ctx, orgID)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	invites, err := s.repo.ListInvites(ctx, orgID)
+	if err != nil {
+		return nil, nil, err
+	}
+
+	return members, invites, nil
+}
+
+// InviteTeamMember creates an invite to an organization and dispatches an email.
+func (s *Service) InviteTeamMember(ctx context.Context, orgID, invitedByUserID, email, role, inviteURLBase, ip, ua string) (*Invite, error) {
+	email = strings.ToLower(strings.TrimSpace(email))
+	if role != RoleClientOwner && role != RoleClientMember {
+		return nil, fmt.Errorf("invalid role: %s", role)
+	}
+
+	org, err := s.repo.FindOrgByID(ctx, orgID)
+	if err != nil || org == nil {
+		return nil, gorm.ErrRecordNotFound
+	}
+
+	rawToken, err := GenerateRandomToken(32)
+	if err != nil {
+		return nil, err
+	}
+
+	inviteID, _ := uuid.NewV7()
+	now := time.Now().UTC()
+	invite := Invite{
+		ID:        inviteID.String(),
+		OrgID:     orgID,
+		Email:     email,
+		Role:      role,
+		TokenHash: HashToken(rawToken),
+		InvitedBy: invitedByUserID,
+		ExpiresAt: now.Add(7 * 24 * time.Hour), // 7 days
+		CreatedAt: now,
+		Org:       org,
+	}
+
+	if err := s.repo.CreateInvite(ctx, nil, &invite); err != nil {
+		return nil, err
+	}
+
+	inviteURL := fmt.Sprintf("%s?token=%s", inviteURLBase, rawToken)
+	s.notifier.SendInvite(ctx, email, org.Name, role, inviteURL)
+
+	_ = s.audit.Log(ctx, nil, &orgID, &invitedByUserID, "TEAM_INVITE_CREATED", "invite", invite.ID, map[string]string{"email": email, "role": role}, ip, ua)
+	return &invite, nil
+}
+
+// DeleteInvite removes an invitation.
+func (s *Service) DeleteInvite(ctx context.Context, orgID, userID, inviteID, ip, ua string) error {
+	if err := s.repo.DeleteInvite(ctx, orgID, inviteID); err != nil {
+		return err
+	}
+	_ = s.audit.Log(ctx, nil, &orgID, &userID, "TEAM_INVITE_DELETED", "invite", inviteID, nil, ip, ua)
+	return nil
+}
+
+// UpdateMemberRole updates a member's role with last-owner protection.
+func (s *Service) UpdateMemberRole(ctx context.Context, orgID, userID, membershipID, newRole, ip, ua string) error {
+	if newRole != RoleClientOwner && newRole != RoleClientMember {
+		return fmt.Errorf("invalid role: %s", newRole)
+	}
+
+	m, err := s.repo.FindMembershipByID(ctx, orgID, membershipID)
+	if err != nil || m == nil {
+		return gorm.ErrRecordNotFound
+	}
+
+	// Last-owner protection
+	if m.Role == RoleClientOwner && newRole == RoleClientMember {
+		ownersCount, err := s.repo.CountOwners(ctx, orgID)
+		if err != nil {
+			return err
+		}
+		if ownersCount <= 1 {
+			return ErrLastOwnerCannotBeDemoted
+		}
+	}
+
+	if err := s.repo.UpdateMembershipRole(ctx, orgID, membershipID, newRole); err != nil {
+		return err
+	}
+
+	_ = s.audit.Log(ctx, nil, &orgID, &userID, "TEAM_ROLE_CHANGED", "membership", membershipID, map[string]string{"new_role": newRole}, ip, ua)
+	return nil
+}
+
+// DeleteMember removes a member from the organization with last-owner protection.
+func (s *Service) DeleteMember(ctx context.Context, orgID, userID, membershipID, ip, ua string) error {
+	m, err := s.repo.FindMembershipByID(ctx, orgID, membershipID)
+	if err != nil || m == nil {
+		return gorm.ErrRecordNotFound
+	}
+
+	// Last-owner protection
+	if m.Role == RoleClientOwner {
+		ownersCount, err := s.repo.CountOwners(ctx, orgID)
+		if err != nil {
+			return err
+		}
+		if ownersCount <= 1 {
+			return ErrLastOwnerCannotBeRemoved
+		}
+	}
+
+	if err := s.repo.DeleteMembership(ctx, orgID, membershipID); err != nil {
+		return err
+	}
+
+	_ = s.audit.Log(ctx, nil, &orgID, &userID, "TEAM_MEMBER_REMOVED", "membership", membershipID, nil, ip, ua)
+	return nil
+}
+
+// --- Staff Services ---
+
+// ListOrgs lists organizations with optional search query and pagination.
+func (s *Service) ListOrgs(ctx context.Context, page, perPage int, q string) ([]Organization, int64, error) {
+	return s.repo.ListOrgs(ctx, page, perPage, q)
+}
+
+// CreateOrg creates a new client organization.
+func (s *Service) CreateOrg(ctx context.Context, staffUserID, name, slug string, slotLimit int, ip, ua string) (*Organization, error) {
+	if slotLimit < 1 {
+		slotLimit = 1
+	}
+
+	id, _ := uuid.NewV7()
+	now := time.Now().UTC()
+	org := Organization{
+		ID:              id.String(),
+		Name:            strings.TrimSpace(name),
+		Slug:            strings.ToLower(strings.TrimSpace(slug)),
+		Status:          OrgStatusActive,
+		ActiveSlotLimit: slotLimit,
+		CreatedAt:       now,
+		UpdatedAt:       now,
+	}
+
+	if err := s.repo.CreateOrg(ctx, nil, &org); err != nil {
+		return nil, err
+	}
+
+	_ = s.audit.Log(ctx, nil, &org.ID, &staffUserID, "STAFF_ORG_CREATE", "org", org.ID, map[string]any{"slug": org.Slug, "active_slot_limit": org.ActiveSlotLimit}, ip, ua)
+	return &org, nil
+}
+
+// GetOrg retrieves an organization by ID.
+func (s *Service) GetOrg(ctx context.Context, id string) (*Organization, error) {
+	org, err := s.repo.FindOrgByID(ctx, id)
+	if err != nil || org == nil {
+		return nil, gorm.ErrRecordNotFound
+	}
+	return org, nil
+}
+
+// UpdateOrg updates an organization's metadata or status.
+func (s *Service) UpdateOrg(ctx context.Context, staffUserID, id string, name, status *string, slotLimit *int, ip, ua string) (*Organization, error) {
+	org, err := s.repo.FindOrgByID(ctx, id)
+	if err != nil || org == nil {
+		return nil, gorm.ErrRecordNotFound
+	}
+
+	changes := make(map[string]any)
+	if name != nil && *name != "" {
+		org.Name = strings.TrimSpace(*name)
+		changes["name"] = org.Name
+	}
+	if status != nil && (*status == OrgStatusActive || *status == OrgStatusSuspended) {
+		org.Status = *status
+		changes["status"] = org.Status
+	}
+	if slotLimit != nil && *slotLimit >= 1 {
+		org.ActiveSlotLimit = *slotLimit
+		changes["active_slot_limit"] = org.ActiveSlotLimit
+	}
+
+	org.UpdatedAt = time.Now().UTC()
+	if err := s.repo.UpdateOrg(ctx, org); err != nil {
+		return nil, err
+	}
+
+	_ = s.audit.Log(ctx, nil, &org.ID, &staffUserID, "STAFF_ORG_UPDATE", "org", org.ID, changes, ip, ua)
+	return org, nil
+}
+
+// InviteFirstOwner invites the first client owner to an organization.
+func (s *Service) InviteFirstOwner(ctx context.Context, staffUserID, orgID, email, inviteURLBase, ip, ua string) (*Invite, error) {
+	return s.InviteTeamMember(ctx, orgID, staffUserID, email, RoleClientOwner, inviteURLBase, ip, ua)
+}
+
+// ListAuditLogs lists audit logs for staff inspection.
+func (s *Service) ListAuditLogs(ctx context.Context, orgID *string, page, perPage int) ([]AuditLog, int64, error) {
+	return s.repo.ListAuditLogs(ctx, orgID, page, perPage)
+}
+
+// CreateStaff creates or updates a staff user (used by CLI create-staff). Idempotent.
+func (s *Service) CreateStaff(ctx context.Context, email, name, password, staffRole string) (*User, error) {
+	if len(password) < 10 {
+		return nil, ErrPasswordTooShort
+	}
+	if staffRole != StaffRoleAdmin && staffRole != StaffRoleEngineer {
+		staffRole = StaffRoleAdmin
+	}
+
+	email = strings.ToLower(strings.TrimSpace(email))
+	hash, err := HashPassword(password)
+	if err != nil {
+		return nil, err
+	}
+
+	user, err := s.repo.FindUserByEmail(ctx, email)
+	if err != nil {
+		return nil, err
+	}
+
+	now := time.Now().UTC()
+	if user == nil {
+		id, _ := uuid.NewV7()
+		user = &User{
+			ID:           id.String(),
+			Email:        email,
+			Name:         strings.TrimSpace(name),
+			PasswordHash: hash,
+			StaffRole:    staffRole,
+			CreatedAt:    now,
+			UpdatedAt:    now,
+		}
+		if err := s.repo.CreateUser(ctx, nil, user); err != nil {
+			return nil, err
+		}
+	} else {
+		user.Name = strings.TrimSpace(name)
+		user.StaffRole = staffRole
+		user.PasswordHash = hash
+		user.UpdatedAt = now
+		if err := s.repo.DB().WithContext(ctx).Save(user).Error; err != nil {
+			return nil, err
+		}
+	}
+
+	_ = s.audit.Log(ctx, nil, nil, &user.ID, "STAFF_USER_UPSERT", "user", user.ID, map[string]string{"staff_role": staffRole}, "cli", "cli")
+	return user, nil
+}

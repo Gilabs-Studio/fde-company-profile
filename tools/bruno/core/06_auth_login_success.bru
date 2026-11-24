@@ -1,0 +1,34 @@
+meta {
+  name: Auth Login Success
+  type: http
+  seq: 6
+}
+
+post {
+  url: {{baseUrl}}/api/v1/auth/login
+  body: json
+  auth: none
+}
+
+headers {
+  X-Requested-With: app
+}
+
+body:json {
+  {
+    "email": "staff@gilabs.id",
+    "password": "StaffPassword12345"
+  }
+}
+
+vars:post-response {
+  authToken: res.body.data.token
+}
+
+assert {
+  res.status: eq 200
+  res.body.success: eq true
+  res.body.data.user.email: eq staff@gilabs.id
+  res.body.data.user.staff_role: eq staff_admin
+  res.body.data.token: isDefined
+}

@@ -54,6 +54,18 @@ async function main() {
     process.exit(1);
   }
 
+  // 1b. Seed akun staf QA lewat perintah CLI create-staff
+  console.log('👤 [qa-api] Memastikan akun staf QA tersedia...');
+  try {
+    execSync(`echo "StaffPassword12345" | go run cmd/server/main.go create-staff --email="staff@gilabs.id" --name="QA Staff Admin" --database-url="${DB_URL}"`, {
+      cwd: apiDir,
+      stdio: 'pipe',
+      env: { ...process.env, DATABASE_URL: DB_URL },
+    });
+  } catch (err) {
+    console.warn('⚠️ [qa-api] Gagal seed akun staf QA:', err.message);
+  }
+
   // 2. Jalankan server di background jika belum berjalan
   let serverProcess = null;
   const isAlreadyRunning = await waitForReady(2);

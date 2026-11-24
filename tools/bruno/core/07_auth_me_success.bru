@@ -1,0 +1,26 @@
+meta {
+  name: Auth Me Success
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{baseUrl}}/api/v1/auth/me
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{authToken}}
+}
+
+headers {
+  X-Requested-With: app
+}
+
+assert {
+  res.status: eq 200
+  res.body.success: eq true
+  res.body.data.user.email: eq staff@gilabs.id
+  res.body.data.user.staff_role: eq staff_admin
+}
