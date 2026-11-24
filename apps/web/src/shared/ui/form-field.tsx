@@ -19,6 +19,10 @@ export function useFormField() {
   return context;
 }
 
+export function useOptionalFormField() {
+  return React.useContext(FormFieldContext);
+}
+
 export interface FormFieldProps extends React.HTMLAttributes<HTMLDivElement> {
   id?: string;
   isError?: boolean;

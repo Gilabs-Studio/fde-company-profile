@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '@/shared/lib/cn';
+import { useOptionalFormField } from './form-field';
 
 export const selectVariants = cva(
   'flex w-full appearance-none rounded-md border bg-surface text-text pr-10 pl-3.5 transition-colors placeholder:text-text-subtle disabled:cursor-not-allowed disabled:opacity-50 cursor-pointer focus-visible:outline-2 focus-visible:outline-focus-ring focus-visible:outline-offset-1',
@@ -41,6 +42,7 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
   (
     {
       className,
+      id,
       variant,
       size,
       isError = false,
@@ -51,13 +53,25 @@ export const Select = React.forwardRef<HTMLSelectElement, SelectProps>(
     },
     ref
   ) => {
-    const computedVariant = isError ? 'error' : variant;
+    const formField = useOptionalFormField();
+    const selectId = id || formField?.id;
+    const isFieldInvalid = isError || formField?.isError;
+    const computedVariant = isFieldInvalid ? 'error' : variant;
+    const describedBy =
+      props['aria-describedby'] ||
+      (formField
+        ? formField.isError
+          ? formField.errorId
+          : formField.descriptionId
+        : undefined);
 
     return (
       <div className="relative w-full">
         <select
           ref={ref}
-          aria-invalid={isError ? 'true' : undefined}
+          id={selectId}
+          aria-invalid={isFieldInvalid ? 'true' : undefined}
+          aria-describedby={describedBy}
           className={cn(selectVariants({ variant: computedVariant, size, className }))}
           {...props}
         >

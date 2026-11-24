@@ -1,6 +1,7 @@
 import * as React from 'react';
 import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '@/shared/lib/cn';
+import { useOptionalFormField } from './form-field';
 
 export const inputVariants = cva(
   'flex w-full rounded-md border bg-surface text-text transition-colors placeholder:text-text-subtle disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-focus-ring focus-visible:outline-offset-1',
@@ -35,6 +36,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
   (
     {
       className,
+      id,
       type = 'text',
       variant,
       size,
@@ -47,7 +49,17 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
     },
     ref
   ) => {
-    const computedVariant = isError ? 'error' : variant;
+    const formField = useOptionalFormField();
+    const inputId = id || formField?.id;
+    const isFieldInvalid = isError || formField?.isError;
+    const computedVariant = isFieldInvalid ? 'error' : variant;
+    const describedBy =
+      props['aria-describedby'] ||
+      (formField
+        ? formField.isError
+          ? formField.errorId
+          : formField.descriptionId
+        : undefined);
 
     // Otomatisasi Input: auto-select on focus (kecuali date/time/color/file)
     const handleFocus = (e: React.FocusEvent<HTMLInputElement>) => {
@@ -90,9 +102,11 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
             </div>
           )}
           <input
+            id={inputId}
             type={type}
             ref={ref}
-            aria-invalid={isError ? 'true' : undefined}
+            aria-invalid={isFieldInvalid ? 'true' : undefined}
+            aria-describedby={describedBy}
             onFocus={handleFocus}
             onKeyDown={handleKeyDown}
             className={cn(
@@ -113,9 +127,11 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
 
     return (
       <input
+        id={inputId}
         type={type}
         ref={ref}
-        aria-invalid={isError ? 'true' : undefined}
+        aria-invalid={isFieldInvalid ? 'true' : undefined}
+        aria-describedby={describedBy}
         onFocus={handleFocus}
         onKeyDown={handleKeyDown}
         className={cn(inputVariants({ variant: computedVariant, size, className }))}

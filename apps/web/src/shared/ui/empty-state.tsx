@@ -9,6 +9,7 @@ export interface EmptyStateProps extends React.HTMLAttributes<HTMLDivElement> {
   actionLabel?: string;
   onAction?: () => void;
   actionNode?: React.ReactNode;
+  headingLevel?: 'h2' | 'h3' | 'h4';
 }
 
 export const EmptyState: React.FC<EmptyStateProps> = ({
@@ -18,6 +19,7 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
   actionLabel,
   onAction,
   actionNode,
+  headingLevel: Heading = 'h2',
   className,
   ...props
 }) => {
@@ -48,7 +50,7 @@ export const EmptyState: React.FC<EmptyStateProps> = ({
         )}
       </div>
 
-      <h3 className="text-base font-semibold text-text mb-1">{title}</h3>
+      <Heading className="text-base font-semibold text-text mb-1">{title}</Heading>
       <p className="text-sm text-text-muted max-w-sm mb-6">{description}</p>
 
       {actionNode ? (

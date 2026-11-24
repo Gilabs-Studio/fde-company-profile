@@ -1,32 +1,52 @@
 import * as React from 'react';
-import { createBrowserRouter } from 'react-router-dom';
+import { createBrowserRouter, type RouteObject } from 'react-router-dom';
+import { AppLayout } from './AppLayout';
+import { RouteErrorBoundary } from './RouteErrorBoundary';
+import { PageFallback } from './PageFallback';
+import { NotFoundPage } from './ErrorPages';
 
 const HomePage = React.lazy(() => import('@/routes/HomePage'));
 const ExamplePage = React.lazy(() => import('@/routes/ExamplePage'));
 
-const PageFallback: React.FC = () => (
-  <div className="min-h-screen bg-surface p-8 space-y-4">
-    <div className="h-8 w-1/4 bg-surface-raised rounded animate-pulse" />
-    <div className="h-4 w-1/2 bg-surface-raised rounded animate-pulse" />
-    <div className="h-48 w-full bg-surface-raised rounded-lg animate-pulse" />
-  </div>
-);
+const devRoutes: RouteObject[] = import.meta.env.DEV
+  ? [
+      {
+        path: '/dev/ui',
+        lazy: async () => {
+          const { UIGalleryPage } = await import('@/routes/dev/UIGalleryPage');
+          return { Component: UIGalleryPage };
+        },
+      },
+    ]
+  : [];
 
 export const router = createBrowserRouter([
   {
     path: '/',
-    element: (
-      <React.Suspense fallback={<PageFallback />}>
-        <HomePage />
-      </React.Suspense>
-    ),
-  },
-  {
-    path: '/example',
-    element: (
-      <React.Suspense fallback={<PageFallback />}>
-        <ExamplePage />
-      </React.Suspense>
-    ),
+    element: <AppLayout />,
+    errorElement: <RouteErrorBoundary />,
+    children: [
+      {
+        index: true,
+        element: (
+          <React.Suspense fallback={<PageFallback />}>
+            <HomePage />
+          </React.Suspense>
+        ),
+      },
+      {
+        path: 'example',
+        element: (
+          <React.Suspense fallback={<PageFallback />}>
+            <ExamplePage />
+          </React.Suspense>
+        ),
+      },
+      ...devRoutes,
+      {
+        path: '*',
+        element: <NotFoundPage />,
+      },
+    ],
   },
 ]);

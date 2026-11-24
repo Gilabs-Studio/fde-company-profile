@@ -56,7 +56,7 @@ export const Tooltip: React.FC<TooltipProps> = ({
     >
       {React.cloneElement(children, {
         'aria-describedby': isVisible ? tooltipId : undefined,
-      })}
+      } as React.HTMLAttributes<HTMLElement>)}
 
       {isVisible && (
         <div
