@@ -31,4 +31,13 @@ Kami menetapkan asumsi bahwa hanya status `active` yang menghabiskan kuota slot 
 ## ADR-009: Penyimpanan Berkas Bukti Bayar Terisolasi Melalui Platform Storage
 Sesuai arsitektur AGENTS.md 2.2 dan instruksi Prompt P4c, berkas bukti pembayaran klien disimpan di luar folder publik melalui package `internal/platform/storage` dengan nama berkas acak UUIDv7. Package ini menyediakan validasi tipe berkas asli melalui magic bytes sniffing (PNG, JPEG, PDF) dan batas ukuran 5 MB guna mencegah berkas tipuan, serta hanya dapat diunduh melalui endpoint terautentikasi yang menegakkan isolasi tenant tanpa URL publik langsung.
 
+## ADR-010: Caddy 2.8 Alpine sebagai Reverse Proxy Produksi dan Penyaji Aset Statis SPA
+Kami memilih Caddy 2.8 Alpine untuk image web produksi (`deploy/Dockerfile.web` dan `deploy/Caddyfile`) karena menyediakan penyajian aset statis berkinerja tinggi, kompresi otomatis Zstandard dan Gzip, dukungan SPA fallback native via `try_files`, reverse proxy terintegrasi ke backend API, dan deklarasi header keamanan modern (CSP, HSTS, X-Frame-Options) dalam konfigurasi yang jauh lebih ringkas dan deklaratif dibandingkan Nginx.
+
+## ADR-011: Typed Fallback Stubbing untuk Verifikasi Penghapusan Modul Mandiri
+Ketika suatu modul dihapus (`verify-module-removal.mjs`), rute komposisi frontend seperti `HomePage` dan `ActionQueuePage` membutuhkan interface tipe data dan hooks stub agar tetap lulus pemeriksaan ketat TypeScript compiler (`tsc --noEmit`). Kami mengimplementasikan stubbing terpusat via `feature-fallback.ts` yang dipetakan dinamis melalui `tsconfig.json` path alias saat verifikasi dijalankan, memastikan penghapusan modul tidak merusak build dan tes unit aplikasi tersisa.
+
+## ADR-012: Dukungan Method HEAD pada Endpoint Health & Ready untuk Kompatibilitas Container Healthcheck
+Perintah `wget --spider` yang umum digunakan dalam healthcheck container Alpine mengeksekusi request HTTP method `HEAD` secara bawaan. Untuk memastikan container API dapat melaporkan status `healthy` secara andal tanpa kegagalan 404, router backend mendaftarkan handler endpoint `/health` dan `/ready` untuk mendukung method `GET` dan `HEAD` secara bersamaan.
+
 

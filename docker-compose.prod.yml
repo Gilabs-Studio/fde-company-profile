@@ -1,0 +1,75 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: gilabs_prod_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-gilabs}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-gilabs_secret}
+      POSTGRES_DB: ${POSTGRES_DB:-gilabs_prod}
+    volumes:
+      - pgdata_prod:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-gilabs} -d ${POSTGRES_DB:-gilabs_prod}"]
+      interval: 5s
+      timeout: 5s
+      retries: 5
+    networks:
+      - gilabs_prod_net
+
+  api:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.api
+    container_name: gilabs_prod_api
+    restart: unless-stopped
+    environment:
+      PORT: 8085
+      ENV: production
+      DATABASE_URL: postgres://${POSTGRES_USER:-gilabs}:${POSTGRES_PASSWORD:-gilabs_secret}@postgres:5432/${POSTGRES_DB:-gilabs_prod}?sslmode=disable
+      SESSION_SECRET: ${SESSION_SECRET:-a-very-secure-random-string-at-least-32-chars-long}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://localhost:8085/api/v1/health > /dev/null || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    networks:
+      - gilabs_prod_net
+
+  web:
+    build:
+      context: .
+      dockerfile: deploy/Dockerfile.web
+    container_name: gilabs_prod_web
+    restart: unless-stopped
+    ports:
+      - "${PORT:-80}:80"
+    volumes:
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://localhost:80/ > /dev/null || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+    networks:
+      - gilabs_prod_net
+
+volumes:
+  pgdata_prod:
+    name: gilabs_prod_pgdata
+  caddy_data:
+    name: gilabs_prod_caddy_data
+  caddy_config:
+    name: gilabs_prod_caddy_config
+
+networks:
+  gilabs_prod_net:
+    name: gilabs_prod_network

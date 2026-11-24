@@ -1,92 +1,116 @@
 # GiLabs Portal (`app.gilabs.id`)
 
-Portal langganan rekayasa perangkat lunak (Engineering Subscription Portal) GiLabs berbasis arsitektur modular multi-tenant.
+Portal Langganan Rekayasa Perangkat Lunak (*Engineering Subscription Portal*) GiLabs berbasis arsitektur modular multi-tenant yang tangguh, aman, dan berkinerja tinggi.
 
 ---
 
-## 1. Prasyarat Sistem
-* **Go:** 1.25+
-* **Node.js:** 22+
-* **pnpm:** 9+
-* **Docker & Docker Compose:** untuk PostgreSQL lokal
-* **Bruno CLI:** `@usebruno/cli` (dijalankan otomatis via npx jika biner global belum terpasang)
+## 1. Arsitektur & Teknologi Utama
+
+* **Backend:** Go 1.24+ dengan standard library HTTP router, PostgreSQL 16 (pure SQL migrations via Goose), Argon2id auth, HttpOnly session cookies, CSRF protection via header `X-Requested-With: app`.
+* **Frontend:** React 19, Vite, TanStack Query v5, Zustand, React Hook Form, Zod, Tailwind CSS v4 dengan sistem desain semantik murni.
+* **Infrastruktur Produksi:** Docker & Docker Compose, Caddy 2.8 reverse proxy dengan Zstd/Gzip compression, SPA fallback, strict CSP, dan header keamanan modern.
+* **Arsitektur Modular:** Pemisahan ketat antar modul (`backlog`, `delivery`, `billing`) dengan kontrak boundary yang divalidasi oleh skrip otomatis (`check:semantic-css`, `check:boundaries`, `verify:module-removal`).
 
 ---
 
-## 2. Memulai Cepat (Quick Start)
+## 2. Prasyarat Sistem
 
-### A. Setup Lingkungan
-Salin file konfigurasi lingkungan:
+* **Docker & Docker Compose** (Docker v24+, Compose v2+)
+* **Go** 1.24+ (untuk pengembangan lokal backend)
+* **Node.js** 22+ & **pnpm** 9+ (untuk pengembangan lokal frontend)
+* **PostgreSQL** 16+ (disediakan via Docker Compose)
+
+---
+
+## 3. Menjalankan Produksi (One-Command Production Deploy)
+
+Untuk menjalankan seluruh tumpukan aplikasi (Database, Backend API, dan Frontend Caddy) dalam lingkungan produksi:
+
+1. **Siapkan berkas environment:**
+   ```bash
+   cp .env.example .env
+   # Sesuaikan nilai secret (SESSION_SECRET, POSTGRES_PASSWORD, dll.) di .env
+   ```
+
+2. **Nyalakan container produksi:**
+   ```bash
+   docker compose -f docker-compose.prod.yml up -d --build
+   ```
+
+3. **Verifikasi:**
+   * Frontend & Reverse Proxy: `http://localhost`
+   * Health Check API: `http://localhost/api/v1/health`
+   * Ready Check API: `http://localhost/api/v1/ready`
+
+Untuk menghentikan:
 ```bash
-cp .env.example .env
+docker compose -f docker-compose.prod.yml down
 ```
 
-Install dependensi frontend dan skrip monorepo:
+---
+
+## 4. Pengembangan Lokal (Local Development)
+
+### A. Persiapan Lingkungan & Dependensi
 ```bash
+cp .env.example .env
 pnpm install
 ```
 
-### B. Menjalankan Database PostgreSQL Lokal
-Nyalakan container database:
+### B. Menjalankan Database PostgreSQL Dev
 ```bash
 pnpm db:up
 ```
 
-Periksa status database:
-```bash
-docker compose ps
-```
-
 ### C. Menjalankan Backend API
-Jalankan migrasi database lalu server API:
 ```bash
 cd apps/api
 go run cmd/server/main.go migrate
-go run cmd/server/main.go serve
+go run cmd/server/main.go serve --port=8085
 ```
-API akan berjalan di `http://localhost:8080` dengan endpoint health check di `/api/v1/health` dan `/api/v1/ready`.
+Backend API berjalan di `http://localhost:8085`.
 
 ### D. Menjalankan Frontend Dev Server
-Buka terminal baru:
+Buka terminal baru di root:
 ```bash
 pnpm dev:web
 ```
-Aplikasi web dapat diakses di `http://localhost:5173`. Seluruh request ke `/api/*` secara otomatis diteruskan ke backend API lokal.
+Aplikasi web berjalan di `http://localhost:5173` dengan reverse proxy otomatis ke backend di port 8085.
 
 ---
 
-## 3. Perintah QA & Pengujian
+## 5. Perintah Pengujian & Otomasi QA
 
-* **Pengujian Menyeluruh API via Bruno CLI:**
-  ```bash
-  pnpm qa:api
-  ```
-* **Pemindaian Batas CSS Semantik:**
-  ```bash
-  pnpm check:semantic-css
-  ```
-* **Pemindaian Batas Arsitektur Frontend:**
-  ```bash
-  pnpm check:boundaries
-  ```
-* **Verifikasi Siklus Hidup Penghapusan Modul:**
-  ```bash
-  pnpm verify:module-removal example
-  ```
-* **Unit & Integration Test:**
-  ```bash
-  pnpm test
-  ```
+Sistem dilengkapi rangkaian pengujian dan linter batas arsitektur otomatis:
+
+```bash
+# 1. Jalankan seluruh pengujian unit & integrasi (Go backend & Vitest frontend)
+pnpm test
+
+# 2. Jalankan validasi API end-to-end via Bruno CLI (45 skenario otomatis)
+pnpm qa:api
+
+# 3. Linter kepatuhan token CSS semantik (mencegah warna mentah & nilai arbitrary)
+pnpm check:semantic-css
+
+# 4. Linter batas impor arsitektur (routes -> features -> shared)
+pnpm check:boundaries
+
+# 5. Verifikasi independensi dan siklus hidup penghapusan modul
+pnpm verify:module-removal backlog
+pnpm verify:module-removal delivery
+pnpm verify:module-removal billing
+
+# 6. Pengujian Backup & Restore Database
+node scripts/test-backup-restore.mjs
+```
 
 ---
 
-## 4. Dokumentasi Arsitektur & Kontrak
-* [Aturan Global Pengembangan](AGENTS.md)
-* [Arsitektur Sistem & Arah Impor](docs/ARCHITECTURE.md)
-* [Kontrak Modul Bisnis](docs/contracts/module-contract.md)
-* [Konvensi API & Envelope](docs/contracts/api-conventions.md)
-* [Konvensi Skema Data & Multi-Tenant](docs/contracts/data-conventions.md)
-* [Konvensi Frontend & Batas Lapisan](docs/contracts/frontend-conventions.md)
-* [Sistem Desain Semantik](docs/contracts/design-system.md)
-* [Standar UX & Checklist Verifikasi](docs/qa/ui-checklist.md)
-* [Catatan Keputusan Arsitektur](docs/DECISIONS.md)
+## 6. Operasional & Dokumentasi Lanjutan
+
+* 📖 **[Panduan Operasional & Runbook](docs/runbook.md):** Prosedur deployment, rollback, migrasi DB, backup/restore, rotasi secret, pembuatan akun staf CLI, dan troubleshooting.
+* 🤝 **[Dokumen Serah Terima (Handover)](docs/handover.md):** Peta arsitektur, kontrak modul, aturan impor, panduan token semantik, panduan menambah modul baru, dan inventaris environment variable.
+* 📋 **[Aturan Global Rekayasa (AGENTS.md)](AGENTS.md):** Standar arsitektur, isolasi multi-tenant, konvensi kode, dan keamanan.
+* 📝 **[Catatan Keputusan Desain (DECISIONS.md)](docs/DECISIONS.md):** Log keputusan arsitektural dan teknis.
+* 🧪 **[Laporan QA & Verifikasi P6](docs/qa/p6.md):** Laporan audit performa (CWV), aksesibilitas (Axe), keamanan (IDOR), dan ketahanan modul.

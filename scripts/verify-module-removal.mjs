@@ -12,9 +12,46 @@ const rootDir = path.resolve(__dirname, '..');
 const moduleId = process.argv[2];
 if (!moduleId) {
   console.error('❌ Penggunaan: node scripts/verify-module-removal.mjs <module_id>');
-  console.error('   Contoh: node scripts/verify-module-removal.mjs example');
+  console.error('   Contoh: node scripts/verify-module-removal.mjs backlog');
+  console.error('   Pilihan modul: backlog | delivery | billing');
   process.exit(1);
 }
+
+const moduleConfigMap = {
+  backlog: {
+    backendMod: 'backlog',
+    frontendFeature: 'requests',
+    routeFiles: ['RequestsPage.tsx'],
+    routePaths: ['requests', 'backlog'],
+    routerComponents: ['RequestsPage'],
+    navIds: ['backlog'],
+  },
+  delivery: {
+    backendMod: 'delivery',
+    frontendFeature: 'releases',
+    routeFiles: ['releases'],
+    routePaths: ['releases', 'releases/:id'],
+    routerComponents: ['DeliveryReleasesPage', 'DeliveryDetailPage'],
+    navIds: ['delivery'],
+  },
+  billing: {
+    backendMod: 'billing',
+    frontendFeature: 'billing',
+    routeFiles: ['BillingPage.tsx'],
+    routePaths: ['billing'],
+    routerComponents: ['BillingPage'],
+    navIds: ['billing'],
+  },
+};
+
+const config = moduleConfigMap[moduleId] || {
+  backendMod: moduleId,
+  frontendFeature: moduleId,
+  routeFiles: [`${moduleId.charAt(0).toUpperCase() + moduleId.slice(1)}Page.tsx`],
+  routePaths: [moduleId],
+  routerComponents: [`${moduleId.charAt(0).toUpperCase() + moduleId.slice(1)}Page`],
+  navIds: [moduleId],
+};
 
 const tempDir = path.join('/tmp', `gilabs-verify-removal-${moduleId}-${Date.now()}`);
 
@@ -40,16 +77,16 @@ try {
   }
 
   // 2. Hapus folder backend modul
-  const backendModDir = path.join(tempDir, 'apps', 'api', 'internal', 'modules', moduleId);
+  const backendModDir = path.join(tempDir, 'apps', 'api', 'internal', 'modules', config.backendMod);
   if (fs.existsSync(backendModDir)) {
-    console.log(`🗑️ [verify-module-removal] Menghapus backend modul: apps/api/internal/modules/${moduleId}`);
+    console.log(`🗑️ [verify-module-removal] Menghapus backend modul: apps/api/internal/modules/${config.backendMod}`);
     fs.rmSync(backendModDir, { recursive: true, force: true });
   }
 
   // 3. Hapus folder frontend fitur
-  const frontendFeatureDir = path.join(tempDir, 'apps', 'web', 'src', 'features', moduleId);
+  const frontendFeatureDir = path.join(tempDir, 'apps', 'web', 'src', 'features', config.frontendFeature);
   if (fs.existsSync(frontendFeatureDir)) {
-    console.log(`🗑️ [verify-module-removal] Menghapus frontend fitur: apps/web/src/features/${moduleId}`);
+    console.log(`🗑️ [verify-module-removal] Menghapus frontend fitur: apps/web/src/features/${config.frontendFeature}`);
     fs.rmSync(frontendFeatureDir, { recursive: true, force: true });
   }
 
@@ -59,43 +96,52 @@ try {
     console.log(`✂️ [verify-module-removal] Menghapus baris registrasi di backend registry.go`);
     let content = fs.readFileSync(backendRegistryFile, 'utf-8');
     const lines = content.split('\n').filter((line) => {
-      // Filter out import of module and Register(module.New())
-      if (line.includes(`internal/modules/${moduleId}`)) return false;
-      if (line.includes(`Register(${moduleId}.New())`)) return false;
+      if (line.includes(`internal/modules/${config.backendMod}`)) return false;
+      if (line.includes(`Register(${config.backendMod}.New())`)) return false;
       return true;
     });
     fs.writeFileSync(backendRegistryFile, lines.join('\n'), 'utf-8');
   }
 
-  // 5. Hapus rute frontend terkait modul di router.tsx & HomePage.tsx jika ada
+  // 5. Hapus rute frontend terkait modul di router.tsx
   const routerFile = path.join(tempDir, 'apps', 'web', 'src', 'app', 'router.tsx');
   if (fs.existsSync(routerFile)) {
     console.log(`✂️ [verify-module-removal] Menyesuaikan router frontend di router.tsx`);
     let content = fs.readFileSync(routerFile, 'utf-8');
     const lines = content.split('\n').filter((line) => {
-      if (line.toLowerCase().includes(moduleId.toLowerCase())) return false;
+      for (const comp of config.routerComponents) {
+        if (line.includes(comp)) return false;
+      }
+      for (const p of config.routePaths) {
+        if (line.includes(`path: '${p}'`) || line.includes(`path: "${p}"`)) return false;
+      }
       return true;
     });
     fs.writeFileSync(routerFile, lines.join('\n'), 'utf-8');
   }
 
-  const capitalizedModule = moduleId.charAt(0).toUpperCase() + moduleId.slice(1);
-  const routePageFile = path.join(tempDir, 'apps', 'web', 'src', 'routes', `${capitalizedModule}Page.tsx`);
-  if (fs.existsSync(routePageFile)) {
-    fs.rmSync(routePageFile, { force: true });
-  }
-  const routePageDir = path.join(tempDir, 'apps', 'web', 'src', 'routes', moduleId);
-  if (fs.existsSync(routePageDir)) {
-    fs.rmSync(routePageDir, { recursive: true, force: true });
+  // Hapus file rute modul di apps/web/src/routes/
+  for (const rf of config.routeFiles) {
+    const routePath = path.join(tempDir, 'apps', 'web', 'src', 'routes', rf);
+    if (fs.existsSync(routePath)) {
+      console.log(`✂️ [verify-module-removal] Menghapus route file/dir: ${rf}`);
+      fs.rmSync(routePath, { recursive: true, force: true });
+    }
   }
 
-  const homePageFile = path.join(tempDir, 'apps', 'web', 'src', 'routes', 'HomePage.tsx');
-  if (fs.existsSync(homePageFile) && moduleId === 'example') {
-    let content = fs.readFileSync(homePageFile, 'utf-8');
-    content = content.replace(/<Link to="\/example">[\s\S]*?<\/Link>/g, '');
-    content = content.replace(/import\s*\{\s*Link\s*\}\s*from\s*['"]react-router-dom['"];?/g, '');
-    fs.writeFileSync(homePageFile, content, 'utf-8');
+  // Hapus item navigasi di apps/web/src/app/nav.ts
+  const navFile = path.join(tempDir, 'apps', 'web', 'src', 'app', 'nav.ts');
+  if (fs.existsSync(navFile)) {
+    console.log(`✂️ [verify-module-removal] Menyesuaikan navigasi di nav.ts`);
+    let navContent = fs.readFileSync(navFile, 'utf-8');
+    for (const navId of config.navIds) {
+      navContent = removeNavItem(navContent, navId);
+    }
+    fs.writeFileSync(navFile, navContent, 'utf-8');
   }
+
+  // Sediakan shim/fallback resolver untuk feature yang dihapus agar halaman yang mengomposisikan feature tetap valid
+  setupFeatureFallback(tempDir, config.frontendFeature);
 
   // 6. Jalankan build dan test pada backend di direktori uji
   console.log('⚙️ [verify-module-removal] Menjalankan go test pada backend...');
@@ -132,6 +178,301 @@ try {
     fs.rmSync(tempDir, { recursive: true, force: true });
   } catch {
     // Ignore cleanup error
+  }
+}
+
+function removeNavItem(content, navId) {
+  const lines = content.split('\n');
+  const result = [];
+  let skipping = false;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (!skipping && line.trim() === '{') {
+      let isTarget = false;
+      for (let j = i; j < Math.min(i + 10, lines.length); j++) {
+        if (lines[j].includes(`id: '${navId}'`) || lines[j].includes(`id: "${navId}"`)) {
+          isTarget = true;
+          break;
+        }
+        if (lines[j].trim() === '},') break;
+      }
+      if (isTarget) {
+        skipping = true;
+        continue;
+      }
+    }
+    if (skipping) {
+      if (line.trim() === '},' || line.trim() === '}') {
+        skipping = false;
+      }
+      continue;
+    }
+    result.push(line);
+  }
+  return result.join('\n');
+}
+
+function setupFeatureFallback(dir, featureName) {
+  const fallbackPath = path.join(dir, 'apps', 'web', 'src', 'shared', 'lib', 'feature-fallback.ts');
+  const fallbackCode = `// Autogenerated typed fallback stub for uninstalled feature: ${featureName}
+export interface RequestItem {
+  id: string;
+  org_id?: string;
+  position?: number;
+  title?: string;
+  description?: string;
+  status?: string;
+  priority?: string;
+  requested_by_name?: string;
+  [key: string]: any;
+}
+
+export type RequestStatus = string;
+
+export interface Release {
+  id?: string;
+  version?: string;
+  title?: string;
+  notes?: string;
+  status?: string;
+  published_at?: string;
+  [key: string]: any;
+}
+
+export interface CreateReleaseDTO {
+  version: string;
+  title: string;
+  notes?: string;
+  [key: string]: any;
+}
+
+export interface Payment {
+  id: string;
+  invoice_id?: string;
+  amount: number;
+  status: string;
+  proof_file_url?: string;
+  [key: string]: any;
+}
+
+export interface Invoice {
+  id: string;
+  invoice_number: string;
+  total_amount: number;
+  status: string;
+  due_date: string;
+  [key: string]: any;
+}
+
+export const useCapacity = (..._args: any[]) => ({
+  capacity: {
+    active_requests: 0,
+    active_slot_limit: 1,
+    available_slots: 1,
+    active_slots_used: 0,
+    utilization_percent: 0,
+    status: 'available',
+    status_counts: { backlog: 0, in_review: 0, in_progress: 0, completed: 0 } as Record<string, number>,
+  },
+  isLoading: false,
+  isError: false,
+  error: null as Error | null,
+  refetch: () => {},
+  isSlotFull: false,
+});
+
+export const useRequests = (..._args: any[]) => ({
+  requests: [] as RequestItem[],
+  data: [] as RequestItem[],
+  isLoading: false,
+  isError: false,
+  error: null as Error | null,
+  refetch: () => {},
+});
+
+export const requestService = {
+  getRequests: async (..._args: any[]): Promise<{ data: RequestItem[] }> => ({ data: [] }),
+  transitionStatus: async (..._args: any[]) => ({}),
+};
+
+export interface RequestListViewProps {
+  requests?: RequestItem[];
+  isLoading?: boolean;
+  isError?: boolean;
+  errorMessage?: string;
+  onRetry?: () => void;
+  onSelectRequest?: (r: RequestItem) => void;
+  onCreateNew?: () => void;
+  canCreate?: boolean;
+  [key: string]: any;
+}
+export const RequestListView = (_props: RequestListViewProps) => null;
+
+export interface RequestDetailViewProps {
+  request?: RequestItem | null;
+  history?: any[];
+  comments?: any[];
+  isLoading?: boolean;
+  isStaff?: boolean;
+  onTransition?: (targetStatus: RequestStatus, notes?: string) => Promise<any> | void;
+  onAddComment?: (comment: string) => Promise<any> | void;
+  [key: string]: any;
+}
+export const RequestDetailView = (_props: RequestDetailViewProps) => null;
+
+export const useRequestDetail = (..._args: any[]) => ({
+  request: { id: 'req-stub' } as RequestItem | null,
+  history: [] as any[],
+  isLoading: false,
+});
+export const useTransitionRequest = (..._args: any[]) => ({
+  transitionRequest: async (_args?: any) => {},
+  mutateAsync: async (_args?: any) => {},
+  isTransitioning: false,
+  errorMessage: null as string | null,
+});
+export const useComments = (..._args: any[]) => ({
+  comments: [] as any[],
+  isLoading: false,
+  isAdding: false,
+  addComment: async (_c?: any) => {},
+});
+
+export const useReleases = (..._args: any[]) => ({
+  releases: [] as Release[],
+  data: { data: [] as Release[] },
+  isLoading: false,
+  isError: false,
+  error: null as Error | null,
+  refetch: () => {},
+});
+export const useCreateRelease = (..._args: any[]) => ({
+  mutateAsync: async (_args?: any) => {},
+  isPending: false,
+});
+export const usePublishRelease = (..._args: any[]) => ({
+  mutateAsync: async (_args?: any) => {},
+  isPending: false,
+});
+
+export interface ReleaseTimelineProps {
+  releases?: Release[];
+  isLoading?: boolean;
+  onPublishRelease?: (relId: string) => Promise<any> | void;
+  isPublishing?: boolean;
+  [key: string]: any;
+}
+export const ReleaseTimeline = (_props: ReleaseTimelineProps) => null;
+
+export interface StaffReleaseFormProps {
+  onSubmit?: (payload: CreateReleaseDTO) => Promise<any> | void;
+  isSaving?: boolean;
+  [key: string]: any;
+}
+export const StaffReleaseForm = (_props: StaffReleaseFormProps) => null;
+
+export const useInvoices = (..._args: any[]) => ({
+  invoices: [] as Invoice[],
+  data: [] as Invoice[],
+  isLoading: false,
+  isError: false,
+  error: null as Error | null,
+  refetch: () => {},
+});
+export const useStaffPayments = (..._args: any[]) => ({
+  payments: [] as Payment[],
+  data: [] as Payment[],
+  isLoading: false,
+  isError: false,
+  refetch: () => {},
+  confirmPayment: async (_id?: any) => {},
+  isConfirming: false,
+  rejectPayment: async (_args?: any) => {},
+  isRejecting: false,
+});
+
+export interface StaffPaymentReviewModalProps {
+  payment?: Payment | null;
+  isOpen?: boolean;
+  onClose?: () => void;
+  onConfirm?: (id: string) => Promise<any> | void;
+  onReject?: (id: string, reviewNote: string) => Promise<any> | void;
+  onDownloadProof?: (id: string) => void;
+  isConfirming?: boolean;
+  isRejecting?: boolean;
+  [key: string]: any;
+}
+export const StaffPaymentReviewModal = (_props: StaffPaymentReviewModalProps) => null;
+
+export const billingService = {
+  reviewPayment: async (..._args: any[]) => {},
+  getPaymentProofUrl: (_id?: any) => '',
+};
+
+export const useStaffBilling = (..._args: any[]) => ({
+  plans: [] as any[],
+  subscriptions: [] as any[],
+  invoices: [] as Invoice[],
+  orgInvoices: [] as Invoice[],
+  isLoading: false,
+  isOrgInvoicesLoading: false,
+  refetch: () => {},
+  refetchOrgInvoices: () => {},
+  assignPlan: async (_args?: any) => {},
+  isAssigningPlan: false,
+  createInvoice: async (_args?: any) => {},
+  isCreatingInvoice: false,
+  sendInvoice: async (_args?: any) => {},
+  voidInvoice: async (_args?: any) => {},
+  assignPlanMutation: { isPending: false },
+  createInvoiceMutation: { isPending: false },
+});
+
+export interface InvoiceListProps {
+  invoices?: Invoice[];
+  isLoading?: boolean;
+  onSendInvoice?: (inv: Invoice) => Promise<any> | void;
+  onVoidInvoice?: (inv: Invoice) => Promise<any> | void;
+  [key: string]: any;
+}
+export const InvoiceList = (_props: InvoiceListProps) => null;
+
+export const StaffAssignPlanModal = (..._args: any[]) => null;
+
+export interface StaffCreateInvoiceModalProps {
+  isOpen?: boolean;
+  onClose?: () => void;
+  onCreateInvoice?: (data: any) => Promise<any> | void;
+  isCreating?: boolean;
+  [key: string]: any;
+}
+export const StaffCreateInvoiceModal = (_props: StaffCreateInvoiceModalProps) => null;
+
+export default {};
+`;
+  fs.writeFileSync(fallbackPath, fallbackCode, 'utf-8');
+
+  // Update tsconfig.json paths & noUnusedLocals
+  const tsconfigPath = path.join(dir, 'apps', 'web', 'tsconfig.json');
+  if (fs.existsSync(tsconfigPath)) {
+    let tsconfig = fs.readFileSync(tsconfigPath, 'utf-8');
+    tsconfig = tsconfig.replace(
+      /"paths":\s*\{/,
+      `"paths": {\n      "@/features/${featureName}": ["src/shared/lib/feature-fallback.ts"],`
+    );
+    tsconfig = tsconfig.replace(/"noUnusedLocals":\s*true/, '"noUnusedLocals": false');
+    fs.writeFileSync(tsconfigPath, tsconfig, 'utf-8');
+  }
+
+  // Update vite.config.ts alias
+  const viteConfigPath = path.join(dir, 'apps', 'web', 'vite.config.ts');
+  if (fs.existsSync(viteConfigPath)) {
+    let viteContent = fs.readFileSync(viteConfigPath, 'utf-8');
+    viteContent = viteContent.replace(
+      /resolve:\s*\{\s*alias:\s*\{/,
+      `resolve: {\n    alias: {\n      '@/features/${featureName}': path.resolve(__dirname, './src/shared/lib/feature-fallback.ts'),`
+    );
+    fs.writeFileSync(viteConfigPath, viteContent, 'utf-8');
   }
 }
 

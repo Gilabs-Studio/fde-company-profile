@@ -7,7 +7,6 @@ import {
   Users,
   Palette,
   Building2,
-  FolderGit2,
   User as UserIcon,
   Inbox,
   ScrollText,
@@ -70,13 +69,6 @@ export const clientNavigationConfig: NavItem[] = [
     title: 'Akun & Profil',
     href: '/account',
     icon: UserIcon,
-    section: 'management',
-  },
-  {
-    id: 'example',
-    title: 'Contoh Modul',
-    href: '/example',
-    icon: FolderGit2,
     section: 'management',
   },
 ];

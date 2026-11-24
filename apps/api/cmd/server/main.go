@@ -234,16 +234,18 @@ func setupRouter(l *slog.Logger, gormDB *gorm.DB, sqlDB *sql.DB, coreSvc *core.S
 	// API v1 router group
 	v1 := r.Group("/api/v1")
 	{
-		// Health endpoint
-		v1.GET("/health", func(c *gin.Context) {
+		// Health endpoint (GET & HEAD)
+		healthHandler := func(c *gin.Context) {
 			httpx.Ok(c, gin.H{
 				"status":    "ok",
 				"timestamp": time.Now().UTC().Format(time.RFC3339),
 			}, nil)
-		})
+		}
+		v1.GET("/health", healthHandler)
+		v1.HEAD("/health", healthHandler)
 
-		// Ready endpoint (checks DB connection)
-		v1.GET("/ready", func(c *gin.Context) {
+		// Ready endpoint (checks DB connection, GET & HEAD)
+		readyHandler := func(c *gin.Context) {
 			ctx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Second)
 			defer cancel()
 
@@ -260,7 +262,9 @@ func setupRouter(l *slog.Logger, gormDB *gorm.DB, sqlDB *sql.DB, coreSvc *core.S
 				"status":   "ready",
 				"database": "connected",
 			}, nil)
-		})
+		}
+		v1.GET("/ready", readyHandler)
+		v1.HEAD("/ready", readyHandler)
 
 		// Register core API routes
 		core.RegisterRoutes(v1, coreSvc)

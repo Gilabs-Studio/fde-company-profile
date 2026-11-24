@@ -361,13 +361,15 @@ export const BillingPage: React.FC = () => {
           ) : (
             /* Tampilan Klien Reguler */
             <div className="space-y-6">
-              <SubscriptionCard
-                subscription={subscription}
-                isLoading={isSubLoading}
-                onRefresh={() => refetchSub()}
-              />
+              <div className="min-h-32">
+                <SubscriptionCard
+                  subscription={subscription}
+                  isLoading={isSubLoading}
+                  onRefresh={() => refetchSub()}
+                />
+              </div>
 
-              <div className="space-y-3">
+              <div className="space-y-3 min-h-80">
                 <h2 className="text-base font-bold text-text">Riwayat Tagihan</h2>
                 <InvoiceList
                   invoices={invoices}

@@ -6,7 +6,6 @@ import (
 	"gilabs.id/portal/api/internal/modules/backlog"
 	"gilabs.id/portal/api/internal/modules/billing"
 	"gilabs.id/portal/api/internal/modules/delivery"
-	"gilabs.id/portal/api/internal/modules/example"
 	"gilabs.id/portal/api/internal/platform/module"
 )
 
@@ -46,7 +45,6 @@ func Get(id string) (Module, bool) {
 }
 
 func init() {
-	Register(example.New())
 	Register(billing.New())
 	Register(backlog.New())
 	Register(delivery.New())

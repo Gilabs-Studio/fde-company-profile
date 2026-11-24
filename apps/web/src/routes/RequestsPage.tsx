@@ -177,11 +177,13 @@ export const RequestsPage: React.FC = () => {
       />
 
       {/* Capacity Meter */}
-      <CapacityMeter
-        capacity={capacity}
-        isLoading={isCapacityLoading}
-        isSlotFull={isSlotFull}
-      />
+      <div className="min-h-20">
+        <CapacityMeter
+          capacity={capacity}
+          isLoading={isCapacityLoading}
+          isSlotFull={isSlotFull}
+        />
+      </div>
 
       {/* Filter Bar */}
       <RequestFilterBar
@@ -195,31 +197,33 @@ export const RequestsPage: React.FC = () => {
       />
 
       {/* Main View: List or Board */}
-      {viewMode === 'list' ? (
-        <RequestListView
-          requests={requests}
-          isLoading={isRequestsLoading}
-          isError={isRequestsError}
-          errorMessage={requestsError?.message}
-          onRetry={refetchRequests}
-          onSelectRequest={handleSelectRequest}
-          onCreateNew={() => setIsCreateModalOpen(true)}
-          canCreate={canCreate}
-          meta={paginationMeta}
-          onPageChange={setPage}
-        />
-      ) : (
-        <RequestBoardView
-          requests={requests}
-          isLoading={isRequestsLoading}
-          isError={isRequestsError}
-          errorMessage={requestsError?.message}
-          onRetry={refetchRequests}
-          onSelectRequest={handleSelectRequest}
-          onCreateNew={() => setIsCreateModalOpen(true)}
-          canCreate={canCreate}
-        />
-      )}
+      <div className="min-h-96">
+        {viewMode === 'list' ? (
+          <RequestListView
+            requests={requests}
+            isLoading={isRequestsLoading}
+            isError={isRequestsError}
+            errorMessage={requestsError?.message}
+            onRetry={refetchRequests}
+            onSelectRequest={handleSelectRequest}
+            onCreateNew={() => setIsCreateModalOpen(true)}
+            canCreate={canCreate}
+            meta={paginationMeta}
+            onPageChange={setPage}
+          />
+        ) : (
+          <RequestBoardView
+            requests={requests}
+            isLoading={isRequestsLoading}
+            isError={isRequestsError}
+            errorMessage={requestsError?.message}
+            onRetry={refetchRequests}
+            onSelectRequest={handleSelectRequest}
+            onCreateNew={() => setIsCreateModalOpen(true)}
+            canCreate={canCreate}
+          />
+        )}
+      </div>
 
       {/* Create Modal */}
       <RequestFormModal

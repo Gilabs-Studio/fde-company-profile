@@ -9,7 +9,6 @@ import { RequireAuth, RequirePermission } from './session';
 
 // Lazy-loaded routes
 const HomePage = React.lazy(() => import('@/routes/HomePage'));
-const ExamplePage = React.lazy(() => import('@/routes/ExamplePage'));
 const AccountPage = React.lazy(() => import('@/routes/AccountPage'));
 const TeamPage = React.lazy(() => import('@/routes/TeamPage'));
 const DeliveryReleasesPage = React.lazy(() => import('@/routes/releases/ReleasesPage')); // delivery
@@ -106,14 +105,6 @@ export const router = createBrowserRouter([
         element: (
           <React.Suspense fallback={<PageFallback />}>
             <HomePage />
-          </React.Suspense>
-        ),
-      },
-      {
-        path: 'example',
-        element: (
-          <React.Suspense fallback={<PageFallback />}>
-            <ExamplePage />
           </React.Suspense>
         ),
       },
