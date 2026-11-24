@@ -16,6 +16,9 @@ html {
 body {
   margin: 0;
   line-height: inherit;
+  font-family: var(--font-family-sans);
+  background-color: var(--semantic-surface);
+  color: var(--semantic-text);
 }
 
 /* Border radius cap to maintain visual consistency */
@@ -26,10 +29,25 @@ body {
   border-radius: var(--radius-lg) !important;
 }
 
+/* Khusus elemen lingkaran sejati (Avatar, Status dot) */
+.rounded-circle {
+  border-radius: 9999px !important;
+}
+
 /* Focus visible styles across all interactive elements */
 :focus-visible {
   outline: 2px solid var(--semantic-focus-ring);
   outline-offset: 2px;
+}
+
+/* Scroll containment from Modern Web Guidance */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
 }
 
 /* Respect user's motion preference */
