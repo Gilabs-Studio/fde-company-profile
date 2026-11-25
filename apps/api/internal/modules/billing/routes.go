@@ -43,6 +43,7 @@ func (m *Module) RegisterRoutes(rg *gin.RouterGroup, db *gorm.DB) {
 		clientOrg := clientBilling.Group("", core.RequireOrg(), billingPermMW)
 		{
 			clientOrg.GET("/subscription", h.ClientGetSubscription)
+			clientOrg.POST("/subscribe", h.ClientSubscribe)
 			clientOrg.GET("/invoices", h.ClientListInvoices)
 			clientOrg.GET("/invoices/:id", h.ClientGetInvoice)
 			clientOrg.POST("/invoices/:id/payments", h.ClientUploadPayment)

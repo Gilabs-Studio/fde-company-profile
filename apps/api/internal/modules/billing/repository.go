@@ -345,24 +345,34 @@ func (r *Repository) UpdateInvoiceXenditFields(ctx context.Context, invoiceID, x
 
 func (r *Repository) GetInvoiceByNumberOrXenditID(ctx context.Context, externalID, xenditInvoiceID string) (*Invoice, error) {
 	var inv Invoice
-	q := r.db.WithContext(ctx).Preload("Items").Preload("Payments")
-	if xenditInvoiceID != "" && externalID != "" {
-		q = q.Where("xendit_invoice_id = ? OR number = ?", xenditInvoiceID, externalID)
-	} else if xenditInvoiceID != "" {
-		q = q.Where("xendit_invoice_id = ?", xenditInvoiceID)
-	} else if externalID != "" {
-		q = q.Where("number = ?", externalID)
-	} else {
-		return nil, ErrNotFound
+	if xenditInvoiceID != "" {
+		err := r.db.WithContext(ctx).
+			Preload("Items").
+			Preload("Payments").
+			First(&inv, "xendit_invoice_id = ?", xenditInvoiceID).Error
+		if err == nil {
+			return &inv, nil
+		}
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, err
+		}
 	}
 
-	if err := q.First(&inv).Error; err != nil {
-		if errors.Is(err, gorm.ErrRecordNotFound) {
-			return nil, ErrNotFound
+	if externalID != "" {
+		err := r.db.WithContext(ctx).
+			Preload("Items").
+			Preload("Payments").
+			Order("created_at DESC").
+			First(&inv, "number = ?", externalID).Error
+		if err == nil {
+			return &inv, nil
 		}
-		return nil, err
+		if !errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, err
+		}
 	}
-	return &inv, nil
+
+	return nil, ErrNotFound
 }
 
 func (r *Repository) WebhookEventExists(ctx context.Context, eventID string) (bool, error) {

@@ -5,6 +5,7 @@ export * from "./hooks/useAuth";
 export * from "./stores/useAuthStore";
 export * from "./components/AuthShell";
 export * from "./components/LoginForm";
+export * from "./components/SignUpForm";
 export * from "./components/ForgotPasswordForm";
 export * from "./components/ResetPasswordForm";
 export * from "./components/AcceptInviteForm";

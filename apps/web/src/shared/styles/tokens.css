@@ -1,56 +1,56 @@
 @import "tailwindcss";
 
 @theme {
-  /* Latar Utama Canvas Threads (#101010) */
-  --color-background: #101010;
-  --color-background-secondary: #101010;
-  --color-background-tertiary: #1e1e1e;
-  --color-background-elevated: #181818;
+  /* Latar Utama Canvas (Obsidian Linear-aligned) */
+  --color-background: #0a0b0c;
+  --color-background-secondary: #0a0b0c;
+  --color-background-tertiary: #17191d;
+  --color-background-elevated: #121316;
 
-  /* Surface & Card Semantics (seamless borderless) */
-  --color-surface: #101010;
-  --color-surface-raised: #181818;
-  --color-surface-overlay: #1e1e1e;
-  --color-surface-sunken: #0a0a0a;
-  --color-card: #101010;
-  --color-card-foreground: #f3f5f7;
+  /* Surface & Card Semantics */
+  --color-surface: #0a0b0c;
+  --color-surface-raised: #121316;
+  --color-surface-overlay: #17191d;
+  --color-surface-sunken: #070809;
+  --color-card: #0e1013;
+  --color-card-foreground: #f4f5f6;
 
   /* Typography */
-  --color-foreground: #f3f5f7;
-  --color-text: #f3f5f7;
-  --color-text-muted: #777777;
-  --color-text-subtle: #555555;
-  --color-text-inverse: #000000;
-  --color-muted: #1a1a1a;
-  --color-muted-foreground: #777777;
+  --color-foreground: #f4f5f6;
+  --color-text: #f4f5f6;
+  --color-text-muted: #8a8f98;
+  --color-text-subtle: #5c616b;
+  --color-text-inverse: #0a0b0c;
+  --color-muted: #16181c;
+  --color-muted-foreground: #8a8f98;
 
-  /* Primary CTA Threads: White (#ffffff) with black text (#000000) */
-  --color-primary: #ffffff;
-  --color-primary-hover: #e5e5e5;
-  --color-primary-active: #cccccc;
-  --color-primary-foreground: #000000;
+  /* Primary CTA: Crisp White with dark ink */
+  --color-primary: #f4f5f6;
+  --color-primary-hover: #e2e4e8;
+  --color-primary-active: #cfd3d9;
+  --color-primary-foreground: #0a0b0c;
 
-  /* Secondary: Neutral Dark Pill (#1e1e1e) */
-  --color-secondary: #1e1e1e;
-  --color-secondary-hover: #262626;
-  --color-secondary-active: #303030;
-  --color-secondary-foreground: #f3f5f7;
+  /* Secondary: Neutral Dark Pill */
+  --color-secondary: #17191d;
+  --color-secondary-hover: #212429;
+  --color-secondary-active: #2b2e35;
+  --color-secondary-foreground: #f4f5f6;
 
-  /* Accent: Blue (#2563eb / #38bdf8) */
-  --color-accent: #1e1e1e;
-  --color-accent-foreground: #f3f5f7;
+  /* Accent */
+  --color-accent: #17191d;
+  --color-accent-foreground: #f4f5f6;
   --color-accent-blue: #2563eb;
   --color-accent-blue-foreground: #ffffff;
 
-  /* Popover / Menus (#181818) */
-  --color-popover: #181818;
-  --color-popover-foreground: #f3f5f7;
+  /* Popover / Menus */
+  --color-popover: #121316;
+  --color-popover-foreground: #f4f5f6;
 
-  /* Borders & Dividers (aligned with thread-management hairline) */
-  --color-border: #313232;
-  --color-border-subtle: #1e1e1e;
-  --color-border-strong: #404040;
-  --color-input: #313232;
+  /* Borders & Dividers (Linear-style hairline) */
+  --color-border: #232529;
+  --color-border-subtle: #181a1e;
+  --color-border-strong: #34373e;
+  --color-input: #232529;
   --color-ring: #2563eb;
   --color-focus-ring: #2563eb;
 

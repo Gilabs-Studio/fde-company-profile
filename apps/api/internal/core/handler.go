@@ -34,6 +34,72 @@ func NewHandler(service *Service) *Handler {
 
 // --- Auth Endpoints ---
 
+type registerRequest struct {
+	Email    string `json:"email" binding:"required,email"`
+	Password string `json:"password" binding:"required,min=10"`
+	Name     string `json:"name"`
+	OrgName  string `json:"org_name"`
+}
+
+func (h *Handler) Register(c *gin.Context) {
+	var req registerRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		httpx.Error(c, http.StatusBadRequest, httpx.ErrCodeValidationFailed,
+			"Email valid dan kata sandi minimal 10 karakter wajib diisi.",
+			"Valid email and password (min 10 chars) are required.",
+			nil,
+		)
+		return
+	}
+
+	ip := c.ClientIP()
+	ua := c.Request.UserAgent()
+
+	user, org, role, token, err := h.service.Register(c.Request.Context(), req.Name, req.OrgName, req.Email, req.Password, ip, ua)
+	if err != nil {
+		if errors.Is(err, ErrRateLimited) {
+			httpx.Error(c, http.StatusTooManyRequests, httpx.ErrCodeRateLimited,
+				"Terlalu banyak percobaan pendaftaran. Silakan coba lagi nanti.",
+				"Too many registration attempts. Please try again later.",
+				nil,
+			)
+			return
+		}
+		if errors.Is(err, ErrUserAlreadyExists) {
+			httpx.Error(c, http.StatusConflict, httpx.ErrCodeConflict,
+				"Email sudah terdaftar. Silakan masuk ke akun Anda.",
+				"Email is already registered.",
+				map[string]string{"email": "sudah terdaftar"},
+			)
+			return
+		}
+		if errors.Is(err, ErrPasswordTooShort) {
+			httpx.Error(c, http.StatusBadRequest, httpx.ErrCodeValidationFailed,
+				"Kata sandi minimal 10 karakter.",
+				"Password must be at least 10 characters.",
+				map[string]string{"password": "minimal 10 karakter"},
+			)
+			return
+		}
+		httpx.Error(c, http.StatusInternalServerError, httpx.ErrCodeInternal,
+			"Gagal memproses pendaftaran.",
+			"Failed to register account.",
+			nil,
+		)
+		return
+	}
+
+	c.SetCookie(SessionCookieName, token, 30*24*3600, "/", "", false, true)
+
+	httpx.Created(c, gin.H{
+		"user":        user,
+		"org":         org,
+		"role":        role,
+		"permissions": PermissionsForRole(user.StaffRole, role),
+		"token":       token,
+	})
+}
+
 type loginRequest struct {
 	Email    string `json:"email" binding:"required,email"`
 	Password string `json:"password" binding:"required"`

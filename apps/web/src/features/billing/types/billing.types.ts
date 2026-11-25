@@ -68,6 +68,13 @@ export interface XenditPaymentLinkResponse {
   payment_url: string;
 }
 
+export interface SubscribeCheckoutResult {
+  subscription: Subscription;
+  invoice: Invoice;
+  payment_url?: string;
+  xendit_configured: boolean;
+}
+
 export type PaymentStatus = 'pending' | 'confirmed' | 'rejected';
 
 export interface Payment {

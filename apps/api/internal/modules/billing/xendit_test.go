@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"gilabs.id/portal/api/internal/modules/billing"
 	"gilabs.id/portal/api/internal/platform/httpx"
 )
@@ -133,3 +134,61 @@ func TestXenditWebhookHandler_TokenRejection(t *testing.T) {
 		t.Errorf("expected 200 on valid callback token, got %d (%s)", wOk.Code, wOk.Body.String())
 	}
 }
+
+func TestSubscribeAndCheckout_WithAndWithoutXendit(t *testing.T) {
+	gormDB, sqlDB := setupTestDB(t)
+	defer sqlDB.Close()
+
+	svc, _, _, coreOrgs, _ := setupTestServices(t, gormDB)
+	ctx := context.Background()
+
+	uid := uuid.NewString()[:8]
+	orgID := "org_sub_" + uid
+	err := gormDB.Exec(`
+		INSERT INTO core_orgs (id, name, slug, status, active_slot_limit)
+		VALUES (?, 'Sub Test Org', ?, 'active', 1)
+	`, orgID, "sub-test-org-"+uid).Error
+	if err != nil {
+		t.Fatalf("failed to create test org: %v", err)
+	}
+
+	// 1. Without Xendit secret key -> still creates pending subscription & sent invoice cleanly
+	svc.SetXenditClient(billing.NewXenditClient("", "", "https://api.xendit.co", "http://localhost:3000", ""))
+	res1, err := svc.SubscribeAndCheckout(ctx, orgID, "growth", "owner@example.com", "usr_1", "127.0.0.1", "test")
+	if err != nil {
+		t.Fatalf("SubscribeAndCheckout without Xendit failed: %v", err)
+	}
+	if res1.XenditConfigured || res1.PaymentURL != "" {
+		t.Errorf("expected XenditConfigured=false and empty payment URL")
+	}
+	if res1.Invoice == nil || res1.Invoice.Total != billing.HypotheticalPriceGrowth {
+		t.Errorf("expected growth invoice total %d, got %+v", billing.HypotheticalPriceGrowth, res1.Invoice)
+	}
+
+	// 2. With mock Xendit server -> creates hosted payment URL & webhook unlocks slots
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"id":"xnd_checkout_` + uid + `","invoice_url":"https://checkout.xendit.co/web/xnd_checkout_` + uid + `","status":"PENDING"}`))
+	}))
+	defer srv.Close()
+
+	svc.SetXenditClient(billing.NewXenditClient("xnd_key", "cb_tok", srv.URL, "http://localhost:3000", ""))
+	res2, err := svc.SubscribeAndCheckout(ctx, orgID, "growth", "owner@example.com", "usr_1", "127.0.0.1", "test")
+	if err != nil {
+		t.Fatalf("SubscribeAndCheckout with Xendit failed: %v", err)
+	}
+	if !res2.XenditConfigured || res2.PaymentURL != "https://checkout.xendit.co/web/xnd_checkout_"+uid {
+		t.Errorf("expected Xendit payment URL, got %+v", res2)
+	}
+
+	status, err := svc.HandleXenditWebhook(ctx, "evt_sub_paid_"+uid, res2.Invoice.Number, "xnd_checkout_"+uid, "PAID", res2.Invoice.Total, []byte(`{"status":"PAID"}`))
+	if err != nil || status != "paid" {
+		t.Fatalf("HandleXenditWebhook failed: status=%s err=%v", status, err)
+	}
+
+	limit, err := coreOrgs.GetActiveSlotLimit(ctx, orgID)
+	if err != nil || limit != 2 {
+		t.Errorf("expected active slot limit unlocked to 2 after Growth payment, got %d (err: %v)", limit, err)
+	}
+}
+

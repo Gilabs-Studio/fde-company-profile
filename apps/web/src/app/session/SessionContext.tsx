@@ -132,7 +132,9 @@ export const SessionProvider: React.FC<SessionProviderProps> = ({
         const pathname = window.location.pathname;
         const isPublicPath =
           pathname === '/' ||
+          pathname.startsWith('/checkout') ||
           pathname.startsWith('/login') ||
+          pathname.startsWith('/signup') ||
           pathname.startsWith('/forgot-password') ||
           pathname.startsWith('/auth/');
         if (!isPublicPath) {
@@ -164,6 +166,7 @@ export const SessionProvider: React.FC<SessionProviderProps> = ({
             'Content-Type': 'application/json',
           },
           credentials: 'same-origin',
+          cache: 'no-store',
         });
 
         if (!isMounted) return;
@@ -213,23 +216,28 @@ export const SessionProvider: React.FC<SessionProviderProps> = ({
     []
   );
 
-  const logoutStub = React.useCallback(() => {
-    queryClient.clear();
-    setSession({
-      status: 'unauthenticated',
-      user: null,
-      organization: null,
-      permissions: [],
-    });
-    // Panggil logout API di backend untuk membatalkan cookie sesi
-    fetch('/api/v1/auth/logout', {
-      method: 'POST',
-      headers: {
-        'X-Requested-With': 'app',
-        'Content-Type': 'application/json',
-      },
-      credentials: 'same-origin',
-    }).catch(() => {});
+  const logoutStub = React.useCallback(async () => {
+    try {
+      await fetch('/api/v1/auth/logout', {
+        method: 'POST',
+        headers: {
+          'X-Requested-With': 'app',
+          'Content-Type': 'application/json',
+        },
+        credentials: 'same-origin',
+        cache: 'no-store',
+      });
+    } catch {
+      // Abaikan network error saat logout agar state lokal tetap dibersihkan
+    } finally {
+      queryClient.clear();
+      setSession({
+        status: 'unauthenticated',
+        user: null,
+        organization: null,
+        permissions: [],
+      });
+    }
   }, []);
 
   const setRoleStub = React.useCallback((role: UserRole) => {

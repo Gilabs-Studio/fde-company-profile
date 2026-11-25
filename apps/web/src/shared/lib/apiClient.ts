@@ -42,7 +42,9 @@ let onUnauthorized: UnauthorizedHandler = () => {
     const pathname = window.location.pathname;
     const isPublicPath =
       pathname === "/" ||
+      pathname.startsWith("/checkout") ||
       pathname.startsWith("/login") ||
+      pathname.startsWith("/signup") ||
       pathname.startsWith("/forgot-password") ||
       pathname.startsWith("/auth/");
     if (!isPublicPath) {

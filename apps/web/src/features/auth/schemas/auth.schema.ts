@@ -11,6 +11,17 @@ export const loginSchema = z.object({
 
 export type LoginSchema = z.infer<typeof loginSchema>;
 
+export const registerSchema = z.object({
+  email: z
+    .string()
+    .trim()
+    .min(1, "Email wajib diisi.")
+    .email("Format email tidak valid."),
+  password: z.string().min(10, "Kata sandi minimal 10 karakter."),
+});
+
+export type RegisterSchema = z.infer<typeof registerSchema>;
+
 export const forgotPasswordSchema = z.object({
   email: z
     .string()

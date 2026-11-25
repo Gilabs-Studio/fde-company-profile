@@ -510,3 +510,39 @@ func TestPasswordTooShortRejected(t *testing.T) {
 	}
 }
 
+func TestRegisterCreatesOrgAndSession(t *testing.T) {
+	gormDB, svc := setupTestDB(t)
+	if gormDB == nil {
+		return
+	}
+
+	ctx := context.Background()
+	email := fmt.Sprintf("signup_%s@example.com", uuid.New().String()[:6])
+
+	user, org, role, rawToken, err := svc.Register(ctx, "", "", email, "StrongPass123!", "127.0.0.1", "agent")
+	if err != nil {
+		t.Fatalf("Register failed: %v", err)
+	}
+	if user.Email != email || role != core.RoleClientOwner {
+		t.Errorf("unexpected user/role: %+v / %s", user, role)
+	}
+	if user.Name == "" || org == nil || org.Name == "" {
+		t.Errorf("expected derived user and org names, got user=%+v org=%+v", user, org)
+	}
+
+	// Authenticate with returned session token
+	_, authUser, authOrg, authRole, err := svc.AuthenticateToken(ctx, rawToken)
+	if err != nil {
+		t.Fatalf("AuthenticateToken after Register failed: %v", err)
+	}
+	if authUser.ID != user.ID || authOrg.ID != org.ID || authRole != core.RoleClientOwner {
+		t.Errorf("authenticated context mismatch")
+	}
+
+	// Duplicate email -> ErrUserAlreadyExists
+	_, _, _, _, dupErr := svc.Register(ctx, "Budi 2", "PT Lain", email, "StrongPass123!", "127.0.0.1", "agent")
+	if dupErr != core.ErrUserAlreadyExists {
+		t.Errorf("expected ErrUserAlreadyExists, got %v", dupErr)
+	}
+}
+

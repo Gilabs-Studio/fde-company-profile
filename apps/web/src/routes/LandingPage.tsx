@@ -6,12 +6,14 @@ import { useSession } from "@/app/session";
 
 export function LandingPage() {
   const { plans } = useLandingPlans();
-  const { status } = useSession();
+  const { status, user, logoutStub } = useSession();
 
   return (
     <LandingView
       plans={plans}
       isAuthenticated={status === "authenticated"}
+      user={user}
+      onLogout={logoutStub}
     />
   );
 }

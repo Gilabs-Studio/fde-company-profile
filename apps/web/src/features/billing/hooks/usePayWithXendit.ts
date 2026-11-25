@@ -1,13 +1,70 @@
 "use client";
 
-import { useMutation, useQueryClient } from "@tanstack/react-query";
+import * as React from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { billingService } from "../services/billing.service";
 import { BILLING_INVOICES_KEY } from "./useInvoices";
+import { BILLING_SUBSCRIPTION_KEY } from "./useSubscription";
+import type { Invoice, Plan, PlanCode } from "../types/billing.types";
 import { useToast } from "@/shared/ui/toast";
+
+export function usePublicBillingPlans() {
+  const query = useQuery({
+    queryKey: ["billing", "plans", "public"],
+    queryFn: async () => {
+      const res = await billingService.getPublicPlans();
+      return (res.data ?? []) as Plan[];
+    },
+    staleTime: 1000 * 60 * 5,
+  });
+
+  return {
+    plans: query.data ?? [],
+    isLoading: query.isLoading,
+  };
+}
 
 export function usePayWithXendit() {
   const queryClient = useQueryClient();
   const { toast } = useToast();
+  const [subscribingPlanCode, setSubscribingPlanCode] = React.useState<PlanCode | null>(null);
+
+  const subscribeMutation = useMutation({
+    mutationFn: (planCode: PlanCode) => {
+      setSubscribingPlanCode(planCode);
+      return billingService.subscribe(planCode);
+    },
+    onSuccess: (res) => {
+      setSubscribingPlanCode(null);
+      queryClient.invalidateQueries({ queryKey: BILLING_SUBSCRIPTION_KEY });
+      queryClient.invalidateQueries({ queryKey: BILLING_INVOICES_KEY });
+      const paymentURL = res.data?.payment_url;
+      if (paymentURL && typeof window !== "undefined") {
+        toast({
+          title: "Mengarahkan ke Xendit",
+          description: "Invoice dibuat. Silakan selesaikan pembayaran Anda di halaman Xendit.",
+          type: "success",
+        });
+        window.location.href = paymentURL;
+        return;
+      }
+      toast({
+        title: "Tagihan Dibuat",
+        description:
+          "Invoice berhasil dibuat. Pembayaran otomatis Xendit belum dikonfigurasi, silakan unggah bukti transfer manual.",
+        type: "info",
+      });
+    },
+    onError: (err: unknown) => {
+      setSubscribingPlanCode(null);
+      const msg = err instanceof Error ? err.message : "Gagal memproses langganan.";
+      toast({
+        title: "Gagal Memulai Langganan",
+        description: msg,
+        type: "error",
+      });
+    },
+  });
 
   const xenditMutation = useMutation({
     mutationFn: (invoiceId: string) => billingService.createXenditPayment(invoiceId),
@@ -57,6 +114,12 @@ export function usePayWithXendit() {
   });
 
   return {
+    subscribePlan: async (planCode: PlanCode): Promise<Invoice | null> => {
+      const res = await subscribeMutation.mutateAsync(planCode);
+      return res.data?.invoice ?? null;
+    },
+    isSubscribing: subscribeMutation.isPending,
+    subscribingPlanCode,
     payWithXendit: xenditMutation.mutateAsync,
     isCreatingXendit: xenditMutation.isPending,
     uploadProof: proofMutation.mutateAsync,

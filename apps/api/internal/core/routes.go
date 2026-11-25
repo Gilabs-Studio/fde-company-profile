@@ -13,6 +13,7 @@ func RegisterRoutes(rg *gin.RouterGroup, svc *Service) {
 	// --- Public Auth Routes ---
 	authGroup := rg.Group("/auth")
 	{
+		authGroup.POST("/register", h.Register)
 		authGroup.POST("/login", h.Login)
 		authGroup.POST("/password/forgot", h.ForgotPassword)
 		authGroup.POST("/password/reset", h.ResetPassword)

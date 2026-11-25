@@ -95,6 +95,157 @@ func HashToken(rawToken string) string {
 
 // --- Authentication ---
 
+func slugifyOrgName(name string) string {
+	lower := strings.ToLower(strings.TrimSpace(name))
+	var b strings.Builder
+	prevDash := false
+	for _, r := range lower {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') {
+			b.WriteRune(r)
+			prevDash = false
+		} else if !prevDash && b.Len() > 0 {
+			b.WriteByte('-')
+			prevDash = true
+		}
+	}
+	slug := strings.Trim(b.String(), "-")
+	if slug == "" {
+		slug = "org"
+	}
+	if len(slug) > 40 {
+		slug = strings.Trim(slug[:40], "-")
+	}
+	suffix, _ := GenerateRandomToken(2)
+	if suffix != "" {
+		return slug + "-" + suffix
+	}
+	return slug
+}
+
+func defaultNameFromEmail(email string) string {
+	local := strings.TrimSpace(email)
+	if idx := strings.IndexByte(local, '@'); idx > 0 {
+		local = local[:idx]
+	}
+	replacer := strings.NewReplacer(".", " ", "_", " ", "-", " ")
+	parts := strings.Fields(replacer.Replace(local))
+	if len(parts) == 0 {
+		return "Pengguna"
+	}
+	for i, part := range parts {
+		if len(part) > 0 {
+			parts[i] = strings.ToUpper(part[:1]) + strings.ToLower(part[1:])
+		}
+	}
+	return strings.Join(parts, " ")
+}
+
+// Register creates a new client owner account, organization, membership, and active session.
+func (s *Service) Register(ctx context.Context, name, orgName, email, password, ip, ua string) (*User, *Organization, string, string, error) {
+	email = strings.ToLower(strings.TrimSpace(email))
+	name = strings.TrimSpace(name)
+	orgName = strings.TrimSpace(orgName)
+	if name == "" {
+		name = defaultNameFromEmail(email)
+	}
+	if orgName == "" {
+		orgName = name + " Workspace"
+	}
+
+	if s.rateLimiter != nil {
+		if locked, _ := s.rateLimiter.IsLocked("ip:" + ip); locked {
+			return nil, nil, "", "", ErrRateLimited
+		}
+	}
+
+	if len(password) < 10 {
+		return nil, nil, "", "", ErrPasswordTooShort
+	}
+
+	existing, err := s.repo.FindUserByEmail(ctx, email)
+	if err != nil {
+		return nil, nil, "", "", err
+	}
+	if existing != nil {
+		return nil, nil, "", "", ErrUserAlreadyExists
+	}
+
+	hash, err := HashPassword(password)
+	if err != nil {
+		return nil, nil, "", "", fmt.Errorf("hashing password: %w", err)
+	}
+
+	rawToken, err := GenerateRandomToken(32)
+	if err != nil {
+		return nil, nil, "", "", fmt.Errorf("generating session token: %w", err)
+	}
+
+	userID, _ := uuid.NewV7()
+	orgID, _ := uuid.NewV7()
+	memberID, _ := uuid.NewV7()
+	sessionID, _ := uuid.NewV7()
+	now := time.Now().UTC()
+
+	user := &User{
+		ID:           userID.String(),
+		Email:        email,
+		Name:         name,
+		PasswordHash: hash,
+		StaffRole:    "",
+		CreatedAt:    now,
+		UpdatedAt:    now,
+	}
+	org := &Organization{
+		ID:              orgID.String(),
+		Name:            orgName,
+		Slug:            slugifyOrgName(orgName),
+		Status:          OrgStatusActive,
+		ActiveSlotLimit: 1,
+		CreatedAt:       now,
+		UpdatedAt:       now,
+	}
+	membership := &Membership{
+		ID:        memberID.String(),
+		UserID:    user.ID,
+		OrgID:     org.ID,
+		Role:      RoleClientOwner,
+		CreatedAt: now,
+		UpdatedAt: now,
+	}
+	session := &Session{
+		ID:         sessionID.String(),
+		UserID:     user.ID,
+		TokenHash:  HashToken(rawToken),
+		IPAddress:  ip,
+		UserAgent:  ua,
+		ExpiresAt:  now.Add(30 * 24 * time.Hour),
+		LastSeenAt: now,
+		CreatedAt:  now,
+	}
+
+	err = s.repo.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := s.repo.CreateUser(ctx, tx, user); err != nil {
+			return err
+		}
+		if err := s.repo.CreateOrg(ctx, tx, org); err != nil {
+			return err
+		}
+		if err := s.repo.CreateMembership(ctx, tx, membership); err != nil {
+			return err
+		}
+		if err := tx.Create(session).Error; err != nil {
+			return err
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, nil, "", "", err
+	}
+
+	_ = s.audit.Log(ctx, nil, &org.ID, &user.ID, "AUTH_REGISTER", "user", user.ID, map[string]string{"org_slug": org.Slug}, ip, ua)
+	return user, org, RoleClientOwner, rawToken, nil
+}
+
 // Login authenticates a user and returns a new session.
 func (s *Service) Login(ctx context.Context, email, password, ip, ua string) (*User, *Organization, string, string, error) {
 	email = strings.ToLower(strings.TrimSpace(email))

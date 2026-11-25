@@ -7,10 +7,12 @@
 import { apiClient, type ApiMeta } from '@/shared/lib/apiClient';
 import type {
   Plan,
+  PlanCode,
   Subscription,
   Invoice,
   Payment,
   XenditPaymentLinkResponse,
+  SubscribeCheckoutResult,
   AssignPlanRequest,
   CreateInvoiceRequest,
   RejectPaymentRequest,
@@ -20,6 +22,17 @@ import type {
 
 export const billingService = {
   // ==================== KLIEN ENDPOINTS ====================
+
+  async getPublicPlans(): Promise<{ data: Plan[] }> {
+    return apiClient<Plan[]>('/api/v1/billing/plans');
+  },
+
+  async subscribe(planCode: PlanCode): Promise<{ data: SubscribeCheckoutResult }> {
+    return apiClient<SubscribeCheckoutResult>('/api/v1/billing/subscribe', {
+      method: 'POST',
+      body: JSON.stringify({ plan_code: planCode }),
+    });
+  },
 
   /**
    * Mengambil data langganan aktif organisasi saat ini

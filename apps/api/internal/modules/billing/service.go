@@ -725,6 +725,133 @@ func (s *Service) RejectPayment(
 	return payment, nil
 }
 
+// SubscribeAndCheckout creates or updates a client organization's subscription and issues a sent invoice,
+// returning a hosted Xendit checkout URL when Xendit is configured.
+func (s *Service) SubscribeAndCheckout(
+	ctx context.Context,
+	orgID, planCode, payerEmail, userID, ip, ua string,
+) (*SubscribeCheckoutResult, error) {
+	code := strings.ToLower(strings.TrimSpace(planCode))
+	plan, err := s.repo.GetPlanByCode(ctx, code)
+	if err != nil {
+		plan, err = s.repo.GetPlanByID(ctx, strings.TrimSpace(planCode))
+		if err != nil {
+			return nil, ErrNotFound
+		}
+	}
+	if !plan.IsActive {
+		return nil, ErrNotFound
+	}
+
+	now := time.Now().UTC()
+	periodEnd := AddCalendarMonth(now)
+	dueDate := now.AddDate(0, 0, 3)
+
+	var savedSub Subscription
+	var savedInv Invoice
+
+	err = s.repo.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		existing, _ := s.repo.GetSubscriptionByOrgID(ctx, orgID)
+		subID := ""
+		if existing != nil {
+			subID = existing.ID
+		} else {
+			uid, _ := uuid.NewV7()
+			subID = uid.String()
+		}
+
+		savedSub = Subscription{
+			ID:                 subID,
+			OrgID:              orgID,
+			PlanID:             plan.ID,
+			Status:             SubscriptionStatusPending,
+			CurrentPeriodStart: now,
+			CurrentPeriodEnd:   periodEnd,
+			CreatedAt:          now,
+			UpdatedAt:          now,
+		}
+		if err := s.repo.UpsertSubscription(ctx, tx, &savedSub); err != nil {
+			return fmt.Errorf("upserting subscription: %w", err)
+		}
+		savedSub.Plan = plan
+
+		seq, err := s.coreNumbering.Next(ctx, tx, "INV", orgID)
+		if err != nil {
+			return fmt.Errorf("generating invoice number: %w", err)
+		}
+		invNumber := fmt.Sprintf("INV-%d-%04d", now.Year(), seq)
+		invUID, _ := uuid.NewV7()
+		itemUID, _ := uuid.NewV7()
+
+		items := []InvoiceItem{
+			{
+				ID:          itemUID.String(),
+				InvoiceID:   invUID.String(),
+				Description: fmt.Sprintf("Langganan GiLabs Paket %s (1 Bulan)", plan.Name),
+				Qty:         1,
+				UnitPrice:   plan.PriceIDR,
+				Amount:      plan.PriceIDR,
+				CreatedAt:   now,
+				UpdatedAt:   now,
+			},
+		}
+
+		savedInv = Invoice{
+			ID:          invUID.String(),
+			OrgID:       orgID,
+			Number:      invNumber,
+			PeriodStart: now,
+			PeriodEnd:   periodEnd,
+			Total:       plan.PriceIDR,
+			Status:      InvoiceStatusSent,
+			DueDate:     dueDate,
+			IssuedAt:    &now,
+			CreatedAt:   now,
+			UpdatedAt:   now,
+		}
+		if err := s.repo.CreateInvoiceWithItems(ctx, tx, &savedInv, items); err != nil {
+			return fmt.Errorf("creating checkout invoice: %w", err)
+		}
+		savedInv.Items = items
+
+		details, _ := json.Marshal(map[string]any{
+			"plan_code":  plan.Code,
+			"invoice_id": savedInv.ID,
+			"amount":     plan.PriceIDR,
+		})
+		_ = s.coreAudit.Log(ctx, tx, &orgID, &userID, "BILLING_SUBSCRIPTION_CHECKOUT", "subscription", savedSub.ID, details, ip, ua)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	result := &SubscribeCheckoutResult{
+		Subscription:     &savedSub,
+		Invoice:          &savedInv,
+		XenditConfigured: s.xendit != nil && s.xendit.IsConfigured(),
+	}
+
+	if result.XenditConfigured {
+		xenditRes, xErr := s.xendit.CreateInvoice(ctx, XenditCreateInvoiceParams{
+			ExternalID:  savedInv.Number,
+			Amount:      savedInv.Total,
+			Description: fmt.Sprintf("Langganan GiLabs Paket %s (%s)", plan.Name, savedInv.Number),
+			PayerEmail:  payerEmail,
+			InvoiceID:   savedInv.ID,
+			OrgID:       orgID,
+		})
+		if xErr == nil {
+			_ = s.repo.UpdateInvoiceXenditFields(ctx, savedInv.ID, xenditRes.ID, xenditRes.InvoiceURL)
+			savedInv.XenditInvoiceID = &xenditRes.ID
+			savedInv.XenditInvoiceURL = &xenditRes.InvoiceURL
+			result.PaymentURL = xenditRes.InvoiceURL
+		}
+	}
+
+	return result, nil
+}
+
 // CreateXenditPaymentLink creates or reuses a hosted Xendit checkout invoice URL for a sent invoice.
 func (s *Service) CreateXenditPaymentLink(
 	ctx context.Context,
@@ -873,6 +1000,9 @@ func (s *Service) HandleXenditWebhook(
 			sub.UpdatedAt = now
 			if err := s.repo.UpsertSubscription(ctx, tx, sub); err != nil {
 				return err
+			}
+			if plan, pErr := s.repo.GetPlanByID(ctx, sub.PlanID); pErr == nil && plan.ActiveSlots > 0 {
+				_ = s.coreOrgs.SetActiveSlotLimit(ctx, tx, inv.OrgID, plan.ActiveSlots)
 			}
 		}
 

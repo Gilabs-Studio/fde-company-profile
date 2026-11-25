@@ -488,6 +488,41 @@ func (h *Handler) PublicListPlans(c *gin.Context) {
 	httpx.Ok(c, plans, nil)
 }
 
+// ClientSubscribe initiates a client subscription checkout and optional Xendit invoice link.
+func (h *Handler) ClientSubscribe(c *gin.Context) {
+	var input ClientSubscribeInput
+	if err := c.ShouldBindJSON(&input); err != nil {
+		httpx.Error(c, http.StatusBadRequest, httpx.ErrCodeValidationFailed,
+			"Kode paket wajib dipilih.", "Plan code is required.", map[string]string{"plan_code": "wajib diisi"})
+		return
+	}
+
+	orgID := c.GetString(core.ContextKeyOrgID)
+	userID := c.GetString(core.ContextKeyUserID)
+	payerEmail := ""
+	if userVal, ok := c.Get(core.ContextKeyUser); ok {
+		if u, ok := userVal.(*core.User); ok && u != nil {
+			payerEmail = u.Email
+		}
+	}
+
+	result, err := h.service.SubscribeAndCheckout(
+		c.Request.Context(), orgID, input.PlanCode, payerEmail, userID, c.ClientIP(), c.Request.UserAgent(),
+	)
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			httpx.Error(c, http.StatusNotFound, httpx.ErrCodeNotFound,
+				"Paket langganan tidak ditemukan.", "Subscription plan not found.", nil)
+			return
+		}
+		httpx.Error(c, http.StatusInternalServerError, httpx.ErrCodeInternal,
+			"Gagal memproses langganan.", "Failed to initiate subscription checkout.", nil)
+		return
+	}
+
+	httpx.Created(c, result)
+}
+
 // ClientCreateXenditPayment creates or returns a hosted Xendit checkout URL for a sent invoice.
 func (h *Handler) ClientCreateXenditPayment(c *gin.Context) {
 	orgID := c.GetString(core.ContextKeyOrgID)

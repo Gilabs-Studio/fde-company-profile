@@ -1,5 +1,10 @@
 import { apiClient } from "@/shared/lib/apiClient";
-import type { ApiPublicPlan, LandingPlan, LandingPlanCode } from "../types/landing.types";
+import type {
+  ApiPublicPlan,
+  CheckoutSubscribeResponse,
+  LandingPlan,
+  LandingPlanCode,
+} from "../types/landing.types";
 
 const PLAN_METADATA: Record<
   LandingPlanCode,
@@ -12,53 +17,47 @@ const PLAN_METADATA: Record<
   starter: {
     defaultName: "Starter",
     defaultPriceIDR: 1700000,
-    defaultDescription: "Untuk UMKM dan bisnis kecil yang membutuhkan pengembangan aplikasi bertahap.",
-    capacityLabel: "1 task aktif",
-    targetCustomer: "UMKM dan bisnis kecil",
+    defaultDescription: "Untuk website dan aplikasi sederhana dengan pengembangan bertahap.",
+    capacityLabel: "1 pengerjaan aktif",
+    targetCustomer: "Aplikasi sederhana",
     features: [
-      "Unlimited request backlog",
-      "Satu task aktif pada satu waktu",
-      "Feature development dan bug fixing",
-      "Dukungan frontend dan backend sesuai scope",
-      "Deployment untuk aplikasi yang dikerjakan",
-      "Security dan production checklist dasar",
+      "∞ Unlimited request",
+      "1 pengerjaan aktif",
+      "Aplikasi sederhana, web & perbaikan bug",
+      "Deploy siap pakai, data & kode milik klien",
     ],
-    ctaLabel: "Mulai Starter",
-    ctaHref: "/login?plan=starter",
+    ctaLabel: "Pilih Starter",
+    ctaHref: "/checkout?plan=starter",
   },
   growth: {
     defaultName: "Growth",
     defaultPriceIDR: 7700000,
-    defaultDescription: "Untuk bisnis berkembang dan startup dengan kebutuhan integrasi dan iterasi cepat.",
-    capacityLabel: "2 task aktif",
-    targetCustomer: "Bisnis berkembang dan startup",
+    defaultDescription: "Untuk aplikasi kompleks dengan integrasi layanan pihak ketiga.",
+    capacityLabel: "2 pengerjaan aktif",
+    targetCustomer: "Aplikasi kompleks",
     features: [
-      "Unlimited request backlog",
-      "Hingga dua task aktif sesuai kapasitas tim",
-      "Frontend dan backend development",
-      "API dan third-party integration",
-      "Dukungan UI/UX sesuai kapasitas",
-      "Deployment, maintenance, dan prioritas SLA lebih tinggi",
+      "∞ Unlimited request",
+      "2 pengerjaan aktif paralel",
+      "Aplikasi kompleks & integrasi pihak ke-3",
+      "Payment gateway, WhatsApp & perawatan rutin",
     ],
-    ctaLabel: "Mulai Growth",
-    ctaHref: "/login?plan=growth",
+    ctaLabel: "Pilih Growth",
+    ctaHref: "/checkout?plan=growth",
   },
   scale: {
     defaultName: "Scale",
     defaultPriceIDR: 17000000,
-    defaultDescription: "Untuk perusahaan dan startup dengan kebutuhan engineering berkelanjutan.",
-    capacityLabel: "Engineering pod",
-    targetCustomer: "Perusahaan & startup berkelanjutan",
+    defaultDescription: "Untuk sistem besar, ERP, dan integrasi perangkat keras (hardware).",
+    capacityLabel: "Tim khusus",
+    targetCustomer: "Sistem besar & hardware",
     features: [
-      "Unlimited request backlog",
-      "Kapasitas engineering pod sesuai kontrak",
-      "Product discovery dan technical planning",
-      "Pengembangan beberapa modul secara paralel",
-      "Architecture, DevOps, dan security improvement",
-      "Delivery planning dan koordinasi berkala",
+      "∞ Unlimited request",
+      "Tim khusus sesuai kapasitas",
+      "ERP, multi-sistem & integrasi hardware",
+      "Printer, barcode, IoT & keamanan penuh",
     ],
-    ctaLabel: "Konsultasi Scale",
-    ctaHref: "/login?plan=scale",
+    ctaLabel: "Pilih Scale",
+    ctaHref: "/checkout?plan=scale",
   },
 };
 
@@ -93,16 +92,47 @@ export const landingService = {
         code,
         name: live?.name || meta.defaultName,
         priceIDR: live?.price_idr ?? meta.defaultPriceIDR,
-        capacityLabel:
-          code === "scale"
-            ? meta.capacityLabel
-            : `${live?.active_slots ?? (code === "starter" ? 1 : 2)} task aktif`,
+        capacityLabel: meta.capacityLabel,
         targetCustomer: meta.targetCustomer,
-        description: live?.description || meta.defaultDescription,
+        description: meta.defaultDescription,
         features: meta.features,
         ctaLabel: meta.ctaLabel,
         ctaHref: meta.ctaHref,
       };
     });
+  },
+
+  async registerAccount(payload: { email: string; password: string }) {
+    const res = await apiClient<unknown>("/api/v1/auth/register", {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+    return res.data;
+  },
+
+  async subscribePlan(planCode: LandingPlanCode): Promise<CheckoutSubscribeResponse> {
+    const res = await apiClient<CheckoutSubscribeResponse>("/api/v1/billing/subscribe", {
+      method: "POST",
+      body: JSON.stringify({ plan_code: planCode }),
+    });
+    return res.data;
+  },
+
+  async createXenditPayment(invoiceId: string): Promise<{ payment_url?: string }> {
+    const res = await apiClient<{ payment_url?: string }>(`/api/v1/billing/invoices/${invoiceId}/pay`, {
+      method: "POST",
+    });
+    return res.data;
+  },
+
+  async uploadPaymentProof(invoiceId: string, file: File, amount: number) {
+    const formData = new FormData();
+    formData.append("file", file);
+    formData.append("amount", String(amount));
+    const res = await apiClient<unknown>(`/api/v1/billing/invoices/${invoiceId}/proof`, {
+      method: "POST",
+      body: formData,
+    });
+    return res.data;
   },
 };

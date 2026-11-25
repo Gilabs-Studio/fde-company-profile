@@ -1,6 +1,7 @@
 import { apiClient } from "@/shared/lib/apiClient";
 import type {
   LoginCredentials,
+  RegisterRequest,
   LoginResponseData,
   ForgotPasswordRequest,
   ResetPasswordRequest,
@@ -9,6 +10,14 @@ import type {
 } from "../types/auth.types";
 
 export const authService = {
+  register: async (req: RegisterRequest): Promise<LoginResponseData> => {
+    const res = await apiClient<LoginResponseData>("/api/v1/auth/register", {
+      method: "POST",
+      body: JSON.stringify(req),
+    });
+    return res.data;
+  },
+
   login: async (credentials: LoginCredentials): Promise<LoginResponseData> => {
     const res = await apiClient<LoginResponseData>("/api/v1/auth/login", {
       method: "POST",

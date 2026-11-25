@@ -148,6 +148,13 @@ export function LoginForm({ onSubmit, isLoading, error }: LoginFormProps) {
         >
           Masuk
         </Button>
+
+        <p className="text-center text-xs text-muted-foreground pt-1">
+          Belum punya akun?{" "}
+          <Link href="/signup" className="text-foreground hover:underline font-medium cursor-pointer">
+            Daftar
+          </Link>
+        </p>
       </form>
     </AuthShell>
   );

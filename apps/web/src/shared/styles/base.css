@@ -90,3 +90,119 @@ button, a, [role="button"], input[type="checkbox"], input[type="radio"], select 
     scroll-behavior: auto !important;
   }
 }
+
+/* Linear-inspired architectural SVG & Scroll-Driven Animations */
+@keyframes scrollRevealUp {
+  from {
+    opacity: 0.15;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes scrollProgressGrow {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+@keyframes svgStrokeDraw {
+  from {
+    stroke-dashoffset: 180;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes typingCaretBlink {
+  0%, 49% {
+    opacity: 1;
+  }
+  50%, 100% {
+    opacity: 0;
+  }
+}
+
+.typing-caret {
+  display: inline-block;
+  width: 2px;
+  height: 1.1em;
+  vertical-align: text-bottom;
+  background-color: var(--color-foreground);
+  animation: typingCaretBlink 1s steps(1, end) infinite;
+}
+
+.scroll-progress-track {
+  position: relative;
+  height: 1px;
+  width: 100%;
+  background-color: var(--color-border);
+  overflow: hidden;
+}
+
+.scroll-progress-bar {
+  height: 100%;
+  width: 100%;
+  transform-origin: left center;
+  background-color: var(--color-foreground);
+  transform: scaleX(1);
+}
+
+.scroll-reveal-fig {
+  opacity: 0.25;
+  transform: translateY(16px);
+  transition: opacity 0.6s cubic-bezier(0.22, 1, 0.36, 1), transform 0.6s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.scroll-reveal-fig[data-visible="true"] {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+.svg-draw-line {
+  stroke-dasharray: 180;
+  stroke-dashoffset: 180;
+  transition: stroke-dashoffset 1s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.scroll-reveal-fig[data-visible="true"] .svg-draw-line,
+.svg-group-visible .svg-draw-line {
+  stroke-dashoffset: 0;
+}
+
+.svg-layer-lift {
+  transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.group:hover .svg-layer-lift {
+  transform: translateY(-4px);
+}
+
+@supports (animation-timeline: view()) {
+  .scroll-progress-bar {
+    animation: scrollProgressGrow linear both;
+    animation-timeline: view();
+    animation-range: entry 15% cover 65%;
+  }
+
+  .scroll-reveal-fig {
+    transition: none;
+    animation: scrollRevealUp linear both;
+    animation-timeline: view();
+    animation-range: entry 5% cover 35%;
+  }
+
+  .svg-draw-line {
+    transition: none;
+    animation: svgStrokeDraw linear both;
+    animation-timeline: view();
+    animation-range: entry 5% cover 42%;
+  }
+}

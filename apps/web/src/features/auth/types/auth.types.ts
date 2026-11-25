@@ -23,6 +23,11 @@ export interface LoginCredentials {
   password: string;
 }
 
+export interface RegisterRequest {
+  email: string;
+  password: string;
+}
+
 export interface LoginResponseData {
   user: User;
   org: Organization | null;

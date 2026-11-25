@@ -6,6 +6,7 @@ import { authService } from "../services/auth.service";
 import { useAuthStore } from "../stores/useAuthStore";
 import type {
   LoginCredentials,
+  RegisterRequest,
   ForgotPasswordRequest,
   ResetPasswordRequest,
   AcceptInviteRequest,
@@ -14,6 +15,20 @@ import type {
 export function useAuth() {
   const router = useRouter();
   const { user, organization, role, isAuthenticated, setAuth, clearAuth } = useAuthStore();
+
+  const registerMutation = useMutation({
+    mutationFn: (req: RegisterRequest) => authService.register(req),
+    onSuccess: (data) => {
+      setAuth(data.user, data.org, data.role, data.permissions);
+      const urlParams = new URLSearchParams(window.location.search);
+      const plan = urlParams.get("plan");
+      if (plan === "starter" || plan === "growth" || plan === "scale") {
+        window.location.href = `/checkout?plan=${encodeURIComponent(plan)}`;
+        return;
+      }
+      window.location.href = "/dashboard";
+    },
+  });
 
   const loginMutation = useMutation({
     mutationFn: (credentials: LoginCredentials) => authService.login(credentials),
@@ -56,6 +71,9 @@ export function useAuth() {
     organization,
     role,
     isAuthenticated,
+    register: registerMutation.mutateAsync,
+    isRegistering: registerMutation.isPending,
+    registerError: registerMutation.error ? (registerMutation.error as Error).message : null,
     login: loginMutation.mutateAsync,
     isLoggingIn: loginMutation.isPending,
     loginError: loginMutation.error ? (loginMutation.error as Error).message : null,

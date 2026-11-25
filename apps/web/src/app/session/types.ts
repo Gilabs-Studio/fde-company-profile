@@ -33,7 +33,7 @@ export interface SessionContextValue extends Session {
    * Akan digantikan oleh implementasi nyata pada prompt P3.
    */
   loginStub: (user: User, org: Organization, perms?: string[]) => void;
-  logoutStub: () => void;
+  logoutStub: () => Promise<void>;
   setRoleStub: (role: UserRole) => void;
   switchOrgStub: (org: Organization) => void;
 }

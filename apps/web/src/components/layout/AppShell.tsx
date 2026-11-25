@@ -28,8 +28,8 @@ export function AppShell({ children, user: userProp }: AppShellProps) {
       }
     : undefined);
 
-  const handleLogout = React.useCallback(() => {
-    logoutStub();
+  const handleLogout = React.useCallback(async () => {
+    await logoutStub();
     if (typeof window !== "undefined") {
       window.location.href = "/login";
     }

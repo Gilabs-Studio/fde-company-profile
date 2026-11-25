@@ -191,3 +191,14 @@ type UpdatePlanInput struct {
 	Description *string `json:"description,omitempty"`
 	IsActive    *bool   `json:"is_active,omitempty"`
 }
+
+type ClientSubscribeInput struct {
+	PlanCode string `json:"plan_code" binding:"required"`
+}
+
+type SubscribeCheckoutResult struct {
+	Subscription     *Subscription `json:"subscription"`
+	Invoice          *Invoice      `json:"invoice"`
+	PaymentURL       string        `json:"payment_url,omitempty"`
+	XenditConfigured bool          `json:"xendit_configured"`
+}
