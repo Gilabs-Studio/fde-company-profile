@@ -204,6 +204,10 @@ func runServe(args []string) {
 	rateLimiter := core.NewRateLimiter(5, 15*time.Minute, 15*time.Minute)
 	coreSvc := core.NewService(coreRepo, coreAudit, coreNumbering, coreOrgs, notifier, rateLimiter)
 
+	if cfg.Env == "development" {
+		syncDevUsers(context.Background(), l, coreSvc)
+	}
+
 	router := setupRouter(l, gormDB, sqlDB, coreSvc)
 
 	addr := fmt.Sprintf(":%d", cfg.Port)
@@ -276,4 +280,54 @@ func setupRouter(l *slog.Logger, gormDB *gorm.DB, sqlDB *sql.DB, coreSvc *core.S
 	}
 
 	return r
+}
+
+func syncDevUsers(ctx context.Context, l *slog.Logger, coreSvc *core.Service) {
+	seeds := []core.DevUserSeed{
+		{
+			Email:    os.Getenv("DEV_STAFF_ADMIN_EMAIL"),
+			Name:     "Dev Staff Admin",
+			Password: os.Getenv("DEV_STAFF_ADMIN_PASSWORD"),
+			Role:     core.StaffRoleAdmin,
+		},
+		{
+			Email:    os.Getenv("DEV_STAFF_ENGINEER_EMAIL"),
+			Name:     "Dev Staff Engineer",
+			Password: os.Getenv("DEV_STAFF_ENGINEER_PASSWORD"),
+			Role:     core.StaffRoleEngineer,
+		},
+		{
+			Email:    os.Getenv("DEV_CLIENT_OWNER_EMAIL"),
+			Name:     "Dev Client Owner",
+			Password: os.Getenv("DEV_CLIENT_OWNER_PASSWORD"),
+			Role:     core.RoleClientOwner,
+		},
+		{
+			Email:    os.Getenv("DEV_CLIENT_MEMBER_EMAIL"),
+			Name:     "Dev Client Member",
+			Password: os.Getenv("DEV_CLIENT_MEMBER_PASSWORD"),
+			Role:     core.RoleClientMember,
+		},
+	}
+
+	for _, seed := range seeds {
+		if strings.TrimSpace(seed.Email) == "" || seed.Password == "" {
+			continue
+		}
+		user, err := coreSvc.SyncDevUser(ctx, seed)
+		if err != nil {
+			l.Warn("Failed to sync dev user",
+				slog.String("email", seed.Email),
+				slog.String("role", seed.Role),
+				slog.Any("error", err),
+			)
+			continue
+		}
+		if user != nil {
+			l.Info("Synced dev user",
+				slog.String("email", user.Email),
+				slog.String("role", seed.Role),
+			)
+		}
+	}
 }

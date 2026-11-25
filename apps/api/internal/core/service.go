@@ -792,6 +792,116 @@ func (s *Service) CreateStaff(ctx context.Context, email, name, password, staffR
 	return user, nil
 }
 
+// DevUserSeed describes a development-only default user to be upserted on startup.
+type DevUserSeed struct {
+	Email    string
+	Name     string
+	Password string
+	Role     string
+}
+
+// SyncDevUser idempotently creates or updates a development user (staff or client) and ensures
+// client users have an active membership in the default dev organization.
+func (s *Service) SyncDevUser(ctx context.Context, seed DevUserSeed) (*User, error) {
+	email := strings.ToLower(strings.TrimSpace(seed.Email))
+	if email == "" || seed.Password == "" {
+		return nil, nil
+	}
+
+	if seed.Role == StaffRoleAdmin || seed.Role == StaffRoleEngineer {
+		return s.CreateStaff(ctx, email, seed.Name, seed.Password, seed.Role)
+	}
+
+	if seed.Role != RoleClientOwner && seed.Role != RoleClientMember {
+		return nil, fmt.Errorf("invalid dev user role: %s", seed.Role)
+	}
+	if len(seed.Password) < 10 {
+		return nil, ErrPasswordTooShort
+	}
+
+	hash, err := HashPassword(seed.Password)
+	if err != nil {
+		return nil, err
+	}
+
+	now := time.Now().UTC()
+
+	// Ensure default dev organization exists
+	const devOrgSlug = "gilabs-dev-org"
+	org, err := s.repo.FindOrgBySlug(ctx, devOrgSlug)
+	if err != nil {
+		return nil, err
+	}
+	if org == nil {
+		orgID, _ := uuid.NewV7()
+		org = &Organization{
+			ID:              orgID.String(),
+			Name:            "GiLabs Dev Org",
+			Slug:            devOrgSlug,
+			Status:          "active",
+			ActiveSlotLimit: 3,
+			CreatedAt:       now,
+			UpdatedAt:       now,
+		}
+		if err := s.repo.CreateOrg(ctx, nil, org); err != nil {
+			return nil, err
+		}
+	}
+
+	user, err := s.repo.FindUserByEmail(ctx, email)
+	if err != nil {
+		return nil, err
+	}
+	if user == nil {
+		id, _ := uuid.NewV7()
+		user = &User{
+			ID:           id.String(),
+			Email:        email,
+			Name:         strings.TrimSpace(seed.Name),
+			PasswordHash: hash,
+			StaffRole:    "",
+			CreatedAt:    now,
+			UpdatedAt:    now,
+		}
+		if err := s.repo.CreateUser(ctx, nil, user); err != nil {
+			return nil, err
+		}
+	} else {
+		user.Name = strings.TrimSpace(seed.Name)
+		user.StaffRole = ""
+		user.PasswordHash = hash
+		user.UpdatedAt = now
+		if err := s.repo.DB().WithContext(ctx).Save(user).Error; err != nil {
+			return nil, err
+		}
+	}
+
+	membership, err := s.repo.FindMembership(ctx, org.ID, user.ID)
+	if err != nil {
+		return nil, err
+	}
+	if membership == nil {
+		mID, _ := uuid.NewV7()
+		membership = &Membership{
+			ID:        mID.String(),
+			OrgID:     org.ID,
+			UserID:    user.ID,
+			Role:      seed.Role,
+			CreatedAt: now,
+			UpdatedAt: now,
+		}
+		if err := s.repo.CreateMembership(ctx, nil, membership); err != nil {
+			return nil, err
+		}
+	} else if membership.Role != seed.Role {
+		if err := s.repo.UpdateMembershipRole(ctx, org.ID, membership.ID, seed.Role); err != nil {
+			return nil, err
+		}
+	}
+
+	return user, nil
+}
+
 // GetNotificationPreferences returns the full catalog of notification options and current user states.
 func (s *Service) GetNotificationPreferences(ctx context.Context, userID string) ([]NotificationPreferenceDTO, error) {
 	catalog := []struct {
