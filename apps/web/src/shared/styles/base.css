@@ -114,15 +114,6 @@ button, a, [role="button"], input[type="checkbox"], input[type="radio"], select 
   }
 }
 
-@keyframes scrollProgressGrow {
-  from {
-    transform: scaleX(0);
-  }
-  to {
-    transform: scaleX(1);
-  }
-}
-
 @keyframes svgStrokeDraw {
   from {
     stroke-dashoffset: 180;
@@ -148,22 +139,6 @@ button, a, [role="button"], input[type="checkbox"], input[type="radio"], select 
   vertical-align: text-bottom;
   background-color: var(--color-foreground);
   animation: typingCaretBlink 1s steps(1, end) infinite;
-}
-
-.scroll-progress-track {
-  position: relative;
-  height: 1px;
-  width: 100%;
-  background-color: var(--color-border);
-  overflow: hidden;
-}
-
-.scroll-progress-bar {
-  height: 100%;
-  width: 100%;
-  transform-origin: left center;
-  background-color: var(--color-foreground);
-  transform: scaleX(1);
 }
 
 .scroll-reveal-fig {
@@ -197,12 +172,6 @@ button, a, [role="button"], input[type="checkbox"], input[type="radio"], select 
 }
 
 @supports (animation-timeline: view()) {
-  .scroll-progress-bar {
-    animation: scrollProgressGrow linear both;
-    animation-timeline: view();
-    animation-range: entry 15% cover 65%;
-  }
-
   .scroll-reveal-fig {
     transition: none;
     animation: scrollRevealUp linear both;
@@ -287,13 +256,23 @@ button, a, [role="button"], input[type="checkbox"], input[type="radio"], select 
   pointer-events: none;
 }
 
-/* RequestShowcase bottom photo progressive fade */
-.showcase-photo-fade {
+/* RequestShowcase overlapping 2-card layout */
+.showcase-thread-card {
+  border-radius: var(--radius);
+  background-color: var(--color-surface-raised);
+  border: 1px solid var(--color-border-strong);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+}
+
+.showcase-deliver-card {
+  border-radius: var(--radius);
+  background-color: var(--color-card);
+  border: 1px solid var(--color-border);
   mask-image: linear-gradient(
     to bottom,
     rgba(0, 0, 0, 1) 0%,
-    rgba(0, 0, 0, 0.92) 48%,
-    rgba(0, 0, 0, 0.35) 78%,
+    rgba(0, 0, 0, 0.94) 55%,
+    rgba(0, 0, 0, 0.35) 82%,
     transparent 100%
   );
 }

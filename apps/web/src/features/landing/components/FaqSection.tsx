@@ -61,7 +61,7 @@ export function FaqSection() {
         <div className="lg:col-span-8 divide-y divide-border/60 border-t border-b border-border/60">
           {FAQ_ITEMS.map((item) => (
             <details key={item.question} className="group">
-              <summary className="faq-summary min-h-[44px] py-5 flex items-center justify-between gap-4 text-sm sm:text-base font-normal text-foreground cursor-pointer hover:text-foreground/85 transition-colors">
+              <summary className="faq-summary min-h-11 py-5 flex items-center justify-between gap-4 text-sm sm:text-base font-normal text-foreground cursor-pointer hover:text-foreground/85 transition-colors">
                 <span>{item.question}</span>
                 <Plus
                   className="faq-plus h-4 w-4 text-muted-foreground shrink-0"
