@@ -141,7 +141,7 @@ export function HomePage() {
             {[1, 2, 3, 4].map((idx) => (
               <div
                 key={idx}
-                className="p-4 bg-card border border-border/40 rounded-2xl space-y-3"
+                className="p-4 bg-card border border-border rounded-2xl space-y-3"
               >
                 <Skeleton className="h-4 w-24" />
                 <Skeleton className="h-7 w-16" />
@@ -150,7 +150,7 @@ export function HomePage() {
           </div>
         ) : (
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="p-4 bg-card border border-border/40 rounded-2xl flex flex-col justify-between space-y-3">
+            <div className="p-4 bg-card border border-border rounded-2xl flex flex-col justify-between space-y-3">
               <span className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
                 <Layers className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
                 <span>Slot Aktif</span>
@@ -171,7 +171,7 @@ export function HomePage() {
               </div>
             </div>
 
-            <div className="p-4 bg-card border border-border/40 rounded-2xl flex flex-col justify-between space-y-3">
+            <div className="p-4 bg-card border border-border rounded-2xl flex flex-col justify-between space-y-3">
               <span className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
                 <CheckSquare className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
                 <span>Total Request</span>
@@ -181,7 +181,7 @@ export function HomePage() {
               </div>
             </div>
 
-            <div className="p-4 bg-card border border-border/40 rounded-2xl flex flex-col justify-between space-y-3">
+            <div className="p-4 bg-card border border-border rounded-2xl flex flex-col justify-between space-y-3">
               <span className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
                 <Clock className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
                 <span>Menunggu Review</span>
@@ -191,7 +191,7 @@ export function HomePage() {
               </div>
             </div>
 
-            <div className="p-4 bg-card border border-border/40 rounded-2xl flex flex-col justify-between space-y-3">
+            <div className="p-4 bg-card border border-border rounded-2xl flex flex-col justify-between space-y-3">
               <span className="text-xs font-medium text-muted-foreground flex items-center gap-1.5">
                 <PackageCheck className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
                 <span>Total Rilis</span>
@@ -204,7 +204,7 @@ export function HomePage() {
         )}
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
-          <section className="p-5 bg-card border border-border/40 rounded-2xl space-y-3">
+          <section className="p-5 bg-card border border-border rounded-2xl space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <CheckSquare className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
@@ -238,11 +238,11 @@ export function HomePage() {
                 </Button>
               </div>
             ) : dashboardRequests.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-border/40 p-6 text-center text-xs text-muted-foreground">
+              <div className="rounded-xl border border-dashed border-border p-6 text-center text-xs text-muted-foreground">
                 Belum ada request saat ini.
               </div>
             ) : (
-              <div className="divide-y divide-border/20">
+              <div className="divide-y divide-border/60">
                 {dashboardRequests.map((req: RequestItem) => (
                   <Link
                     key={req.id}
@@ -264,7 +264,7 @@ export function HomePage() {
             )}
           </section>
 
-          <section className="p-5 bg-card border border-border/40 rounded-2xl space-y-3">
+          <section className="p-5 bg-card border border-border rounded-2xl space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <PackageCheck className="h-4 w-4 text-primary shrink-0" aria-hidden="true" />
@@ -298,11 +298,11 @@ export function HomePage() {
                 </Button>
               </div>
             ) : recentReleases.length === 0 ? (
-              <div className="rounded-xl border border-dashed border-border/40 p-6 text-center text-xs text-muted-foreground">
+              <div className="rounded-xl border border-dashed border-border p-6 text-center text-xs text-muted-foreground">
                 Belum ada rilis baru yang dikirimkan.
               </div>
             ) : (
-              <div className="divide-y divide-border/20">
+              <div className="divide-y divide-border/60">
                 {recentReleases.map((rel: Release) => (
                   <Link
                     key={rel.id}

@@ -1,8 +1,8 @@
 "use client";
 
 import * as React from "react";
-import { LogOut } from "lucide-react";
 import { Sidebar, navItems } from "./Sidebar";
+import { ThemeToggle } from "./ThemeToggle";
 import { Link, usePathname } from "@/i18n/routing";
 import { cn } from "@/shared/lib/cn";
 import { useSession } from "@/app/session";
@@ -18,7 +18,7 @@ export interface AppShellProps {
 
 export function AppShell({ children, user: userProp }: AppShellProps) {
   const pathname = usePathname();
-  const { user: sessionUser, organization, logoutStub } = useSession();
+  const { user: sessionUser, organization } = useSession();
 
   const resolvedUser = userProp ?? (sessionUser
     ? {
@@ -28,23 +28,17 @@ export function AppShell({ children, user: userProp }: AppShellProps) {
       }
     : undefined);
 
-  const handleLogout = React.useCallback(async () => {
-    await logoutStub();
-    if (typeof window !== "undefined") {
-      window.location.href = "/login";
-    }
-  }, [logoutStub]);
-
   return (
     <div className="min-h-dvh bg-background text-foreground antialiased flex w-full">
-      <Sidebar user={resolvedUser} onLogout={handleLogout} />
+      <Sidebar user={resolvedUser} />
 
       <header className="fixed top-0 inset-x-0 z-40 flex md:hidden h-14 items-center justify-between px-4 bg-background/90 backdrop-blur-md border-b border-border/40">
-        <Link href="/dashboard" className="flex items-center gap-2 cursor-pointer">
-          <div className="h-7 w-7 rounded-lg bg-primary flex items-center justify-center font-bold text-primary-foreground text-xs">
-            G
-          </div>
-          <span className="font-bold text-xs tracking-tight text-foreground">GiLabs</span>
+        <Link href="/dashboard" className="flex items-center cursor-pointer">
+          <img
+            src="/logo-gilabs.png"
+            alt="GiLabs"
+            className="brand-logo h-5 w-auto object-contain"
+          />
         </Link>
 
         <div className="flex items-center gap-2">
@@ -53,14 +47,7 @@ export function AppShell({ children, user: userProp }: AppShellProps) {
               {resolvedUser.name}
             </span>
           )}
-          <button
-            type="button"
-            onClick={handleLogout}
-            aria-label="Keluar dari akun"
-            className="flex min-h-[44px] min-w-11 items-center justify-center rounded-lg text-muted-foreground hover:text-destructive transition-colors cursor-pointer"
-          >
-            <LogOut className="h-4 w-4" aria-hidden="true" />
-          </button>
+          <ThemeToggle className="min-h-[44px] min-w-11" />
         </div>
       </header>
 

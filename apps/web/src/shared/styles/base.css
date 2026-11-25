@@ -1,7 +1,10 @@
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
+@layer base {
+  *,
+  *::before,
+  *::after {
+    border-color: var(--color-border);
+    box-sizing: border-box;
+  }
 }
 
 html {
@@ -299,4 +302,25 @@ button, a, [role="button"], input[type="checkbox"], input[type="radio"], select 
 
 details[open] .faq-plus {
   transform: rotate(45deg);
+}
+
+/* Adaptive brand logo & SSR-safe theme toggle icons */
+:root[data-theme="light"] .brand-logo {
+  filter: invert(1);
+}
+
+.theme-show-in-dark {
+  display: inline-flex;
+}
+
+.theme-show-in-light {
+  display: none;
+}
+
+:root[data-theme="light"] .theme-show-in-dark {
+  display: none;
+}
+
+:root[data-theme="light"] .theme-show-in-light {
+  display: inline-flex;
 }

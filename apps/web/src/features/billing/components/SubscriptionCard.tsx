@@ -85,26 +85,24 @@ export function SubscriptionCard({
 }: SubscriptionCardProps) {
   if (isLoading) {
     return (
-      <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-border/50 pt-2">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-5 pt-2">
         {[1, 2, 3].map((idx) => (
           <div
             key={idx}
-            className="flex flex-col py-6 md:py-2 md:px-8 first:md:pl-0 last:md:pr-0 space-y-5"
+            className="rounded-2xl border border-border bg-card p-6 flex flex-col space-y-5"
           >
             <div className="space-y-2">
-              <Skeleton className="h-7 w-28" />
-              <Skeleton className="h-5 w-36" />
+              <Skeleton className="h-6 w-24" />
+              <Skeleton className="h-7 w-36" />
+              <Skeleton className="h-4 w-40" />
             </div>
-            <div className="border-t border-border/50" />
-            <Skeleton className="h-4 w-44" />
-            <div className="border-t border-border/50" />
-            <div className="space-y-3">
+            <div className="pt-5 border-t border-border/50 space-y-2.5 flex-1">
               <Skeleton className="h-4 w-full" />
               <Skeleton className="h-4 w-5/6" />
               <Skeleton className="h-4 w-4/5" />
               <Skeleton className="h-4 w-full" />
             </div>
-            <Skeleton className="h-10 w-full rounded-full mt-4" />
+            <Skeleton className="h-10 w-full rounded-xl" />
           </div>
         ))}
       </div>
@@ -115,7 +113,7 @@ export function SubscriptionCard({
   const hasActiveSubscription = subscription?.status === "active";
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-border/50 pt-2">
+    <div className="grid grid-cols-1 md:grid-cols-3 gap-5 pt-2">
       {catalog.map((plan) => {
         const code = plan.code as PlanCode;
         const features = PLAN_FEATURES[code] ?? [plan.description];
@@ -144,56 +142,60 @@ export function SubscriptionCard({
         return (
           <div
             key={code}
-            className="flex flex-col py-6 md:py-2 md:px-8 first:md:pl-0 last:md:pr-0"
+            className={cn(
+              "rounded-2xl border p-6 flex flex-col",
+              isHighlighted
+                ? "border-border-strong bg-surface-raised"
+                : "border-border bg-card"
+            )}
           >
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-2xl font-semibold tracking-tight text-foreground">
+              <h2 className="text-lg font-semibold tracking-tight text-foreground">
                 {plan.name}
               </h2>
-              {isCurrentPlan && subscription && (
+              {isCurrentPlan && subscription ? (
                 <StatusBadge status={subscription.status} />
-              )}
+              ) : isHighlighted ? (
+                <span className="text-xs text-muted-foreground">Populer</span>
+              ) : null}
             </div>
 
-            <div className="mt-2 flex items-baseline gap-1.5">
-              <span className="text-base font-medium text-foreground tabular-nums">
-                {formatIDR(plan.price_idr)}
-              </span>
-              <span className="text-sm text-muted-foreground">/ bulan</span>
-            </div>
-
-            <div className="border-t border-border/50 my-5" />
-
-            <div className="min-h-10 flex flex-col justify-center gap-1">
-              <span className="text-xs text-muted-foreground">
-                {plan.active_slots} task aktif paralel • Ditagih bulanan
-              </span>
+            <div className="mt-3 space-y-1">
+              <div className="flex items-baseline gap-1.5">
+                <span className="text-2xl font-semibold tracking-tight text-foreground tabular-nums">
+                  {formatIDR(plan.price_idr)}
+                </span>
+                <span className="text-xs text-muted-foreground">/ bulan</span>
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {plan.active_slots} task aktif paralel
+              </p>
               {isCurrentPlan && subscription && (
-                <span className="text-xs text-text-subtle">
+                <p className="text-xs text-text-subtle">
                   Periode: {formatDateID(subscription.current_period_start)} –{" "}
                   {formatDateID(subscription.current_period_end)}
-                </span>
+                </p>
               )}
             </div>
 
-            <div className="border-t border-border/50 my-5" />
-
-            <ul className="space-y-3 flex-1">
+            <ul className="mt-5 pt-5 border-t border-border/50 space-y-2.5 flex-1">
               {features.map((feature) => (
                 <li
                   key={feature}
                   className="flex items-start gap-2.5 text-xs text-muted-foreground leading-relaxed"
                 >
-                  <span className="mt-0.5 h-4 w-4 rounded-full bg-success text-background inline-flex items-center justify-center shrink-0">
-                    <Check className="text-foreground font-bold h-2.5 w-2.5" aria-hidden="true" />
-                  </span>
+                  <Check
+                    className="h-4 w-4 text-success shrink-0 mt-0.5"
+                    strokeWidth={2.25}
+                    aria-hidden="true"
+                  />
                   <span>{feature}</span>
                 </li>
               ))}
             </ul>
 
             {onSubscribe && (
-              <div className="mt-8">
+              <div className="mt-6">
                 <Button
                   type="button"
                   variant={usePrimaryStyle ? "default" : "secondary"}
@@ -202,7 +204,7 @@ export function SubscriptionCard({
                   isLoading={isBusy}
                   onClick={() => onSubscribe(code)}
                   className={cn(
-                    "w-full rounded-full min-h-[44px] sm:min-h-10",
+                    "w-full rounded-xl min-h-[44px] sm:min-h-10",
                     isActiveCurrentPlan && "opacity-70"
                   )}
                 >

@@ -6,11 +6,11 @@ import {
   CreditCard,
   Users,
   Settings,
-  LogOut,
 } from "lucide-react";
 import { Link, usePathname } from "@/i18n/routing";
 import { cn } from "@/shared/lib/cn";
 import { Avatar } from "@/components/ui/avatar";
+import { ThemeToggle } from "./ThemeToggle";
 
 export interface NavItem {
   id: string;
@@ -32,17 +32,10 @@ export interface SidebarProps {
     email?: string;
     role?: string;
   };
-  onLogout?: () => void;
 }
 
-export function Sidebar({ user, onLogout }: SidebarProps) {
+export function Sidebar({ user }: SidebarProps) {
   const pathname = usePathname();
-
-  const handleLogout = (e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    onLogout?.();
-  };
 
   return (
     <aside
@@ -51,13 +44,12 @@ export function Sidebar({ user, onLogout }: SidebarProps) {
       aria-label="Sidebar Navigation"
     >
       <div className="space-y-6">
-        <Link href="/dashboard" className="flex items-center justify-center lg:justify-start gap-3 px-2 cursor-pointer">
-          <div className="h-8 w-8 rounded-xl bg-primary flex items-center justify-center font-bold text-primary-foreground text-sm tracking-tight shrink-0">
-            G
-          </div>
-          <span className="hidden lg:block font-bold text-sm tracking-tight text-foreground">
-            GiLabs
-          </span>
+        <Link href="/dashboard" className="flex items-center justify-center lg:justify-start px-2 cursor-pointer">
+          <img
+            src="/logo-gilabs.png"
+            alt="GiLabs"
+            className="brand-logo h-6 w-auto max-w-full object-contain"
+          />
         </Link>
 
         <nav className="space-y-1">
@@ -93,7 +85,7 @@ export function Sidebar({ user, onLogout }: SidebarProps) {
       </div>
 
       <div>
-        <div className="flex items-center justify-center lg:justify-between p-2 rounded-xl hover:bg-muted/40 transition-colors">
+        <div className="flex flex-col lg:flex-row items-center justify-center lg:justify-between gap-2 p-2 rounded-xl hover:bg-muted/40 transition-colors">
           <Link
             href="/account"
             className="flex items-center gap-2.5 min-w-0 lg:flex-1 cursor-pointer"
@@ -108,15 +100,7 @@ export function Sidebar({ user, onLogout }: SidebarProps) {
               </div>
             </div>
           </Link>
-          <button
-            type="button"
-            onClick={handleLogout}
-            title="Keluar"
-            aria-label="Keluar dari akun"
-            className="hidden lg:flex h-8 w-8 items-center justify-center rounded-lg text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-colors cursor-pointer shrink-0"
-          >
-            <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
+          <ThemeToggle />
         </div>
       </div>
     </aside>

@@ -30,13 +30,20 @@ export const metadata: Metadata = {
   },
 };
 
+const THEME_INIT_SCRIPT =
+  'try{var t=localStorage.getItem("gilabs-theme");if(t!=="light"&&t!=="dark"){t="dark";}document.documentElement.dataset.theme=t;var m=document.querySelector(\'meta[name="color-scheme"]\');if(m){m.setAttribute("content",t);}}catch(e){}';
+
 export default function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="id" className={`${inter.variable} ${ibmPlexMono.variable}`}>
+    <html lang="id" suppressHydrationWarning className={`${inter.variable} ${ibmPlexMono.variable}`}>
+      <head>
+        <meta name="color-scheme" content="dark light" />
+        <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+      </head>
       <body className="bg-background text-foreground antialiased min-h-screen">
         <Providers>{children}</Providers>
       </body>
