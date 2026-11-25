@@ -1,0 +1,24 @@
+{
+  "common": {
+    "save": "Simpan",
+    "cancel": "Batal",
+    "delete": "Hapus",
+    "edit": "Ubah",
+    "loading": "Memuat...",
+    "empty": "Belum ada data",
+    "back": "Kembali",
+    "retry": "Coba Lagi",
+    "search": "Cari...",
+    "active": "Aktif",
+    "inactive": "Nonaktif"
+  },
+  "nav": {
+    "dashboard": "Dashboard",
+    "requests": "Requests",
+    "delivery": "Delivery",
+    "billing": "Billing",
+    "team": "Team",
+    "account": "Pengaturan",
+    "logout": "Keluar"
+  }
+}

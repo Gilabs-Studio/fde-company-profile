@@ -1,13 +1,45 @@
 package config
 
 import (
+	"bufio"
 	"errors"
 	"flag"
 	"fmt"
 	"net/url"
 	"os"
 	"strconv"
+	"strings"
 )
+
+// loadDotEnv loads key-value pairs from .env if present.
+func loadDotEnv() {
+	candidates := []string{".env", "../.env", "../../.env"}
+	for _, p := range candidates {
+		f, err := os.Open(p)
+		if err != nil {
+			continue
+		}
+		defer f.Close()
+
+		scanner := bufio.NewScanner(f)
+		for scanner.Scan() {
+			line := strings.TrimSpace(scanner.Text())
+			if line == "" || strings.HasPrefix(line, "#") {
+				continue
+			}
+			parts := strings.SplitN(line, "=", 2)
+			if len(parts) == 2 {
+				k := strings.TrimSpace(parts[0])
+				v := strings.TrimSpace(parts[1])
+				v = strings.Trim(v, `"'`)
+				if os.Getenv(k) == "" {
+					_ = os.Setenv(k, v)
+				}
+			}
+		}
+		break
+	}
+}
 
 // Config represents runtime application configuration.
 type Config struct {
@@ -19,6 +51,7 @@ type Config struct {
 // Load parses configuration from environment variables and CLI flags.
 // CLI flags take precedence over environment variables.
 func Load(args []string) (*Config, error) {
+	loadDotEnv()
 	fs := flag.NewFlagSet("server", flag.ContinueOnError)
 
 	defaultPort := 8085

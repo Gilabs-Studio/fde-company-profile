@@ -1,4 +1,22 @@
-import type { User, Organization } from '@/app/session/types';
+export type StaffRole = "staff_admin" | "staff_engineer";
+export type ClientRole = "client_owner" | "client_member";
+export type UserRole = StaffRole | ClientRole;
+
+export interface User {
+  id: string;
+  email: string;
+  name: string;
+  staff_role?: StaffRole | null;
+  avatar_url?: string;
+}
+
+export interface Organization {
+  id: string;
+  name: string;
+  slug: string;
+  status: "active" | "suspended";
+  active_slot_limit: number;
+}
 
 export interface LoginCredentials {
   email: string;

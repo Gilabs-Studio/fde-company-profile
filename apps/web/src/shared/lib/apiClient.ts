@@ -1,4 +1,4 @@
-import { type ZodType } from 'zod';
+import { type ZodType } from "zod";
 
 export interface ApiMeta {
   page?: number;
@@ -25,7 +25,7 @@ export class ApiClientError extends Error {
 
   constructor(status: number, code: string, message: string, fields?: Record<string, string>) {
     super(message);
-    this.name = 'ApiClientError';
+    this.name = "ApiClientError";
     this.status = status;
     this.code = code;
     this.fields = fields;
@@ -38,9 +38,9 @@ export interface RequestOptions extends RequestInit {
 
 type UnauthorizedHandler = () => void;
 let onUnauthorized: UnauthorizedHandler = () => {
-  if (typeof window !== 'undefined') {
+  if (typeof window !== "undefined") {
     const current = window.location.pathname + window.location.search;
-    if (!current.startsWith('/login')) {
+    if (!current.startsWith("/login")) {
       window.location.href = `/login?redirect=${encodeURIComponent(current)}`;
     }
   }
@@ -67,21 +67,21 @@ export async function apiClient<T>(
     }
     const query = searchParams.toString();
     if (query) {
-      url += (url.includes('?') ? '&' : '?') + query;
+      url += (url.includes("?") ? "&" : "?") + query;
     }
   }
 
   const defaultHeaders: Record<string, string> = {
-    'X-Requested-With': 'app',
+    "X-Requested-With": "app",
   };
 
-  if (typeof FormData === 'undefined' || !(customConfig.body instanceof FormData)) {
-    defaultHeaders['Content-Type'] = 'application/json';
+  if (typeof FormData === "undefined" || !(customConfig.body instanceof FormData)) {
+    defaultHeaders["Content-Type"] = "application/json";
   }
 
   const config: RequestInit = {
-    method: 'GET',
-    credentials: 'same-origin',
+    method: "GET",
+    credentials: "same-origin",
     headers: {
       ...defaultHeaders,
       ...headers,
@@ -95,17 +95,16 @@ export async function apiClient<T>(
   } catch (err) {
     throw new ApiClientError(
       0,
-      'NETWORK_ERROR',
-      err instanceof Error ? err.message : 'Koneksi jaringan gagal. Periksa koneksi Anda.'
+      "NETWORK_ERROR",
+      err instanceof Error ? err.message : "Koneksi jaringan gagal. Periksa koneksi Anda."
     );
   }
 
   if (response.status === 401) {
     onUnauthorized();
-    throw new ApiClientError(401, 'UNAUTHORIZED', 'Sesi Anda telah berakhir. Silakan login kembali.');
+    throw new ApiClientError(401, "UNAUTHORIZED", "Sesi Anda telah berakhir. Silakan login kembali.");
   }
 
-  // Handle 204 No Content
   if (response.status === 204) {
     return { data: undefined as unknown as T };
   }
@@ -116,8 +115,8 @@ export async function apiClient<T>(
   } catch {
     throw new ApiClientError(
       response.status,
-      'INVALID_RESPONSE',
-      'Format respons server tidak valid.'
+      "INVALID_RESPONSE",
+      "Format respons server tidak valid."
     );
   }
 
@@ -125,8 +124,8 @@ export async function apiClient<T>(
     const errPayload = body.error;
     throw new ApiClientError(
       response.status,
-      errPayload?.code || 'API_ERROR',
-      errPayload?.message_id || errPayload?.message_en || 'Terjadi kesalahan pada permintaan Anda.',
+      errPayload?.code || "API_ERROR",
+      errPayload?.message_id || errPayload?.message_en || "Terjadi kesalahan pada permintaan Anda.",
       errPayload?.fields
     );
   }
@@ -137,8 +136,8 @@ export async function apiClient<T>(
     if (!parsed.success) {
       throw new ApiClientError(
         response.status,
-        'SCHEMA_VALIDATION_ERROR',
-        'Validasi tipe respons data gagal.'
+        "SCHEMA_VALIDATION_ERROR",
+        "Validasi tipe respons data gagal."
       );
     }
     return { data: parsed.data, meta: body.meta };

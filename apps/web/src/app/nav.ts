@@ -1,17 +1,12 @@
-import * as React from 'react';
+import * as React from "react";
 import {
   LayoutDashboard,
-  ListTodo,
-  Rocket,
+  CheckSquare,
+  PackageCheck,
   CreditCard,
   Users,
-  Palette,
-  Building2,
-  User as UserIcon,
-  Inbox,
-  ScrollText,
-} from 'lucide-react';
-import type { Session } from './session/types';
+  Settings,
+} from "lucide-react";
 
 export interface NavItem {
   id: string;
@@ -19,139 +14,58 @@ export interface NavItem {
   href: string;
   icon: React.ComponentType<{ className?: string }>;
   permission?: string;
-  roles?: string[];
-  badge?: string;
-  section?: 'main' | 'management' | 'dev';
+  section?: "main" | "management";
 }
 
 export const clientNavigationConfig: NavItem[] = [
   {
-    id: 'dashboard',
-    title: 'Dashboard',
-    href: '/',
+    id: "dashboard",
+    title: "Dashboard",
+    href: "/",
     icon: LayoutDashboard,
-    section: 'main',
+    section: "main",
   },
   {
-    id: 'backlog',
-    title: 'Backlog & Task',
-    href: '/backlog',
-    icon: ListTodo,
-    permission: 'backlog:read',
-    section: 'main',
+    id: "backlog",
+    title: "Requests",
+    href: "/requests",
+    icon: CheckSquare,
+    permission: "backlog:read",
+    section: "main",
   },
   {
-    id: 'delivery',
-    title: 'Catatan Rilis',
-    href: '/releases',
-    icon: Rocket,
-    permission: 'delivery:read',
-    section: 'main',
+    id: "delivery",
+    title: "Delivery",
+    href: "/releases",
+    icon: PackageCheck,
+    permission: "delivery:read",
+    section: "main",
   },
   {
-    id: 'billing',
-    title: 'Tagihan & Paket',
-    href: '/billing',
+    id: "billing",
+    title: "Billing",
+    href: "/billing",
     icon: CreditCard,
-    permission: 'billing:read',
-    section: 'main',
+    permission: "billing:read",
+    section: "main",
   },
   {
-    id: 'team',
-    title: 'Anggota Tim',
-    href: '/team',
+    id: "team",
+    title: "Team",
+    href: "/team",
     icon: Users,
-    permission: 'team:manage',
-    section: 'management',
+    permission: "team:manage",
+    section: "management",
   },
   {
-    id: 'account',
-    title: 'Akun & Profil',
-    href: '/account',
-    icon: UserIcon,
-    section: 'management',
+    id: "account",
+    title: "Pengaturan",
+    href: "/account",
+    icon: Settings,
+    section: "management",
   },
 ];
 
-export const staffNavigationConfig: NavItem[] = [
-  {
-    id: 'admin-queue',
-    title: 'Antrean Tindakan',
-    href: '/admin',
-    icon: Inbox,
-    section: 'main',
-  },
-  {
-    id: 'admin-clients',
-    title: 'Daftar Klien',
-    href: '/admin/clients',
-    icon: Building2,
-    section: 'main',
-  },
-  {
-    id: 'admin-audit',
-    title: 'Log Audit',
-    href: '/admin/audit-logs',
-    icon: ScrollText,
-    section: 'main',
-  },
-  {
-    id: 'account',
-    title: 'Akun & Profil',
-    href: '/account',
-    icon: UserIcon,
-    section: 'management',
-  },
-];
-
-const devNavItems: NavItem[] = [
-  {
-    id: 'dev-ui',
-    title: 'Galeri Desain (Dev)',
-    href: '/dev/ui',
-    icon: Palette,
-    badge: 'DEV',
-    section: 'dev',
-  },
-];
-
-/**
- * Filter item navigasi berdasarkan peran aktif pengguna (staf vs klien) dan environment.
- * Menegakkan aturan: staf hanya melihat menu konsol staf, klien hanya melihat menu portal klien.
- */
-export function getNavigationItems(session: Session | null): NavItem[] {
-  const isDev = import.meta.env.DEV;
-
-  if (!session || session.status !== 'authenticated') {
-    return isDev ? devNavItems : [];
-  }
-
-  // Jika staf: tampilkan HANYA menu staf
-  if (session.user?.staff_role) {
-    const items = [...staffNavigationConfig];
-    if (isDev) {
-      items.push(...devNavItems);
-    }
-    return items;
-  }
-
-  // Jika klien: saring berdasarkan izin
-  const items = clientNavigationConfig.filter((item) => {
-    if (item.permission) {
-      const hasPerm =
-        session.permissions.includes('*') ||
-        session.permissions.includes(item.permission);
-      if (!hasPerm) {
-        return false;
-      }
-    }
-    return true;
-  });
-
-  if (isDev) {
-    items.push(...devNavItems);
-  }
-
-  return items;
+export function getNavigationItems(): NavItem[] {
+  return clientNavigationConfig;
 }
-

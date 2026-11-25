@@ -1,5 +1,3 @@
-/* Base styles for GiLabs Portal */
-
 *,
 *::before,
 *::after {
@@ -16,9 +14,21 @@ html {
 body {
   margin: 0;
   line-height: inherit;
-  font-family: var(--font-family-sans);
-  background-color: var(--semantic-surface);
-  color: var(--semantic-text);
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  background-color: var(--color-background);
+  color: var(--color-foreground);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  min-height: 100vh;
+}
+
+::selection {
+  background-color: var(--color-selection);
+  color: var(--color-selection-foreground);
+}
+
+button, a, [role="button"], input[type="checkbox"], input[type="radio"], select {
+  cursor: pointer;
 }
 
 /* Border radius cap to maintain visual consistency */
@@ -26,31 +36,30 @@ body {
 .rounded-2xl,
 .rounded-3xl,
 .rounded-xl {
-  border-radius: var(--radius-lg) !important;
+  border-radius: var(--radius) !important;
 }
 
-/* Khusus elemen lingkaran sejati (Avatar, Status dot) */
 .rounded-circle {
   border-radius: 9999px !important;
 }
 
-/* Focus visible styles across all interactive elements */
-:focus-visible {
-  outline: 2px solid var(--semantic-focus-ring);
-  outline-offset: 2px;
+/* Scrollbar minimal dark */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--color-muted);
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--color-border);
 }
 
-/* Scroll containment from Modern Web Guidance */
-dialog:modal {
-  overscroll-behavior: contain;
-}
-
-dialog::backdrop {
-  overflow: hidden;
-  overscroll-behavior: contain;
-}
-
-/* Respect user's motion preference */
+/* Motion preferences */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

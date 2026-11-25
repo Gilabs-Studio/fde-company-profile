@@ -1,0 +1,63 @@
+/* Base styles for GiLabs Portal */
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  tab-size: 4;
+  font-feature-settings: normal;
+  font-variation-settings: normal;
+}
+
+body {
+  margin: 0;
+  line-height: inherit;
+  font-family: var(--font-family-sans);
+  background-color: var(--semantic-surface);
+  color: var(--semantic-text);
+}
+
+/* Border radius cap to maintain visual consistency */
+.rounded-full,
+.rounded-2xl,
+.rounded-3xl,
+.rounded-xl {
+  border-radius: var(--radius-lg) !important;
+}
+
+/* Khusus elemen lingkaran sejati (Avatar, Status dot) */
+.rounded-circle {
+  border-radius: 9999px !important;
+}
+
+/* Focus visible styles across all interactive elements */
+:focus-visible {
+  outline: 2px solid var(--semantic-focus-ring);
+  outline-offset: 2px;
+}
+
+/* Scroll containment from Modern Web Guidance */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Respect user's motion preference */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

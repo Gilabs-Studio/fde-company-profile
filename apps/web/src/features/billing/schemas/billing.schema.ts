@@ -55,7 +55,7 @@ export type RejectPaymentFormValues = z.infer<typeof rejectPaymentSchema>;
  */
 export const uploadPaymentProofSchema = z.object({
   file: z
-    .custom<File>((val) => typeof window !== 'undefined' && val instanceof File, {
+    .custom<File>((val) => typeof File !== 'undefined' && val instanceof File, {
       message: 'Berkas bukti pembayaran wajib dipilih',
     })
     .refine((file) => file.size <= MAX_FILE_SIZE, {

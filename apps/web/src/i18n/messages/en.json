@@ -1,0 +1,24 @@
+{
+  "common": {
+    "save": "Save",
+    "cancel": "Cancel",
+    "delete": "Delete",
+    "edit": "Edit",
+    "loading": "Loading...",
+    "empty": "No data available",
+    "back": "Back",
+    "retry": "Retry",
+    "search": "Search...",
+    "active": "Active",
+    "inactive": "Inactive"
+  },
+  "nav": {
+    "dashboard": "Dashboard",
+    "requests": "Requests",
+    "delivery": "Delivery",
+    "billing": "Billing",
+    "team": "Team",
+    "account": "Settings",
+    "logout": "Log Out"
+  }
+}

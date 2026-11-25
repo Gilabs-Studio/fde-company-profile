@@ -1,18 +1,16 @@
-import * as React from 'react';
-import { LoginForm, useLogin } from '@/features/auth';
+"use client";
 
-export const LoginPage: React.FC = () => {
-  const { login, isLoading, authError, clearError } = useLogin();
+import * as React from "react";
+import { LoginForm, useAuth } from "@/features/auth";
+
+export function LoginPage() {
+  const { login, isLoggingIn, loginError } = useAuth();
 
   return (
     <LoginForm
       onSubmit={login}
-      isLoading={isLoading}
-      errorMessage={authError}
-      onClearError={clearError}
-      forgotPasswordHref="/auth/forgot-password"
+      isLoading={isLoggingIn}
+      error={loginError}
     />
   );
-};
-
-export default LoginPage;
+}

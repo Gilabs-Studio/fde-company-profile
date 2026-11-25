@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-
+import fs from 'fs';
 import { spawn, execSync } from 'child_process';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -105,11 +105,14 @@ async function main() {
 
   // 3. Jalankan suite pengujian Bruno
   console.log('🧪 [qa-api] Menjalankan koleksi Bruno CLI...');
-  let brunoCmd = 'bru';
-  try {
-    execSync('bru --version', { stdio: 'ignore' });
-  } catch {
-    brunoCmd = 'npx @usebruno/cli';
+  let brunoCmd = path.join(rootDir, 'node_modules', '.bin', 'bru');
+  if (!fs.existsSync(brunoCmd)) {
+    try {
+      execSync('bru --version', { stdio: 'ignore' });
+      brunoCmd = 'bru';
+    } catch {
+      brunoCmd = 'npx --yes @usebruno/cli';
+    }
   }
 
   let exitCode = 0;

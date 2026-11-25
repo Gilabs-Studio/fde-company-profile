@@ -31,7 +31,7 @@ const moduleConfigMap = {
     frontendFeature: 'releases',
     routeFiles: ['releases'],
     routePaths: ['releases', 'releases/:id'],
-    routerComponents: ['DeliveryReleasesPage', 'DeliveryDetailPage'],
+    routerComponents: ['DeliveryReleasesPage', 'DeliveryDetailPage', 'ReleasesPage', 'ReleaseDetailPage'],
     navIds: ['delivery'],
   },
   billing: {
@@ -62,7 +62,7 @@ try {
   // 1. Salin seluruh repo (abaikan folder berat seperti .git, pgdata, build artifacts)
   fs.mkdirSync(tempDir, { recursive: true });
 
-  const ignoreList = new Set(['.git', 'dist', 'bin', 'pgdata', '.temp', 'tmp']);
+  const ignoreList = new Set(['.git', 'dist', 'bin', 'pgdata', '.temp', 'tmp', '.next']);
   copyRecursive(rootDir, tempDir, ignoreList);
 
   // Link node_modules dari root dan apps/web agar tidak perlu reinstall
@@ -120,12 +120,18 @@ try {
     fs.writeFileSync(routerFile, lines.join('\n'), 'utf-8');
   }
 
-  // Hapus file rute modul di apps/web/src/routes/
+  // Hapus file rute modul di apps/web/src/routes/ dan apps/web/src/app/
   for (const rf of config.routeFiles) {
     const routePath = path.join(tempDir, 'apps', 'web', 'src', 'routes', rf);
     if (fs.existsSync(routePath)) {
       console.log(`✂️ [verify-module-removal] Menghapus route file/dir: ${rf}`);
       fs.rmSync(routePath, { recursive: true, force: true });
+    }
+    const appRouteDir = rf.replace(/Page\.tsx$/, '').toLowerCase();
+    const appRoutePath = path.join(tempDir, 'apps', 'web', 'src', 'app', appRouteDir);
+    if (fs.existsSync(appRoutePath)) {
+      console.log(`✂️ [verify-module-removal] Menghapus Next.js app route: ${appRouteDir}`);
+      fs.rmSync(appRoutePath, { recursive: true, force: true });
     }
   }
 
@@ -458,7 +464,7 @@ export default {};
     let tsconfig = fs.readFileSync(tsconfigPath, 'utf-8');
     tsconfig = tsconfig.replace(
       /"paths":\s*\{/,
-      `"paths": {\n      "@/features/${featureName}": ["src/shared/lib/feature-fallback.ts"],`
+      `"paths": {\n      "@/features/${featureName}": ["./src/shared/lib/feature-fallback.ts"],`
     );
     tsconfig = tsconfig.replace(/"noUnusedLocals":\s*true/, '"noUnusedLocals": false');
     fs.writeFileSync(tsconfigPath, tsconfig, 'utf-8');

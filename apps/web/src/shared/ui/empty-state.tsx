@@ -1,67 +1,45 @@
-import * as React from 'react';
-import { cn } from '@/shared/lib/cn';
-import { Button } from './button';
+import * as React from "react";
+import { cn } from "@/shared/lib/cn";
+import { Button } from "./button";
 
-export interface EmptyStateProps extends React.HTMLAttributes<HTMLDivElement> {
+export interface EmptyStateProps {
   icon?: React.ReactNode;
   title: string;
-  description: string;
+  description?: string;
   actionLabel?: string;
   onAction?: () => void;
-  actionNode?: React.ReactNode;
-  headingLevel?: 'h2' | 'h3' | 'h4';
+  className?: string;
 }
 
-export const EmptyState: React.FC<EmptyStateProps> = ({
+export function EmptyState({
   icon,
   title,
   description,
   actionLabel,
   onAction,
-  actionNode,
-  headingLevel: Heading = 'h2',
   className,
-  ...props
-}) => {
+}: EmptyStateProps) {
   return (
     <div
       className={cn(
-        'flex flex-col items-center justify-center p-8 text-center rounded-lg border border-dashed border-border bg-surface',
+        "flex flex-col items-center justify-center py-12 px-4 text-center select-none",
         className
       )}
-      {...props}
     >
-      <div className="flex items-center justify-center w-12 h-12 rounded-circle bg-surface-raised text-text-muted mb-4">
-        {icon || (
-          <svg
-            className="w-6 h-6"
-            fill="none"
-            stroke="currentColor"
-            viewBox="0 0 24 24"
-            aria-hidden="true"
-          >
-            <path
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              strokeWidth="1.5"
-              d="M20 13V6a2 2 0 00-2-2H6a2 2 0 00-2 2v7m16 0v5a2 2 0 01-2 2H6a2 2 0 01-2-2v-5m16 0h-2.586a1 1 0 00-.707.293l-2.414 2.414a1 1 0 01-.707.293h-3.172a1 1 0 01-.707-.293l-2.414-2.414A1 1 0 006.586 13H4"
-            />
-          </svg>
-        )}
-      </div>
-
-      <Heading className="text-base font-semibold text-text mb-1">{title}</Heading>
-      <p className="text-sm text-text-muted max-w-sm mb-6">{description}</p>
-
-      {actionNode ? (
-        actionNode
-      ) : actionLabel && onAction ? (
-        <Button variant="primary" onClick={onAction}>
+      {icon && (
+        <div className="flex h-12 w-12 items-center justify-center rounded-xl bg-secondary text-muted-foreground mb-3">
+          {icon}
+        </div>
+      )}
+      <h3 className="text-sm font-semibold text-foreground tracking-tight">{title}</h3>
+      {description && (
+        <p className="text-xs text-muted-foreground mt-1 max-w-sm">{description}</p>
+      )}
+      {actionLabel && onAction && (
+        <Button variant="secondary" size="sm" onClick={onAction} className="mt-4">
           {actionLabel}
         </Button>
-      ) : null}
+      )}
     </div>
   );
-};
-
-EmptyState.displayName = 'EmptyState';
+}

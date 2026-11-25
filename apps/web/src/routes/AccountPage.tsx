@@ -1,80 +1,23 @@
-import * as React from 'react';
-import { useSearchParams } from 'react-router-dom';
-import {
-  AccountView,
-  useProfile,
-  useChangePassword,
-  useUpdateOrg,
-  type ProfileSchema,
-  type ChangePasswordSchema,
-  type OrganizationSchema,
-} from '@/features/account';
+"use client";
 
-export const AccountPage: React.FC = () => {
-  const [searchParams, setSearchParams] = useSearchParams();
-  const currentTab = searchParams.get('tab') || 'profile';
+import * as React from "react";
+import { ProfileSettings, useProfile } from "@/features/account";
+import { AppShell } from "@/components/layout/AppShell";
 
-  const {
-    user,
-    updateProfile,
-    isLoading: isUpdatingProfile,
-    successMessage: profileSuccess,
-    errorMessage: profileError,
-  } = useProfile();
+export function AccountPage() {
+  const { user, updateProfile, isLoading } = useProfile();
 
-  const {
-    changePassword,
-    isLoading: isChangingPassword,
-    successMessage: passwordSuccess,
-    errorMessage: passwordError,
-  } = useChangePassword();
-
-  const {
-    org,
-    canUpdateOrg,
-    updateOrgName,
-    isUpdating: isUpdatingOrg,
-    successMessage: orgSuccess,
-    errorMessage: orgError,
-  } = useUpdateOrg();
-
-  const handleTabChange = (tab: string) => {
-    setSearchParams({ tab });
-  };
-
-  const handleUpdateProfile = (values: ProfileSchema) => {
-    updateProfile(values);
-  };
-
-  const handleChangePassword = (values: ChangePasswordSchema) => {
-    changePassword(values);
-  };
-
-  const handleUpdateOrg = (values: OrganizationSchema) => {
-    updateOrgName(values);
+  const handleUpdate = (values: { name: string }) => {
+    updateProfile({ name: values.name });
   };
 
   return (
-    <AccountView
-      user={user}
-      onUpdateProfile={handleUpdateProfile}
-      isUpdatingProfile={isUpdatingProfile}
-      profileSuccess={profileSuccess}
-      profileError={profileError}
-      onChangePassword={handleChangePassword}
-      isChangingPassword={isChangingPassword}
-      passwordSuccess={passwordSuccess}
-      passwordError={passwordError}
-      org={org}
-      canUpdateOrg={canUpdateOrg}
-      onUpdateOrg={handleUpdateOrg}
-      isUpdatingOrg={isUpdatingOrg}
-      orgSuccess={orgSuccess}
-      orgError={orgError}
-      activeTab={currentTab}
-      onTabChange={handleTabChange}
-    />
+    <AppShell user={user || undefined}>
+      <ProfileSettings
+        user={user}
+        onUpdateProfile={handleUpdate}
+        isLoading={isLoading}
+      />
+    </AppShell>
   );
-};
-
-export default AccountPage;
+}

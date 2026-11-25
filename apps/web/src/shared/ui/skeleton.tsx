@@ -1,26 +1,11 @@
-import * as React from 'react';
-import { cn } from '@/shared/lib/cn';
+import * as React from "react";
+import { cn } from "@/shared/lib/cn";
 
-export interface SkeletonProps extends React.HTMLAttributes<HTMLDivElement> {
-  shape?: 'rectangle' | 'circle';
-}
-
-export const Skeleton: React.FC<SkeletonProps> = ({
-  className,
-  shape = 'rectangle',
-  ...props
-}) => {
+export function Skeleton({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return (
     <div
-      aria-hidden="true"
-      className={cn(
-        'animate-pulse bg-surface-raised',
-        shape === 'circle' ? 'rounded-circle' : 'rounded-md',
-        className
-      )}
+      className={cn("animate-pulse rounded-xl bg-secondary", className)}
       {...props}
     />
   );
-};
-
-Skeleton.displayName = 'Skeleton';
+}

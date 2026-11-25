@@ -1,137 +1,126 @@
-import * as React from 'react';
-import { useForm } from 'react-hook-form';
-import { zodResolver } from '@hookform/resolvers/zod';
-import { Eye, EyeOff, Lock, Mail, AlertCircle } from 'lucide-react';
-import { Link } from 'react-router-dom';
-import { loginSchema, type LoginSchema } from '../schemas/auth.schema';
-import { Button } from '@/shared/ui/button';
-import { Input } from '@/shared/ui/input';
-import { FormField, FieldLabel, FieldError } from '@/shared/ui/form-field';
-import { Card, CardHeader, CardTitle, CardDescription, CardContent } from '@/shared/ui/card';
+import * as React from "react";
+import { Link } from "@/i18n/routing";
+import { FieldGroup, Field, FieldLabel, FieldError } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import { Button } from "@/components/ui/button";
 
 export interface LoginFormProps {
-  onSubmit: (values: LoginSchema) => void;
+  onSubmit: (values: { email: string; password: string }) => void;
   isLoading: boolean;
-  errorMessage?: string | null;
-  onClearError?: () => void;
-  forgotPasswordHref?: string;
+  error?: string | null;
 }
 
-export const LoginForm: React.FC<LoginFormProps> = ({
-  onSubmit,
-  isLoading,
-  errorMessage,
-  onClearError,
-  forgotPasswordHref = '/auth/forgot-password',
-}) => {
-  const [showPassword, setShowPassword] = React.useState(false);
+export function LoginForm({ onSubmit, isLoading, error }: LoginFormProps) {
+  const [email, setEmail] = React.useState("");
+  const [password, setPassword] = React.useState("");
 
-  const {
-    register,
-    handleSubmit,
-    formState: { errors },
-  } = useForm<LoginSchema>({
-    resolver: zodResolver(loginSchema),
-    defaultValues: {
-      email: '',
-      password: '',
-    },
-  });
-
-  const handleFormSubmit = (data: LoginSchema) => {
-    onClearError?.();
-    onSubmit(data);
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    onSubmit({ email, password });
   };
 
   return (
-    <Card className="w-full shadow-lg border-border">
-      <CardHeader className="text-center pb-2">
-        <CardTitle className="text-2xl font-bold tracking-tight text-text">
-          Masuk ke Akun
-        </CardTitle>
-        <CardDescription className="text-sm text-text-muted mt-1">
-          Masukkan email dan kata sandi Anda untuk mengakses GiLabs Portal.
-        </CardDescription>
-      </CardHeader>
+    <div className="relative min-h-screen bg-background text-foreground antialiased flex flex-col justify-between overflow-x-hidden">
+      {/* Background exclusive black silk curtain texture */}
+      <div
+        className="fixed inset-0 z-0 overflow-hidden pointer-events-none select-none"
+        aria-hidden="true"
+      >
+        <img
+          src="/images/black_silk_curtain_bg.jpg"
+          alt=""
+          className="w-full h-full object-cover object-top opacity-50 transform scale-[1.02]"
+        />
+        <div className="absolute inset-0 bg-gradient-to-b from-background/60 via-background/85 to-background" />
+      </div>
 
-      <CardContent>
-        {errorMessage && (
-          <div
-            role="alert"
-            className="mb-4 flex items-start gap-3 p-3 text-sm rounded-md bg-danger/10 border border-danger/30 text-danger"
-          >
-            <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
-            <div className="flex-1 font-medium">{errorMessage}</div>
+      {/* Header bar: Minimalist, No Icon */}
+      <header className="relative z-10 w-full px-6 py-4 flex items-center justify-between">
+        <span className="font-bold text-sm tracking-tight text-foreground">
+          GiLabs
+        </span>
+        <span className="px-3 py-1 rounded-full bg-secondary/80 text-xs font-medium text-foreground backdrop-blur-md">
+          Portal
+        </span>
+      </header>
+
+      {/* Main Center Content Container */}
+      <main className="relative z-10 flex-1 flex flex-col items-center justify-center px-4 sm:px-6 my-auto w-full">
+        <div className="w-full max-w-sm space-y-6">
+          {/* Title Header - 1 word to the point */}
+          <div className="text-center space-y-1">
+            <h1 className="text-xl font-bold text-foreground tracking-tight">
+              Masuk
+            </h1>
           </div>
-        )}
 
-        <form onSubmit={handleSubmit(handleFormSubmit)} noValidate className="space-y-4">
-          <FormField id="email" isError={!!errors.email} isRequired>
-            <FieldLabel>Alamat Email</FieldLabel>
-            <div className="relative">
-              <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-text-muted pointer-events-none" />
-              <Input
-                id="email"
-                type="email"
-                autoComplete="username"
-                spellCheck={false}
-                placeholder="nama@perusahaan.com"
-                className="pl-9"
-                disabled={isLoading}
-                aria-invalid={errors.email ? 'true' : 'false'}
-                {...register('email')}
-              />
+          {error && (
+            <div className="p-3 rounded-xl bg-destructive/10 text-destructive text-xs text-center font-medium">
+              {error}
             </div>
-            <FieldError>{errors.email?.message}</FieldError>
-          </FormField>
+          )}
 
-          <FormField id="password" isError={!!errors.password} isRequired>
-            <FieldLabel>Kata Sandi</FieldLabel>
-            <div className="relative">
-              <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-text-muted pointer-events-none" />
-              <Input
-                id="password"
-                type={showPassword ? 'text' : 'password'}
-                autoComplete="current-password"
-                placeholder="••••••••••••"
-                className="pl-9 pr-10"
-                disabled={isLoading}
-                aria-invalid={errors.password ? 'true' : 'false'}
-                {...register('password')}
-              />
-              <button
-                type="button"
-                onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-text-muted hover:text-text cursor-pointer p-1 rounded-sm focus:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                aria-label={showPassword ? 'Sembunyikan kata sandi' : 'Tampilkan kata sandi'}
-                tabIndex={0}
-              >
-                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-              </button>
-            </div>
-            <FieldError>{errors.password?.message}</FieldError>
-          </FormField>
+          {/* Form Inputs (Field + Input boilerplate) */}
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <FieldGroup className="space-y-3">
+              <Field>
+                <FieldLabel htmlFor="email" required>
+                  Email
+                </FieldLabel>
+                <Input
+                  id="email"
+                  type="email"
+                  placeholder="name@company.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  className="h-10 rounded-xl bg-secondary px-3.5 text-xs focus:border-primary/60 transition-colors backdrop-blur-sm"
+                  required
+                />
+              </Field>
 
-          <div className="flex items-center justify-end">
-            <Link
-              to={forgotPasswordHref}
-              className="text-xs font-medium text-primary hover:underline cursor-pointer"
+              <Field>
+                <div className="flex items-center justify-between">
+                  <FieldLabel htmlFor="password" required>
+                    Kata Sandi
+                  </FieldLabel>
+                  <Link
+                    href="/forgot-password"
+                    className="text-xs text-muted-foreground hover:text-foreground transition-colors"
+                  >
+                    Lupa sandi?
+                  </Link>
+                </div>
+                <Input
+                  id="password"
+                  type="password"
+                  placeholder="••••••••"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="h-10 rounded-xl bg-secondary px-3.5 text-xs focus:border-primary/60 transition-colors backdrop-blur-sm"
+                  required
+                />
+              </Field>
+            </FieldGroup>
+
+            <Button
+              type="submit"
+              variant="default"
+              size="lg"
+              isLoading={isLoading}
+              className="w-full h-10 rounded-xl font-semibold shadow-md shadow-primary/20"
             >
-              Lupa kata sandi?
-            </Link>
-          </div>
+              Masuk
+            </Button>
+          </form>
+        </div>
+      </main>
 
-          <Button
-            type="submit"
-            className="w-full mt-2 cursor-pointer"
-            size="lg"
-            isLoading={isLoading}
-            disabled={isLoading}
-          >
-            Masuk
-          </Button>
-        </form>
-      </CardContent>
-    </Card>
+      {/* Footer bar: Super minimal */}
+      <footer className="relative z-10 w-full px-6 py-4 text-center">
+        <span className="text-xs text-muted-foreground">
+          Engineering on Subscription
+        </span>
+      </footer>
+    </div>
   );
-};
+}

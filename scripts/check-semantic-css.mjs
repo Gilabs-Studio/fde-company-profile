@@ -13,6 +13,7 @@ const webSrcDir = path.join(rootDir, 'apps', 'web', 'src');
 const ALLOWED_FILES = [
   path.normalize('shared/styles/tokens.css'),
   path.normalize('shared/styles/base.css'),
+  path.normalize('app/globals.css'),
 ];
 
 // Patterns forbidden in components and feature code
@@ -49,6 +50,7 @@ export function scanDirectory(targetDir) {
   const violations = [];
 
   function walk(currentDir) {
+    if (!fs.existsSync(currentDir)) return;
     const entries = fs.readdirSync(currentDir, { withFileTypes: true });
     for (const entry of entries) {
       const fullPath = path.join(currentDir, entry.name);

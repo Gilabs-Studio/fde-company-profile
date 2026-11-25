@@ -1,135 +1,55 @@
-import * as React from 'react';
-import { Shield, UserMinus, MoreVertical, ShieldCheck } from 'lucide-react';
-import type { TeamMember } from '../types/team.types';
-import {
-  Table,
-  TableHeader,
-  TableBody,
-  TableRow,
-  TableHead,
-  TableCell,
-} from '@/shared/ui/table';
-import { Avatar } from '@/shared/ui/avatar';
-import { Badge } from '@/shared/ui/badge';
-import { Button } from '@/shared/ui/button';
-import {
-  DropdownMenu,
-  DropdownMenuItem,
-  DropdownMenuDivider,
-} from '@/shared/ui/dropdown-menu';
-import { formatDate } from '@/shared/lib/format';
+import * as React from "react";
+import { Avatar } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
+import type { TeamMember } from "../types/team.types";
 
 export interface TeamMemberListProps {
   members: TeamMember[];
-  canManage: boolean;
-  currentUserId?: string;
-  onOpenChangeRole: (member: TeamMember) => void;
-  onOpenDeleteMember: (member: TeamMember) => void;
+  isLoading: boolean;
+  onRemoveMember?: (member: TeamMember) => void;
 }
 
-export const TeamMemberList: React.FC<TeamMemberListProps> = ({
-  members,
-  canManage,
-  currentUserId,
-  onOpenChangeRole,
-  onOpenDeleteMember,
-}) => {
+export function TeamMemberList({ members, isLoading }: TeamMemberListProps) {
   return (
-    <Table containerClassName="shadow-sm">
-      <TableHeader>
-        <TableRow>
-          <TableHead>Anggota</TableHead>
-          <TableHead>Email</TableHead>
-          <TableHead>Peran</TableHead>
-          <TableHead>Bergabung</TableHead>
-          {canManage && <TableHead className="text-right">Aksi</TableHead>}
-        </TableRow>
-      </TableHeader>
+    <div className="space-y-3">
+      <h3 className="text-sm font-bold text-foreground">Anggota Tim</h3>
 
-      <TableBody>
-        {members.map((m) => {
-          const isCurrentUser = currentUserId && m.user_id === currentUserId;
-          const isOwner = m.role === 'client_owner';
-
-          return (
-            <TableRow key={m.id}>
-              <TableCell>
+      {isLoading ? (
+        <div className="p-8 text-center text-xs text-muted-foreground animate-pulse">
+          Memuat anggota tim...
+        </div>
+      ) : members.length === 0 ? (
+        <div className="p-6 rounded-xl bg-card text-center text-xs text-muted-foreground">
+          Belum ada anggota tim terdaftar.
+        </div>
+      ) : (
+        <div className="space-y-2">
+          {members.map((m) => {
+            const userName = m.user?.name || "Anggota Tim";
+            const userEmail = m.user?.email || "-";
+            return (
+              <div
+                key={m.id}
+                className="flex items-center justify-between p-3.5 rounded-xl bg-card hover:bg-secondary/60 transition-colors select-none"
+              >
                 <div className="flex items-center gap-3">
-                  <Avatar
-                    name={m.user?.name || m.user?.email || 'User'}
-                    src={m.user?.avatar_url}
-                    size="sm"
-                  />
+                  <Avatar name={userName} size="default" />
                   <div>
-                    <div className="flex items-center gap-1.5 font-medium text-text">
-                      <span>{m.user?.name || 'Tanpa Nama'}</span>
-                      {isCurrentUser && (
-                        <Badge variant="secondary" size="sm">
-                          Anda
-                        </Badge>
-                      )}
-                    </div>
+                    <h4 className="text-xs font-semibold text-foreground">{userName}</h4>
+                    <p className="text-xs text-muted-foreground">{userEmail}</p>
                   </div>
                 </div>
-              </TableCell>
 
-              <TableCell className="text-text-muted font-mono text-xs">
-                {m.user?.email || '-'}
-              </TableCell>
-
-              <TableCell>
-                {isOwner ? (
-                  <Badge variant="primary" size="sm" className="flex items-center gap-1 w-fit">
-                    <ShieldCheck className="w-3 h-3" />
-                    Pemilik
+                <div className="flex items-center gap-2">
+                  <Badge variant={m.role === "client_owner" ? "default" : "secondary"}>
+                    {m.role === "client_owner" ? "Owner" : "Member"}
                   </Badge>
-                ) : (
-                  <Badge variant="secondary" size="sm" className="w-fit">
-                    Anggota
-                  </Badge>
-                )}
-              </TableCell>
-
-              <TableCell className="text-text-muted text-xs whitespace-nowrap">
-                {formatDate(m.created_at)}
-              </TableCell>
-
-              {canManage && (
-                <TableCell className="text-right">
-                  <DropdownMenu
-                    align="right"
-                    trigger={
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        aria-label={`Opsi untuk ${m.user?.name || m.user?.email}`}
-                        className="cursor-pointer"
-                      >
-                        <MoreVertical className="w-4 h-4" />
-                      </Button>
-                    }
-                  >
-                    <DropdownMenuItem
-                      icon={<Shield className="w-4 h-4" />}
-                      onClick={() => onOpenChangeRole(m)}
-                    >
-                      Ubah Peran
-                    </DropdownMenuItem>
-                    <DropdownMenuDivider />
-                    <DropdownMenuItem
-                      variant="danger"
-                      icon={<UserMinus className="w-4 h-4" />}
-                      onClick={() => onOpenDeleteMember(m)}
-                    >
-                      Keluarkan dari Tim
-                    </DropdownMenuItem>
-                  </DropdownMenu>
-                </TableCell>
-              )}
-            </TableRow>
-          );
-        })}
-      </TableBody>
-    </Table>
+                </div>
+              </div>
+            );
+          })}
+        </div>
+      )}
+    </div>
   );
-};
+}

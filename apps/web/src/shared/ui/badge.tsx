@@ -1,43 +1,56 @@
-import * as React from 'react';
-import { cva, type VariantProps } from 'class-variance-authority';
-import { cn } from '@/shared/lib/cn';
+import * as React from "react";
+import { cn } from "@/shared/lib/cn";
 
-export const badgeVariants = cva(
-  'inline-flex items-center justify-center font-medium transition-colors select-none rounded-md',
-  {
-    variants: {
-      variant: {
-        primary: 'bg-primary/10 text-primary border border-primary/20',
-        secondary: 'bg-secondary text-secondary-foreground border border-border-subtle',
-        success: 'bg-success-subtle text-success border border-success/20',
-        warning: 'bg-warning-subtle text-warning-foreground border border-warning/30',
-        danger: 'bg-danger-subtle text-danger border border-danger/20',
-        info: 'bg-info-subtle text-info border border-info/20',
-        neutral: 'bg-surface-raised text-text-muted border border-border',
-      },
-      size: {
-        sm: 'text-xs px-2 py-0.5',
-        md: 'text-xs px-2.5 py-1',
-        lg: 'text-sm px-3 py-1.5',
-      },
-    },
-    defaultVariants: {
-      variant: 'neutral',
-      size: 'md',
-    },
-  }
-);
+export interface BadgeProps extends React.HTMLAttributes<HTMLDivElement> {
+  variant?: "default" | "secondary" | "success" | "warning" | "destructive" | "outline";
+}
 
-export interface BadgeProps
-  extends React.HTMLAttributes<HTMLSpanElement>,
-    VariantProps<typeof badgeVariants> {}
+export function Badge({ className, variant = "default", children, ...props }: BadgeProps) {
+  const variantClasses = {
+    default: "bg-primary/20 text-primary border-transparent",
+    secondary: "bg-secondary text-secondary-foreground border-transparent",
+    success: "bg-success/15 text-success border-transparent",
+    warning: "bg-warning/15 text-warning border-transparent",
+    destructive: "bg-destructive/15 text-destructive border-transparent",
+    outline: "border border-border text-foreground",
+  };
 
-export const Badge: React.FC<BadgeProps> = ({ className, variant, size, children, ...props }) => {
   return (
-    <span className={cn(badgeVariants({ variant, size, className }))} {...props}>
+    <div
+      className={cn(
+        "inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-medium transition-colors select-none",
+        variantClasses[variant],
+        className
+      )}
+      {...props}
+    >
       {children}
+    </div>
+  );
+}
+
+export interface StatusBadgeProps {
+  status: "active" | "in_progress" | "pending" | "review" | "completed" | "cancelled" | string;
+  label?: string;
+  className?: string;
+}
+
+export function StatusBadge({ status, label, className }: StatusBadgeProps) {
+  const statusMap: Record<string, { dotClass: string; textClass: string; defaultLabel: string }> = {
+    active: { dotClass: "bg-success", textClass: "text-success", defaultLabel: "Aktif" },
+    completed: { dotClass: "bg-success", textClass: "text-success", defaultLabel: "Selesai" },
+    in_progress: { dotClass: "bg-primary", textClass: "text-primary", defaultLabel: "Dikerjakan" },
+    review: { dotClass: "bg-warning", textClass: "text-warning", defaultLabel: "Review" },
+    pending: { dotClass: "bg-warning", textClass: "text-warning", defaultLabel: "Menunggu" },
+    cancelled: { dotClass: "bg-muted-foreground", textClass: "text-muted-foreground", defaultLabel: "Dibatalkan" },
+  };
+
+  const item = statusMap[status] || { dotClass: "bg-muted-foreground", textClass: "text-muted-foreground", defaultLabel: status };
+
+  return (
+    <span className={cn("inline-flex items-center gap-1.5 text-xs font-medium", item.textClass, className)}>
+      <span className={cn("h-1.5 w-1.5 rounded-circle shrink-0", item.dotClass)} />
+      <span>{label || item.defaultLabel}</span>
     </span>
   );
-};
-
-Badge.displayName = 'Badge';
+}
