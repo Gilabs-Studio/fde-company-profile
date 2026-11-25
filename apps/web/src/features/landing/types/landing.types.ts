@@ -10,14 +10,23 @@ export interface ApiPublicPlan {
   is_active: boolean;
 }
 
+export interface LandingPlanSpec {
+  label: string;
+  value: string;
+}
+
 export interface LandingPlan {
   code: LandingPlanCode;
   name: string;
   priceIDR: number;
   capacityLabel: string;
   targetCustomer: string;
+  positioning: string;
   description: string;
+  isRecommended?: boolean;
+  scopeNote: string;
   features: string[];
+  specs: LandingPlanSpec[];
   ctaLabel: string;
   ctaHref: string;
 }

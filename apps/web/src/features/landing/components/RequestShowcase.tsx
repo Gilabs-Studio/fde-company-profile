@@ -1,11 +1,11 @@
 "use client";
 
 import * as React from "react";
+import { ArrowRight } from "lucide-react";
 import { cn } from "@/shared/lib/cn";
 
 interface ShowcaseScenario {
   id: string;
-  category: string;
   prompt: string;
   imageUrl: string;
   imageAlt: string;
@@ -14,7 +14,6 @@ interface ShowcaseScenario {
 const SHOWCASE_SCENARIOS: ShowcaseScenario[] = [
   {
     id: "pos",
-    category: "Aplikasi Kasir",
     prompt:
       "Buatkan aplikasi kasir (POS) yang otomatis memotong stok gudang dan mencetak laporan omzet harian.",
     imageUrl:
@@ -23,7 +22,6 @@ const SHOWCASE_SCENARIOS: ShowcaseScenario[] = [
   },
   {
     id: "landing",
-    category: "Website Bisnis",
     prompt:
       "Buatkan landing page perusahaan yang rapi, cepat dibuka di HP, dan langsung terhubung ke pembayaran otomatis.",
     imageUrl:
@@ -32,7 +30,6 @@ const SHOWCASE_SCENARIOS: ShowcaseScenario[] = [
   },
   {
     id: "dashboard",
-    category: "Laporan Cabang",
     prompt:
       "Buatkan dasbor penjualan dan stok antar cabang supaya saya bisa memantau bisnis kapan saja dari laptop.",
     imageUrl:
@@ -88,61 +85,55 @@ export function RequestShowcase() {
       aria-label="Simulasi Permintaan ke Hasil Aplikasi"
       className="relative z-10 py-16 sm:py-24 w-full max-w-6xl mx-auto px-6 sm:px-10 lg:px-12"
     >
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-center">
-        {/* Grid 1 Kiri: Super minimalis clean, headline se-style Section 3 dan ketik permintaan */}
-        <div className="lg:col-span-5 space-y-6">
-          <h2 className="text-2xl sm:text-4xl font-semibold tracking-tight leading-tight">
-            <span className="text-foreground">Kirim permintaan.</span>{" "}
-            <span className="text-muted-foreground">Terima aplikasi siap pakai.</span>
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-12 items-start mb-10 sm:mb-14">
+        <div className="lg:col-span-5">
+          <h2 className="landing-title-grid2 text-3xl sm:text-4xl lg:text-5xl text-foreground">
+            Kirim permintaan,
+            <br />
+            terima aplikasi siap pakai
           </h2>
+        </div>
 
-          <div className="border-t border-border/60 pt-5 space-y-4">
-            <div className="text-xs font-medium text-muted-foreground">
-              {active.category}
-            </div>
+        <div className="lg:col-span-6 lg:col-start-7 space-y-5">
+          <div className="min-h-20 flex items-start">
+            <p className="text-base sm:text-lg text-muted-foreground leading-relaxed">
+              {active.prompt.slice(0, typedLen)}
+              {!reducedMotion && <span className="typing-caret ml-1" aria-hidden="true" />}
+            </p>
+          </div>
 
-            <div className="min-h-16 flex items-start">
-              <p className="text-sm sm:text-base text-foreground leading-relaxed">
-                {active.prompt.slice(0, typedLen)}
-                {!reducedMotion && <span className="typing-caret ml-1" aria-hidden="true" />}
-              </p>
-            </div>
-
-            <div className="grid grid-cols-3 gap-2 pt-2" aria-hidden="true">
-              {SHOWCASE_SCENARIOS.map((item, idx) => (
-                <div
-                  key={item.id}
-                  className={cn(
-                    "h-0.5 rounded-full transition-colors duration-300",
-                    idx === activeIdx ? "bg-foreground" : "bg-border"
-                  )}
-                />
-              ))}
-            </div>
+          <div>
+            <a
+              href="#alur"
+              className="inline-flex items-center gap-1.5 text-sm text-foreground/80 hover:text-foreground transition-colors py-1 cursor-pointer"
+            >
+              <span>Lihat cara kerja</span>
+              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+            </a>
           </div>
         </div>
+      </div>
 
-        {/* Grid 2 Kanan: Gambar 1920x1080 (16:9) penuh tanpa placeholder */}
-        <div className="lg:col-span-7 relative overflow-hidden rounded-2xl border border-border/60 bg-surface-raised aspect-video">
-          {SHOWCASE_SCENARIOS.map((item, idx) => {
-            const isActive = idx === activeIdx;
-            return (
-              <img
-                key={item.id}
-                src={item.imageUrl}
-                alt={item.imageAlt}
-                width={1920}
-                height={1080}
-                decoding="async"
-                aria-hidden={!isActive}
-                className={cn(
-                  "absolute inset-0 h-full w-full object-cover transition-opacity duration-500",
-                  isActive ? "opacity-100" : "opacity-0 pointer-events-none"
-                )}
-              />
-            );
-          })}
-        </div>
+      <div className="relative w-full aspect-video overflow-hidden rounded-2xl showcase-photo-fade">
+        {SHOWCASE_SCENARIOS.map((item, idx) => {
+          const isActive = idx === activeIdx;
+          return (
+            <img
+              key={item.id}
+              src={item.imageUrl}
+              alt={item.imageAlt}
+              width={1920}
+              height={1080}
+              loading="lazy"
+              decoding="async"
+              aria-hidden={!isActive}
+              className={cn(
+                "absolute inset-0 h-full w-full object-cover transition-opacity duration-500",
+                isActive ? "opacity-100" : "opacity-0 pointer-events-none"
+              )}
+            />
+          );
+        })}
       </div>
     </section>
   );

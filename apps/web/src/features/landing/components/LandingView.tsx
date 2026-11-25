@@ -1,11 +1,14 @@
 "use client";
 
 import * as React from "react";
-import { Layers, GitBranch, ShieldCheck, LayoutDashboard, LogOut } from "lucide-react";
+import { LayoutDashboard, LogOut, Menu, X } from "lucide-react";
 import { Link } from "@/i18n/routing";
+import { cn } from "@/shared/lib/cn";
 import { formatIDR } from "@/shared/lib/format";
 import type { LandingPlan } from "../types/landing.types";
 import { RequestShowcase } from "./RequestShowcase";
+import { OwnershipSection } from "./OwnershipSection";
+import { FaqSection } from "./FaqSection";
 import {
   FigProductionLayers,
   FigAffordableBlocks,
@@ -36,26 +39,26 @@ function getInitials(name?: string): string {
   );
 }
 
-const WHY_BETTER = [
+const CAPABILITIES = [
   {
     fig: "FIG 0.1",
-    title: "Siap dipakai dalam 1 bulan",
+    title: "Website & Internal Tools",
     detail:
-      "Server rapi, backup otomatis, dan siap dipakai sejak hari pertama. Untuk sistem besar seperti ERP, modul terpenting dikerjakan lebih dulu.",
+      "Landing page bisnis, company profile, form operasional, dan utilitas internal ringan yang cepat diakses dan mudah dirawat.",
     Illustration: FigProductionLayers,
   },
   {
     fig: "FIG 0.2",
-    title: "Biaya lebih terjangkau",
+    title: "Custom Applications & Integrasi",
     detail:
-      "Biaya bulanan tetap yang jauh lebih hemat dibanding menggaji tim IT sendiri atau membayar proyek baru tiap ada perubahan.",
+      "Dashboard manajemen, CRM, inventory, sistem kasir, serta integrasi API pihak ketiga seperti payment gateway dan WhatsApp.",
     Illustration: FigAffordableBlocks,
   },
   {
     fig: "FIG 0.3",
-    title: "Bukan sekadar vibe code",
+    title: "ERP & Pengembangan Multi-Sistem",
     detail:
-      "Di tengah maraknya aplikasi asal jadi, setiap baris tetap direview ketat. Data aman di server Anda, serta seluruh data dan kode 100% milik klien.",
+      "Pengembangan modul ERP bertahap, sinkronisasi lintas divisi, arsitektur teruji, dan review kode ketat di setiap rilis.",
     Illustration: FigSafeReviewBars,
   },
 ];
@@ -64,48 +67,62 @@ const WORKFLOW_STEPS = [
   {
     fig: "FIG 0.1",
     title: "Daftar & bayar",
-    detail: "Pilih paket, buat akun usaha Anda, lalu selesaikan pembayaran lewat Xendit.",
+    detail: "Pilih paket sesuai kapasitas, buat akun perusahaan Anda, lalu selesaikan pembayaran lewat Xendit.",
     Illustration: FigStepSignup,
   },
   {
     fig: "FIG 0.2",
     title: "Kirim permintaan",
-    detail: "Tulis fitur atau aplikasi yang dibutuhkan dan atur urutan prioritasnya.",
+    detail: "Tambahkan daftar fitur atau aplikasi ke backlog dan atur urutan prioritas pengerjaannya.",
     Illustration: FigStepBacklog,
   },
   {
     fig: "FIG 0.3",
     title: "Dikerjakan & diuji",
-    detail: "Tim kami mengerjakan permintaan Anda satu per satu dengan uji kualitas ketat.",
+    detail: "Tim kami mengeksekusi task aktif Anda secara paralel atau bertahap dengan uji kualitas terukur.",
     Illustration: FigStepBuild,
   },
   {
     fig: "FIG 0.4",
     title: "Aplikasi meluncur",
-    detail: "Anda cek hasilnya, kami pasang ke server Anda lengkap dengan panduan pakai.",
+    detail: "Anda tinjau hasilnya, lalu kode dan aplikasi siap dipasang ke server milik Anda sendiri.",
     Illustration: FigStepDeploy,
   },
 ];
 
+const NAV_LINKS = [
+  { href: "#kemampuan", label: "Kemampuan" },
+  { href: "#alur", label: "Cara Kerja" },
+  { href: "#harga", label: "Pricing" },
+  { href: "#ownership", label: "Ownership" },
+  { href: "#faq", label: "FAQ" },
+];
+
 export function LandingView({ plans, isAuthenticated, user, onLogout }: LandingViewProps) {
   const workflowRef = React.useRef<HTMLDivElement | null>(null);
-  const whyRef = React.useRef<HTMLDivElement | null>(null);
+  const capabilitiesRef = React.useRef<HTMLDivElement | null>(null);
   const menuRef = React.useRef<HTMLDivElement | null>(null);
-  const [whyVisible, setWhyVisible] = React.useState(false);
+  const mobileNavRef = React.useRef<HTMLDivElement | null>(null);
+  const [capabilitiesVisible, setCapabilitiesVisible] = React.useState(false);
   const [workflowVisible, setWorkflowVisible] = React.useState(false);
   const [menuOpen, setMenuOpen] = React.useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = React.useState(false);
 
   React.useEffect(() => {
-    if (!menuOpen) return;
+    if (!menuOpen && !mobileNavOpen) return;
 
     const handleClickOutside = (e: MouseEvent) => {
-      if (menuRef.current && !menuRef.current.contains(e.target as Node)) {
+      if (menuOpen && menuRef.current && !menuRef.current.contains(e.target as Node)) {
         setMenuOpen(false);
+      }
+      if (mobileNavOpen && mobileNavRef.current && !mobileNavRef.current.contains(e.target as Node)) {
+        setMobileNavOpen(false);
       }
     };
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setMenuOpen(false);
+        setMobileNavOpen(false);
       }
     };
 
@@ -115,11 +132,11 @@ export function LandingView({ plans, isAuthenticated, user, onLogout }: LandingV
       document.removeEventListener("mousedown", handleClickOutside);
       document.removeEventListener("keydown", handleKeyDown);
     };
-  }, [menuOpen]);
+  }, [menuOpen, mobileNavOpen]);
 
   React.useEffect(() => {
     if (typeof IntersectionObserver === "undefined") {
-      setWhyVisible(true);
+      setCapabilitiesVisible(true);
       setWorkflowVisible(true);
       return;
     }
@@ -128,83 +145,101 @@ export function LandingView({ plans, isAuthenticated, user, onLogout }: LandingV
       (entries) => {
         for (const entry of entries) {
           if (!entry.isIntersecting) continue;
-          if (entry.target === whyRef.current) setWhyVisible(true);
+          if (entry.target === capabilitiesRef.current) setCapabilitiesVisible(true);
           if (entry.target === workflowRef.current) setWorkflowVisible(true);
         }
       },
       { threshold: 0.15 }
     );
 
-    if (whyRef.current) observer.observe(whyRef.current);
+    if (capabilitiesRef.current) observer.observe(capabilitiesRef.current);
     if (workflowRef.current) observer.observe(workflowRef.current);
 
     return () => observer.disconnect();
   }, []);
 
   const primaryHref = isAuthenticated ? "/checkout" : "/signup";
-  const primaryLabel = "Mulai";
 
   const handleLogout = async () => {
     setMenuOpen(false);
+    setMobileNavOpen(false);
     await onLogout?.();
   };
 
   return (
     <div className="relative min-h-screen bg-background text-foreground flex flex-col overflow-x-hidden">
-      {/* Subtle monochrome silk backdrop */}
+      {/* Persistent subtle silk curtain backdrop (overlapped by the Hero image at the top) */}
       <div className="fixed inset-0 pointer-events-none z-0 opacity-20" aria-hidden="true">
         <img
           src="/images/black_silk_curtain_bg.jpg"
           alt=""
           width={1920}
           height={1080}
-          fetchPriority="high"
+          decoding="async"
           className="h-full w-full object-cover object-center"
         />
-        <div className="absolute inset-0 bg-gradient-to-b from-background/80 via-background/95 to-background" />
+        <div className="absolute inset-0 bg-gradient-to-b from-background/60 via-background/90 to-background" />
       </div>
 
       {/* HERO SECTION */}
       <section className="relative z-10 w-full min-h-screen flex flex-col justify-between">
-        <header className="w-full max-w-6xl mx-auto px-6 sm:px-10 lg:px-12 py-5 sm:py-6 flex items-center justify-between gap-4">
+        {/* Top ~80% Hero Background Image with progressive transparency over silk curtain */}
+        <div className="hero-bg-layer" aria-hidden="true">
+          <img
+            src="https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=1920&h=1080&q=85"
+            alt=""
+            width={1920}
+            height={1080}
+            fetchPriority="high"
+            className="hero-bg-image"
+          />
+          <div className="hero-top-vignette" />
+        </div>
+
+        <header className="relative z-20 w-full max-w-6xl mx-auto px-6 sm:px-10 lg:px-12 py-5 sm:py-6 flex items-center justify-between gap-4">
           <Link href="/" className="flex items-center gap-3 cursor-pointer min-h-[44px]">
-            <span className="font-semibold tracking-tight text-lg text-foreground">GiLabs</span>
+            <span className="font-normal tracking-tight text-lg text-foreground">GiLabs</span>
             <span className="hidden sm:inline-block text-xs text-muted-foreground pl-3 border-l border-border">
               Layanan Pembuatan Aplikasi
             </span>
           </Link>
 
-          <nav aria-label="Navigasi Utama" className="flex items-center gap-4 sm:gap-6 text-xs text-muted-foreground">
-            <a href="#keunggulan" className="hover:text-foreground transition-colors py-2 cursor-pointer">
-              Keunggulan
-            </a>
-            <a href="#alur" className="hover:text-foreground transition-colors py-2 cursor-pointer">
-              Cara Kerja
-            </a>
-            <a href="#harga" className="hover:text-foreground transition-colors py-2 cursor-pointer">
-              Harga
-            </a>
+          {/* Desktop Navigation */}
+          <nav
+            aria-label="Navigasi Utama"
+            className="hidden md:flex items-center gap-6 text-xs text-muted-foreground"
+          >
+            {NAV_LINKS.map((item) => (
+              <a
+                key={item.href}
+                href={item.href}
+                className="hover:text-foreground transition-colors py-2 cursor-pointer"
+              >
+                {item.label}
+              </a>
+            ))}
+
             {!isAuthenticated || !user ? (
-              <>
+              <div className="flex items-center gap-4 pl-2 border-l border-border/60">
                 <Link href="/login" className="hover:text-foreground transition-colors py-2 cursor-pointer">
                   Masuk
                 </Link>
                 <Link
                   href="/signup"
-                  className="inline-flex items-center justify-center min-h-[44px] sm:min-h-0 px-4 py-2 rounded-full bg-primary text-primary-foreground font-semibold hover:bg-primary-hover transition-colors cursor-pointer"
+                  className="inline-flex items-center justify-center min-h-[44px] sm:min-h-0 px-4 py-2 rounded-full bg-primary text-primary-foreground font-normal hover:bg-primary-hover transition-colors cursor-pointer"
                 >
                   Daftar
                 </Link>
-              </>
+              </div>
             ) : (
-              <div ref={menuRef} className="relative">
+              <div ref={menuRef} className="relative pl-2 border-l border-border/60">
                 <button
                   type="button"
                   onClick={() => setMenuOpen((prev) => !prev)}
                   aria-label="Menu akun"
                   aria-haspopup="menu"
                   aria-expanded={menuOpen}
-                  className="h-11 w-11 rounded-full border border-border bg-surface-raised hover:border-border-strong text-foreground text-xs font-semibold flex items-center justify-center transition-colors cursor-pointer"
+                  className="h-11 w-11 rounded-full border border-border bg-surface-raised hover:border-border-strong text-foreground text-xs font-normal flex items-center justify-center transition-colors cursor-pointer"
                 >
                   {getInitials(user.name)}
                 </button>
@@ -216,7 +251,7 @@ export function LandingView({ plans, isAuthenticated, user, onLogout }: LandingV
                     className="absolute right-0 mt-2 w-56 rounded-2xl border border-border bg-surface-raised p-1.5 shadow-lg z-50"
                   >
                     <div className="px-3 py-2 border-b border-border/60 mb-1">
-                      <div className="text-xs font-semibold text-foreground truncate">{user.name}</div>
+                      <div className="text-xs font-normal text-foreground truncate">{user.name}</div>
                       <div className="text-xs text-muted-foreground truncate">{user.email}</div>
                     </div>
 
@@ -244,98 +279,145 @@ export function LandingView({ plans, isAuthenticated, user, onLogout }: LandingV
               </div>
             )}
           </nav>
+
+          {/* Mobile Navigation Controls */}
+          <div ref={mobileNavRef} className="flex md:hidden items-center gap-2 relative">
+            {!isAuthenticated || !user ? (
+              <Link
+                href="/signup"
+                className="inline-flex items-center justify-center min-h-[44px] px-4 py-2 rounded-full bg-primary text-primary-foreground text-xs font-normal hover:bg-primary-hover transition-colors cursor-pointer"
+              >
+                Daftar
+              </Link>
+            ) : (
+              <Link
+                href="/dashboard"
+                aria-label="Buka Dashboard"
+                className="h-11 w-11 rounded-full border border-border bg-surface-raised text-foreground text-xs font-normal flex items-center justify-center cursor-pointer"
+              >
+                {getInitials(user.name)}
+              </Link>
+            )}
+
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen((prev) => !prev)}
+              aria-label={mobileNavOpen ? "Tutup menu navigasi" : "Buka menu navigasi"}
+              aria-expanded={mobileNavOpen}
+              className="h-11 w-11 rounded-full border border-border bg-surface-raised/90 text-foreground flex items-center justify-center transition-colors hover:border-border-strong cursor-pointer"
+            >
+              {mobileNavOpen ? (
+                <X className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <Menu className="h-4 w-4" aria-hidden="true" />
+              )}
+            </button>
+
+            {mobileNavOpen && (
+              <nav
+                aria-label="Navigasi Seluler"
+                className="absolute right-0 top-14 w-64 rounded-2xl border border-border bg-surface-raised p-2 shadow-lg z-50 flex flex-col gap-1"
+              >
+                {NAV_LINKS.map((item) => (
+                  <a
+                    key={item.href}
+                    href={item.href}
+                    onClick={() => setMobileNavOpen(false)}
+                    className="min-h-[44px] px-3 py-2.5 rounded-xl text-xs text-foreground hover:bg-secondary flex items-center transition-colors cursor-pointer"
+                  >
+                    {item.label}
+                  </a>
+                ))}
+
+                <div className="my-1 border-t border-border/60" />
+
+                {!isAuthenticated || !user ? (
+                  <Link
+                    href="/login"
+                    onClick={() => setMobileNavOpen(false)}
+                    className="min-h-[44px] px-3 py-2.5 rounded-xl text-xs text-muted-foreground hover:text-foreground hover:bg-secondary flex items-center transition-colors cursor-pointer"
+                  >
+                    Masuk ke akun
+                  </Link>
+                ) : (
+                  <>
+                    <Link
+                      href="/dashboard"
+                      onClick={() => setMobileNavOpen(false)}
+                      className="min-h-[44px] px-3 py-2.5 rounded-xl text-xs text-foreground hover:bg-secondary flex items-center gap-2 transition-colors cursor-pointer"
+                    >
+                      <LayoutDashboard className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+                      <span>Dashboard</span>
+                    </Link>
+                    <button
+                      type="button"
+                      onClick={handleLogout}
+                      className="min-h-[44px] px-3 py-2.5 rounded-xl text-xs text-destructive hover:bg-destructive/10 flex items-center gap-2 text-left transition-colors cursor-pointer"
+                    >
+                      <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Keluar</span>
+                    </button>
+                  </>
+                )}
+              </nav>
+            )}
+          </div>
         </header>
 
-        <main className="w-full max-w-6xl mx-auto px-6 sm:px-10 lg:px-12 pb-12 sm:pb-16 pt-8 flex-1 flex flex-col justify-end">
-          <div className="w-full flex flex-col lg:flex-row items-start lg:items-end justify-between gap-10">
-            <div className="flex flex-col xl:flex-row items-start xl:items-center gap-6 xl:gap-8 max-w-3xl">
-              <div className="shrink-0">
-                <h1 className="text-4xl sm:text-5xl lg:text-6xl font-semibold tracking-tight text-foreground leading-none">
-                  GiLabs
-                </h1>
-                <p className="text-xs text-muted-foreground font-medium mt-2">
-                  Tim pembuat aplikasi berlangganan
-                </p>
-              </div>
-
-              <div className="hidden xl:block w-px h-24 bg-border shrink-0" aria-hidden="true" />
-
-              <div className="max-w-md space-y-3">
-                <div className="xl:hidden w-12 h-px bg-border" aria-hidden="true" />
-                <p className="text-sm sm:text-base text-muted-foreground leading-relaxed">
-                  Bangun aplikasi bisnis siap pakai dengan biaya bulanan tetap. Bukan sekadar vibe code, data aman di server Anda, dan 100% kode milik klien.
-                </p>
-              </div>
+        {/* Hero main content positioned across the progressive transparency overlap */}
+        <main className="relative z-10 w-full max-w-6xl mx-auto px-6 sm:px-10 lg:px-12 pb-14 sm:pb-20 pt-24 flex-1 flex flex-col justify-end">
+          <div className="w-full flex flex-col lg:flex-row items-start lg:items-end justify-between gap-8 lg:gap-12">
+            <div className="max-w-2xl space-y-4">
+              <h1 className="landing-title-hero text-4xl sm:text-5xl lg:text-6xl text-foreground">
+                Software bisnis siap pakai dengan satu biaya bulanan
+              </h1>
+              <p className="text-sm sm:text-base text-muted-foreground leading-relaxed max-w-xl">
+                Dari website dan internal tools hingga custom applications dan ERP. Pilih kapasitas pengerjaan sesuai kebutuhan, kode dan data 100% milik Anda.
+              </p>
             </div>
 
-            <div className="w-full lg:w-auto lg:min-w-96 max-w-md flex flex-col gap-3">
-              <div className="grid grid-cols-3 gap-2.5 sm:gap-3 w-full">
-                <a
-                  href="#demo"
-                  className="threads-container-raised p-4 flex flex-col items-center justify-center gap-2 hover:border-border-strong transition-colors text-center cursor-pointer"
-                >
-                  <Layers className="h-5 w-5 text-foreground" aria-hidden="true" />
-                  <span className="text-xs font-medium text-muted-foreground">Aplikasi &amp; ERP</span>
-                </a>
-                <a
-                  href="#keunggulan"
-                  className="threads-container-raised p-4 flex flex-col items-center justify-center gap-2 hover:border-border-strong transition-colors text-center cursor-pointer"
-                >
-                  <GitBranch className="h-5 w-5 text-foreground" aria-hidden="true" />
-                  <span className="text-xs font-medium text-muted-foreground">Pembayaran &amp; Sistem</span>
-                </a>
-                <a
-                  href="#alur"
-                  className="threads-container-raised p-4 flex flex-col items-center justify-center gap-2 hover:border-border-strong transition-colors text-center cursor-pointer"
-                >
-                  <ShieldCheck className="h-5 w-5 text-foreground" aria-hidden="true" />
-                  <span className="text-xs font-medium text-muted-foreground">Siap Pakai</span>
-                </a>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3 w-full">
-                <a
-                  href="#harga"
-                  className="flex items-center justify-center min-h-[44px] px-4 rounded-xl bg-surface-raised hover:bg-secondary text-foreground border border-border text-xs sm:text-sm font-medium transition-colors cursor-pointer text-center"
-                >
-                  Lihat harga
-                </a>
-                <Link
-                  href={primaryHref}
-                  className="flex items-center justify-center min-h-[44px] px-4 rounded-xl bg-primary hover:bg-primary-hover text-primary-foreground text-xs sm:text-sm font-semibold transition-colors cursor-pointer text-center"
-                >
-                  {primaryLabel}
-                </Link>
-              </div>
+            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 shrink-0 w-full sm:w-auto">
+              <Link
+                href={primaryHref}
+                className="inline-flex items-center justify-center min-h-[44px] px-6 py-3 rounded-full bg-primary text-primary-foreground hover:bg-primary-hover text-sm font-normal transition-colors cursor-pointer"
+              >
+                Mulai berlangganan
+              </Link>
+              <a
+                href="#harga"
+                className="inline-flex items-center justify-center min-h-[44px] px-6 py-3 rounded-full border border-border-strong bg-surface-raised/85 hover:bg-secondary text-foreground text-sm font-normal transition-colors cursor-pointer"
+              >
+                Lihat paket &amp; kapasitas
+              </a>
             </div>
           </div>
         </main>
       </section>
 
-      {/* SECTION 2: Automated 2-Grid Showcase (Typing Request + Full Unsplash Image) */}
+      {/* SECTION: Kirim Permintaan (Gambar 1 format: Grid 2 header + bottom photo with progressive fade) */}
       <RequestShowcase />
 
-      {/* SECTION 3: "Kenapa model ini lebih baik?" (1-row architectural grid) */}
+      {/* SECTION: Kemampuan (Gambar 2 format: Long-form Grid 1 title + 3-col architectural grid) */}
       <section
-        id="keunggulan"
-        ref={whyRef}
+        id="kemampuan"
+        ref={capabilitiesRef}
         className="relative z-10 py-16 sm:py-24 w-full max-w-6xl mx-auto px-6 sm:px-10 lg:px-12"
       >
-        <h2 className="text-2xl sm:text-4xl font-semibold tracking-tight leading-tight max-w-3xl mb-12">
-          <span className="text-foreground">Kenapa model ini lebih baik.</span>{" "}
+        <h2 className="landing-title-longform text-2xl sm:text-4xl lg:text-5xl max-w-4xl mb-14">
+          <span className="text-foreground">Kemampuan engineering menyeluruh.</span>{" "}
           <span className="text-muted-foreground">
-            Bukan sekadar vibe code. Aplikasi siap pakai dalam 1 bulan, biaya terjangkau, data aman di klien, dan 100% kode milik Anda.
+            Bukan sekadar vibe code. Dari website dan internal tools hingga aplikasi bisnis custom dan pengembangan multi-sistem siap produksi.
           </span>
         </h2>
 
         <div className="grid grid-cols-1 md:grid-cols-3 border-t border-border/60 md:divide-x md:divide-border/60">
-          {WHY_BETTER.map(({ fig, title, detail, Illustration }) => (
+          {CAPABILITIES.map(({ fig, title, detail, Illustration }) => (
             <div
               key={fig}
-              data-visible={whyVisible}
+              data-visible={capabilitiesVisible}
               className="group scroll-reveal-fig py-8 md:px-7 first:md:pl-0 last:md:pr-0 flex flex-col justify-between gap-8 border-b md:border-b-0 border-border/60"
             >
-              <span className="text-xs font-medium tracking-widest text-muted-foreground">
+              <span className="font-mono text-xs tracking-widest text-muted-foreground">
                 {fig}
               </span>
 
@@ -343,8 +425,8 @@ export function LandingView({ plans, isAuthenticated, user, onLogout }: LandingV
                 <Illustration />
               </div>
 
-              <div className="space-y-1.5">
-                <h3 className="text-sm font-semibold text-foreground">{title}</h3>
+              <div className="space-y-2">
+                <h3 className="text-base font-normal text-foreground">{title}</h3>
                 <p className="text-xs text-muted-foreground leading-relaxed">{detail}</p>
               </div>
             </div>
@@ -352,19 +434,23 @@ export function LandingView({ plans, isAuthenticated, user, onLogout }: LandingV
         </div>
       </section>
 
-      {/* SECTION 4: 1-row Scroll-Driven "Cara kerja" + Minimalist SVGs */}
+      {/* SECTION: Cara Kerja */}
       <section
         id="alur"
         ref={workflowRef}
         className="relative z-10 py-14 sm:py-20 w-full max-w-6xl mx-auto px-6 sm:px-10 lg:px-12"
       >
-        <div className="mb-10 max-w-2xl space-y-2">
-          <h2 className="text-2xl sm:text-4xl font-semibold tracking-tight leading-tight">
-            <span className="text-foreground">Cara kerja.</span>{" "}
-            <span className="text-muted-foreground">
-              Empat langkah sederhana dari daftar hingga aplikasi siap digunakan.
-            </span>
-          </h2>
+        <div className="mb-10 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-12 items-end">
+          <div className="lg:col-span-5">
+            <h2 className="landing-title-grid2 text-3xl sm:text-4xl text-foreground">
+              Cara kerja yang terukur
+            </h2>
+          </div>
+          <div className="lg:col-span-6 lg:col-start-7">
+            <p className="text-sm sm:text-base text-muted-foreground leading-relaxed">
+              Empat langkah sederhana dari aktivasi paket hingga aplikasi siap dipasang di server perusahaan Anda.
+            </p>
+          </div>
         </div>
 
         <div className="scroll-progress-track mb-2" aria-hidden="true">
@@ -378,7 +464,7 @@ export function LandingView({ plans, isAuthenticated, user, onLogout }: LandingV
               data-visible={workflowVisible}
               className="group scroll-reveal-fig py-7 lg:px-6 first:lg:pl-0 last:lg:pr-0 flex flex-col justify-between gap-6 border-b sm:border-b-0 border-border/60"
             >
-              <span className="text-xs font-medium tracking-widest text-muted-foreground">
+              <span className="font-mono text-xs tracking-widest text-muted-foreground">
                 {fig}
               </span>
 
@@ -386,8 +472,8 @@ export function LandingView({ plans, isAuthenticated, user, onLogout }: LandingV
                 <Illustration />
               </div>
 
-              <div className="space-y-1">
-                <h3 className="text-sm font-semibold text-foreground">{title}</h3>
+              <div className="space-y-1.5">
+                <h3 className="text-sm font-normal text-foreground">{title}</h3>
                 <p className="text-xs text-muted-foreground leading-relaxed">{detail}</p>
               </div>
             </div>
@@ -395,57 +481,79 @@ export function LandingView({ plans, isAuthenticated, user, onLogout }: LandingV
         </div>
       </section>
 
-      {/* SECTION 5: Consistent Pricing */}
-      <section id="harga" className="relative z-10 py-16 sm:py-24 w-full max-w-6xl mx-auto px-6 sm:px-10 lg:px-12">
-        <div className="mb-12 max-w-3xl">
-          <h2 className="text-2xl sm:text-4xl font-semibold tracking-tight leading-tight">
-            <span className="text-foreground">Paket langganan.</span>{" "}
+      {/* SECTION: Pricing (Capacity-based positioning + 8 mandatory transparency specs) */}
+      <section
+        id="harga"
+        className="relative z-10 py-16 sm:py-24 w-full max-w-6xl mx-auto px-6 sm:px-10 lg:px-12"
+      >
+        <div className="mb-14 max-w-4xl">
+          <h2 className="landing-title-longform text-2xl sm:text-4xl lg:text-5xl">
+            <span className="text-foreground">Kapasitas engineering sesuai kebutuhan Anda.</span>{" "}
             <span className="text-muted-foreground">
-              Pilih kapasitas kerja yang sesuai dengan kebutuhan bisnis Anda saat ini.
+              Satu biaya bulanan untuk terus mengembangkan software bisnis Anda. Pilih kapasitas pengerjaan sesuai kebutuhan dan tingkatkan paket kapan saja.
             </span>
           </h2>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
           {plans.map((plan) => (
             <div
               key={plan.code}
-              className="threads-container p-6 flex flex-col justify-between gap-6 hover:border-border-strong transition-colors"
+              className={cn(
+                "p-6 sm:p-7 flex flex-col justify-between gap-6 transition-colors hover:border-border-strong",
+                plan.isRecommended ? "pricing-card-featured" : "threads-container"
+              )}
             >
-              <div>
-                <div className="flex items-center justify-between gap-2 mb-3">
-                  <h3 className="text-sm font-semibold text-foreground">{plan.name}</h3>
-                  <span className="text-xs font-medium text-muted-foreground">{plan.capacityLabel}</span>
+              <div className="space-y-5">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-base font-normal text-foreground">{plan.name}</h3>
+                  <span
+                    className={cn(
+                      "text-xs",
+                      plan.isRecommended ? "text-foreground" : "text-muted-foreground"
+                    )}
+                  >
+                    {plan.isRecommended ? "Pilihan utama" : plan.capacityLabel}
+                  </span>
                 </div>
 
-                <div className="mb-3">
-                  <div className="text-2xl sm:text-3xl font-semibold tracking-tight text-foreground tabular-nums">
-                    {formatIDR(plan.priceIDR)}
+                <div>
+                  <div className="flex items-baseline gap-1.5">
+                    <span className="text-3xl font-normal tracking-tight text-foreground tabular-nums">
+                      {formatIDR(plan.priceIDR)}
+                    </span>
+                    <span className="text-xs text-muted-foreground">/ bulan</span>
                   </div>
-                  <div className="text-xs text-muted-foreground mt-1">
-                    per bulan ({plan.targetCustomer})
-                  </div>
+                  <p className="text-sm text-foreground/90 leading-snug mt-2">
+                    {plan.positioning}
+                  </p>
+                  <p className="text-xs text-muted-foreground mt-1.5">
+                    Kapasitas: {plan.capacityLabel} • Unlimited request backlog
+                  </p>
                 </div>
 
-                <p className="text-xs text-muted-foreground leading-relaxed mb-5">
-                  {plan.description}
-                </p>
+                <dl className="border-t border-border/60 pt-4 space-y-3">
+                  {plan.specs.map((spec) => (
+                    <div key={spec.label} className="space-y-0.5">
+                      <dt className="text-xs text-muted-foreground">{spec.label}</dt>
+                      <dd className="text-xs text-foreground/90 leading-relaxed">{spec.value}</dd>
+                    </div>
+                  ))}
+                </dl>
 
-                <div className="border-t border-border/60 pt-4">
-                  <ul className="space-y-2 text-xs text-foreground/85">
-                    {plan.features.map((feature) => (
-                      <li key={feature} className="flex items-start gap-2.5">
-                        <span className="mt-1.5 h-1 w-1 rounded-full bg-muted-foreground shrink-0" aria-hidden="true" />
-                        <span>{feature}</span>
-                      </li>
-                    ))}
-                  </ul>
+                <div className="rounded-xl bg-surface-sunken/80 border border-border/60 px-3.5 py-3 text-xs text-muted-foreground leading-relaxed">
+                  {plan.scopeNote}
                 </div>
               </div>
 
               <Link
                 href={isAuthenticated ? plan.ctaHref : `/signup?plan=${plan.code}`}
-                className="w-full min-h-[44px] py-2.5 px-4 rounded-xl bg-primary text-primary-foreground font-semibold text-xs tracking-tight transition-colors hover:bg-primary-hover flex items-center justify-center cursor-pointer"
+                className={cn(
+                  "w-full min-h-[44px] py-2.5 px-4 rounded-xl text-xs font-normal tracking-tight transition-colors flex items-center justify-center cursor-pointer",
+                  plan.isRecommended
+                    ? "bg-primary text-primary-foreground hover:bg-primary-hover"
+                    : "bg-secondary text-secondary-foreground border border-border hover:bg-secondary-hover"
+                )}
               >
                 {plan.ctaLabel}
               </Link>
@@ -453,8 +561,52 @@ export function LandingView({ plans, isAuthenticated, user, onLogout }: LandingV
           ))}
         </div>
 
-        <div className="mt-6 threads-container-raised px-6 py-4 text-xs text-muted-foreground leading-relaxed">
-          <strong className="text-foreground font-medium">Catatan:</strong> Harga paket belum termasuk biaya sewa server/domain, layanan berbayar pihak ketiga, pemindahan data lama dalam jumlah besar, serta pemeriksaan keamanan khusus di luar paket.
+        <div className="mt-6 threads-container-raised px-6 py-5 text-xs text-muted-foreground leading-relaxed space-y-2">
+          <p>
+            <strong className="text-foreground font-medium">Unlimited request vs batas kapasitas aktif:</strong> Anda dapat mengirim permintaan tanpa batas ke backlog kapan saja, namun pengerjaan berjalan sesuai kapasitas task aktif paralel di paket Anda (1 di Starter, 2 di Growth, dan hingga 4 di Scale).
+          </p>
+          <p>
+            <strong className="text-foreground font-medium">Infrastruktur &amp; biaya pihak ketiga:</strong> Harga langganan belum termasuk biaya sewa server/cloud, domain, layanan berbayar pihak ketiga (payment gateway, WhatsApp API, email provider), migrasi data besar, maupun audit keamanan khusus di luar scope paket.
+          </p>
+        </div>
+      </section>
+
+      {/* SECTION: Ownership (Gambar 3 colored showcase cards) */}
+      <OwnershipSection />
+
+      {/* SECTION: FAQ */}
+      <FaqSection />
+
+      {/* SECTION: Closing CTA */}
+      <section
+        id="mulai"
+        aria-labelledby="cta-heading"
+        className="relative z-10 py-16 sm:py-24 w-full max-w-6xl mx-auto px-6 sm:px-10 lg:px-12"
+      >
+        <div className="threads-container-raised p-8 sm:p-12 lg:p-16 flex flex-col lg:flex-row lg:items-end justify-between gap-8">
+          <div className="max-w-2xl space-y-3">
+            <h2 id="cta-heading" className="landing-title-grid2 text-3xl sm:text-4xl text-foreground">
+              Mulai kembangkan software bisnis Anda hari ini.
+            </h2>
+            <p className="text-sm sm:text-base text-muted-foreground leading-relaxed">
+              Pilih kapasitas pengerjaan yang tepat untuk tim Anda, kirim permintaan pertama lewat portal, dan miliki seluruh kode serta infrastrukturnya.
+            </p>
+          </div>
+
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 shrink-0">
+            <Link
+              href={primaryHref}
+              className="inline-flex items-center justify-center min-h-[44px] px-6 py-3 rounded-full bg-primary text-primary-foreground hover:bg-primary-hover text-sm font-normal transition-colors cursor-pointer"
+            >
+              Mulai berlangganan
+            </Link>
+            <a
+              href="#harga"
+              className="inline-flex items-center justify-center min-h-[44px] px-6 py-3 rounded-full border border-border-strong bg-background hover:bg-secondary text-foreground text-sm font-normal transition-colors cursor-pointer"
+            >
+              Lihat paket &amp; harga
+            </a>
+          </div>
         </div>
       </section>
 
@@ -462,15 +614,15 @@ export function LandingView({ plans, isAuthenticated, user, onLogout }: LandingV
       <footer className="relative z-10 py-10 max-w-6xl mx-auto px-6 sm:px-10 lg:px-12 w-full flex flex-col md:flex-row items-center justify-between text-xs text-muted-foreground gap-4 border-t border-border/40">
         <span>GiLabs Langganan Pembuatan Aplikasi</span>
         <div className="flex flex-wrap items-center gap-6">
-          <a href="#keunggulan" className="hover:text-foreground transition-colors cursor-pointer">
-            Keunggulan
-          </a>
-          <a href="#alur" className="hover:text-foreground transition-colors cursor-pointer">
-            Cara Kerja
-          </a>
-          <a href="#harga" className="hover:text-foreground transition-colors cursor-pointer">
-            Harga
-          </a>
+          {NAV_LINKS.map((item) => (
+            <a
+              key={item.href}
+              href={item.href}
+              className="hover:text-foreground transition-colors cursor-pointer"
+            >
+              {item.label}
+            </a>
+          ))}
           <Link href="/signup" className="hover:text-foreground transition-colors cursor-pointer">
             Daftar
           </Link>

@@ -9,17 +9,28 @@ html {
   tab-size: 4;
   font-feature-settings: normal;
   font-variation-settings: normal;
+  scroll-behavior: smooth;
 }
 
 body {
   margin: 0;
   line-height: inherit;
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  font-family: var(--font-sans, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
   background-color: var(--color-background);
   color: var(--color-foreground);
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   min-height: 100vh;
+}
+
+:root {
+  --in-oklab: ;
+}
+
+@supports (background: linear-gradient(in oklab, white, black)) {
+  :root {
+    --in-oklab: in oklab;
+  }
 }
 
 ::selection {
@@ -205,4 +216,137 @@ button, a, [role="button"], input[type="checkbox"], input[type="radio"], select 
     animation-timeline: view();
     animation-range: entry 5% cover 42%;
   }
+}
+
+/* Editorial font-normal title scales */
+.landing-title-hero {
+  font-weight: 400;
+  letter-spacing: -0.035em;
+  line-height: 1.06;
+  text-wrap: balance;
+}
+
+.landing-title-grid2 {
+  font-weight: 400;
+  letter-spacing: -0.03em;
+  line-height: 1.08;
+  text-wrap: balance;
+}
+
+.landing-title-longform {
+  font-weight: 400;
+  letter-spacing: -0.025em;
+  line-height: 1.15;
+  text-wrap: pretty;
+}
+
+.landing-title-quote {
+  font-weight: 400;
+  letter-spacing: -0.025em;
+  line-height: 1.18;
+  text-wrap: balance;
+}
+
+/* Hero top 80% overlapping image with progressive transparency fade into silk backdrop */
+.hero-bg-layer {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  height: 82%;
+  pointer-events: none;
+  overflow: hidden;
+  z-index: 0;
+}
+
+.hero-bg-image {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 35%;
+  opacity: 0.72;
+  filter: saturate(0.55) brightness(0.76) contrast(1.06);
+  mask-image: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 0.96) 0%,
+    rgba(0, 0, 0, 0.82) 45%,
+    rgba(0, 0, 0, 0.25) 75%,
+    transparent 100%
+  );
+}
+
+.hero-top-vignette {
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    to bottom var(--in-oklab),
+    rgba(10, 11, 12, 0.72) 0%,
+    rgba(10, 11, 12, 0.16) 26%,
+    rgba(10, 11, 12, 0) 56%
+  );
+  pointer-events: none;
+}
+
+/* RequestShowcase bottom photo progressive fade */
+.showcase-photo-fade {
+  mask-image: linear-gradient(
+    to bottom,
+    rgba(0, 0, 0, 1) 0%,
+    rgba(0, 0, 0, 0.92) 48%,
+    rgba(0, 0, 0, 0.35) 78%,
+    transparent 100%
+  );
+}
+
+/* Ownership colored showcase cards */
+.ownership-card-primary {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background: linear-gradient(
+    135deg var(--in-oklab),
+    var(--color-ownership-ice-from) 0%,
+    var(--color-ownership-ice-mid) 52%,
+    var(--color-ownership-ice-to) 100%
+  );
+  color: var(--color-ownership-ink);
+}
+
+.ownership-card-accent {
+  position: relative;
+  overflow: hidden;
+  border-radius: var(--radius);
+  background-color: var(--color-ownership-lime);
+  color: var(--color-ownership-ink);
+}
+
+.ownership-ink-muted {
+  color: var(--color-ownership-ink-muted);
+}
+
+.ownership-watermark {
+  color: var(--color-ownership-watermark);
+}
+
+/* Featured pricing tier surface & native details FAQ helpers */
+.pricing-card-featured {
+  border-radius: var(--radius-container);
+  background-color: var(--color-surface-featured);
+  border: 1px solid var(--color-border-strong);
+}
+
+.faq-summary {
+  list-style: none;
+}
+
+.faq-summary::-webkit-details-marker {
+  display: none;
+}
+
+.faq-plus {
+  transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+details[open] .faq-plus {
+  transform: rotate(45deg);
 }
