@@ -129,8 +129,14 @@ export const SessionProvider: React.FC<SessionProviderProps> = ({
       });
 
       if (typeof window !== 'undefined') {
-        const current = window.location.pathname + window.location.search;
-        if (!current.startsWith('/login') && !current.startsWith('/auth/')) {
+        const pathname = window.location.pathname;
+        const isPublicPath =
+          pathname === '/' ||
+          pathname.startsWith('/login') ||
+          pathname.startsWith('/forgot-password') ||
+          pathname.startsWith('/auth/');
+        if (!isPublicPath) {
+          const current = pathname + window.location.search;
           const returnUrl = encodeURIComponent(sanitizeReturnUrl(current));
           window.location.href = `/login?return_url=${returnUrl}`;
         }

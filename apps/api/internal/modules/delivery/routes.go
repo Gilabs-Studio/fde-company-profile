@@ -13,7 +13,7 @@ func (m *Module) RegisterRoutes(rg *gin.RouterGroup, db *gorm.DB) {
 	l := slog.Default()
 	coreRepo := core.NewRepository(db)
 	coreAudit := core.NewAuditRecorder(db, l)
-	mailer := core.NewLogMailer(l)
+	mailer := core.NewMailerFromEnv(l)
 	notifier := core.NewNotifier(mailer, l)
 	coreSvc := core.NewService(coreRepo, coreAudit, nil, nil, notifier, nil)
 

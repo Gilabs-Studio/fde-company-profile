@@ -2,6 +2,10 @@ package core_test
 
 import (
 	"context"
+	"encoding/json"
+	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"sync"
@@ -253,5 +257,59 @@ func TestEmailTemplates_UnifiedToneAndFormatting(t *testing.T) {
 		if !strings.Contains(m.BodyHTML, "<p>") || !strings.Contains(m.BodyHTML, "</p>") {
 			t.Errorf("email #%d missing basic paragraph tags in html: %s", i, m.BodyHTML)
 		}
+	}
+}
+
+func TestResendMailer_SendMailAndEnvSelection(t *testing.T) {
+	var capturedAuth string
+	var capturedBody map[string]any
+
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/emails" || r.Method != http.MethodPost {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		capturedAuth = r.Header.Get("Authorization")
+		raw, _ := io.ReadAll(r.Body)
+		_ = json.Unmarshal(raw, &capturedBody)
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"id":"email_123"}`))
+	}))
+	defer srv.Close()
+
+	mailer := core.NewResendMailerWithBaseURL("re_dummy_key", "GiLabs <noreply@gilabs.id>", srv.URL, nil)
+	err := mailer.SendMail(context.Background(), "client@example.com", "Reset Sandi", "Halo", "<p>Halo</p>")
+	if err != nil {
+		t.Fatalf("expected no error sending via ResendMailer, got: %v", err)
+	}
+	if capturedAuth != "Bearer re_dummy_key" {
+		t.Errorf("expected Bearer auth header, got %q", capturedAuth)
+	}
+	if capturedBody["from"] != "GiLabs <noreply@gilabs.id>" {
+		t.Errorf("unexpected from: %v", capturedBody["from"])
+	}
+	if capturedBody["subject"] != "Reset Sandi" {
+		t.Errorf("unexpected subject: %v", capturedBody["subject"])
+	}
+
+	errSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusBadRequest)
+		_, _ = w.Write([]byte(`{"message":"invalid api key"}`))
+	}))
+	defer errSrv.Close()
+
+	errMailer := core.NewResendMailerWithBaseURL("bad", "GiLabs <noreply@gilabs.id>", errSrv.URL, nil)
+	if err := errMailer.SendMail(context.Background(), "client@example.com", "Subj", "Txt", "<p>Txt</p>"); err == nil {
+		t.Fatalf("expected error on 400 response from Resend API")
+	}
+
+	t.Setenv("RESEND_API_KEY", "")
+	if _, ok := core.NewMailerFromEnv(nil).(*core.LogMailer); !ok {
+		t.Errorf("expected LogMailer fallback when RESEND_API_KEY is empty")
+	}
+
+	t.Setenv("RESEND_API_KEY", "re_live_example_123")
+	if _, ok := core.NewMailerFromEnv(nil).(*core.ResendMailer); !ok {
+		t.Errorf("expected ResendMailer when RESEND_API_KEY is set")
 	}
 }

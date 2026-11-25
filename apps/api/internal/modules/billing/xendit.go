@@ -1,0 +1,225 @@
+package billing
+
+import (
+	"bytes"
+	"context"
+	"crypto/aes"
+	"crypto/cipher"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"strings"
+	"time"
+)
+
+var ErrXenditNotConfigured = errors.New("XENDIT_NOT_CONFIGURED")
+
+// XenditClient handles Xendit Invoice API calls and webhook signature verification.
+type XenditClient struct {
+	secretKey     string
+	webhookToken  string
+	baseURL       string
+	appBaseURL    string
+	encryptionKey string
+	httpClient    *http.Client
+}
+
+// NewXenditClientFromEnv initializes a XenditClient from runtime environment variables.
+func NewXenditClientFromEnv() *XenditClient {
+	baseURL := strings.TrimRight(strings.TrimSpace(os.Getenv("XENDIT_BASE_URL")), "/")
+	if baseURL == "" {
+		baseURL = "https://api.xendit.co"
+	}
+	appBaseURL := strings.TrimRight(strings.TrimSpace(os.Getenv("APP_BASE_URL")), "/")
+	if appBaseURL == "" {
+		appBaseURL = "http://localhost:3000"
+	}
+	return &XenditClient{
+		secretKey:     strings.TrimSpace(os.Getenv("XENDIT_BILLING_RECURRING_SECRET_KEY")),
+		webhookToken:  strings.TrimSpace(os.Getenv("XENDIT_BILLING_WEBHOOK_TOKEN")),
+		baseURL:       baseURL,
+		appBaseURL:    appBaseURL,
+		encryptionKey: strings.TrimSpace(os.Getenv("XENDIT_CREDENTIAL_ENCRYPTION_KEY")),
+		httpClient: &http.Client{
+			Timeout: 15 * time.Second,
+		},
+	}
+}
+
+// NewXenditClient initializes a XenditClient with explicit credentials (useful for tests).
+func NewXenditClient(secretKey, webhookToken, baseURL, appBaseURL, encryptionKey string) *XenditClient {
+	if strings.TrimSpace(baseURL) == "" {
+		baseURL = "https://api.xendit.co"
+	}
+	if strings.TrimSpace(appBaseURL) == "" {
+		appBaseURL = "http://localhost:3000"
+	}
+	return &XenditClient{
+		secretKey:     strings.TrimSpace(secretKey),
+		webhookToken:  strings.TrimSpace(webhookToken),
+		baseURL:       strings.TrimRight(strings.TrimSpace(baseURL), "/"),
+		appBaseURL:    strings.TrimRight(strings.TrimSpace(appBaseURL), "/"),
+		encryptionKey: strings.TrimSpace(encryptionKey),
+		httpClient: &http.Client{
+			Timeout: 15 * time.Second,
+		},
+	}
+}
+
+// IsConfigured reports whether a Xendit secret key is present.
+func (c *XenditClient) IsConfigured() bool {
+	return c != nil && c.secretKey != ""
+}
+
+// XenditCreateInvoiceParams holds arguments to create a hosted Xendit invoice.
+type XenditCreateInvoiceParams struct {
+	ExternalID  string
+	Amount      int64
+	Description string
+	PayerEmail  string
+	InvoiceID   string
+	OrgID       string
+}
+
+// XenditCreateInvoiceResult holds the hosted invoice ID and checkout URL.
+type XenditCreateInvoiceResult struct {
+	ID         string `json:"id"`
+	InvoiceURL string `json:"invoice_url"`
+	Status     string `json:"status"`
+}
+
+// CreateInvoice creates a hosted payment invoice via Xendit POST /v2/invoices.
+func (c *XenditClient) CreateInvoice(ctx context.Context, params XenditCreateInvoiceParams) (*XenditCreateInvoiceResult, error) {
+	if !c.IsConfigured() {
+		return nil, ErrXenditNotConfigured
+	}
+
+	payload := map[string]any{
+		"external_id":          params.ExternalID,
+		"amount":               params.Amount,
+		"currency":             "IDR",
+		"description":          params.Description,
+		"invoice_duration":     86400,
+		"success_redirect_url": c.appBaseURL + "/billing?payment=success",
+		"failure_redirect_url": c.appBaseURL + "/billing?payment=failed",
+		"metadata": map[string]string{
+			"invoice_id": params.InvoiceID,
+			"org_id":     params.OrgID,
+		},
+	}
+	if strings.TrimSpace(params.PayerEmail) != "" {
+		payload["payer_email"] = strings.TrimSpace(params.PayerEmail)
+	}
+
+	bodyBytes, err := json.Marshal(payload)
+	if err != nil {
+		return nil, fmt.Errorf("marshaling xendit invoice payload: %w", err)
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/v2/invoices", bytes.NewReader(bodyBytes))
+	if err != nil {
+		return nil, fmt.Errorf("building xendit invoice request: %w", err)
+	}
+	req.SetBasicAuth(c.secretKey, "")
+	req.Header.Set("Content-Type", "application/json")
+
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return nil, fmt.Errorf("calling xendit invoice api: %w", err)
+	}
+	defer resp.Body.Close()
+
+	respBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, fmt.Errorf("xendit api error (status %d): %s", resp.StatusCode, strings.TrimSpace(string(respBytes)))
+	}
+
+	var result XenditCreateInvoiceResult
+	if err := json.Unmarshal(respBytes, &result); err != nil {
+		return nil, fmt.Errorf("decoding xendit invoice response: %w", err)
+	}
+	if result.ID == "" || result.InvoiceURL == "" {
+		return nil, errors.New("xendit response missing id or invoice_url")
+	}
+
+	return &result, nil
+}
+
+// VerifyWebhook performs constant-time verification of the x-callback-token header.
+func (c *XenditClient) VerifyWebhook(callbackToken string) bool {
+	if c == nil || c.webhookToken == "" || callbackToken == "" {
+		return false
+	}
+	return subtle.ConstantTimeCompare([]byte(callbackToken), []byte(c.webhookToken)) == 1
+}
+
+// normalizeAES256Key returns a 32-byte key: raw bytes if len == 32, otherwise SHA-256 digest.
+func normalizeAES256Key(key string) ([]byte, error) {
+	if strings.TrimSpace(key) == "" {
+		return nil, errors.New("encryption key cannot be empty")
+	}
+	raw := []byte(key)
+	if len(raw) == 32 {
+		return raw, nil
+	}
+	sum := sha256.Sum256(raw)
+	return sum[:], nil
+}
+
+// EncryptCredential encrypts a credential string using AES-256-GCM.
+func EncryptCredential(key, plaintext string) (string, error) {
+	aesKey, err := normalizeAES256Key(key)
+	if err != nil {
+		return "", err
+	}
+	block, err := aes.NewCipher(aesKey)
+	if err != nil {
+		return "", fmt.Errorf("creating aes cipher: %w", err)
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return "", fmt.Errorf("creating gcm: %w", err)
+	}
+	nonce := make([]byte, gcm.NonceSize())
+	if _, err := io.ReadFull(rand.Reader, nonce); err != nil {
+		return "", fmt.Errorf("generating nonce: %w", err)
+	}
+	ciphertext := gcm.Seal(nonce, nonce, []byte(plaintext), nil)
+	return base64.RawURLEncoding.EncodeToString(ciphertext), nil
+}
+
+// DecryptCredential decrypts an AES-256-GCM encrypted credential string.
+func DecryptCredential(key, encoded string) (string, error) {
+	aesKey, err := normalizeAES256Key(key)
+	if err != nil {
+		return "", err
+	}
+	data, err := base64.RawURLEncoding.DecodeString(encoded)
+	if err != nil {
+		return "", fmt.Errorf("decoding encrypted credential: %w", err)
+	}
+	block, err := aes.NewCipher(aesKey)
+	if err != nil {
+		return "", fmt.Errorf("creating aes cipher: %w", err)
+	}
+	gcm, err := cipher.NewGCM(block)
+	if err != nil {
+		return "", fmt.Errorf("creating gcm: %w", err)
+	}
+	if len(data) < gcm.NonceSize() {
+		return "", errors.New("ciphertext too short")
+	}
+	nonce, ciphertext := data[:gcm.NonceSize()], data[gcm.NonceSize():]
+	plaintext, err := gcm.Open(nil, nonce, ciphertext, nil)
+	if err != nil {
+		return "", fmt.Errorf("decrypting credential: %w", err)
+	}
+	return string(plaintext), nil
+}

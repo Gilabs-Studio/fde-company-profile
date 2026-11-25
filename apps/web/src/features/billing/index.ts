@@ -3,6 +3,8 @@ export * from "./schemas/billing.schema";
 export * from "./services/billing.service";
 export * from "./hooks/useSubscription";
 export * from "./hooks/useInvoices";
+export * from "./hooks/usePayWithXendit";
 export * from "./components/SubscriptionCard";
 export * from "./components/InvoiceList";
+export * from "./components/InvoiceDetailModal";
 export * from "./components/BillingOverview";

@@ -5,3 +5,4 @@ export * from "./hooks/useTeam";
 export * from "./components/TeamMemberList";
 export * from "./components/InviteMemberModal";
 export * from "./hooks/useInviteMember";
+export * from "./hooks/useDeleteInvite";

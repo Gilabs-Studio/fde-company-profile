@@ -7,7 +7,7 @@ import { AppShell } from "@/components/layout/AppShell";
 
 export function DeliveryReleasesPage() {
   const router = useRouter();
-  const { releases, isLoading } = useReleases();
+  const { releases, isLoading, isError, refetch } = useReleases();
 
   const handleSelectRelease = (rel: Release) => {
     router.push(`/releases/${rel.id}`);
@@ -18,6 +18,8 @@ export function DeliveryReleasesPage() {
       <ReleasesListView
         releases={releases || []}
         isLoading={isLoading}
+        isError={isError}
+        onRetry={() => refetch()}
         onSelectRelease={handleSelectRelease}
       />
     </AppShell>

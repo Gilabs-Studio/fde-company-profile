@@ -1,25 +1,54 @@
 "use client";
 
 import * as React from "react";
-import { Plus, CheckSquare, PackageCheck, ArrowRight } from "lucide-react";
-import { Link, useRouter } from "@/i18n/routing";
+import { Plus, CheckSquare, PackageCheck, ArrowRight, RotateCcw } from "lucide-react";
+import { Link } from "@/i18n/routing";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/badge";
+import { Skeleton } from "@/components/ui/skeleton";
 import { AppShell } from "@/components/layout/AppShell";
-import { useRequests, useCreateRequest, CapacityMeter, CreateRequestModal, type RequestItem, type RequestKind, type RequestPriority } from "@/features/requests";
+import { useSession } from "@/app/session";
+import { formatDateID } from "@/shared/lib/format";
+import {
+  useRequests,
+  useCreateRequest,
+  CapacityMeter,
+  CreateRequestModal,
+  type RequestItem,
+  type RequestKind,
+  type RequestPriority,
+} from "@/features/requests";
 import { useReleases, type Release } from "@/features/releases";
 
 export function HomePage() {
-  const router = useRouter();
-  const { requests, isLoading: isReqLoading } = useRequests();
-  const { createRequest, isCreating } = useCreateRequest();
-  const { releases, isLoading: isRelLoading } = useReleases();
+  const { organization } = useSession();
+  const {
+    requests,
+    isLoading: isReqLoading,
+    isError: isReqError,
+    refetch: refetchRequests,
+  } = useRequests();
+  const { createRequest, isCreating, errorMessage: createError } = useCreateRequest();
+  const {
+    releases,
+    isLoading: isRelLoading,
+    isError: isRelError,
+    refetch: refetchReleases,
+  } = useReleases();
   const [isModalOpen, setIsModalOpen] = React.useState(false);
 
-  const activeRequests = (requests || []).filter((r: RequestItem) => r.status === "active" || r.status === "in_review");
+  const activeRequests = (requests || []).filter(
+    (r: RequestItem) => r.status === "active" || r.status === "in_review"
+  );
   const recentReleases = (releases || []).slice(0, 3);
+  const slotLimit = organization?.active_slot_limit ?? 1;
 
-  const handleCreate = async (values: { title: string; kind: string; priority: string; description: string }) => {
+  const handleCreate = async (values: {
+    title: string;
+    kind: string;
+    priority: string;
+    description: string;
+  }) => {
     await createRequest({
       title: values.title,
       kind: values.kind as RequestKind,
@@ -36,107 +65,149 @@ export function HomePage() {
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h1 className="text-xl font-bold text-foreground tracking-tight">Dashboard</h1>
-            <p className="text-xs text-muted-foreground">Ringkasan pengerjaan engineering aktif</p>
+            <p className="text-xs text-muted-foreground">
+              {organization?.name
+                ? `${organization.name}: Ringkasan pengerjaan engineering aktif`
+                : "Ringkasan pengerjaan engineering aktif"}
+            </p>
           </div>
 
-          <Button variant="default" size="sm" onClick={() => setIsModalOpen(true)}>
-            <Plus className="h-4 w-4 mr-1.5" />
+          <Button
+            variant="default"
+            size="sm"
+            onClick={() => setIsModalOpen(true)}
+            className="min-h-[44px] sm:min-h-0"
+          >
+            <Plus className="h-4 w-4 mr-1.5" aria-hidden="true" />
             Buat Request
           </Button>
         </div>
 
-        <CapacityMeter
-          used={activeRequests.length}
-          total={1}
-        />
+        <CapacityMeter used={activeRequests.length} total={slotLimit} />
 
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <CheckSquare className="h-4 w-4 text-primary" />
-                <h3 className="text-xs font-bold text-foreground">Sedang Dikerjakan</h3>
+                <CheckSquare className="h-4 w-4 text-link" aria-hidden="true" />
+                <h2 className="text-xs font-bold text-foreground">Sedang Dikerjakan</h2>
               </div>
               <Link
                 href="/requests"
-                className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1 transition-colors"
+                className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1 transition-colors cursor-pointer"
               >
                 <span>Lihat Semua</span>
-                <ArrowRight className="h-3 w-3" />
+                <ArrowRight className="h-3 w-3" aria-hidden="true" />
               </Link>
             </div>
 
-            {isReqLoading ? (
-              <div className="p-6 rounded-xl bg-card text-center text-xs text-muted-foreground animate-pulse">
-                Memuat antrean...
-              </div>
-            ) : activeRequests.length === 0 ? (
-              <div className="p-6 rounded-xl bg-card text-center text-xs text-muted-foreground">
-                Tidak ada request aktif saat ini.
-              </div>
-            ) : (
-              <div className="space-y-2">
-                {activeRequests.map((req: RequestItem) => (
-                  <div
-                    key={req.id}
-                    onClick={() => router.push("/requests")}
-                    className="p-3.5 rounded-xl bg-card hover:bg-secondary/60 flex items-center justify-between transition-colors cursor-pointer select-none"
+            <div className="threads-container overflow-hidden">
+              {isReqLoading ? (
+                <div className="p-4 space-y-3">
+                  <Skeleton className="h-12 w-full" />
+                  <Skeleton className="h-12 w-full" />
+                </div>
+              ) : isReqError ? (
+                <div className="p-6 text-center space-y-3">
+                  <p className="text-xs text-destructive">Gagal memuat antrean request.</p>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => refetchRequests()}
                   >
-                    <div className="min-w-0 pr-3">
-                      <h4 className="text-xs font-semibold text-foreground truncate">{req.title}</h4>
-                      <span className="text-xs text-muted-foreground capitalize">
-                        #{req.request_number} • {req.kind}
-                      </span>
-                    </div>
-                    <StatusBadge status={req.status} />
-                  </div>
-                ))}
-              </div>
-            )}
+                    <RotateCcw className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
+                    Coba Lagi
+                  </Button>
+                </div>
+              ) : activeRequests.length === 0 ? (
+                <div className="p-6 text-center text-xs text-muted-foreground">
+                  Tidak ada request aktif saat ini.
+                </div>
+              ) : (
+                <div className="divide-y divide-border/40">
+                  {activeRequests.map((req: RequestItem) => (
+                    <Link
+                      key={req.id}
+                      href="/requests"
+                      className="p-4 hover:bg-surface-raised flex items-center justify-between transition-colors cursor-pointer select-none"
+                    >
+                      <div className="min-w-0 pr-3">
+                        <h3 className="text-xs font-semibold text-foreground truncate">
+                          {req.title}
+                        </h3>
+                        <span className="text-xs text-muted-foreground capitalize">
+                          #{req.request_number} • {req.kind}
+                        </span>
+                      </div>
+                      <StatusBadge status={req.status} />
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
 
           <div className="space-y-3">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <PackageCheck className="h-4 w-4 text-primary" />
-                <h3 className="text-xs font-bold text-foreground">Pengiriman Terbaru</h3>
+                <PackageCheck className="h-4 w-4 text-success" aria-hidden="true" />
+                <h2 className="text-xs font-bold text-foreground">Pengiriman Terbaru</h2>
               </div>
               <Link
                 href="/releases"
-                className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1 transition-colors"
+                className="text-xs text-muted-foreground hover:text-foreground flex items-center gap-1 transition-colors cursor-pointer"
               >
                 <span>Lihat Semua</span>
-                <ArrowRight className="h-3 w-3" />
+                <ArrowRight className="h-3 w-3" aria-hidden="true" />
               </Link>
             </div>
 
-            {isRelLoading ? (
-              <div className="p-6 rounded-xl bg-card text-center text-xs text-muted-foreground animate-pulse">
-                Memuat rilis...
-              </div>
-            ) : recentReleases.length === 0 ? (
-              <div className="p-6 rounded-xl bg-card text-center text-xs text-muted-foreground">
-                Belum ada rilis baru yang dikirimkan.
-              </div>
-            ) : (
-              <div className="space-y-2">
-                {recentReleases.map((rel: Release) => (
-                  <div
-                    key={rel.id}
-                    onClick={() => router.push(`/releases/${rel.id}`)}
-                    className="p-3.5 rounded-xl bg-card hover:bg-secondary/60 flex items-center justify-between transition-colors cursor-pointer select-none"
+            <div className="threads-container overflow-hidden">
+              {isRelLoading ? (
+                <div className="p-4 space-y-3">
+                  <Skeleton className="h-12 w-full" />
+                  <Skeleton className="h-12 w-full" />
+                </div>
+              ) : isRelError ? (
+                <div className="p-6 text-center space-y-3">
+                  <p className="text-xs text-destructive">Gagal memuat daftar rilis.</p>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => refetchReleases()}
                   >
-                    <div className="min-w-0 pr-3">
-                      <h4 className="text-xs font-semibold text-foreground truncate">{rel.title}</h4>
-                      <span className="text-xs text-muted-foreground">
-                        {rel.period_start} – {rel.period_end}
-                      </span>
-                    </div>
-                    <StatusBadge status="active" label="Terkirim" />
-                  </div>
-                ))}
-              </div>
-            )}
+                    <RotateCcw className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
+                    Coba Lagi
+                  </Button>
+                </div>
+              ) : recentReleases.length === 0 ? (
+                <div className="p-6 text-center text-xs text-muted-foreground">
+                  Belum ada rilis baru yang dikirimkan.
+                </div>
+              ) : (
+                <div className="divide-y divide-border/40">
+                  {recentReleases.map((rel: Release) => (
+                    <Link
+                      key={rel.id}
+                      href={`/releases/${rel.id}`}
+                      className="p-4 hover:bg-surface-raised flex items-center justify-between transition-colors cursor-pointer select-none"
+                    >
+                      <div className="min-w-0 pr-3">
+                        <h3 className="text-xs font-semibold text-foreground truncate">
+                          {rel.title}
+                        </h3>
+                        <span className="text-xs text-muted-foreground">
+                          {formatDateID(rel.period_start)} s/d {formatDateID(rel.period_end)}
+                        </span>
+                      </div>
+                      <StatusBadge status="active" label="Terkirim" />
+                    </Link>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </div>
@@ -146,6 +217,7 @@ export function HomePage() {
         onClose={() => setIsModalOpen(false)}
         onSubmit={handleCreate}
         isLoading={isCreating}
+        errorMessage={createError}
       />
     </AppShell>
   );

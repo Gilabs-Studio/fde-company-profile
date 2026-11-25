@@ -11,10 +11,10 @@ const (
 	PlanCodeGrowth  = "growth"
 	PlanCodeScale   = "scale"
 
-	// Harga hipotesis katalog
-	HypotheticalPriceStarter int64 = 7500000  // Rp7.500.000 (1 slot)
-	HypotheticalPriceGrowth  int64 = 15000000 // Rp15.000.000 (2 slot)
-	HypotheticalPriceScale   int64 = 30000000 // Rp30.000.000 (slot kesepakatan/manual)
+	// Harga indikatif katalog sesuai docs
+	HypotheticalPriceStarter int64 = 1700000  // Rp1.700.000 (1 task aktif)
+	HypotheticalPriceGrowth  int64 = 7700000  // Rp7.700.000 (2 task aktif)
+	HypotheticalPriceScale   int64 = 17000000 // Rp17.000.000 (Engineering pod / slot kesepakatan)
 )
 
 // Status Langganan
@@ -77,18 +77,20 @@ func (Subscription) TableName() string {
 
 // Invoice merepresentasikan tagihan per periode untuk suatu organisasi.
 type Invoice struct {
-	ID          string     `gorm:"primaryKey" json:"id"`
-	OrgID       string     `gorm:"not null;index" json:"org_id"`
-	Number      string     `gorm:"not null;index" json:"number"`
-	PeriodStart time.Time  `gorm:"not null" json:"period_start"`
-	PeriodEnd   time.Time  `gorm:"not null" json:"period_end"`
-	Total       int64      `gorm:"not null" json:"total"`
-	Status      string     `gorm:"not null;default:'draft'" json:"status"`
-	DueDate     time.Time  `gorm:"not null" json:"due_date"`
-	IssuedAt    *time.Time `json:"issued_at,omitempty"`
-	PaidAt      *time.Time `json:"paid_at,omitempty"`
-	CreatedAt   time.Time  `json:"created_at"`
-	UpdatedAt   time.Time  `json:"updated_at"`
+	ID               string     `gorm:"primaryKey" json:"id"`
+	OrgID            string     `gorm:"not null;index" json:"org_id"`
+	Number           string     `gorm:"not null;index" json:"number"`
+	PeriodStart      time.Time  `gorm:"not null" json:"period_start"`
+	PeriodEnd        time.Time  `gorm:"not null" json:"period_end"`
+	Total            int64      `gorm:"not null" json:"total"`
+	Status           string     `gorm:"not null;default:'draft'" json:"status"`
+	DueDate          time.Time  `gorm:"not null" json:"due_date"`
+	IssuedAt         *time.Time `json:"issued_at,omitempty"`
+	PaidAt           *time.Time `json:"paid_at,omitempty"`
+	XenditInvoiceID  *string    `json:"xendit_invoice_id,omitempty"`
+	XenditInvoiceURL *string    `json:"xendit_invoice_url,omitempty"`
+	CreatedAt        time.Time  `json:"created_at"`
+	UpdatedAt        time.Time  `json:"updated_at"`
 
 	Items    []InvoiceItem `gorm:"foreignKey:InvoiceID" json:"items,omitempty"`
 	Payments []Payment     `gorm:"foreignKey:InvoiceID" json:"payments,omitempty"`
@@ -96,6 +98,19 @@ type Invoice struct {
 
 func (Invoice) TableName() string {
 	return "bill_invoices"
+}
+
+// WebhookEvent records processed payment provider webhook events for idempotency.
+type WebhookEvent struct {
+	ID          string    `gorm:"primaryKey" json:"id"`
+	Provider    string    `gorm:"not null" json:"provider"`
+	EventID     string    `gorm:"uniqueIndex;not null" json:"event_id"`
+	Payload     string    `gorm:"type:jsonb" json:"payload,omitempty"`
+	ProcessedAt time.Time `json:"processed_at"`
+}
+
+func (WebhookEvent) TableName() string {
+	return "bill_webhook_events"
 }
 
 // InvoiceItem merepresentasikan rincian baris item dalam sebuah invoice.

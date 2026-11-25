@@ -1,3 +1,4 @@
+import { LandingPage } from "@/routes/LandingPage";
 import { RequestsPage } from "@/routes/RequestsPage";
 import { ReleasesPage } from "@/routes/releases/ReleasesPage";
 import { ReleaseDetailPage } from "@/routes/releases/ReleaseDetailPage";
@@ -8,7 +9,8 @@ import { AccountPage } from "@/routes/AccountPage";
 import { LoginPage } from "@/routes/auth/LoginPage";
 
 export const routes = [
-  { path: "/", element: HomePage },
+  { path: "/", element: LandingPage },
+  { path: "dashboard", element: HomePage },
   { path: "requests", element: RequestsPage },
   { path: "backlog", element: RequestsPage },
   { path: "releases", element: ReleasesPage },

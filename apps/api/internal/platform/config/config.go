@@ -43,9 +43,16 @@ func loadDotEnv() {
 
 // Config represents runtime application configuration.
 type Config struct {
-	Port        int
-	DatabaseURL string
-	Env         string
+	Port                          int
+	DatabaseURL                   string
+	Env                           string
+	AppBaseURL                    string
+	ResendAPIKey                  string
+	ResendFromEmail               string
+	XenditSecretKey               string
+	XenditWebhookToken            string
+	XenditBaseURL                 string
+	XenditCredentialEncryptionKey string
 }
 
 // Load parses configuration from environment variables and CLI flags.
@@ -83,10 +90,32 @@ func Load(args []string) (*Config, error) {
 		return nil, fmt.Errorf("parsing flags: %w", err)
 	}
 
+	appBaseURL := strings.TrimRight(strings.TrimSpace(os.Getenv("APP_BASE_URL")), "/")
+	if appBaseURL == "" {
+		appBaseURL = "http://localhost:3000"
+	}
+
+	resendFromEmail := strings.TrimSpace(os.Getenv("RESEND_FROM_EMAIL"))
+	if resendFromEmail == "" {
+		resendFromEmail = "GiLabs Portal <noreply@gilabs.id>"
+	}
+
+	xenditBaseURL := strings.TrimRight(strings.TrimSpace(os.Getenv("XENDIT_BASE_URL")), "/")
+	if xenditBaseURL == "" {
+		xenditBaseURL = "https://api.xendit.co"
+	}
+
 	cfg := &Config{
-		Port:        port,
-		DatabaseURL: dbURL,
-		Env:         env,
+		Port:                          port,
+		DatabaseURL:                   dbURL,
+		Env:                           env,
+		AppBaseURL:                    appBaseURL,
+		ResendAPIKey:                  strings.TrimSpace(os.Getenv("RESEND_API_KEY")),
+		ResendFromEmail:               resendFromEmail,
+		XenditSecretKey:               strings.TrimSpace(os.Getenv("XENDIT_BILLING_RECURRING_SECRET_KEY")),
+		XenditWebhookToken:            strings.TrimSpace(os.Getenv("XENDIT_BILLING_WEBHOOK_TOKEN")),
+		XenditBaseURL:                 xenditBaseURL,
+		XenditCredentialEncryptionKey: strings.TrimSpace(os.Getenv("XENDIT_CREDENTIAL_ENCRYPTION_KEY")),
 	}
 
 	if err := cfg.Validate(); err != nil {

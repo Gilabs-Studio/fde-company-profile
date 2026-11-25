@@ -15,6 +15,15 @@ export interface OrganizationData {
   id: string;
   name: string;
   slug: string;
-  status: 'active' | 'suspended';
+  status: "active" | "suspended";
   active_slot_limit: number;
+}
+
+export interface NotificationPreference {
+  key: string;
+  label: string;
+  description?: string;
+  enabled: boolean;
+  locked?: boolean;
+  is_security?: boolean;
 }

@@ -39,8 +39,14 @@ export interface RequestOptions extends RequestInit {
 type UnauthorizedHandler = () => void;
 let onUnauthorized: UnauthorizedHandler = () => {
   if (typeof window !== "undefined") {
-    const current = window.location.pathname + window.location.search;
-    if (!current.startsWith("/login")) {
+    const pathname = window.location.pathname;
+    const isPublicPath =
+      pathname === "/" ||
+      pathname.startsWith("/login") ||
+      pathname.startsWith("/forgot-password") ||
+      pathname.startsWith("/auth/");
+    if (!isPublicPath) {
+      const current = pathname + window.location.search;
       window.location.href = `/login?redirect=${encodeURIComponent(current)}`;
     }
   }

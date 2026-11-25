@@ -24,9 +24,9 @@ func (m *Module) Seed(ctx context.Context, db *gorm.DB) error {
 			ID:          starterID.String(),
 			Code:        PlanCodeStarter,
 			Name:        "Starter",
-			PriceIDR:    HypotheticalPriceStarter, // Rp7.500.000 (Hipotesis)
+			PriceIDR:    HypotheticalPriceStarter, // Rp1.700.000
 			ActiveSlots: 1,
-			Description: "Paket Starter untuk kebutuhan pengembangan dasar (1 slot task aktif). Harga bersifat hipotesis untuk keperluan pengujian.",
+			Description: "Untuk UMKM dan bisnis kecil (1 task aktif, unlimited request backlog).",
 			IsActive:    true,
 			CreatedAt:   now,
 			UpdatedAt:   now,
@@ -35,9 +35,9 @@ func (m *Module) Seed(ctx context.Context, db *gorm.DB) error {
 			ID:          growthID.String(),
 			Code:        PlanCodeGrowth,
 			Name:        "Growth",
-			PriceIDR:    HypotheticalPriceGrowth, // Rp15.000.000 (Hipotesis)
+			PriceIDR:    HypotheticalPriceGrowth, // Rp7.700.000
 			ActiveSlots: 2,
-			Description: "Paket Growth untuk akselerasi fitur produk (2 slot task aktif). Harga bersifat hipotesis untuk keperluan pengujian.",
+			Description: "Untuk bisnis berkembang dan startup (hingga 2 task aktif, API & integrasi).",
 			IsActive:    true,
 			CreatedAt:   now,
 			UpdatedAt:   now,
@@ -46,9 +46,9 @@ func (m *Module) Seed(ctx context.Context, db *gorm.DB) error {
 			ID:          scaleID.String(),
 			Code:        PlanCodeScale,
 			Name:        "Scale",
-			PriceIDR:    HypotheticalPriceScale, // Rp30.000.000 (Hipotesis)
-			ActiveSlots: 4,                      // Slot dapat disesuaikan manual per kesepakatan
-			Description: "Paket Scale kapasitas tinggi (slot dapat diatur manual). Harga bersifat hipotesis untuk keperluan pengujian.",
+			PriceIDR:    HypotheticalPriceScale, // Rp17.000.000
+			ActiveSlots: 4,                      // Slot engineering pod dapat disesuaikan per kesepakatan
+			Description: "Engineering pod dengan kapasitas sesuai kesepakatan untuk kebutuhan berkelanjutan.",
 			IsActive:    true,
 			CreatedAt:   now,
 			UpdatedAt:   now,

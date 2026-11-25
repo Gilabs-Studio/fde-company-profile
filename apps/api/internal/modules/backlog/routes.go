@@ -15,7 +15,7 @@ func (m *Module) RegisterRoutes(rg *gin.RouterGroup, db *gorm.DB) {
 	coreAudit := core.NewAuditRecorder(db, nil)
 	coreNumbering := core.NewNumberingService(db)
 	coreOrgs := core.NewOrgsService(db)
-	mailer := core.NewLogMailer(slog.Default())
+	mailer := core.NewMailerFromEnv(slog.Default())
 	notifier := core.NewNotifier(mailer, slog.Default())
 	coreSvc := core.NewService(coreRepo, coreAudit, coreNumbering, coreOrgs, notifier, nil)
 

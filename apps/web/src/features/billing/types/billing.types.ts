@@ -55,10 +55,17 @@ export interface Invoice {
   due_date: string;
   issued_at?: string | null;
   paid_at?: string | null;
+  xendit_invoice_id?: string | null;
+  xendit_invoice_url?: string | null;
   items?: InvoiceItem[];
   payments?: Payment[];
   created_at: string;
   updated_at: string;
+}
+
+export interface XenditPaymentLinkResponse {
+  xendit_invoice_id: string;
+  payment_url: string;
 }
 
 export type PaymentStatus = 'pending' | 'confirmed' | 'rejected';

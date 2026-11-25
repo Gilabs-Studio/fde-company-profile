@@ -325,3 +325,59 @@ func (r *Repository) UpdatePayment(ctx context.Context, tx *gorm.DB, payment *Pa
 	}
 	return target.WithContext(ctx).Save(payment).Error
 }
+
+// --- Xendit & Webhook Helpers ---
+
+func (r *Repository) UpdateInvoiceXenditFields(ctx context.Context, invoiceID, xenditID, xenditURL string) error {
+	res := r.db.WithContext(ctx).Model(&Invoice{}).Where("id = ?", invoiceID).Updates(map[string]any{
+		"xendit_invoice_id":  xenditID,
+		"xendit_invoice_url": xenditURL,
+		"updated_at":         time.Now().UTC(),
+	})
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+func (r *Repository) GetInvoiceByNumberOrXenditID(ctx context.Context, externalID, xenditInvoiceID string) (*Invoice, error) {
+	var inv Invoice
+	q := r.db.WithContext(ctx).Preload("Items").Preload("Payments")
+	if xenditInvoiceID != "" && externalID != "" {
+		q = q.Where("xendit_invoice_id = ? OR number = ?", xenditInvoiceID, externalID)
+	} else if xenditInvoiceID != "" {
+		q = q.Where("xendit_invoice_id = ?", xenditInvoiceID)
+	} else if externalID != "" {
+		q = q.Where("number = ?", externalID)
+	} else {
+		return nil, ErrNotFound
+	}
+
+	if err := q.First(&inv).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrNotFound
+		}
+		return nil, err
+	}
+	return &inv, nil
+}
+
+func (r *Repository) WebhookEventExists(ctx context.Context, eventID string) (bool, error) {
+	var count int64
+	err := r.db.WithContext(ctx).Model(&WebhookEvent{}).Where("event_id = ?", eventID).Count(&count).Error
+	if err != nil {
+		return false, err
+	}
+	return count > 0, nil
+}
+
+func (r *Repository) RecordWebhookEvent(ctx context.Context, tx *gorm.DB, evt *WebhookEvent) error {
+	target := r.db
+	if tx != nil {
+		target = tx
+	}
+	return target.WithContext(ctx).Create(evt).Error
+}

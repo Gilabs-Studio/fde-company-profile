@@ -31,15 +31,35 @@ button, a, [role="button"], input[type="checkbox"], input[type="radio"], select 
   cursor: pointer;
 }
 
+:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+
+/* Minimalist container from thread-management */
+.threads-container {
+  border-radius: var(--radius-container);
+  background-color: var(--color-background);
+  border: 1px solid var(--color-border);
+}
+
+.threads-container-raised {
+  border-radius: var(--radius-container);
+  background-color: var(--color-surface-raised);
+  border: 1px solid var(--color-border);
+}
+
 /* Border radius cap to maintain visual consistency */
-.rounded-full,
 .rounded-2xl,
-.rounded-3xl,
+.rounded-3xl {
+  border-radius: var(--radius-container) !important;
+}
+
 .rounded-xl {
   border-radius: var(--radius) !important;
 }
 
-.rounded-circle {
+.rounded-full {
   border-radius: 9999px !important;
 }
 

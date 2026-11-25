@@ -6,5 +6,6 @@ export * from "./stores/useRequestUIStore";
 export * from "./components/RequestsListView";
 export * from "./components/RequestCard";
 export * from "./components/CreateRequestModal";
+export * from "./components/RequestDetailModal";
 export * from "./components/CapacityMeter";
 export * from "./hooks/useCreateRequest";

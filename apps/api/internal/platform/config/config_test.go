@@ -44,4 +44,34 @@ func TestConfigLoad(t *testing.T) {
 			t.Fatalf("expected error for non-postgres url, got nil")
 		}
 	})
+
+	t.Run("xendit and resend env fields", func(t *testing.T) {
+		t.Setenv("APP_BASE_URL", "https://app.gilabs.id/")
+		t.Setenv("RESEND_API_KEY", "re_test_key")
+		t.Setenv("RESEND_FROM_EMAIL", "GiLabs <noreply@gilabs.id>")
+		t.Setenv("XENDIT_BILLING_RECURRING_SECRET_KEY", "xnd_test_secret")
+		t.Setenv("XENDIT_BILLING_WEBHOOK_TOKEN", "xnd_webhook_tok")
+		t.Setenv("XENDIT_BASE_URL", "https://api.xendit.co/")
+		t.Setenv("XENDIT_CREDENTIAL_ENCRYPTION_KEY", "01234567890123456789012345678901")
+
+		cfg, err := config.Load(nil)
+		if err != nil {
+			t.Fatalf("expected no error, got: %v", err)
+		}
+		if cfg.AppBaseURL != "https://app.gilabs.id" {
+			t.Errorf("expected trimmed AppBaseURL, got %s", cfg.AppBaseURL)
+		}
+		if cfg.ResendAPIKey != "re_test_key" || cfg.ResendFromEmail != "GiLabs <noreply@gilabs.id>" {
+			t.Errorf("unexpected Resend config: %+v", cfg)
+		}
+		if cfg.XenditSecretKey != "xnd_test_secret" || cfg.XenditWebhookToken != "xnd_webhook_tok" {
+			t.Errorf("unexpected Xendit config: %+v", cfg)
+		}
+		if cfg.XenditBaseURL != "https://api.xendit.co" {
+			t.Errorf("expected trimmed XenditBaseURL, got %s", cfg.XenditBaseURL)
+		}
+		if cfg.XenditCredentialEncryptionKey != "01234567890123456789012345678901" {
+			t.Errorf("unexpected encryption key: %s", cfg.XenditCredentialEncryptionKey)
+		}
+	})
 }

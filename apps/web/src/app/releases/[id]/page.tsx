@@ -1,7 +1,12 @@
 "use client";
 
+import { RequireAuth } from "@/app/session";
 import { ReleaseDetailPage } from "@/routes/releases/ReleaseDetailPage";
 
 export default function Page() {
-  return <ReleaseDetailPage />;
+  return (
+    <RequireAuth>
+      <ReleaseDetailPage />
+    </RequireAuth>
+  );
 }

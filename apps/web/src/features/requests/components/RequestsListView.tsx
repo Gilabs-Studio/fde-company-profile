@@ -1,7 +1,8 @@
 import * as React from "react";
-import { Plus } from "lucide-react";
+import { Plus, RotateCcw } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import { EmptyState } from "@/components/ui/empty-state";
 import { RequestCard } from "./RequestCard";
 import { CapacityMeter } from "./CapacityMeter";
@@ -10,6 +11,8 @@ import type { RequestItem } from "../types/request.types";
 export interface RequestsListViewProps {
   requests: RequestItem[];
   isLoading: boolean;
+  isError?: boolean;
+  onRetry?: () => void;
   searchQuery: string;
   onSearchChange: (query: string) => void;
   statusFilter: string;
@@ -23,6 +26,8 @@ export interface RequestsListViewProps {
 export function RequestsListView({
   requests,
   isLoading,
+  isError = false,
+  onRetry,
   searchQuery,
   onSearchChange,
   statusFilter,
@@ -41,31 +46,33 @@ export function RequestsListView({
 
   return (
     <div className="space-y-6">
-      {/* Top Header Row */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
           <h1 className="text-lg font-bold text-foreground tracking-tight">Requests</h1>
           <p className="text-xs text-muted-foreground">Antrean pengerjaan engineering</p>
         </div>
 
-        <Button variant="default" size="sm" onClick={onOpenCreate}>
-          <Plus className="h-4 w-4 mr-1.5" />
+        <Button
+          variant="default"
+          size="sm"
+          onClick={onOpenCreate}
+          className="min-h-[44px] sm:min-h-0"
+        >
+          <Plus className="h-4 w-4 mr-1.5" aria-hidden="true" />
           Buat Request
         </Button>
       </div>
 
-      {/* Capacity meter */}
       <CapacityMeter used={usedSlots} total={totalSlots} />
 
-      {/* Filter and Search Bar */}
       <div className="flex flex-col sm:flex-row items-center justify-between gap-3">
-        <div className="flex items-center gap-1.5 bg-secondary/40 p-1 rounded-xl w-full sm:w-auto">
+        <div className="flex items-center gap-1.5 bg-secondary/40 p-1 rounded-xl w-full sm:w-auto overflow-x-auto">
           {filterTabs.map((tab) => (
             <button
               key={tab.id}
               type="button"
               onClick={() => onStatusFilterChange(tab.id)}
-              className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer ${
+              className={`px-3 py-1.5 text-xs font-semibold rounded-lg transition-colors cursor-pointer shrink-0 ${
                 statusFilter === tab.id
                   ? "bg-secondary text-foreground"
                   : "text-muted-foreground hover:text-foreground"
@@ -79,30 +86,45 @@ export function RequestsListView({
         <div className="w-full sm:w-64">
           <Input
             variant="search"
-            placeholder="Cari..."
+            placeholder="Cari request..."
             value={searchQuery}
             onChange={(e) => onSearchChange(e.target.value)}
           />
         </div>
       </div>
 
-      {/* Request List */}
-      <div className="space-y-2">
+      <div className="threads-container overflow-hidden">
         {isLoading ? (
-          <div className="p-8 text-center text-xs text-muted-foreground animate-pulse">
-            Memuat data...
+          <div className="p-4 space-y-3">
+            <Skeleton className="h-14 w-full" />
+            <Skeleton className="h-14 w-full" />
+            <Skeleton className="h-14 w-full" />
+          </div>
+        ) : isError ? (
+          <div className="p-8 text-center space-y-3">
+            <p className="text-xs text-destructive">Gagal memuat daftar request.</p>
+            {onRetry && (
+              <Button type="button" variant="secondary" size="sm" onClick={onRetry}>
+                <RotateCcw className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
+                Coba Lagi
+              </Button>
+            )}
           </div>
         ) : requests.length === 0 ? (
-          <EmptyState
-            title="Belum ada request"
-            description="Kirimkan request baru untuk segera dikerjakan oleh tim engineer."
-            actionLabel="Buat Request Baru"
-            onAction={onOpenCreate}
-          />
+          <div className="p-4">
+            <EmptyState
+              title="Belum ada request"
+              description="Kirimkan request baru untuk segera dikerjakan oleh tim engineer."
+              actionLabel="Buat Request Baru"
+              onAction={onOpenCreate}
+            />
+          </div>
         ) : (
-          requests.map((req) => (
-            <RequestCard key={req.id} request={req} onClick={onSelectRequest} />
-          ))
+          <div className="divide-y divide-border/40">
+            {requests.map((req) => (
+              <RequestCard key={req.id} request={req} onClick={onSelectRequest} />
+            ))}
+          </div>
         )}
       </div>
     </div>

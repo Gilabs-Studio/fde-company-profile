@@ -18,7 +18,7 @@ func (m *Module) RegisterRoutes(rg *gin.RouterGroup, db *gorm.DB) {
 	coreAudit := core.NewAuditRecorder(db, slog.Default())
 	coreNumbering := core.NewNumberingService(db)
 	coreOrgs := core.NewOrgsService(db)
-	mailer := core.NewLogMailer(slog.Default())
+	mailer := core.NewMailerFromEnv(slog.Default())
 	notifier := core.NewNotifier(mailer, slog.Default())
 	coreSvc := core.NewService(coreRepo, coreAudit, coreNumbering, coreOrgs, notifier, nil)
 
@@ -28,6 +28,10 @@ func (m *Module) RegisterRoutes(rg *gin.RouterGroup, db *gorm.DB) {
 	authMW := core.RequireAuth(coreSvc)
 	staffMW := core.RequireStaff()
 	billingPermMW := core.RequirePermission(core.PermBillingManage)
+
+	// --- Public Billing Routes ---
+	rg.GET("/billing/plans", h.PublicListPlans)
+	rg.POST("/billing/webhooks/xendit", h.XenditWebhook)
 
 	// --- Client Billing Routes ---
 	clientBilling := rg.Group("/billing", authMW)
@@ -42,6 +46,7 @@ func (m *Module) RegisterRoutes(rg *gin.RouterGroup, db *gorm.DB) {
 			clientOrg.GET("/invoices", h.ClientListInvoices)
 			clientOrg.GET("/invoices/:id", h.ClientGetInvoice)
 			clientOrg.POST("/invoices/:id/payments", h.ClientUploadPayment)
+			clientOrg.POST("/invoices/:id/xendit", h.ClientCreateXenditPayment)
 		}
 	}
 

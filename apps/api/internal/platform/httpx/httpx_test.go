@@ -136,3 +136,28 @@ func TestPaginationHelper(t *testing.T) {
 		t.Errorf("expected offset 200, got %v", res.Data["offset"])
 	}
 }
+
+func TestRequireRequestedWith_WebhookExemption(t *testing.T) {
+	r := gin.New()
+	r.Use(httpx.RequireRequestedWith())
+	r.POST("/api/v1/billing/webhooks/xendit", func(c *gin.Context) {
+		httpx.Ok(c, gin.H{"ok": true}, nil)
+	})
+	r.POST("/api/v1/other", func(c *gin.Context) {
+		httpx.Ok(c, gin.H{"ok": true}, nil)
+	})
+
+	wWebhook := httptest.NewRecorder()
+	reqWebhook, _ := http.NewRequest(http.MethodPost, "/api/v1/billing/webhooks/xendit", nil)
+	r.ServeHTTP(wWebhook, reqWebhook)
+	if wWebhook.Code != http.StatusOK {
+		t.Errorf("expected 200 for webhook without X-Requested-With, got %d", wWebhook.Code)
+	}
+
+	wOther := httptest.NewRecorder()
+	reqOther, _ := http.NewRequest(http.MethodPost, "/api/v1/other", nil)
+	r.ServeHTTP(wOther, reqOther)
+	if wOther.Code != http.StatusBadRequest {
+		t.Errorf("expected 400 for non-webhook mutation without X-Requested-With, got %d", wOther.Code)
+	}
+}

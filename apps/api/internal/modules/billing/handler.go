@@ -1,6 +1,7 @@
 package billing
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -474,4 +475,118 @@ func (h *Handler) StaffRejectPayment(c *gin.Context) {
 	}
 
 	httpx.Ok(c, payment, nil)
+}
+
+// PublicListPlans returns active subscription plans for the public landing page.
+func (h *Handler) PublicListPlans(c *gin.Context) {
+	plans, err := h.service.ListPlans(c.Request.Context(), true)
+	if err != nil {
+		httpx.Error(c, http.StatusInternalServerError, httpx.ErrCodeInternal,
+			"Gagal mengambil katalog paket.", "Failed to fetch plans catalog.", nil)
+		return
+	}
+	httpx.Ok(c, plans, nil)
+}
+
+// ClientCreateXenditPayment creates or returns a hosted Xendit checkout URL for a sent invoice.
+func (h *Handler) ClientCreateXenditPayment(c *gin.Context) {
+	orgID := c.GetString(core.ContextKeyOrgID)
+	userID := c.GetString(core.ContextKeyUserID)
+	invID := c.Param("id")
+
+	payerEmail := ""
+	if userVal, ok := c.Get(core.ContextKeyUser); ok {
+		if u, ok := userVal.(*core.User); ok && u != nil {
+			payerEmail = u.Email
+		}
+	}
+
+	xenditID, paymentURL, err := h.service.CreateXenditPaymentLink(
+		c.Request.Context(), orgID, invID, payerEmail, userID, c.ClientIP(), c.Request.UserAgent(),
+	)
+	if err != nil {
+		if errors.Is(err, ErrXenditNotConfigured) {
+			httpx.Error(c, http.StatusServiceUnavailable, "XENDIT_NOT_CONFIGURED",
+				"Pembayaran otomatis Xendit belum dikonfigurasi. Silakan unggah bukti transfer manual.",
+				"Xendit payment gateway is not configured.", nil)
+			return
+		}
+		if errors.Is(err, ErrInvoiceNotSent) {
+			httpx.Error(c, http.StatusBadRequest, httpx.ErrCodeBadRequest,
+				"Hanya tagihan berstatus sent yang dapat dibayar.",
+				"Only sent invoices can be paid.", nil)
+			return
+		}
+		if errors.Is(err, ErrNotFound) {
+			httpx.Error(c, http.StatusNotFound, httpx.ErrCodeNotFound,
+				"Tagihan tidak ditemukan.", "Invoice not found.", nil)
+			return
+		}
+		httpx.Error(c, http.StatusBadGateway, httpx.ErrCodeInternal,
+			"Gagal membuat tautan pembayaran Xendit.", "Failed to create Xendit payment link.", nil)
+		return
+	}
+
+	httpx.Ok(c, gin.H{
+		"xendit_invoice_id": xenditID,
+		"payment_url":       paymentURL,
+	}, nil)
+}
+
+type xenditWebhookPayload struct {
+	ID         string `json:"id"`
+	EventID    string `json:"event_id"`
+	ExternalID string `json:"external_id"`
+	Status     string `json:"status"`
+	Amount     int64  `json:"amount"`
+}
+
+// XenditWebhook handles payment callbacks from Xendit.
+func (h *Handler) XenditWebhook(c *gin.Context) {
+	token := c.GetHeader("x-callback-token")
+	if !h.service.VerifyXenditWebhook(token) {
+		httpx.Error(c, http.StatusForbidden, httpx.ErrCodeForbidden,
+			"Token callback Xendit tidak valid.", "Invalid Xendit callback token.", nil)
+		return
+	}
+
+	rawBody, err := io.ReadAll(io.LimitReader(c.Request.Body, 1<<20))
+	if err != nil {
+		httpx.Error(c, http.StatusBadRequest, httpx.ErrCodeBadRequest,
+			"Gagal membaca payload webhook.", "Failed to read webhook body.", nil)
+		return
+	}
+
+	var payload xenditWebhookPayload
+	if err := json.Unmarshal(rawBody, &payload); err != nil {
+		httpx.Error(c, http.StatusBadRequest, httpx.ErrCodeValidationFailed,
+			"Format payload webhook tidak valid.", "Invalid JSON webhook payload.", nil)
+		return
+	}
+
+	eventID := payload.EventID
+	if eventID == "" {
+		eventID = payload.ID
+	}
+
+	result, err := h.service.HandleXenditWebhook(
+		c.Request.Context(),
+		eventID,
+		payload.ExternalID,
+		payload.ID,
+		payload.Status,
+		payload.Amount,
+		rawBody,
+	)
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			httpx.Ok(c, gin.H{"status": "invoice_not_found"}, nil)
+			return
+		}
+		httpx.Error(c, http.StatusInternalServerError, httpx.ErrCodeInternal,
+			"Gagal memproses webhook Xendit.", "Failed to process Xendit webhook.", nil)
+		return
+	}
+
+	httpx.Ok(c, gin.H{"status": result}, nil)
 }

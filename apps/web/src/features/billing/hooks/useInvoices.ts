@@ -15,7 +15,11 @@ export function useInvoices(initialParams?: InvoiceFilterParams) {
   const query = useQuery({
     queryKey: [...BILLING_INVOICES_KEY, params],
     queryFn: async () => {
-      return billingService.getInvoices(params);
+      const res = await billingService.getInvoices(params);
+      return {
+        data: res.data ?? [],
+        meta: res.meta,
+      };
     },
     staleTime: 1000 * 60 * 2, // 2 menit
   });

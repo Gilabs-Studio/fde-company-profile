@@ -21,7 +21,7 @@ export const clientNavigationConfig: NavItem[] = [
   {
     id: "dashboard",
     title: "Dashboard",
-    href: "/",
+    href: "/dashboard",
     icon: LayoutDashboard,
     section: "main",
   },

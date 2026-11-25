@@ -46,11 +46,11 @@
   --color-popover: #181818;
   --color-popover-foreground: #f3f5f7;
 
-  /* Borders & Dividers (subtle hairline) */
-  --color-border: #262626;
+  /* Borders & Dividers (aligned with thread-management hairline) */
+  --color-border: #313232;
   --color-border-subtle: #1e1e1e;
-  --color-border-strong: #333333;
-  --color-input: #262626;
+  --color-border-strong: #404040;
+  --color-input: #313232;
   --color-ring: #2563eb;
   --color-focus-ring: #2563eb;
 
@@ -71,6 +71,7 @@
   --color-selection: #2563eb;
   --color-selection-foreground: #ffffff;
 
-  /* Radius Restriction */
-  --radius: 0.5rem;
+  /* Radius System */
+  --radius: 0.75rem;
+  --radius-container: 1.5rem;
 }

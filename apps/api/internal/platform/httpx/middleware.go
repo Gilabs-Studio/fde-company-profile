@@ -5,6 +5,7 @@ import (
 	"log/slog"
 	"net/http"
 	"runtime/debug"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -100,10 +101,15 @@ func SecurityHeaders() gin.HandlerFunc {
 	}
 }
 
-// RequireRequestedWith enforces the X-Requested-With header on state-changing requests.
+// RequireRequestedWith enforces the X-Requested-With header on state-changing requests,
+// exempting external payment webhooks which authenticate via provider callback tokens.
 func RequireRequestedWith() gin.HandlerFunc {
 	return func(c *gin.Context) {
 		if c.Request.Method != http.MethodGet && c.Request.Method != http.MethodHead && c.Request.Method != http.MethodOptions {
+			if strings.HasPrefix(c.Request.URL.Path, "/api/v1/billing/webhooks/") {
+				c.Next()
+				return
+			}
 			if c.GetHeader(HeaderRequestedWith) != "app" {
 				Error(c, http.StatusBadRequest, ErrCodeBadRequest,
 					"Header X-Requested-With: app wajib disertakan untuk mutasi.",

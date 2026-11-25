@@ -10,6 +10,7 @@ import type {
   Subscription,
   Invoice,
   Payment,
+  XenditPaymentLinkResponse,
   AssignPlanRequest,
   CreateInvoiceRequest,
   RejectPaymentRequest,
@@ -54,15 +55,31 @@ export const billingService = {
    */
   async uploadPaymentProof(
     invoiceId: string,
-    file: File
+    file: File,
+    amount?: number
   ): Promise<{ data: Payment }> {
     const formData = new FormData();
     formData.append('file', file);
+    if (amount && amount > 0) {
+      formData.append('amount', String(amount));
+    }
 
     return apiClient<Payment>(`/api/v1/billing/invoices/${invoiceId}/payments`, {
       method: 'POST',
       body: formData,
     });
+  },
+
+  /**
+   * Membuat atau mengambil tautan pembayaran Xendit untuk tagihan berstatus 'sent'
+   */
+  async createXenditPayment(
+    invoiceId: string
+  ): Promise<{ data: XenditPaymentLinkResponse }> {
+    return apiClient<XenditPaymentLinkResponse>(
+      `/api/v1/billing/invoices/${invoiceId}/xendit`,
+      { method: 'POST' }
+    );
   },
 
   /**

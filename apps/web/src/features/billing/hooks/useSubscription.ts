@@ -9,7 +9,7 @@ export function useSubscription() {
     queryKey: BILLING_SUBSCRIPTION_KEY,
     queryFn: async () => {
       const res = await billingService.getSubscription();
-      return res.data;
+      return res.data ?? null;
     },
     staleTime: 1000 * 60 * 5, // 5 menit
   });

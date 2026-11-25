@@ -1,6 +1,6 @@
 "use client";
-import { HomePage } from "@/routes/HomePage";
+import { LandingPage } from "@/routes/LandingPage";
 
 export default function Page() {
-  return <HomePage />;
+  return <LandingPage />;
 }

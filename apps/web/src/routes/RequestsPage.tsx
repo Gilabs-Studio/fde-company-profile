@@ -4,28 +4,43 @@ import * as React from "react";
 import {
   RequestsListView,
   CreateRequestModal,
+  RequestDetailModal,
   useRequests,
   useCreateRequest,
   type RequestItem,
   type RequestKind,
   type RequestPriority,
 } from "@/features/requests";
+import { useSession } from "@/app/session";
 import { AppShell } from "@/components/layout/AppShell";
 
 export function RequestsPage() {
-  const { requests, isLoading } = useRequests();
-  const { createRequest, isCreating } = useCreateRequest();
+  const { organization } = useSession();
+  const { requests, isLoading, isError, refetch } = useRequests();
+  const { createRequest, isCreating, errorMessage: createError } = useCreateRequest();
   const [searchQuery, setSearchQuery] = React.useState("");
   const [statusFilter, setStatusFilter] = React.useState("all");
   const [isModalOpen, setIsModalOpen] = React.useState(false);
+  const [selectedRequest, setSelectedRequest] = React.useState<RequestItem | null>(null);
 
-  const filteredRequests = (requests || []).filter((req: RequestItem) => {
+  const allRequests = requests || [];
+  const filteredRequests = allRequests.filter((req: RequestItem) => {
     const matchesSearch = req.title.toLowerCase().includes(searchQuery.toLowerCase());
     const matchesStatus = statusFilter === "all" || req.status === statusFilter;
     return matchesSearch && matchesStatus;
   });
 
-  const handleCreate = async (values: { title: string; kind: string; priority: string; description: string }) => {
+  const usedSlots = allRequests.filter(
+    (r: RequestItem) => r.status === "active" || r.status === "in_review"
+  ).length;
+  const totalSlots = organization?.active_slot_limit ?? 1;
+
+  const handleCreate = async (values: {
+    title: string;
+    kind: string;
+    priority: string;
+    description: string;
+  }) => {
     await createRequest({
       title: values.title,
       kind: values.kind as RequestKind,
@@ -41,14 +56,16 @@ export function RequestsPage() {
       <RequestsListView
         requests={filteredRequests}
         isLoading={isLoading}
+        isError={isError}
+        onRetry={() => refetch()}
         searchQuery={searchQuery}
         onSearchChange={setSearchQuery}
         statusFilter={statusFilter}
         onStatusFilterChange={setStatusFilter}
         onOpenCreate={() => setIsModalOpen(true)}
-        onSelectRequest={(req: RequestItem) => {}}
-        usedSlots={filteredRequests.filter((r: RequestItem) => r.status === "active").length}
-        totalSlots={1}
+        onSelectRequest={(req: RequestItem) => setSelectedRequest(req)}
+        usedSlots={usedSlots}
+        totalSlots={totalSlots}
       />
 
       <CreateRequestModal
@@ -56,6 +73,12 @@ export function RequestsPage() {
         onClose={() => setIsModalOpen(false)}
         onSubmit={handleCreate}
         isLoading={isCreating}
+        errorMessage={createError}
+      />
+
+      <RequestDetailModal
+        request={selectedRequest}
+        onClose={() => setSelectedRequest(null)}
       />
     </AppShell>
   );

@@ -1,6 +1,11 @@
 "use client";
+import { RequireAuth } from "@/app/session";
 import { BillingPage } from "@/routes/BillingPage";
 
 export default function Page() {
-  return <BillingPage />;
+  return (
+    <RequireAuth>
+      <BillingPage />
+    </RequireAuth>
+  );
 }

@@ -199,7 +199,7 @@ func runServe(args []string) {
 	coreAudit := core.NewAuditRecorder(gormDB, l)
 	coreNumbering := core.NewNumberingService(gormDB)
 	coreOrgs := core.NewOrgsService(gormDB)
-	mailer := core.NewLogMailer(l)
+	mailer := core.NewMailerFromEnv(l)
 	notifier := core.NewNotifier(mailer, l)
 	rateLimiter := core.NewRateLimiter(5, 15*time.Minute, 15*time.Minute)
 	coreSvc := core.NewService(coreRepo, coreAudit, coreNumbering, coreOrgs, notifier, rateLimiter)

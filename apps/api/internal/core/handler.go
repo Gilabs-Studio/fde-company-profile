@@ -3,6 +3,7 @@ package core
 import (
 	"errors"
 	"net/http"
+	"os"
 	"strconv"
 	"strings"
 
@@ -10,6 +11,16 @@ import (
 	"gilabs.id/portal/api/internal/platform/httpx"
 	"gorm.io/gorm"
 )
+
+func resolveAppBaseURL(c *gin.Context) string {
+	if envURL := strings.TrimRight(strings.TrimSpace(os.Getenv("APP_BASE_URL")), "/"); envURL != "" {
+		return envURL
+	}
+	if origin := strings.TrimRight(strings.TrimSpace(c.Request.Header.Get("Origin")), "/"); origin != "" {
+		return origin
+	}
+	return "http://localhost:3000"
+}
 
 // Handler handles HTTP requests for core authentication, teams, and organizations.
 type Handler struct {
@@ -142,11 +153,7 @@ func (h *Handler) ForgotPassword(c *gin.Context) {
 	ip := c.ClientIP()
 	ua := c.Request.UserAgent()
 
-	baseURL := c.Request.Header.Get("Origin")
-	if baseURL == "" {
-		baseURL = "http://localhost:5174"
-	}
-	resetBaseURL := baseURL + "/auth/reset-password"
+	resetBaseURL := resolveAppBaseURL(c) + "/auth/reset-password"
 
 	if err := h.service.ForgotPassword(c.Request.Context(), req.Email, resetBaseURL, ip, ua); err != nil {
 		if errors.Is(err, ErrRateLimited) {
@@ -431,11 +438,7 @@ func (h *Handler) InviteTeamMember(c *gin.Context) {
 	ip := c.ClientIP()
 	ua := c.Request.UserAgent()
 
-	baseURL := c.Request.Header.Get("Origin")
-	if baseURL == "" {
-		baseURL = "http://localhost:5174"
-	}
-	inviteBaseURL := baseURL + "/auth/invite"
+	inviteBaseURL := resolveAppBaseURL(c) + "/auth/invite"
 
 	invite, err := h.service.InviteTeamMember(c.Request.Context(), orgID, userID, req.Email, req.Role, inviteBaseURL, ip, ua)
 	if err != nil {
@@ -648,11 +651,7 @@ func (h *Handler) StaffInviteFirstOwner(c *gin.Context) {
 	ip := c.ClientIP()
 	ua := c.Request.UserAgent()
 
-	baseURL := c.Request.Header.Get("Origin")
-	if baseURL == "" {
-		baseURL = "http://localhost:5174"
-	}
-	inviteBaseURL := baseURL + "/auth/invite"
+	inviteBaseURL := resolveAppBaseURL(c) + "/auth/invite"
 
 	invite, err := h.service.InviteFirstOwner(c.Request.Context(), staffUserID, orgID, req.Email, inviteBaseURL, ip, ua)
 	if err != nil {

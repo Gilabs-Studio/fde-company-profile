@@ -1,23 +1,159 @@
 "use client";
 
 import * as React from "react";
-import { ProfileSettings, useProfile } from "@/features/account";
+import { useSearchParams } from "next/navigation";
+import { useRouter } from "@/i18n/routing";
+import {
+  SettingsLayout,
+  ProfileSettings,
+  ChangePasswordForm,
+  OrganizationSettings,
+  NotificationSettings,
+  useProfile,
+  useChangePassword,
+  useUpdateOrg,
+  useNotifications,
+  type SettingsCategoryItem,
+} from "@/features/account";
 import { AppShell } from "@/components/layout/AppShell";
 
-export function AccountPage() {
-  const { user, updateProfile, isLoading } = useProfile();
+const CATEGORIES: SettingsCategoryItem[] = [
+  {
+    id: "profile",
+    label: "Profil",
+    sublabel: "Nama lengkap dan email akun",
+  },
+  {
+    id: "security",
+    label: "Keamanan & Kata Sandi",
+    sublabel: "Perbarui kata sandi dan kelola sesi aktif",
+  },
+  {
+    id: "organization",
+    label: "Organisasi",
+    sublabel: "Nama usaha, slug, dan kuota slot aktif",
+  },
+  {
+    id: "notifications",
+    label: "Notifikasi Email",
+    sublabel: "Preferensi pembaruan request, rilis, dan tagihan",
+  },
+];
 
-  const handleUpdate = (values: { name: string }) => {
-    updateProfile({ name: values.name });
+function AccountSettingsContent() {
+  const searchParams = useSearchParams();
+  const router = useRouter();
+  const queryTab = searchParams.get("tab");
+  const [activeCategory, setActiveCategory] = React.useState<string | null>(queryTab);
+
+  React.useEffect(() => {
+    setActiveCategory(queryTab);
+  }, [queryTab]);
+
+  const handleSelectCategory = (id: string | null) => {
+    setActiveCategory(id);
+    router.push(id ? `/account?tab=${id}` : "/account");
+  };
+
+  const {
+    user,
+    updateProfile,
+    isLoading: isUpdatingProfile,
+    successMessage: profileSuccess,
+    errorMessage: profileError,
+  } = useProfile();
+
+  const {
+    changePassword,
+    isLoading: isChangingPass,
+    isSuccess: isPassSuccess,
+    successMessage: passSuccess,
+    errorMessage: passError,
+  } = useChangePassword();
+
+  const {
+    org,
+    canUpdateOrg,
+    updateOrgName,
+    isUpdating: isUpdatingOrg,
+    successMessage: orgSuccess,
+    errorMessage: orgError,
+  } = useUpdateOrg();
+
+  const {
+    preferences,
+    isLoading: isLoadingNotif,
+    isError: isNotifError,
+    isUpdating: isUpdatingNotif,
+    refetch: refetchNotif,
+    togglePreference,
+  } = useNotifications();
+
+  const renderCategory = (categoryId: string) => {
+    switch (categoryId) {
+      case "profile":
+        return (
+          <ProfileSettings
+            user={user}
+            onUpdateProfile={(v) => updateProfile(v)}
+            isLoading={isUpdatingProfile}
+            successMessage={profileSuccess}
+            errorMessage={profileError}
+          />
+        );
+      case "security":
+        return (
+          <ChangePasswordForm
+            onSubmit={(v) => changePassword(v)}
+            isLoading={isChangingPass}
+            isSuccess={isPassSuccess}
+            successMessage={passSuccess}
+            errorMessage={passError}
+          />
+        );
+      case "organization":
+        return (
+          <OrganizationSettings
+            org={org}
+            canUpdateOrg={canUpdateOrg}
+            onUpdateOrgName={(v) => updateOrgName(v)}
+            isUpdating={isUpdatingOrg}
+            successMessage={orgSuccess}
+            errorMessage={orgError}
+          />
+        );
+      case "notifications":
+        return (
+          <NotificationSettings
+            preferences={preferences}
+            isLoading={isLoadingNotif}
+            isError={isNotifError}
+            isUpdating={isUpdatingNotif}
+            onRetry={() => refetchNotif()}
+            onToggle={togglePreference}
+          />
+        );
+      default:
+        return null;
+    }
   };
 
   return (
-    <AppShell user={user || undefined}>
-      <ProfileSettings
-        user={user}
-        onUpdateProfile={handleUpdate}
-        isLoading={isLoading}
+    <AppShell>
+      <SettingsLayout
+        activeCategory={activeCategory}
+        onSelectCategory={handleSelectCategory}
+        categories={CATEGORIES}
+        renderCategory={renderCategory}
       />
     </AppShell>
+  );
+}
+
+export function AccountPage() {
+  return (
+    <React.Suspense fallback={<AppShell><div className="p-6 text-xs text-muted-foreground">Memuat pengaturan...</div></AppShell>}>
+      <AccountSettingsContent />
+    </React.Suspense>
   );
 }

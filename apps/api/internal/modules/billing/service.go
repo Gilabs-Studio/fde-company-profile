@@ -33,6 +33,7 @@ type Service struct {
 	coreAudit     *core.AuditRecorder
 	coreRepo      *core.Repository
 	notifier      *core.Notifier
+	xendit        *XenditClient
 }
 
 func NewService(
@@ -52,7 +53,21 @@ func NewService(
 		coreAudit:     coreAudit,
 		coreRepo:      coreRepo,
 		notifier:      notifier,
+		xendit:        NewXenditClientFromEnv(),
 	}
+}
+
+// SetXenditClient overrides the Xendit client (used in unit/integration tests).
+func (s *Service) SetXenditClient(client *XenditClient) {
+	s.xendit = client
+}
+
+// VerifyXenditWebhook validates the incoming callback token in constant time.
+func (s *Service) VerifyXenditWebhook(token string) bool {
+	if s.xendit == nil {
+		return false
+	}
+	return s.xendit.VerifyWebhook(token)
 }
 
 // AddCalendarMonth menghitung penambahan tepat satu bulan kalender dengan aman,
@@ -708,4 +723,170 @@ func (s *Service) RejectPayment(
 	}
 
 	return payment, nil
+}
+
+// CreateXenditPaymentLink creates or reuses a hosted Xendit checkout invoice URL for a sent invoice.
+func (s *Service) CreateXenditPaymentLink(
+	ctx context.Context,
+	orgID, invoiceID, payerEmail, userID, ip, ua string,
+) (string, string, error) {
+	inv, err := s.repo.ClientGetInvoice(ctx, orgID, invoiceID)
+	if err != nil {
+		return "", "", err
+	}
+	if inv.Status != InvoiceStatusSent {
+		return "", "", ErrInvoiceNotSent
+	}
+	if inv.XenditInvoiceURL != nil && *inv.XenditInvoiceURL != "" {
+		id := ""
+		if inv.XenditInvoiceID != nil {
+			id = *inv.XenditInvoiceID
+		}
+		return id, *inv.XenditInvoiceURL, nil
+	}
+	if s.xendit == nil || !s.xendit.IsConfigured() {
+		return "", "", ErrXenditNotConfigured
+	}
+
+	res, err := s.xendit.CreateInvoice(ctx, XenditCreateInvoiceParams{
+		ExternalID:  inv.Number,
+		Amount:      inv.Total,
+		Description: fmt.Sprintf("Tagihan GiLabs %s", inv.Number),
+		PayerEmail:  payerEmail,
+		InvoiceID:   inv.ID,
+		OrgID:       orgID,
+	})
+	if err != nil {
+		return "", "", err
+	}
+
+	if err := s.repo.UpdateInvoiceXenditFields(ctx, inv.ID, res.ID, res.InvoiceURL); err != nil {
+		return "", "", err
+	}
+
+	details, _ := json.Marshal(map[string]any{
+		"invoice_id":        inv.ID,
+		"xendit_invoice_id": res.ID,
+		"amount":            inv.Total,
+	})
+	_ = s.coreAudit.Log(ctx, nil, &orgID, &userID, "BILLING_XENDIT_INVOICE_CREATE", "invoice", inv.ID, details, ip, ua)
+
+	return res.ID, res.InvoiceURL, nil
+}
+
+// HandleXenditWebhook processes an incoming Xendit invoice webhook idempotently.
+func (s *Service) HandleXenditWebhook(
+	ctx context.Context,
+	eventID, externalID, xenditInvoiceID, status string,
+	amount int64,
+	rawPayload []byte,
+) (string, error) {
+	if eventID != "" {
+		exists, err := s.repo.WebhookEventExists(ctx, eventID)
+		if err != nil {
+			return "", err
+		}
+		if exists {
+			return "already_processed", nil
+		}
+	}
+
+	normStatus := strings.ToUpper(strings.TrimSpace(status))
+	if normStatus != "PAID" && normStatus != "SETTLED" {
+		evtID, _ := uuid.NewV7()
+		if eventID == "" {
+			eventID = evtID.String()
+		}
+		_ = s.repo.RecordWebhookEvent(ctx, nil, &WebhookEvent{
+			ID:          evtID.String(),
+			Provider:    "xendit",
+			EventID:     eventID,
+			Payload:     string(rawPayload),
+			ProcessedAt: time.Now().UTC(),
+		})
+		return "ignored", nil
+	}
+
+	inv, err := s.repo.GetInvoiceByNumberOrXenditID(ctx, externalID, xenditInvoiceID)
+	if err != nil {
+		return "", err
+	}
+
+	now := time.Now().UTC()
+	err = s.repo.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		evtUID, _ := uuid.NewV7()
+		eid := eventID
+		if eid == "" {
+			eid = evtUID.String()
+		}
+		if err := s.repo.RecordWebhookEvent(ctx, tx, &WebhookEvent{
+			ID:          evtUID.String(),
+			Provider:    "xendit",
+			EventID:     eid,
+			Payload:     string(rawPayload),
+			ProcessedAt: now,
+		}); err != nil {
+			return err
+		}
+
+		if inv.Status == InvoiceStatusPaid {
+			return nil
+		}
+
+		payAmount := amount
+		if payAmount <= 0 {
+			payAmount = inv.Total
+		}
+		payUID, _ := uuid.NewV7()
+		payment := Payment{
+			ID:         payUID.String(),
+			InvoiceID:  inv.ID,
+			OrgID:      inv.OrgID,
+			Amount:     payAmount,
+			PaidDate:   now,
+			ProofKey:   "xendit:" + xenditInvoiceID,
+			Status:     PaymentStatusConfirmed,
+			ReviewedBy: "Xendit Webhook",
+			ReviewedAt: &now,
+			CreatedAt:  now,
+			UpdatedAt:  now,
+		}
+		if err := tx.Create(&payment).Error; err != nil {
+			return err
+		}
+
+		if err := s.repo.UpdateInvoiceStatus(ctx, tx, inv.ID, InvoiceStatusPaid, nil, &now); err != nil {
+			return err
+		}
+
+		sub, err := s.repo.GetSubscriptionByOrgID(ctx, inv.OrgID)
+		if err != nil && !errors.Is(err, ErrNotFound) {
+			return err
+		}
+		if sub != nil {
+			baseDate := sub.CurrentPeriodEnd
+			if baseDate.Before(inv.PeriodStart) {
+				baseDate = inv.PeriodStart
+			}
+			sub.CurrentPeriodEnd = AddCalendarMonth(baseDate)
+			sub.Status = SubscriptionStatusActive
+			sub.UpdatedAt = now
+			if err := s.repo.UpsertSubscription(ctx, tx, sub); err != nil {
+				return err
+			}
+		}
+
+		details, _ := json.Marshal(map[string]any{
+			"invoice_id":        inv.ID,
+			"xendit_invoice_id": xenditInvoiceID,
+			"amount":            payAmount,
+		})
+		_ = s.coreAudit.Log(ctx, tx, &inv.OrgID, nil, "BILLING_XENDIT_WEBHOOK_PAID", "invoice", inv.ID, details, "xendit", "webhook")
+		return nil
+	})
+	if err != nil {
+		return "", err
+	}
+
+	return "paid", nil
 }

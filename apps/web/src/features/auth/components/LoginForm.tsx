@@ -3,9 +3,11 @@ import { Link } from "@/i18n/routing";
 import { FieldGroup, Field, FieldLabel, FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { loginSchema } from "../schemas/auth.schema";
+import { AuthShell } from "./AuthShell";
 
 export interface LoginFormProps {
-  onSubmit: (values: { email: string; password: string }) => void;
+  onSubmit: (values: { email: string; password: string }) => Promise<unknown> | void;
   isLoading: boolean;
   error?: string | null;
 }
@@ -13,114 +15,140 @@ export interface LoginFormProps {
 export function LoginForm({ onSubmit, isLoading, error }: LoginFormProps) {
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
+  const [fieldErrors, setFieldErrors] = React.useState<{ email?: string; password?: string }>({});
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const emailRef = React.useRef<HTMLInputElement>(null);
+  const passwordRef = React.useRef<HTMLInputElement>(null);
+
+  const validateField = (field: "email" | "password", val: string) => {
+    const parsed = loginSchema.shape[field].safeParse(val);
+    setFieldErrors((prev) => ({
+      ...prev,
+      [field]: parsed.success ? undefined : parsed.error.issues[0]?.message,
+    }));
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    onSubmit({ email, password });
+    const parsed = loginSchema.safeParse({ email, password });
+    if (!parsed.success) {
+      const nextErrors: { email?: string; password?: string } = {};
+      for (const issue of parsed.error.issues) {
+        const key = issue.path[0] as "email" | "password";
+        if (!nextErrors[key]) nextErrors[key] = issue.message;
+      }
+      setFieldErrors(nextErrors);
+      if (nextErrors.email) {
+        emailRef.current?.focus();
+      } else if (nextErrors.password) {
+        passwordRef.current?.focus();
+      }
+      return;
+    }
+    setFieldErrors({});
+    try {
+      await onSubmit(parsed.data);
+    } catch {
+      // Error surfaced through error prop
+    }
   };
 
   return (
-    <div className="relative min-h-screen bg-background text-foreground antialiased flex flex-col justify-between overflow-x-hidden">
-      {/* Background exclusive black silk curtain texture */}
-      <div
-        className="fixed inset-0 z-0 overflow-hidden pointer-events-none select-none"
-        aria-hidden="true"
-      >
-        <img
-          src="/images/black_silk_curtain_bg.jpg"
-          alt=""
-          className="w-full h-full object-cover object-top opacity-50 transform scale-[1.02]"
-        />
-        <div className="absolute inset-0 bg-gradient-to-b from-background/60 via-background/85 to-background" />
-      </div>
-
-      {/* Header bar: Minimalist, No Icon */}
-      <header className="relative z-10 w-full px-6 py-4 flex items-center justify-between">
-        <span className="font-bold text-sm tracking-tight text-foreground">
-          GiLabs
-        </span>
-        <span className="px-3 py-1 rounded-full bg-secondary/80 text-xs font-medium text-foreground backdrop-blur-md">
-          Portal
-        </span>
-      </header>
-
-      {/* Main Center Content Container */}
-      <main className="relative z-10 flex-1 flex flex-col items-center justify-center px-4 sm:px-6 my-auto w-full">
-        <div className="w-full max-w-sm space-y-6">
-          {/* Title Header - 1 word to the point */}
-          <div className="text-center space-y-1">
-            <h1 className="text-xl font-bold text-foreground tracking-tight">
-              Masuk
-            </h1>
-          </div>
-
-          {error && (
-            <div className="p-3 rounded-xl bg-destructive/10 text-destructive text-xs text-center font-medium">
-              {error}
-            </div>
-          )}
-
-          {/* Form Inputs (Field + Input boilerplate) */}
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <FieldGroup className="space-y-3">
-              <Field>
-                <FieldLabel htmlFor="email" required>
-                  Email
-                </FieldLabel>
-                <Input
-                  id="email"
-                  type="email"
-                  placeholder="name@company.com"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  className="h-10 rounded-xl bg-secondary px-3.5 text-xs focus:border-primary/60 transition-colors backdrop-blur-sm"
-                  required
-                />
-              </Field>
-
-              <Field>
-                <div className="flex items-center justify-between">
-                  <FieldLabel htmlFor="password" required>
-                    Kata Sandi
-                  </FieldLabel>
-                  <Link
-                    href="/forgot-password"
-                    className="text-xs text-muted-foreground hover:text-foreground transition-colors"
-                  >
-                    Lupa sandi?
-                  </Link>
-                </div>
-                <Input
-                  id="password"
-                  type="password"
-                  placeholder="••••••••"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  className="h-10 rounded-xl bg-secondary px-3.5 text-xs focus:border-primary/60 transition-colors backdrop-blur-sm"
-                  required
-                />
-              </Field>
-            </FieldGroup>
-
-            <Button
-              type="submit"
-              variant="default"
-              size="lg"
-              isLoading={isLoading}
-              className="w-full h-10 rounded-xl font-semibold shadow-md shadow-primary/20"
-            >
-              Masuk
-            </Button>
-          </form>
+    <AuthShell title="Masuk" subtitle="Masuk ke portal langganan GiLabs Anda.">
+      {error && (
+        <div
+          role="alert"
+          aria-live="polite"
+          className="p-3 rounded-xl bg-destructive/10 border border-destructive/30 text-destructive text-xs font-medium"
+        >
+          {error}
         </div>
-      </main>
+      )}
 
-      {/* Footer bar: Super minimal */}
-      <footer className="relative z-10 w-full px-6 py-4 text-center">
-        <span className="text-xs text-muted-foreground">
-          Engineering on Subscription
-        </span>
-      </footer>
-    </div>
+      <form onSubmit={handleSubmit} noValidate className="space-y-5">
+        <FieldGroup className="space-y-4">
+          <Field>
+            <FieldLabel htmlFor="email" required>
+              Email
+            </FieldLabel>
+            <Input
+              ref={emailRef}
+              id="email"
+              name="email"
+              type="email"
+              autoComplete="email"
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              placeholder="nama@perusahaan.com"
+              value={email}
+              onChange={(e) => {
+                setEmail(e.target.value);
+                if (fieldErrors.email) {
+                  setFieldErrors((prev) => ({ ...prev, email: undefined }));
+                }
+              }}
+              onBlur={() => {
+                if (email.length > 0) validateField("email", email);
+              }}
+              aria-invalid={Boolean(fieldErrors.email)}
+              aria-describedby={fieldErrors.email ? "login-email-error" : undefined}
+              required
+            />
+            {fieldErrors.email && (
+              <FieldError id="login-email-error">{fieldErrors.email}</FieldError>
+            )}
+          </Field>
+
+          <Field>
+            <div className="flex items-center justify-between">
+              <FieldLabel htmlFor="password" required>
+                Kata Sandi
+              </FieldLabel>
+              <Link
+                href="/forgot-password"
+                className="text-xs text-muted-foreground hover:text-foreground transition-colors py-1 cursor-pointer"
+              >
+                Lupa sandi?
+              </Link>
+            </div>
+            <Input
+              ref={passwordRef}
+              id="password"
+              name="password"
+              type="password"
+              autoComplete="current-password"
+              placeholder="Masukkan kata sandi"
+              value={password}
+              onChange={(e) => {
+                setPassword(e.target.value);
+                if (fieldErrors.password) {
+                  setFieldErrors((prev) => ({ ...prev, password: undefined }));
+                }
+              }}
+              onBlur={() => {
+                if (password.length > 0) validateField("password", password);
+              }}
+              aria-invalid={Boolean(fieldErrors.password)}
+              aria-describedby={fieldErrors.password ? "login-password-error" : undefined}
+              required
+            />
+            {fieldErrors.password && (
+              <FieldError id="login-password-error">{fieldErrors.password}</FieldError>
+            )}
+          </Field>
+        </FieldGroup>
+
+        <Button
+          type="submit"
+          variant="default"
+          size="lg"
+          isLoading={isLoading}
+          className="w-full min-h-[44px] rounded-xl font-semibold"
+        >
+          Masuk
+        </Button>
+      </form>
+    </AuthShell>
   );
 }

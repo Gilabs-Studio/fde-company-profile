@@ -1,11 +1,17 @@
 package core
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
+	"io"
 	"log/slog"
+	"net/http"
 	"net/smtp"
+	"os"
 	"strings"
+	"time"
 
 	"gorm.io/gorm"
 )
@@ -106,6 +112,96 @@ func (m *SMTPMailer) SendMail(_ context.Context, to string, subject string, body
 	}
 
 	return smtp.SendMail(addr, auth, m.from, []string{to}, msg)
+}
+
+// ResendMailer sends transactional emails using the Resend REST API.
+type ResendMailer struct {
+	apiKey     string
+	from       string
+	baseURL    string
+	httpClient *http.Client
+	logger     *slog.Logger
+}
+
+// NewResendMailer creates a new ResendMailer targeting https://api.resend.com.
+func NewResendMailer(apiKey, from string, logger *slog.Logger) *ResendMailer {
+	if strings.TrimSpace(from) == "" {
+		from = "GiLabs Portal <noreply@gilabs.id>"
+	}
+	return &ResendMailer{
+		apiKey:  strings.TrimSpace(apiKey),
+		from:    strings.TrimSpace(from),
+		baseURL: "https://api.resend.com",
+		httpClient: &http.Client{
+			Timeout: 10 * time.Second,
+		},
+		logger: logger,
+	}
+}
+
+// NewResendMailerWithBaseURL creates a ResendMailer with a custom API base URL (for testing).
+func NewResendMailerWithBaseURL(apiKey, from, baseURL string, logger *slog.Logger) *ResendMailer {
+	m := NewResendMailer(apiKey, from, logger)
+	if strings.TrimSpace(baseURL) != "" {
+		m.baseURL = strings.TrimRight(strings.TrimSpace(baseURL), "/")
+	}
+	return m
+}
+
+// SendMail dispatches an email via Resend POST /emails.
+func (m *ResendMailer) SendMail(ctx context.Context, to string, subject string, bodyText string, bodyHTML string) error {
+	payload := map[string]any{
+		"from":    m.from,
+		"to":      []string{to},
+		"subject": subject,
+		"text":    bodyText,
+		"html":    bodyHTML,
+	}
+	bodyBytes, err := json.Marshal(payload)
+	if err != nil {
+		return fmt.Errorf("marshaling resend payload: %w", err)
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, m.baseURL+"/emails", bytes.NewReader(bodyBytes))
+	if err != nil {
+		return fmt.Errorf("building resend request: %w", err)
+	}
+	req.Header.Set("Authorization", "Bearer "+m.apiKey)
+	req.Header.Set("Content-Type", "application/json")
+
+	resp, err := m.httpClient.Do(req)
+	if err != nil {
+		return fmt.Errorf("sending resend request: %w", err)
+	}
+	defer resp.Body.Close()
+
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		respBody, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
+		return fmt.Errorf("resend API error (status %d): %s", resp.StatusCode, strings.TrimSpace(string(respBody)))
+	}
+
+	if m.logger != nil {
+		m.logger.Info("Resend email dispatched", slog.String("to", to), slog.String("subject", subject))
+	}
+	return nil
+}
+
+// NewMailerFromEnv selects ResendMailer when RESEND_API_KEY is configured, otherwise falls back to LogMailer.
+func NewMailerFromEnv(logger *slog.Logger) Mailer {
+	apiKey := strings.TrimSpace(os.Getenv("RESEND_API_KEY"))
+	from := strings.TrimSpace(os.Getenv("RESEND_FROM_EMAIL"))
+	if from == "" {
+		from = "GiLabs Portal <noreply@gilabs.id>"
+	}
+
+	if apiKey != "" && apiKey != "re_your_api_key_here" && !strings.HasPrefix(apiKey, "CHANGE_ME") {
+		if logger != nil {
+			logger.Info("Resend mailer configured", slog.String("from", from))
+		}
+		return NewResendMailer(apiKey, from, logger)
+	}
+
+	return NewLogMailer(logger)
 }
 
 // PreferencesChecker verifies if a recipient has opted out of a notification category.
