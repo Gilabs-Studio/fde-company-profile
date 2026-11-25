@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { useSearchParams } from "next/navigation";
+import { useRouter } from "@/i18n/routing";
 import {
   BillingOverview,
   InvoiceDetailModal,
@@ -9,6 +10,7 @@ import {
   useInvoices,
   usePublicBillingPlans,
   usePayWithXendit,
+  type BillingViewMode,
   type Invoice,
   type PlanCode,
 } from "@/features/billing";
@@ -16,7 +18,16 @@ import { AppShell } from "@/components/layout/AppShell";
 
 function BillingPageContent() {
   const searchParams = useSearchParams();
+  const router = useRouter();
   const highlightedPlan = searchParams.get("plan") || undefined;
+  const viewParam = searchParams.get("view");
+  const initialView: BillingViewMode = viewParam === "history" ? "history" : "plans";
+  const [activeView, setActiveView] = React.useState<BillingViewMode>(initialView);
+
+  React.useEffect(() => {
+    setActiveView(viewParam === "history" ? "history" : "plans");
+  }, [viewParam]);
+
   const paymentParam = searchParams.get("payment");
   const paymentBanner =
     paymentParam === "success" ? "success" : paymentParam === "failed" ? "failed" : null;
@@ -46,6 +57,11 @@ function BillingPageContent() {
 
   const [selectedInvoice, setSelectedInvoice] = React.useState<Invoice | null>(null);
 
+  const handleViewChange = (view: BillingViewMode) => {
+    setActiveView(view);
+    router.push(view === "history" ? "/billing?view=history" : "/billing");
+  };
+
   const handleSubscribe = async (planCode: PlanCode) => {
     const createdInv = await subscribePlan(planCode);
     if (createdInv && !createdInv.xendit_invoice_url) {
@@ -72,6 +88,8 @@ function BillingPageContent() {
         invoices={invoices || []}
         isLoading={isSubLoading || isInvoicesLoading}
         isError={isSubError || isInvoicesError}
+        activeView={activeView}
+        onViewChange={handleViewChange}
         onRetry={handleRetry}
         onSubscribe={handleSubscribe}
         isSubscribing={isSubscribing}

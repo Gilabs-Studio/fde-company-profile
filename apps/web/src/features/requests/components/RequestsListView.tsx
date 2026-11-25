@@ -1,5 +1,6 @@
 import * as React from "react";
-import { Plus, RotateCcw } from "lucide-react";
+import { ArrowLeft, Plus, RotateCcw } from "lucide-react";
+import { Link } from "@/i18n/routing";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -47,9 +48,15 @@ export function RequestsListView({
   return (
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <h1 className="text-lg font-bold text-foreground tracking-tight">Requests</h1>
-          <p className="text-xs text-muted-foreground">Antrean pengerjaan engineering</p>
+        <div className="flex items-center gap-2.5">
+          <Link
+            href="/dashboard"
+            aria-label="Kembali ke Dashboard"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-xl text-muted-foreground hover:text-foreground hover:bg-muted/40 transition-colors cursor-pointer"
+          >
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+          </Link>
+          <h1 className="text-xl font-bold text-foreground tracking-tight">Requests</h1>
         </div>
 
         <Button

@@ -1,17 +1,64 @@
 import * as React from "react";
+import { RotateCcw, Send } from "lucide-react";
 import { Modal } from "@/components/ui/modal";
 import { StatusBadge, Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Skeleton } from "@/components/ui/skeleton";
 import { formatDateID } from "@/shared/lib/format";
-import type { RequestItem } from "../types/request.types";
+import type { CommentItem, RequestItem } from "../types/request.types";
 
 export interface RequestDetailModalProps {
   request: RequestItem | null;
   onClose: () => void;
+  comments?: CommentItem[];
+  isCommentsLoading?: boolean;
+  isCommentsError?: boolean;
+  onRetryComments?: () => void;
+  onAddComment?: (body: string) => Promise<unknown> | void;
+  isAddingComment?: boolean;
+  addCommentError?: string | null;
 }
 
-export function RequestDetailModal({ request, onClose }: RequestDetailModalProps) {
+export function RequestDetailModal({
+  request,
+  onClose,
+  comments = [],
+  isCommentsLoading = false,
+  isCommentsError = false,
+  onRetryComments,
+  onAddComment,
+  isAddingComment = false,
+  addCommentError = null,
+}: RequestDetailModalProps) {
+  const [commentBody, setCommentBody] = React.useState("");
+  const [validationError, setValidationError] = React.useState<string | null>(null);
+
+  React.useEffect(() => {
+    setCommentBody("");
+    setValidationError(null);
+  }, [request?.id]);
+
   if (!request) return null;
+
+  const handleSubmitComment = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!onAddComment) return;
+
+    const trimmed = commentBody.trim();
+    if (!trimmed) {
+      setValidationError("Isi komentar tidak boleh kosong.");
+      return;
+    }
+
+    setValidationError(null);
+    try {
+      await onAddComment(trimmed);
+      setCommentBody("");
+    } catch {
+      // Error surfaced via addCommentError prop
+    }
+  };
 
   return (
     <Modal
@@ -46,6 +93,84 @@ export function RequestDetailModal({ request, onClose }: RequestDetailModalProps
             </p>
           </div>
         )}
+
+        <div className="space-y-3 pt-3 border-t border-border/40">
+          <div className="text-xs font-semibold text-foreground">Komentar</div>
+
+          {isCommentsLoading ? (
+            <div className="space-y-2">
+              <Skeleton className="h-12 w-full" />
+              <Skeleton className="h-12 w-full" />
+            </div>
+          ) : isCommentsError ? (
+            <div className="rounded-xl border border-border/60 bg-background/60 p-3 flex items-center justify-between gap-3">
+              <span className="text-xs text-destructive">Gagal memuat komentar.</span>
+              {onRetryComments && (
+                <Button type="button" variant="secondary" size="sm" onClick={onRetryComments}>
+                  <RotateCcw className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
+                  Coba Lagi
+                </Button>
+              )}
+            </div>
+          ) : comments.length === 0 ? (
+            <p className="text-xs text-muted-foreground">
+              Belum ada komentar. Tambahkan catatan atau pertanyaan terkait request ini.
+            </p>
+          ) : (
+            <div className="max-h-48 overflow-y-auto space-y-2.5 pr-1">
+              {comments.map((comment) => (
+                <div
+                  key={comment.id}
+                  className="rounded-xl border border-border/60 bg-background/60 px-3 py-2.5 space-y-1"
+                >
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-medium text-foreground">
+                      {comment.author_name || "Tim"}
+                    </span>
+                    <span className="text-muted-foreground">
+                      {formatDateID(comment.created_at)}
+                    </span>
+                  </div>
+                  <p className="text-xs text-muted-foreground leading-relaxed whitespace-pre-wrap">
+                    {comment.body}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {onAddComment && (
+            <form onSubmit={handleSubmitComment} className="space-y-2 pt-1">
+              <div className="flex items-center gap-2">
+                <Input
+                  type="text"
+                  aria-label="Tulis komentar"
+                  placeholder="Tulis komentar untuk tim..."
+                  value={commentBody}
+                  onChange={(e) => {
+                    setCommentBody(e.target.value);
+                    if (validationError) setValidationError(null);
+                  }}
+                  disabled={isAddingComment}
+                />
+                <Button
+                  type="submit"
+                  size="sm"
+                  disabled={isAddingComment}
+                  className="min-h-11 sm:min-h-9 shrink-0"
+                >
+                  <Send className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
+                  <span>{isAddingComment ? "Mengirim..." : "Kirim"}</span>
+                </Button>
+              </div>
+              {(validationError || addCommentError) && (
+                <p className="text-xs text-destructive" role="alert">
+                  {validationError || addCommentError}
+                </p>
+              )}
+            </form>
+          )}
+        </div>
 
         <div className="flex justify-end pt-2">
           <Button type="button" variant="secondary" size="sm" onClick={onClose}>

@@ -1,7 +1,11 @@
 import * as React from "react";
+import { Receipt } from "lucide-react";
+import { cn } from "@/shared/lib/cn";
 import { SubscriptionCard } from "./SubscriptionCard";
 import { InvoiceList } from "./InvoiceList";
 import type { Subscription, Invoice, Plan, PlanCode } from "../types/billing.types";
+
+export type BillingViewMode = "plans" | "history";
 
 export interface BillingOverviewProps {
   subscription?: Subscription | null;
@@ -11,6 +15,8 @@ export interface BillingOverviewProps {
   invoices: Invoice[];
   isLoading: boolean;
   isError?: boolean;
+  activeView: BillingViewMode;
+  onViewChange: (view: BillingViewMode) => void;
   onRetry?: () => void;
   onSubscribe?: (planCode: PlanCode) => void;
   isSubscribing?: boolean;
@@ -28,6 +34,8 @@ export function BillingOverview({
   invoices,
   isLoading,
   isError = false,
+  activeView,
+  onViewChange,
   onRetry,
   onSubscribe,
   isSubscribing = false,
@@ -36,11 +44,61 @@ export function BillingOverview({
   onPayXendit,
   isPayingXendit = false,
 }: BillingOverviewProps) {
+  const unpaidCount = invoices.filter((inv) => inv.status === "sent").length;
+
   return (
-    <div className="space-y-6">
-      <div>
-        <h1 className="text-lg font-bold text-foreground tracking-tight">Billing</h1>
-        <p className="text-xs text-muted-foreground">Status paket langganan dan faktur pembayaran</p>
+    <div className="space-y-8">
+      <div className="flex flex-wrap items-center justify-between gap-4">
+        <h1 className="text-xl font-bold text-foreground tracking-tight">Billing</h1>
+
+        <div
+          role="tablist"
+          aria-label="Navigasi Billing"
+          className="inline-flex items-center gap-1 rounded-full bg-secondary/70 p-1"
+        >
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeView === "plans"}
+            onClick={() => onViewChange("plans")}
+            className={cn(
+              "inline-flex items-center justify-center rounded-full px-4 py-1.5 text-xs font-medium transition-colors cursor-pointer min-h-[44px] sm:min-h-0",
+              activeView === "plans"
+                ? "bg-primary text-primary-foreground font-semibold"
+                : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            Paket
+          </button>
+
+          <button
+            type="button"
+            role="tab"
+            aria-selected={activeView === "history"}
+            onClick={() => onViewChange("history")}
+            className={cn(
+              "inline-flex items-center justify-center gap-1.5 rounded-full px-4 py-1.5 text-xs font-medium transition-colors cursor-pointer min-h-[44px] sm:min-h-0",
+              activeView === "history"
+                ? "bg-primary text-primary-foreground font-semibold"
+                : "text-muted-foreground hover:text-foreground"
+            )}
+          >
+            <Receipt className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>Riwayat</span>
+            {unpaidCount > 0 && (
+              <span
+                className={cn(
+                  "inline-flex items-center justify-center rounded-full px-1.5 py-0.5 text-xs font-semibold leading-none",
+                  activeView === "history"
+                    ? "bg-primary-foreground/15 text-primary-foreground"
+                    : "bg-warning/20 text-warning"
+                )}
+              >
+                {unpaidCount}
+              </span>
+            )}
+          </button>
+        </div>
       </div>
 
       {paymentBanner === "success" && (
@@ -55,31 +113,45 @@ export function BillingOverview({
       {paymentBanner === "failed" && (
         <div
           role="alert"
-          className="p-4 rounded-xl bg-destructive/10 border border-destructive/30 text-xs text-destructive"
+          className="p-4 rounded-xl bg-destructive/10 border border-destructive/30 text-xs text-destructive flex flex-wrap items-center justify-between gap-2"
         >
-          Pembayaran Xendit belum selesai atau dibatalkan. Anda dapat mencoba kembali dari daftar faktur di bawah.
+          <span>
+            Pembayaran Xendit belum selesai atau dibatalkan. Anda dapat mencoba kembali dari riwayat tagihan.
+          </span>
+          {activeView !== "history" && (
+            <button
+              type="button"
+              onClick={() => onViewChange("history")}
+              className="underline font-semibold text-foreground hover:opacity-80 cursor-pointer"
+            >
+              Lihat Riwayat Tagihan
+            </button>
+          )}
         </div>
       )}
 
-      <SubscriptionCard
-        subscription={subscription}
-        plans={plans}
-        highlightedPlan={highlightedPlan}
-        isLoading={isLoading}
-        onSubscribe={onSubscribe}
-        isSubscribing={isSubscribing}
-        subscribingPlanCode={subscribingPlanCode}
-      />
-
-      <InvoiceList
-        invoices={invoices}
-        isLoading={isLoading}
-        isError={isError}
-        onRetry={onRetry}
-        onSelectInvoice={onSelectInvoice}
-        onPayXendit={onPayXendit}
-        isPayingXendit={isPayingXendit}
-      />
+      {activeView === "plans" ? (
+        <SubscriptionCard
+          subscription={subscription}
+          plans={plans}
+          highlightedPlan={highlightedPlan}
+          isLoading={isLoading}
+          onSubscribe={onSubscribe}
+          isSubscribing={isSubscribing}
+          subscribingPlanCode={subscribingPlanCode}
+        />
+      ) : (
+        <InvoiceList
+          invoices={invoices}
+          isLoading={isLoading}
+          isError={isError}
+          showHeading={false}
+          onRetry={onRetry}
+          onSelectInvoice={onSelectInvoice}
+          onPayXendit={onPayXendit}
+          isPayingXendit={isPayingXendit}
+        />
+      )}
     </div>
   );
 }

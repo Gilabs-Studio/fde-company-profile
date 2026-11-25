@@ -47,10 +47,7 @@ export function TeamPage() {
     <AppShell>
       <div className="space-y-6">
         <div className="flex items-center justify-between gap-4">
-          <div>
-            <h1 className="text-lg font-bold text-foreground tracking-tight">Team</h1>
-            <p className="text-xs text-muted-foreground">Kelola anggota organisasi Anda</p>
-          </div>
+          <h1 className="text-xl font-bold text-foreground tracking-tight">Team</h1>
 
           {canInvite && (
             <Button

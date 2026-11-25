@@ -2,6 +2,7 @@ import * as React from "react";
 import { ArrowLeft } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/badge";
+import { formatDateID } from "@/shared/lib/format";
 import type { Release } from "../types/releases.types";
 
 export interface ReleaseDetailViewProps {
@@ -16,20 +17,20 @@ export function ReleaseDetailView({ release, onBack }: ReleaseDetailViewProps) {
         <Button variant="ghost" size="icon" onClick={onBack} aria-label="Kembali">
           <ArrowLeft className="h-4 w-4" />
         </Button>
-        <div>
-          <h1 className="text-lg font-bold text-foreground tracking-tight">{release.title}</h1>
-          <p className="text-xs text-muted-foreground">
-            Periode: {release.period_start} – {release.period_end}
-          </p>
-        </div>
+        <h1 className="text-xl font-bold text-foreground tracking-tight">{release.title}</h1>
       </div>
 
-      {release.summary && (
-        <div className="p-4 rounded-xl bg-card space-y-1">
-          <h3 className="text-xs font-semibold text-foreground">Ringkasan Rilis</h3>
-          <p className="text-xs text-muted-foreground leading-relaxed">{release.summary}</p>
+      <div className="p-4 rounded-xl bg-card space-y-2">
+        <div className="text-xs text-muted-foreground">
+          Periode: {formatDateID(release.period_start)} – {formatDateID(release.period_end)}
         </div>
-      )}
+        {release.summary && (
+          <div className="space-y-1 pt-2 border-t border-border/40">
+            <h3 className="text-xs font-semibold text-foreground">Ringkasan Rilis</h3>
+            <p className="text-xs text-muted-foreground leading-relaxed">{release.summary}</p>
+          </div>
+        )}
+      </div>
 
       <div className="space-y-2">
         <h3 className="text-xs font-semibold text-foreground">Deliverables</h3>

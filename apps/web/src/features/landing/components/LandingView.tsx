@@ -9,11 +9,6 @@ import type { LandingPlan } from "../types/landing.types";
 import { RequestShowcase } from "./RequestShowcase";
 import { OwnershipSection } from "./OwnershipSection";
 import { FaqSection } from "./FaqSection";
-import {
-  FigProductionLayers,
-  FigAffordableBlocks,
-  FigSafeReviewBars,
-} from "./ArchitecturalIllustrations";
 
 export interface LandingViewProps {
   plans: LandingPlan[];
@@ -40,19 +35,22 @@ const CAPABILITIES = [
     title: "Website & Internal Tools",
     detail:
       "Landing page bisnis, company profile, form operasional, dan utilitas internal ringan yang cepat diakses dan mudah dirawat.",
-    Illustration: FigProductionLayers,
+    imageSrc: "/images/capability-website-tools.webp",
+    imageAlt: "Ilustrasi Website & Internal Tools",
   },
   {
     title: "Custom Applications & Integrasi",
     detail:
       "Dashboard manajemen, CRM, inventory, sistem kasir, serta integrasi API pihak ketiga seperti payment gateway dan WhatsApp.",
-    Illustration: FigAffordableBlocks,
+    imageSrc: "/images/capability-custom-integration.webp",
+    imageAlt: "Ilustrasi Custom Applications & Integrasi",
   },
   {
     title: "ERP & Pengembangan Multi-Sistem",
     detail:
       "Pengembangan modul ERP bertahap, sinkronisasi lintas divisi, arsitektur teruji, dan review kode ketat di setiap rilis.",
-    Illustration: FigSafeReviewBars,
+    imageSrc: "/images/capability-erp-multisystem.webp",
+    imageAlt: "Ilustrasi ERP & Pengembangan Multi-Sistem",
   },
 ];
 
@@ -173,10 +171,12 @@ export function LandingView({ plans, isAuthenticated, user, onLogout }: LandingV
       {/* Persistent subtle silk curtain backdrop (overlapped by the Hero image at the top) */}
       <div className="fixed inset-0 pointer-events-none z-0 opacity-20" aria-hidden="true">
         <img
-          src="/images/black_silk_curtain_bg.jpg"
+          src="/images/black_silk_curtain_bg.webp"
           alt=""
-          width={1920}
-          height={1080}
+          width={1600}
+          height={900}
+          loading="lazy"
+          fetchPriority="low"
           decoding="async"
           className="h-full w-full object-cover object-center"
         />
@@ -418,7 +418,7 @@ export function LandingView({ plans, isAuthenticated, user, onLogout }: LandingV
       <section
         id="kemampuan"
         ref={capabilitiesRef}
-        className="relative z-10 py-16 sm:py-24 w-full max-w-6xl mx-auto px-6 sm:px-10 lg:px-12"
+        className="cv-auto relative z-10 py-16 sm:py-24 w-full max-w-6xl mx-auto px-6 sm:px-10 lg:px-12"
       >
         <h2 className="landing-title-longform text-2xl sm:text-4xl lg:text-5xl max-w-4xl mb-14">
           <span className="text-foreground">Yang kami bangun.</span>{" "}
@@ -428,14 +428,22 @@ export function LandingView({ plans, isAuthenticated, user, onLogout }: LandingV
         </h2>
 
         <div className="grid grid-cols-1 md:grid-cols-3 border-t border-border/60 md:divide-x md:divide-border/60">
-          {CAPABILITIES.map(({ title, detail, Illustration }) => (
+          {CAPABILITIES.map(({ title, detail, imageSrc, imageAlt }) => (
             <div
               key={title}
               data-visible={capabilitiesVisible}
               className="group scroll-reveal-fig py-8 md:px-7 first:md:pl-0 last:md:pr-0 flex flex-col justify-between gap-8 border-b md:border-b-0 border-border/60"
             >
-              <div className="py-4">
-                <Illustration />
+              <div className="py-2">
+                <img
+                  src={imageSrc}
+                  alt={imageAlt}
+                  width={768}
+                  height={512}
+                  loading="lazy"
+                  decoding="async"
+                  className="w-full aspect-3/2 object-contain rounded-xl transition-transform duration-300 group-hover:-translate-y-1"
+                />
               </div>
 
               <div className="space-y-2">

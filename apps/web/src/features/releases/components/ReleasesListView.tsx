@@ -1,5 +1,6 @@
 import * as React from "react";
-import { PackageCheck, RotateCcw } from "lucide-react";
+import { ArrowLeft, PackageCheck, RotateCcw } from "lucide-react";
+import { Link } from "@/i18n/routing";
 import { EmptyState } from "@/components/ui/empty-state";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
@@ -23,9 +24,15 @@ export function ReleasesListView({
 }: ReleasesListViewProps) {
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-lg font-bold text-foreground tracking-tight">Delivery</h1>
-        <p className="text-xs text-muted-foreground">Riwayat rilis dan pengiriman deliverable</p>
+      <div className="flex items-center gap-2.5">
+        <Link
+          href="/dashboard"
+          aria-label="Kembali ke Dashboard"
+          className="inline-flex h-8 w-8 items-center justify-center rounded-xl text-muted-foreground hover:text-foreground hover:bg-muted/40 transition-colors cursor-pointer"
+        >
+          <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+        </Link>
+        <h1 className="text-xl font-bold text-foreground tracking-tight">Delivery</h1>
       </div>
 
       <div className="threads-container overflow-hidden">

@@ -3,8 +3,6 @@
 import * as React from "react";
 import {
   LayoutDashboard,
-  CheckSquare,
-  PackageCheck,
   CreditCard,
   Users,
   Settings,
@@ -23,8 +21,6 @@ export interface NavItem {
 
 export const navItems: NavItem[] = [
   { id: "dashboard", label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
-  { id: "requests", label: "Requests", href: "/requests", icon: CheckSquare },
-  { id: "delivery", label: "Delivery", href: "/releases", icon: PackageCheck },
   { id: "billing", label: "Billing", href: "/billing", icon: CreditCard },
   { id: "team", label: "Team", href: "/team", icon: Users },
   { id: "account", label: "Pengaturan", href: "/account", icon: Settings },
@@ -50,12 +46,12 @@ export function Sidebar({ user, onLogout }: SidebarProps) {
 
   return (
     <aside
-      className="sticky top-0 h-screen z-40 hidden md:flex flex-col justify-between py-6 px-3 bg-background select-none shrink-0 w-16 lg:w-64 transition-all duration-200 border-r border-border/40"
+      className="sticky top-0 h-dvh z-40 hidden md:flex flex-col justify-between py-6 px-2.5 lg:px-3.5 bg-background select-none shrink-0 w-16 lg:w-60 transition-all duration-200"
       role="navigation"
       aria-label="Sidebar Navigation"
     >
       <div className="space-y-6">
-        <Link href="/dashboard" className="flex items-center gap-3 px-2 cursor-pointer">
+        <Link href="/dashboard" className="flex items-center justify-center lg:justify-start gap-3 px-2 cursor-pointer">
           <div className="h-8 w-8 rounded-xl bg-primary flex items-center justify-center font-bold text-primary-foreground text-sm tracking-tight shrink-0">
             G
           </div>
@@ -74,11 +70,12 @@ export function Sidebar({ user, onLogout }: SidebarProps) {
               <Link
                 key={item.id}
                 href={item.href}
+                title={item.label}
                 className={cn(
-                  "flex items-center gap-3 rounded-xl px-2.5 py-2.5 text-xs font-medium transition-all duration-200 cursor-pointer select-none",
+                  "flex items-center justify-center lg:justify-start gap-3 h-10 rounded-xl px-2.5 lg:px-3 text-sm font-medium transition-colors cursor-pointer select-none",
                   isActive
-                    ? "bg-secondary text-foreground font-semibold"
-                    : "text-muted-foreground hover:text-foreground hover:bg-secondary/50"
+                    ? "bg-muted text-foreground font-semibold"
+                    : "text-muted-foreground hover:text-foreground hover:bg-muted/40"
                 )}
                 aria-current={isActive ? "page" : undefined}
               >
@@ -89,20 +86,17 @@ export function Sidebar({ user, onLogout }: SidebarProps) {
                   )}
                 />
                 <span className="hidden lg:block truncate">{item.label}</span>
-                {isActive && (
-                  <span className="hidden lg:inline-block ml-auto h-1.5 w-1.5 rounded-full bg-link shrink-0" />
-                )}
               </Link>
             );
           })}
         </nav>
       </div>
 
-      <div className="space-y-2">
-        <div className="flex items-center justify-between p-2 rounded-xl bg-secondary/30 hover:bg-secondary/60 transition-colors">
+      <div>
+        <div className="flex items-center justify-center lg:justify-between p-2 rounded-xl hover:bg-muted/40 transition-colors">
           <Link
             href="/account"
-            className="flex items-center gap-2.5 min-w-0 flex-1 cursor-pointer"
+            className="flex items-center gap-2.5 min-w-0 lg:flex-1 cursor-pointer"
           >
             <Avatar name={user?.name || "Pengguna"} size="sm" />
             <div className="hidden lg:block min-w-0">

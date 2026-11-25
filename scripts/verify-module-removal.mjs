@@ -227,13 +227,27 @@ export interface RequestItem {
   position?: number;
   title?: string;
   description?: string;
-  status?: string;
+  status: string;
   priority?: string;
+  kind?: string;
+  request_number?: number;
   requested_by_name?: string;
   [key: string]: any;
 }
 
 export type RequestStatus = string;
+export type RequestKind = string;
+export type RequestPriority = string;
+export type BillingRequirementReason = "none" | "pending" | "paused" | "cancelled";
+
+export const CreateRequestModal = (_props: Record<string, any>) => null;
+export const BillingRequiredModal = (_props: Record<string, any>) => null;
+export const CapacityMeter = (_props: Record<string, any>) => null;
+export const useCreateRequest = (..._args: any[]) => ({
+  createRequest: async (_args?: any) => {},
+  isCreating: false,
+  errorMessage: null as string | null,
+});
 
 export interface Release {
   id?: string;
@@ -376,6 +390,24 @@ export interface StaffReleaseFormProps {
   [key: string]: any;
 }
 export const StaffReleaseForm = (_props: StaffReleaseFormProps) => null;
+
+export interface Subscription {
+  id: string;
+  org_id: string;
+  plan_id: string;
+  status: 'pending' | 'active' | 'paused' | 'cancelled';
+  current_period_start: string;
+  current_period_end: string;
+  [key: string]: any;
+}
+
+export const useSubscription = (..._args: any[]) => ({
+  subscription: null as Subscription | null | undefined,
+  isLoading: false,
+  isError: false,
+  error: null as Error | null,
+  refetch: () => {},
+});
 
 export const useInvoices = (..._args: any[]) => ({
   invoices: [] as Invoice[],

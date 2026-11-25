@@ -36,7 +36,7 @@ export function AppShell({ children, user: userProp }: AppShellProps) {
   }, [logoutStub]);
 
   return (
-    <div className="min-h-screen bg-background text-foreground antialiased flex w-full">
+    <div className="min-h-dvh bg-background text-foreground antialiased flex w-full">
       <Sidebar user={resolvedUser} onLogout={handleLogout} />
 
       <header className="fixed top-0 inset-x-0 z-40 flex md:hidden h-14 items-center justify-between px-4 bg-background/90 backdrop-blur-md border-b border-border/40">
@@ -90,8 +90,8 @@ export function AppShell({ children, user: userProp }: AppShellProps) {
         })}
       </nav>
 
-      <main className="flex-1 flex flex-col py-4 md:py-8 px-4 sm:px-6 lg:px-8 min-w-0">
-        <div className="w-full max-w-5xl mx-auto min-h-screen flex flex-col pt-14 md:pt-0 pb-20 md:pb-0">
+      <main className="flex-1 flex flex-col min-w-0 px-4 sm:px-6 lg:px-8 pt-20 pb-24 md:py-8">
+        <div className="w-full max-w-6xl mx-auto flex-1 flex flex-col">
           {children}
         </div>
       </main>

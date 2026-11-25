@@ -15,7 +15,7 @@ export function AuthShell({ title, subtitle, children }: AuthShellProps) {
         aria-hidden="true"
       >
         <img
-          src="/images/black_silk_curtain_bg.jpg"
+          src="/images/black_silk_curtain_bg.webp"
           alt=""
           width={1920}
           height={1080}

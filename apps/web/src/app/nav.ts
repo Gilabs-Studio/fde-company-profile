@@ -1,8 +1,6 @@
 import * as React from "react";
 import {
   LayoutDashboard,
-  CheckSquare,
-  PackageCheck,
   CreditCard,
   Users,
   Settings,
@@ -23,22 +21,6 @@ export const clientNavigationConfig: NavItem[] = [
     title: "Dashboard",
     href: "/dashboard",
     icon: LayoutDashboard,
-    section: "main",
-  },
-  {
-    id: "backlog",
-    title: "Requests",
-    href: "/requests",
-    icon: CheckSquare,
-    permission: "backlog:read",
-    section: "main",
-  },
-  {
-    id: "delivery",
-    title: "Delivery",
-    href: "/releases",
-    icon: PackageCheck,
-    permission: "delivery:read",
     section: "main",
   },
   {

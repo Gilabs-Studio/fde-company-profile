@@ -131,7 +131,7 @@ export function CheckoutView({
       {/* Subtle monochrome silk backdrop */}
       <div className="fixed inset-0 pointer-events-none z-0 opacity-20" aria-hidden="true">
         <img
-          src="/images/black_silk_curtain_bg.jpg"
+          src="/images/black_silk_curtain_bg.webp"
           alt=""
           width={1920}
           height={1080}

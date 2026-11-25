@@ -23,7 +23,7 @@ export function SettingsLayout({
   const currentCategory = categories.find((c) => c.id === activeCategory);
 
   return (
-    <div className="w-full max-w-2xl mx-auto py-4 space-y-4">
+    <div className="w-full max-w-2xl mx-auto space-y-4">
       {/* Title outside card container (mirrors thread-management SettingsLayout) */}
       <div className="flex items-center min-h-9">
         {activeCategory && currentCategory ? (
