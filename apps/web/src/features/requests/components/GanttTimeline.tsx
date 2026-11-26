@@ -625,9 +625,9 @@ export function GanttTimeline({
           tabIndex={0}
           role="region"
           aria-labelledby={captionId}
-          className="overflow-x-auto rounded-2xl border border-border bg-card"
+          className="gantt-scroll-container overflow-x-auto rounded-2xl border border-border bg-card"
         >
-          <table className="w-max min-w-full table-fixed border-collapse text-xs">
+          <table className="w-full min-w-max border-collapse text-xs">
             <caption id={captionId} className="sr-only">
               Gantt Timeline Project dan Milestone ({formatRangeHeader(windowStart, windowEnd)})
             </caption>
@@ -636,7 +636,7 @@ export function GanttTimeline({
               <col className="w-28" />
               <col className="w-24" />
               {days.map((d) => (
-                <col key={toUTCDateISO(d)} className="w-12" />
+                <col key={toUTCDateISO(d)} className="min-w-11" />
               ))}
             </colgroup>
 
@@ -799,15 +799,17 @@ export function GanttTimeline({
                       <tr>
                         <td
                           colSpan={totalCols}
-                          className="p-2.5 border-b border-border/60 bg-surface-raised/30"
+                          className="p-0 border-b border-border/60 bg-surface-raised/30"
                         >
-                          <InlineScheduleEditor
-                            request={req}
-                            isMutating={isMutating}
-                            onSave={(payload) => onSaveSchedule(req.id, payload)}
-                            onTransitionStatus={onTransitionStatus}
-                            onClose={() => setEditingId(null)}
-                          />
+                          <div className="gantt-inline-panel p-2.5">
+                            <InlineScheduleEditor
+                              request={req}
+                              isMutating={isMutating}
+                              onSave={(payload) => onSaveSchedule(req.id, payload)}
+                              onTransitionStatus={onTransitionStatus}
+                              onClose={() => setEditingId(null)}
+                            />
+                          </div>
                         </td>
                       </tr>
                     )}
@@ -851,14 +853,28 @@ export function GanttTimeline({
                                     }}
                                   />
                                 ) : null}
-                                <span
-                                  className={cn(
-                                    "truncate",
-                                    item.done ? "line-through text-muted-foreground" : "text-foreground"
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-1.5 min-w-0">
+                                    <span
+                                      className={cn(
+                                        "truncate",
+                                        item.done ? "line-through text-muted-foreground" : "text-foreground"
+                                      )}
+                                    >
+                                      {idx + 1}. {item.title}
+                                    </span>
+                                    {item.kind && (
+                                      <span className="text-xs px-1 py-0.5 rounded bg-surface-raised border border-border text-muted-foreground shrink-0">
+                                        {item.kind}
+                                      </span>
+                                    )}
+                                  </div>
+                                  {item.description && (
+                                    <p className="text-xs text-muted-foreground truncate">
+                                      {item.description}
+                                    </p>
                                   )}
-                                >
-                                  {idx + 1}. {item.title}
-                                </span>
+                                </div>
                               </div>
                             </th>
 

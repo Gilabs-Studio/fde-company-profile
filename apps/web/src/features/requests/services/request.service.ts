@@ -218,7 +218,15 @@ export const requestService = {
 
   async addRoadmapItem(
     id: string,
-    title: string,
+    payload:
+      | string
+      | {
+          title: string;
+          description?: string;
+          kind?: string;
+          start_date?: string;
+          end_date?: string;
+        },
     scope?: ServiceScope
   ): Promise<RequestItem> {
     const isStaff = scope && 'staff' in scope && scope.staff;
@@ -226,9 +234,20 @@ export const requestService = {
       ? `/api/v1/staff/requests/${encodeURIComponent(id)}/roadmap`
       : `/api/v1/requests/${encodeURIComponent(id)}/roadmap`;
 
+    const bodyPayload =
+      typeof payload === 'string'
+        ? { title: payload }
+        : {
+            title: payload.title,
+            description: payload.description || '',
+            kind: payload.kind || 'feature',
+            start_date: payload.start_date || '',
+            end_date: payload.end_date || '',
+          };
+
     const res = await apiClient<RequestItem>(url, {
       method: 'POST',
-      body: JSON.stringify({ title }),
+      body: JSON.stringify(bodyPayload),
     });
     return res.data;
   },

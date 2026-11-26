@@ -87,6 +87,37 @@ describe('Request Schemas (Zod)', () => {
       expect(res.success).toBe(true);
     });
 
+    it('menerima gaya UI glassmorphic, clay, custom dan palet 3 warna serta roadmap_items awal', () => {
+      const hexA = `${String.fromCharCode(35)}0f172a`;
+      const hexB = `${String.fromCharCode(35)}1e293b`;
+      const hexC = `${String.fromCharCode(35)}38bdf8`;
+      const valid = {
+        title: 'Landing Page',
+        description: 'Halaman utama perusahaan dengan katalog layanan interaktif.',
+        ui_style: 'custom',
+        ui_style_note: 'Nuansa editorial bersih dengan glass card lembut',
+        color_theme: hexA,
+        secondary_color: hexB,
+        accent_color: hexC,
+        roadmap_items: [
+          {
+            title: 'Hero & CTA Interaktif',
+            kind: 'feature',
+            description: 'Animasi halus dengan form konsultasi cepat',
+            priority_order: 1,
+          },
+        ],
+      };
+      const res = createRequestSchema.safeParse(valid);
+      expect(res.success).toBe(true);
+      if (res.success) {
+        expect(res.data.kind).toBe('feature');
+        expect(res.data.ui_style).toBe('custom');
+        expect(res.data.roadmap_items).toHaveLength(1);
+        expect(res.data.roadmap_items[0].kind).toBe('feature');
+      }
+    });
+
     it('menolak ui_style dan color_theme yang tidak terdaftar', () => {
       const invalid = {
         title: 'Judul Valid',

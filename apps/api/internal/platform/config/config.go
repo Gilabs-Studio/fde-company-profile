@@ -46,6 +46,7 @@ type Config struct {
 	Port                          int
 	DatabaseURL                   string
 	Env                           string
+	DBResetAndReseed              bool
 	AppBaseURL                    string
 	ResendAPIKey                  string
 	ResendFromEmail               string
@@ -105,10 +106,18 @@ func Load(args []string) (*Config, error) {
 		xenditBaseURL = "https://api.xendit.co"
 	}
 
+	dbResetAndReseed := false
+	if rawReset := strings.TrimSpace(os.Getenv("DB_RESET_AND_RESEED")); rawReset != "" {
+		if parsedReset, err := strconv.ParseBool(rawReset); err == nil {
+			dbResetAndReseed = parsedReset
+		}
+	}
+
 	cfg := &Config{
 		Port:                          port,
 		DatabaseURL:                   dbURL,
 		Env:                           env,
+		DBResetAndReseed:              dbResetAndReseed,
 		AppBaseURL:                    appBaseURL,
 		ResendAPIKey:                  strings.TrimSpace(os.Getenv("RESEND_API_KEY")),
 		ResendFromEmail:               resendFromEmail,
@@ -139,6 +148,9 @@ func (c *Config) Validate() error {
 	}
 	if c.Env != "development" && c.Env != "production" && c.Env != "test" {
 		return fmt.Errorf("invalid environment '%s': must be development, production, or test", c.Env)
+	}
+	if c.DBResetAndReseed && c.Env == "production" {
+		return errors.New("DB_RESET_AND_RESEED cannot be enabled when ENV=production")
 	}
 	return nil
 }

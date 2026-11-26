@@ -139,23 +139,15 @@ func runMigrate(args []string) {
 	l := logger.New(cfg.Env)
 	l.Info("Starting database migrations...")
 
-	_, sqlDB, err := db.Connect(cfg.DatabaseURL, db.DefaultOptions())
+	gormDB, sqlDB, err := db.Connect(cfg.DatabaseURL, db.DefaultOptions())
 	if err != nil {
 		l.Error("Failed to connect to database for migrations", slog.Any("error", err))
 		os.Exit(1)
 	}
 	defer sqlDB.Close()
 
-	// 1. Run core migrations first
-	if err := core.Migrate(sqlDB); err != nil {
-		l.Error("Core migration execution failed", slog.Any("error", err))
-		os.Exit(1)
-	}
-	l.Info("Core migrations applied successfully")
-
-	// 2. Run all module migrations
-	if err := migrator.RunAll(sqlDB, modules.GetAll()); err != nil {
-		l.Error("Module migration execution failed", slog.Any("error", err))
+	if err := bootstrapDatabase(context.Background(), l, cfg, gormDB, sqlDB, nil); err != nil {
+		l.Error("Database bootstrap failed", slog.Any("error", err))
 		os.Exit(1)
 	}
 
@@ -189,12 +181,6 @@ func runServe(args []string) {
 	}
 	defer sqlDB.Close()
 
-	// Ensure core migrations are up
-	if err := core.Migrate(sqlDB); err != nil {
-		l.Error("Applying core migrations failed", slog.Any("error", err))
-		os.Exit(1)
-	}
-
 	coreRepo := core.NewRepository(gormDB)
 	coreAudit := core.NewAuditRecorder(gormDB, l)
 	coreNumbering := core.NewNumberingService(gormDB)
@@ -204,8 +190,9 @@ func runServe(args []string) {
 	rateLimiter := core.NewRateLimiter(5, 15*time.Minute, 15*time.Minute)
 	coreSvc := core.NewService(coreRepo, coreAudit, coreNumbering, coreOrgs, notifier, rateLimiter)
 
-	if cfg.Env == "development" {
-		syncDevUsers(context.Background(), l, coreSvc)
+	if err := bootstrapDatabase(context.Background(), l, cfg, gormDB, sqlDB, coreSvc); err != nil {
+		l.Error("Database bootstrap failed", slog.Any("error", err))
+		os.Exit(1)
 	}
 
 	router := setupRouter(l, gormDB, sqlDB, coreSvc)
@@ -280,6 +267,43 @@ func setupRouter(l *slog.Logger, gormDB *gorm.DB, sqlDB *sql.DB, coreSvc *core.S
 	}
 
 	return r
+}
+
+func bootstrapDatabase(
+	ctx context.Context,
+	l *slog.Logger,
+	cfg *config.Config,
+	gormDB *gorm.DB,
+	sqlDB *sql.DB,
+	coreSvc *core.Service,
+) error {
+	if cfg.DBResetAndReseed {
+		l.Warn("DB_RESET_AND_RESEED=true detected: dropping all public tables before migrating and reseeding")
+		if err := migrator.ResetAllTables(sqlDB); err != nil {
+			return fmt.Errorf("resetting public tables: %w", err)
+		}
+	}
+
+	if err := core.Migrate(sqlDB); err != nil {
+		return fmt.Errorf("core migrations: %w", err)
+	}
+	l.Info("Core migrations applied successfully")
+
+	allModules := modules.GetAll()
+	if err := migrator.RunAll(sqlDB, allModules); err != nil {
+		return fmt.Errorf("module migrations: %w", err)
+	}
+
+	for _, m := range allModules {
+		if err := m.Seed(ctx, gormDB); err != nil {
+			return fmt.Errorf("seeding module '%s': %w", m.ID(), err)
+		}
+	}
+
+	if cfg.Env == "development" && coreSvc != nil {
+		syncDevUsers(ctx, l, coreSvc)
+	}
+	return nil
 }
 
 func syncDevUsers(ctx context.Context, l *slog.Logger, coreSvc *core.Service) {

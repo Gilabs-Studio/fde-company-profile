@@ -2,6 +2,10 @@ import * as React from "react";
 import {
   ArrowLeft,
   ArrowUp,
+  Calendar,
+  CheckCircle2,
+  ChevronDown,
+  Clock,
   GripVertical,
   Loader2,
   Plus,
@@ -9,10 +13,12 @@ import {
 import { Link } from "@/i18n/routing";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { Modal } from "@/components/ui/modal";
 import { StatusBadge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/shared/lib/cn";
 import { formatDateID } from "@/shared/lib/format";
+import { FeatureGanttMini } from "./FeatureGanttMini";
 import type { WorkspaceMobilePane } from "../stores/useWorkspaceUIStore";
 import type {
   StreamConnectionStatus,
@@ -21,6 +27,7 @@ import type {
   WorkspaceOrgSummary,
   WorkspaceRequestSummary,
   WorkspaceRoadmapItem,
+  WorkspaceRoadmapKind,
   WorkspaceThreadSummary,
 } from "../types/workspace.types";
 
@@ -47,7 +54,18 @@ export interface WorkspaceViewProps {
   sendError?: string | null;
   streamStatus: StreamConnectionStatus;
   onCreateRequest: () => void;
-  onAddRoadmapItem?: (requestId: string, title: string) => Promise<unknown> | void;
+  onAddRoadmapItem?: (
+    requestId: string,
+    payload:
+      | string
+      | {
+          title: string;
+          description?: string;
+          kind?: WorkspaceRoadmapKind;
+          start_date?: string;
+          end_date?: string;
+        }
+  ) => Promise<unknown> | void;
   isAddingRoadmapItem?: boolean;
   addRoadmapError?: string | null;
   onConfirmEstimate?: (requestId: string, payload: WorkspaceConfirmEstimateInput) => Promise<unknown> | void;
@@ -60,6 +78,22 @@ export interface WorkspaceViewProps {
   isTransitioning?: boolean;
   transitionError?: string | null;
 }
+
+const KIND_LABELS: Record<string, string> = {
+  feature: "Fitur Baru",
+  improvement: "Peningkatan",
+  integration: "Integrasi",
+  bug: "Perbaikan Bug",
+  question: "Konsultasi",
+};
+
+const KIND_OPTIONS = [
+  { value: "feature", label: "Fitur Baru" },
+  { value: "improvement", label: "Peningkatan" },
+  { value: "integration", label: "Integrasi" },
+  { value: "bug", label: "Perbaikan Bug" },
+  { value: "question", label: "Konsultasi" },
+] as const;
 
 const STARTER_PROMPTS = [
   "Prioritaskan fitur MVP",
@@ -94,9 +128,6 @@ export function WorkspaceView({
   onAddRoadmapItem,
   isAddingRoadmapItem = false,
   addRoadmapError,
-  onConfirmEstimate,
-  isConfirmingEstimate = false,
-  confirmEstimateError,
   onUpdateRoadmap,
   isUpdatingRoadmap = false,
   roadmapError,
@@ -106,22 +137,21 @@ export function WorkspaceView({
 }: WorkspaceViewProps) {
   const [composerText, setComposerText] = React.useState("");
   const [composerError, setComposerError] = React.useState<string | null>(null);
+  const [isAddFeatureModalOpen, setIsAddFeatureModalOpen] = React.useState(false);
   const [newItemTitle, setNewItemTitle] = React.useState("");
+  const [newItemKind, setNewItemKind] = React.useState<WorkspaceRoadmapKind>("feature");
+  const [newItemDesc, setNewItemDesc] = React.useState("");
   const [newItemError, setNewItemError] = React.useState<string | null>(null);
   const [draggingIdx, setDraggingIdx] = React.useState<number | null>(null);
+  const [expandedItemKey, setExpandedItemKey] = React.useState<string | null>(null);
+  const [roadmapViewMode, setRoadmapViewMode] = React.useState<"list" | "gantt">("list");
+  const [scheduleSavedMsg, setScheduleSavedMsg] = React.useState<string | null>(null);
 
   const [showRevisionBox, setShowRevisionBox] = React.useState(false);
   const [revisionNote, setRevisionNote] = React.useState("");
   const [revisionError, setRevisionError] = React.useState<string | null>(null);
 
-  const [estDuration, setEstDuration] = React.useState("");
-  const [targetStartDate, setTargetStartDate] = React.useState("");
-  const [targetEndDate, setTargetEndDate] = React.useState("");
-  const [devNote, setDevNote] = React.useState("");
-  const [autoPlan, setAutoPlan] = React.useState(true);
   const [draftRoadmap, setDraftRoadmap] = React.useState<WorkspaceRoadmapItem[]>([]);
-  const [estimateSavedMsg, setEstimateSavedMsg] = React.useState<string | null>(null);
-  const [estimateValidationErr, setEstimateValidationErr] = React.useState<string | null>(null);
 
   const chatBottomRef = React.useRef<HTMLDivElement>(null);
   const textareaRef = React.useRef<HTMLTextAreaElement>(null);
@@ -130,23 +160,16 @@ export function WorkspaceView({
     setShowRevisionBox(false);
     setRevisionNote("");
     setRevisionError(null);
-    setEstimateSavedMsg(null);
-    setEstimateValidationErr(null);
+    setScheduleSavedMsg(null);
     setNewItemTitle("");
+    setNewItemDesc("");
+    setNewItemKind("feature");
     setNewItemError(null);
+    setIsAddFeatureModalOpen(false);
 
     if (selectedRequest) {
-      setEstDuration(selectedRequest.estimated_duration || "");
-      setTargetStartDate(selectedRequest.target_start_date || "");
-      setTargetEndDate(selectedRequest.target_end_date || "");
-      setDevNote(selectedRequest.developer_note || "");
       setDraftRoadmap(selectedRequest.roadmap_items ? [...selectedRequest.roadmap_items] : []);
-      setAutoPlan(selectedRequest.status === "inbox");
     } else {
-      setEstDuration("");
-      setTargetStartDate("");
-      setTargetEndDate("");
-      setDevNote("");
       setDraftRoadmap([]);
     }
   }, [
@@ -159,7 +182,7 @@ export function WorkspaceView({
   ]);
 
   React.useEffect(() => {
-    chatBottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
+    chatBottomRef.current?.scrollIntoView?.({ behavior: "smooth", block: "end" });
   }, [messages.length, activeChannel]);
 
   React.useEffect(() => {
@@ -196,22 +219,38 @@ export function WorkspaceView({
 
   const handleAddProjectFeature = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedRequest) return;
+    if (!selectedRequest || isStaff) return;
     const trimmed = newItemTitle.trim();
     if (trimmed.length < 2) {
-      setNewItemError("Minimal 2 karakter.");
+      setNewItemError("Nama fitur minimal 2 karakter.");
       return;
     }
     setNewItemError(null);
 
     if (onAddRoadmapItem) {
-      await onAddRoadmapItem(selectedRequest.id, trimmed);
+      await onAddRoadmapItem(selectedRequest.id, {
+        title: trimmed,
+        description: newItemDesc.trim(),
+        kind: newItemKind,
+      });
       setNewItemTitle("");
+      setNewItemDesc("");
+      setNewItemKind("feature");
+      setIsAddFeatureModalOpen(false);
+    }
+  };
+
+  const handleSaveRoadmapList = async (items: WorkspaceRoadmapItem[]) => {
+    setScheduleSavedMsg(null);
+    setDraftRoadmap(items);
+    if (selectedRequest && onUpdateRoadmap) {
+      await onUpdateRoadmap(selectedRequest.id, items);
+      setScheduleSavedMsg("Jadwal fitur disimpan.");
     }
   };
 
   const handleReorderRoadmap = async (fromIdx: number, toIdx: number, persistImmediately: boolean) => {
-    if (fromIdx === toIdx || toIdx < 0 || toIdx >= draftRoadmap.length) return;
+    if (isStaff || fromIdx === toIdx || toIdx < 0 || toIdx >= draftRoadmap.length) return;
     const next = [...draftRoadmap];
     const [moved] = next.splice(fromIdx, 1);
     next.splice(toIdx, 0, moved);
@@ -230,44 +269,6 @@ export function WorkspaceView({
     setDraftRoadmap(updated);
     if (isStaff && selectedRequest && onUpdateRoadmap) {
       await onUpdateRoadmap(selectedRequest.id, updated);
-    }
-  };
-
-  const handleRemoveRoadmapItem = async (index: number) => {
-    const updated = draftRoadmap
-      .filter((_, idx) => idx !== index)
-      .map((item, idx) => ({ ...item, priority_order: idx + 1 }));
-    setDraftRoadmap(updated);
-    if (isStaff && selectedRequest && onUpdateRoadmap) {
-      await onUpdateRoadmap(selectedRequest.id, updated);
-    }
-  };
-
-  const handleSaveEstimate = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedRequest || !onConfirmEstimate) return;
-    if (targetStartDate && targetEndDate && targetEndDate < targetStartDate) {
-      setEstimateValidationErr("Target selesai tidak boleh sebelum tanggal mulai.");
-      return;
-    }
-    if (!targetStartDate && !targetEndDate && estDuration.trim().length < 2) {
-      setEstimateValidationErr("Isi tanggal mulai & selesai atau estimasi waktu.");
-      return;
-    }
-    setEstimateValidationErr(null);
-    setEstimateSavedMsg(null);
-    try {
-      await onConfirmEstimate(selectedRequest.id, {
-        estimated_duration: estDuration.trim() || undefined,
-        target_start_date: targetStartDate || undefined,
-        target_end_date: targetEndDate || undefined,
-        developer_note: devNote.trim(),
-        roadmap_items: draftRoadmap,
-        auto_plan: autoPlan,
-      });
-      setEstimateSavedMsg("Perkiraan disimpan.");
-    } catch {
-      // Handled via confirmEstimateError
     }
   };
 
@@ -301,17 +302,19 @@ export function WorkspaceView({
           <p className="text-xs text-muted-foreground">
             Pilih project di sidebar atau buat project baru untuk mulai mengirim request fitur dan berdiskusi dengan FDE.
           </p>
-          <div className="flex items-center justify-center gap-2 pt-1">
-            <Link
-              href="/dashboard"
-              className="px-3 py-2 rounded-xl border border-border text-xs font-medium text-foreground hover:bg-secondary cursor-pointer"
-            >
-              Ke Dashboard
-            </Link>
-            <Button type="button" variant="default" size="sm" onClick={onCreateRequest}>
-              + Project Baru
-            </Button>
-          </div>
+          {!isStaff && (
+            <div className="flex items-center justify-center gap-2 pt-1">
+              <Link
+                href="/dashboard"
+                className="px-3 py-2 rounded-xl border border-border text-xs font-medium text-foreground hover:bg-secondary cursor-pointer"
+              >
+                Ke Dashboard
+              </Link>
+              <Button type="button" variant="default" size="sm" onClick={onCreateRequest}>
+                + Project Baru
+              </Button>
+            </div>
+          )}
         </div>
       </div>
     );
@@ -322,8 +325,11 @@ export function WorkspaceView({
     !isStaff &&
     (selectedRequest.status === "inbox" || selectedRequest.status === "planned");
   const canAddFeature =
-    isStaff || (selectedRequest.status !== "done" && selectedRequest.status !== "cancelled");
+    !isStaff && selectedRequest.status !== "done" && selectedRequest.status !== "cancelled";
   const doneCount = draftRoadmap.filter((item) => item.done).length;
+  const scheduledCount = draftRoadmap.filter(
+    (item) => item.done || Boolean(item.start_date && item.end_date)
+  ).length;
 
   return (
     <div className="flex flex-col flex-1 min-h-0 space-y-4">
@@ -356,16 +362,18 @@ export function WorkspaceView({
           </div>
         </div>
 
-        <Button
-          type="button"
-          variant="secondary"
-          size="sm"
-          onClick={onCreateRequest}
-          className="min-h-[44px] sm:min-h-9 shrink-0"
-        >
-          <Plus className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
-          <span>Project Baru</span>
-        </Button>
+        {!isStaff && (
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={onCreateRequest}
+            className="min-h-[44px] sm:min-h-9 shrink-0"
+          >
+            <Plus className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
+            <span>Project Baru</span>
+          </Button>
+        )}
       </div>
 
       {/* Mobile Tab Switcher */}
@@ -419,19 +427,73 @@ export function WorkspaceView({
               </p>
             )}
 
-            {!isStaff && (
+            {isStaff ? (
+              <div className="p-3.5 rounded-xl border border-border bg-surface-raised flex flex-wrap items-center justify-between gap-2.5 text-xs">
+                <div className="space-y-0.5 min-w-0">
+                  <div className="font-semibold text-foreground">
+                    Jadwal Fitur: {scheduledCount}/{draftRoadmap.length} terjadwal
+                    {selectedRequest.estimated_duration ? ` • ${selectedRequest.estimated_duration}` : ""}
+                  </div>
+                  <p className="text-text-muted">
+                    Setujui request masuk dan atur jadwal masing-masing fitur di bawah atau lewat Gantt Fitur.
+                  </p>
+                </div>
+
+                {onTransitionStatus && (
+                  <div className="flex items-center gap-2 shrink-0">
+                    {selectedRequest.status === "inbox" && (
+                      <Button
+                        type="button"
+                        size="sm"
+                        isLoading={isTransitioning}
+                        onClick={() =>
+                          void onTransitionStatus(selectedRequest.id, "planned", "Request disetujui FDE")
+                        }
+                        className="min-h-9 cursor-pointer"
+                      >
+                        Approve Request
+                      </Button>
+                    )}
+                    {selectedRequest.status === "planned" && (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        isLoading={isTransitioning}
+                        onClick={() => void onTransitionStatus(selectedRequest.id, "active")}
+                        className="min-h-9 cursor-pointer"
+                      >
+                        Mulai Kerjakan
+                      </Button>
+                    )}
+                    {selectedRequest.status === "active" && (
+                      <Button
+                        type="button"
+                        variant="secondary"
+                        size="sm"
+                        isLoading={isTransitioning}
+                        onClick={() => void onTransitionStatus(selectedRequest.id, "in_review")}
+                        className="min-h-9 cursor-pointer"
+                      >
+                        Kirim Review
+                      </Button>
+                    )}
+                  </div>
+                )}
+              </div>
+            ) : (
               <div
                 className={cn(
                   "p-3.5 rounded-xl border text-xs space-y-1",
-                  selectedRequest.confirmed_at
+                  selectedRequest.confirmed_at || selectedRequest.status !== "inbox"
                     ? "bg-success-subtle border-success/30"
                     : "bg-warning-subtle border-warning/30"
                 )}
               >
                 <div className="font-semibold text-foreground">
-                  {selectedRequest.confirmed_at
-                    ? `Perkiraan FDE: ${selectedRequest.estimated_duration}`
-                    : "Menunggu konfirmasi perkiraan FDE"}
+                  {selectedRequest.confirmed_at || selectedRequest.status !== "inbox"
+                    ? `Disetujui FDE${selectedRequest.estimated_duration ? `: ${selectedRequest.estimated_duration}` : ""}`
+                    : "Menunggu persetujuan FDE"}
                 </div>
                 {selectedRequest.developer_note && (
                   <p className="text-foreground/85 leading-relaxed">
@@ -502,38 +564,68 @@ export function WorkspaceView({
             )}
           </div>
 
-          {/* Per-Project Sub-Request / Feature Form + Priority List */}
+          {/* Per-Project Sub-Request / Feature List & Gantt Fitur */}
           <div className="space-y-3 border-t border-border/50 pt-4">
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-semibold text-foreground">
-                Request &amp; Milestone ({doneCount}/{draftRoadmap.length})
-              </span>
-              {canClientReorder && draftRoadmap.length > 1 && (
-                <span className="text-muted-foreground">Geser untuk atur prioritas</span>
-              )}
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2">
+                <span className="font-semibold text-foreground">
+                  Request &amp; Milestone ({doneCount}/{draftRoadmap.length})
+                </span>
+                {canAddFeature && onAddRoadmapItem && (
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => {
+                      setNewItemError(null);
+                      setIsAddFeatureModalOpen(true);
+                    }}
+                    className="h-8 cursor-pointer"
+                  >
+                    <Plus className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
+                    <span>Tambah Fitur</span>
+                  </Button>
+                )}
+              </div>
+              <div className="flex items-center gap-2">
+                {canClientReorder && draftRoadmap.length > 1 && roadmapViewMode === "list" && (
+                  <span className="text-muted-foreground">Geser untuk atur prioritas</span>
+                )}
+                {(isStaff || draftRoadmap.some((it) => Boolean(it.start_date && it.end_date))) && (
+                  <div className="inline-flex rounded-md border border-border p-0.5 bg-surface">
+                    <button
+                      type="button"
+                      onClick={() => setRoadmapViewMode("list")}
+                      className={cn(
+                        "px-2 py-0.5 rounded text-xs cursor-pointer",
+                        roadmapViewMode === "list"
+                          ? "bg-primary text-primary-foreground font-medium"
+                          : "text-text-muted hover:text-text"
+                      )}
+                    >
+                      Daftar
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setRoadmapViewMode("gantt")}
+                      className={cn(
+                        "px-2 py-0.5 rounded text-xs cursor-pointer",
+                        roadmapViewMode === "gantt"
+                          ? "bg-primary text-primary-foreground font-medium"
+                          : "text-text-muted hover:text-text"
+                      )}
+                    >
+                      Gantt Fitur
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
 
-            {canAddFeature && onAddRoadmapItem && (
-              <form onSubmit={handleAddProjectFeature} className="flex items-center gap-2">
-                <Input
-                  aria-label="Tambah request di project ini"
-                  placeholder={`Tambah fitur khusus ${selectedRequest.title}...`}
-                  value={newItemTitle}
-                  onChange={(e) => {
-                    setNewItemTitle(e.target.value);
-                    if (newItemError) setNewItemError(null);
-                  }}
-                />
-                <Button
-                  type="submit"
-                  variant="secondary"
-                  size="sm"
-                  isLoading={isAddingRoadmapItem}
-                  className="min-h-[44px] sm:min-h-9 shrink-0"
-                >
-                  Tambah
-                </Button>
-              </form>
+            {scheduleSavedMsg && (
+              <p role="status" className="text-xs text-success">
+                {scheduleSavedMsg}
+              </p>
             )}
 
             {(newItemError || addRoadmapError || roadmapError) && (
@@ -542,21 +634,33 @@ export function WorkspaceView({
               </p>
             )}
 
-            {draftRoadmap.length === 0 ? (
+            {roadmapViewMode === "gantt" ? (
+              <FeatureGanttMini
+                items={draftRoadmap}
+                projectStartDate={selectedRequest.target_start_date}
+                projectEndDate={selectedRequest.target_end_date}
+                canEdit={isStaff}
+                isSaving={isUpdatingRoadmap}
+                onUpdateItems={(nextItems) => void handleSaveRoadmapList(nextItems)}
+              />
+            ) : draftRoadmap.length === 0 ? (
               <div className="p-4 rounded-xl border border-dashed border-border text-xs text-muted-foreground text-center">
                 Belum ada request fitur di project ini.
               </div>
             ) : (
               <ol className="space-y-1.5">
                 {draftRoadmap.map((item, idx) => {
-                  const canDrag = isStaff || canClientReorder;
+                  const canClientItemDrag = !isStaff && canClientReorder;
+                  const itemKey = item.id || `${item.title}-${idx}`;
+                  const isExpanded = expandedItemKey === itemKey;
+                  const hasSchedule = Boolean(item.start_date && item.end_date);
                   return (
                     <li
-                      key={item.id || `${item.title}-${idx}`}
-                      draggable={canDrag}
+                      key={itemKey}
+                      draggable={canClientItemDrag && !isExpanded}
                       onDragStart={() => setDraggingIdx(idx)}
                       onDragOver={(e) => {
-                        if (canDrag) e.preventDefault();
+                        if (canClientItemDrag) e.preventDefault();
                       }}
                       onDrop={(e) => {
                         e.preventDefault();
@@ -566,184 +670,177 @@ export function WorkspaceView({
                         setDraggingIdx(null);
                       }}
                       onDragEnd={() => setDraggingIdx(null)}
-                      className="p-2.5 rounded-xl border border-border/60 bg-surface-raised flex items-center justify-between gap-2 text-xs"
+                      className="rounded-xl border border-border/60 bg-surface-raised text-xs overflow-hidden"
                     >
-                      <div className="flex items-center gap-2 min-w-0">
-                        {canDrag && (
-                          <GripVertical
-                            className="h-3.5 w-3.5 text-muted-foreground/60 cursor-grab shrink-0"
-                            aria-hidden="true"
-                          />
-                        )}
-                        {isStaff && (
-                          <input
-                            type="checkbox"
-                            aria-label={`Selesai ${item.title}`}
-                            checked={item.done}
-                            onChange={() => void handleToggleRoadmapDone(idx)}
-                            className="cursor-pointer"
-                          />
-                        )}
-                        <span
-                          className={cn(
-                            "font-medium truncate",
-                            item.done ? "line-through text-muted-foreground" : "text-foreground"
+                      <div className="p-2.5 flex items-center justify-between gap-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          {canClientItemDrag && (
+                            <GripVertical
+                              className="h-3.5 w-3.5 text-muted-foreground/60 cursor-grab shrink-0"
+                              aria-hidden="true"
+                            />
                           )}
-                        >
-                          {idx + 1}. {item.title}
-                        </span>
-                      </div>
-
-                      <div className="flex items-center gap-1 shrink-0">
-                        {canDrag && (
-                          <>
-                            <button
-                              type="button"
-                              disabled={idx === 0 || isUpdatingRoadmap}
-                              onClick={() => void handleReorderRoadmap(idx, idx - 1, true)}
-                              className="px-2 py-0.5 rounded border border-border text-xs text-muted-foreground hover:text-foreground disabled:opacity-40 cursor-pointer"
-                            >
-                              Naik
-                            </button>
-                            <button
-                              type="button"
-                              disabled={idx === draftRoadmap.length - 1 || isUpdatingRoadmap}
-                              onClick={() => void handleReorderRoadmap(idx, idx + 1, true)}
-                              className="px-2 py-0.5 rounded border border-border text-xs text-muted-foreground hover:text-foreground disabled:opacity-40 cursor-pointer"
-                            >
-                              Turun
-                            </button>
-                          </>
-                        )}
-                        {isStaff && (
+                          {isStaff && (
+                            <input
+                              type="checkbox"
+                              aria-label={`Selesai ${item.title}`}
+                              checked={item.done}
+                              onChange={() => void handleToggleRoadmapDone(idx)}
+                              className="cursor-pointer"
+                            />
+                          )}
                           <button
                             type="button"
-                            onClick={() => void handleRemoveRoadmapItem(idx)}
-                            className="px-2 py-0.5 rounded border border-border text-xs text-destructive hover:bg-danger-subtle cursor-pointer"
+                            aria-expanded={isExpanded}
+                            onClick={() => setExpandedItemKey(isExpanded ? null : itemKey)}
+                            className="flex items-center gap-1.5 min-w-0 text-left cursor-pointer"
                           >
-                            Hapus
+                            <ChevronDown
+                              className={cn(
+                                "h-3.5 w-3.5 text-muted-foreground transition-transform shrink-0",
+                                isExpanded && "rotate-180"
+                              )}
+                              aria-hidden="true"
+                            />
+                            <span
+                              className={cn(
+                                "font-medium truncate",
+                                item.done ? "line-through text-muted-foreground" : "text-foreground"
+                              )}
+                            >
+                              {idx + 1}. {item.title}
+                            </span>
                           </button>
-                        )}
+                          <span className="px-1.5 py-0.5 rounded bg-surface border border-border text-xs text-text-muted shrink-0">
+                            {KIND_LABELS[item.kind || "feature"] || "Fitur Baru"}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          {isStaff ? (
+                            <span
+                              className={cn(
+                                "inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-medium",
+                                item.done
+                                  ? "bg-success-subtle text-success"
+                                  : hasSchedule
+                                  ? "bg-info-subtle text-info"
+                                  : "bg-warning-subtle text-warning"
+                              )}
+                            >
+                              {item.done ? (
+                                <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
+                              ) : hasSchedule ? (
+                                <Calendar className="h-3 w-3 shrink-0" aria-hidden="true" />
+                              ) : (
+                                <Clock className="h-3 w-3 shrink-0" aria-hidden="true" />
+                              )}
+                              <span className="tabular-nums">
+                                {item.done
+                                  ? "Selesai"
+                                  : hasSchedule
+                                  ? `Terjadwal ${item.start_date!.slice(5)}–${item.end_date!.slice(5)}`
+                                  : "Belum Dijadwalkan"}
+                              </span>
+                            </span>
+                          ) : canClientItemDrag ? (
+                            <>
+                              <button
+                                type="button"
+                                disabled={idx === 0 || isUpdatingRoadmap}
+                                onClick={() => void handleReorderRoadmap(idx, idx - 1, true)}
+                                className="px-2 py-0.5 rounded border border-border text-xs text-muted-foreground hover:text-foreground disabled:opacity-40 cursor-pointer"
+                              >
+                                Naik
+                              </button>
+                              <button
+                                type="button"
+                                disabled={idx === draftRoadmap.length - 1 || isUpdatingRoadmap}
+                                onClick={() => void handleReorderRoadmap(idx, idx + 1, true)}
+                                className="px-2 py-0.5 rounded border border-border text-xs text-muted-foreground hover:text-foreground disabled:opacity-40 cursor-pointer"
+                              >
+                                Turun
+                              </button>
+                            </>
+                          ) : null}
+                        </div>
                       </div>
+
+                      {isExpanded && (
+                        <div className="px-3 pb-3 pt-2 border-t border-border/40 bg-surface/60 space-y-2.5">
+                          <div className="space-y-1">
+                            <p className="text-xs text-text-muted leading-relaxed">
+                              {item.description?.trim()
+                                ? item.description
+                                : "Belum ada deskripsi detail untuk fitur ini."}
+                            </p>
+                            {!isStaff && (
+                              <div className="text-xs text-text-muted tabular-nums">
+                                Jadwal Fitur:{" "}
+                                {hasSchedule
+                                  ? `${item.start_date} s/d ${item.end_date}`
+                                  : "Mengikuti jadwal project"}
+                              </div>
+                            )}
+                          </div>
+
+                          {isStaff && (
+                            <div className="space-y-2 pt-1 border-t border-border/30">
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                                <div className="space-y-1">
+                                  <label className="block text-xs text-text-muted">
+                                    Mulai Fitur
+                                  </label>
+                                  <Input
+                                    type="date"
+                                    value={item.start_date || ""}
+                                    onChange={(e) => {
+                                      const val = e.target.value;
+                                      setDraftRoadmap((prev) =>
+                                        prev.map((m, i) => (i === idx ? { ...m, start_date: val } : m))
+                                      );
+                                    }}
+                                  />
+                                </div>
+                                <div className="space-y-1">
+                                  <label className="block text-xs text-text-muted">
+                                    Selesai Fitur
+                                  </label>
+                                  <Input
+                                    type="date"
+                                    value={item.end_date || ""}
+                                    min={item.start_date || undefined}
+                                    onChange={(e) => {
+                                      const val = e.target.value;
+                                      setDraftRoadmap((prev) =>
+                                        prev.map((m, i) => (i === idx ? { ...m, end_date: val } : m))
+                                      );
+                                    }}
+                                  />
+                                </div>
+                              </div>
+
+                              <div className="flex justify-end">
+                                <Button
+                                  type="button"
+                                  size="sm"
+                                  isLoading={isUpdatingRoadmap}
+                                  onClick={() => void handleSaveRoadmapList(draftRoadmap)}
+                                  className="min-h-8 cursor-pointer"
+                                >
+                                  Simpan Jadwal
+                                </Button>
+                              </div>
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </li>
                   );
                 })}
               </ol>
             )}
           </div>
-
-          {/* Staff Estimate & Lifecycle Controls */}
-          {isStaff && (
-            <form onSubmit={handleSaveEstimate} className="space-y-3 border-t border-border/50 pt-4">
-              <div className="text-xs font-semibold text-foreground">
-                Konfirmasi Perkiraan FDE
-              </div>
-
-              {estimateSavedMsg && (
-                <div role="status" className="p-2 rounded-lg bg-success-subtle text-success text-xs">
-                  {estimateSavedMsg}
-                </div>
-              )}
-              {(estimateValidationErr || confirmEstimateError) && (
-                <div role="alert" className="p-2 rounded-lg bg-danger-subtle text-destructive text-xs">
-                  {estimateValidationErr || confirmEstimateError}
-                </div>
-              )}
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <div className="space-y-1">
-                  <label htmlFor="ws-est-start" className="block text-xs font-medium text-foreground">
-                    Mulai Pengerjaan
-                  </label>
-                  <Input
-                    id="ws-est-start"
-                    type="date"
-                    value={targetStartDate}
-                    onChange={(e) => setTargetStartDate(e.target.value)}
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label htmlFor="ws-est-end" className="block text-xs font-medium text-foreground">
-                    Target Selesai
-                  </label>
-                  <Input
-                    id="ws-est-end"
-                    type="date"
-                    value={targetEndDate}
-                    min={targetStartDate || undefined}
-                    onChange={(e) => setTargetEndDate(e.target.value)}
-                  />
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-                <div className="space-y-1">
-                  <label htmlFor="ws-est-duration" className="block text-xs font-medium text-foreground">
-                    Ringkasan Durasi (opsional)
-                  </label>
-                  <Input
-                    id="ws-est-duration"
-                    placeholder="Otomatis dari tanggal"
-                    value={estDuration}
-                    onChange={(e) => setEstDuration(e.target.value)}
-                  />
-                </div>
-                <div className="space-y-1">
-                  <label htmlFor="ws-dev-note" className="block text-xs font-medium text-foreground">
-                    Catatan Scope FDE
-                  </label>
-                  <Input
-                    id="ws-dev-note"
-                    placeholder="Pembagian fase agen..."
-                    value={devNote}
-                    onChange={(e) => setDevNote(e.target.value)}
-                  />
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                {selectedRequest.status === "inbox" ? (
-                  <label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={autoPlan}
-                      onChange={(e) => setAutoPlan(e.target.checked)}
-                    />
-                    <span>Set ke Planned</span>
-                  </label>
-                ) : (
-                  <div className="flex items-center gap-2">
-                    {onTransitionStatus && selectedRequest.status === "planned" && (
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        isLoading={isTransitioning}
-                        onClick={() => onTransitionStatus(selectedRequest.id, "active")}
-                      >
-                        Mulai Kerjakan
-                      </Button>
-                    )}
-                    {onTransitionStatus && selectedRequest.status === "active" && (
-                      <Button
-                        type="button"
-                        variant="secondary"
-                        size="sm"
-                        isLoading={isTransitioning}
-                        onClick={() => onTransitionStatus(selectedRequest.id, "in_review")}
-                      >
-                        Kirim Review
-                      </Button>
-                    )}
-                  </div>
-                )}
-
-                <Button type="submit" variant="default" size="sm" isLoading={isConfirmingEstimate}>
-                  Simpan Perkiraan
-                </Button>
-              </div>
-            </form>
-          )}
         </section>
 
         {/* RIGHT PANE: Dedicated Live Chat FDE (thread-management Planner Style) */}
@@ -869,6 +966,87 @@ export function WorkspaceView({
           </form>
         </section>
       </div>
+
+      {!isStaff && (
+        <Modal
+          isOpen={isAddFeatureModalOpen}
+          onClose={() => setIsAddFeatureModalOpen(false)}
+          title="Tambah Fitur Baru"
+          description={`Tambahkan permintaan fitur ke project ${selectedRequest.title}.`}
+        >
+          <form onSubmit={handleAddProjectFeature} className="space-y-3">
+            {newItemError && (
+              <p role="alert" className="text-xs text-destructive">
+                {newItemError}
+              </p>
+            )}
+            <div className="space-y-1">
+              <label htmlFor="ws-modal-feature-title" className="block text-xs font-medium text-foreground">
+                Nama Fitur
+              </label>
+              <Input
+                id="ws-modal-feature-title"
+                autoFocus
+                aria-label="Tambah request di project ini"
+                placeholder={`Contoh: Integrasi Notifikasi ${selectedRequest.title}`}
+                value={newItemTitle}
+                onChange={(e) => {
+                  setNewItemTitle(e.target.value);
+                  if (newItemError) setNewItemError(null);
+                }}
+              />
+            </div>
+
+            <div className="space-y-1">
+              <label htmlFor="ws-modal-feature-kind" className="block text-xs font-medium text-foreground">
+                Kategori
+              </label>
+              <select
+                id="ws-modal-feature-kind"
+                aria-label="Kategori fitur baru"
+                value={newItemKind}
+                onChange={(e) => setNewItemKind(e.target.value as WorkspaceRoadmapKind)}
+                className="h-9 w-full rounded-md border border-border bg-surface px-2.5 text-xs text-text cursor-pointer"
+              >
+                {KIND_OPTIONS.map((k) => (
+                  <option key={k.value} value={k.value}>
+                    {k.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="space-y-1">
+              <label htmlFor="ws-modal-feature-desc" className="block text-xs font-medium text-foreground">
+                Deskripsi Singkat (opsional)
+              </label>
+              <textarea
+                id="ws-modal-feature-desc"
+                rows={2}
+                aria-label="Deskripsi fitur baru"
+                placeholder="Catatan ruang lingkup atau detail fitur..."
+                value={newItemDesc}
+                onChange={(e) => setNewItemDesc(e.target.value)}
+                className="w-full rounded-md border border-border bg-surface px-2.5 py-1.5 text-xs text-text focus:outline-none focus:ring-2 focus:ring-focus-ring resize-y"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2 pt-1">
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setIsAddFeatureModalOpen(false)}
+              >
+                Batal
+              </Button>
+              <Button type="submit" size="sm" isLoading={isAddingRoadmapItem}>
+                Simpan Fitur
+              </Button>
+            </div>
+          </form>
+        </Modal>
+      )}
     </div>
   );
 }

@@ -8,8 +8,26 @@ export function useAddRoadmapItem(scope?: ServiceScope) {
   const queryClient = useQueryClient();
 
   const mutation = useMutation({
-    mutationFn: ({ id, title }: { id: string; title: string }) =>
-      requestService.addRoadmapItem(id, title, scope),
+    mutationFn: ({
+      id,
+      title,
+      description,
+      kind,
+      start_date,
+      end_date,
+    }: {
+      id: string;
+      title: string;
+      description?: string;
+      kind?: string;
+      start_date?: string;
+      end_date?: string;
+    }) =>
+      requestService.addRoadmapItem(
+        id,
+        { title, description, kind, start_date, end_date },
+        scope
+      ),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['requests'] });
     },

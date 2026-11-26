@@ -32,9 +32,18 @@ export interface WorkspaceOrgSummary {
   last_message_at?: string | null;
 }
 
+export type WorkspaceRoadmapKind =
+  | 'feature'
+  | 'bug'
+  | 'improvement'
+  | 'integration'
+  | 'question';
+
 export interface WorkspaceRoadmapItem {
   id: string;
   title: string;
+  description?: string;
+  kind?: WorkspaceRoadmapKind;
   priority_order: number;
   done: boolean;
   start_date?: string;
@@ -50,7 +59,10 @@ export interface WorkspaceRequestSummary {
   kind: string;
   priority: string;
   ui_style?: string;
+  ui_style_note?: string;
   color_theme?: string;
+  secondary_color?: string;
+  accent_color?: string;
   estimated_duration?: string;
   developer_note?: string;
   target_start_date?: string;

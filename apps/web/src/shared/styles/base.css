@@ -405,15 +405,32 @@ details[open] .faq-plus {
 }
 
 [data-preview-color] {
+  --preview-dominant: #121212;
+  --preview-dominant-fg: #f3f5f7;
+  --preview-secondary: #18181a;
+  --preview-secondary-fg: #e4e4e7;
   --preview-accent: #f3f5f7;
   --preview-accent-fg: #101010;
   --preview-accent-soft: color-mix(in oklab, var(--preview-accent) 14%, transparent);
   --preview-accent-border: color-mix(in oklab, var(--preview-accent) 32%, transparent);
+  --preview-dominant-hairline: color-mix(in oklab, var(--preview-dominant-fg) 12%, transparent);
+  --preview-muted-fg: color-mix(in oklab, var(--preview-dominant-fg) 62%, transparent);
+  --preview-glass-bg: color-mix(in oklab, var(--preview-secondary) 64%, transparent);
+  --preview-glass-border: color-mix(in oklab, var(--preview-accent) 26%, color-mix(in oklab, var(--preview-dominant-fg) 18%, transparent));
+  --preview-glass-glow: color-mix(in oklab, var(--preview-accent) 22%, transparent);
+  --preview-clay-shadow: color-mix(in oklab, #000000 35%, transparent);
+  --preview-clay-highlight: color-mix(in oklab, #ffffff 14%, transparent);
 }
 
 :root[data-theme="light"] [data-preview-color] {
+  --preview-dominant: #f7f8fa;
+  --preview-dominant-fg: #141415;
+  --preview-secondary: #ffffff;
+  --preview-secondary-fg: #1e293b;
   --preview-accent: #141415;
   --preview-accent-fg: #ffffff;
+  --preview-clay-shadow: color-mix(in oklab, #0f172a 14%, transparent);
+  --preview-clay-highlight: color-mix(in oklab, #ffffff 92%, transparent);
 }
 
 [data-preview-color="obsidian"] {
@@ -471,6 +488,24 @@ details[open] .faq-plus {
   --preview-accent-fg: #ffffff;
 }
 
+.preview-dominant-surface {
+  background-color: var(--preview-dominant);
+  color: var(--preview-dominant-fg);
+}
+
+.preview-secondary-surface {
+  background-color: var(--preview-secondary);
+  color: var(--preview-secondary-fg);
+}
+
+.preview-muted-text {
+  color: var(--preview-muted-fg);
+}
+
+.preview-hairline {
+  border-color: var(--preview-dominant-hairline);
+}
+
 .preview-accent-bg {
   background-color: var(--preview-accent);
   color: var(--preview-accent-fg);
@@ -494,6 +529,51 @@ details[open] .faq-plus {
   background-color: var(--preview-accent);
 }
 
+.preview-color-swatch {
+  forced-color-adjust: none;
+}
+
+.preview-swatch-dominant {
+  background-color: var(--preview-dominant);
+}
+
+.preview-swatch-secondary {
+  background-color: var(--preview-secondary);
+}
+
+.preview-swatch-accent {
+  background-color: var(--preview-accent);
+}
+
+.preview-glass-backdrop {
+  background-image:
+    radial-gradient(circle at 18% 15%, var(--preview-glass-glow), transparent 52%),
+    radial-gradient(circle at 82% 85%, var(--preview-accent-soft), transparent 48%);
+}
+
+.preview-glass-panel {
+  background-color: var(--preview-glass-bg);
+  border-color: var(--preview-glass-border);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+
+.preview-clay-card {
+  background-color: var(--preview-secondary);
+  color: var(--preview-secondary-fg);
+  border-radius: 1.25rem;
+  box-shadow:
+    8px 10px 20px var(--preview-clay-shadow),
+    inset 0 2px 6px var(--preview-clay-highlight);
+}
+
+.preview-clay-btn {
+  border-radius: 1rem;
+  box-shadow:
+    0 4px 12px var(--preview-clay-shadow),
+    inset 0 2px 4px var(--preview-clay-highlight);
+}
+
 [data-preview-style="normal"] .preview-frame {
   border-radius: 0.25rem;
 }
@@ -508,4 +588,48 @@ details[open] .faq-plus {
 
 [data-preview-style="maximal"] .preview-frame {
   border-radius: 1rem;
+}
+
+[data-preview-style="glassmorphic"] .preview-frame {
+  border-radius: 1.125rem;
+}
+
+[data-preview-style="clay"] .preview-frame {
+  border-radius: 1.35rem;
+}
+
+[data-preview-style="custom"] .preview-frame {
+  border-radius: 0.875rem;
+}
+
+.drag-handle-touch {
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+@layer base {
+  dialog:modal {
+    overscroll-behavior: contain;
+    margin: auto;
+    max-inline-size: calc(100dvw - 2rem);
+  }
+
+  dialog::backdrop {
+    overflow: hidden;
+    overscroll-behavior: contain;
+    background: color-mix(in oklab, var(--background) 78%, transparent);
+    backdrop-filter: blur(8px);
+  }
+}
+
+.gantt-scroll-container {
+  container-type: inline-size;
+}
+
+.gantt-inline-panel {
+  position: sticky;
+  inset-inline-start: 0;
+  inline-size: 100cqi;
+  max-inline-size: 100%;
 }

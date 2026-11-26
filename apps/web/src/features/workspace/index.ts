@@ -5,3 +5,4 @@ export * from './stores/useWorkspaceUIStore';
 export * from './hooks/useWorkspaceChat';
 export * from './hooks/useWorkspaceOrgs';
 export * from './components/WorkspaceView';
+export * from './components/FeatureGanttMini';

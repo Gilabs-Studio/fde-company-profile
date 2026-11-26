@@ -1,54 +1,86 @@
 import * as React from "react";
-import { Palette, Shuffle } from "lucide-react";
+import { ArrowDown, ArrowLeft, ArrowUp, Palette, Plus, Shuffle, Trash2 } from "lucide-react";
 import { Link } from "@/i18n/routing";
 import { FieldGroup, Field, FieldLabel, FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
+import { Modal } from "@/components/ui/modal";
 import { UIStylePreview } from "./UIStylePreview";
 import type {
   ColorTheme,
   RequestKind,
   RequestPriority,
+  RoadmapItem,
   UIStyle,
 } from "../types/request.types";
 
+export interface CreateRequestPageSubmitValues {
+  title: string;
+  kind: RequestKind;
+  priority: RequestPriority;
+  description: string;
+  ui_style: UIStyle;
+  ui_style_note: string;
+  color_theme: ColorTheme;
+  secondary_color: ColorTheme;
+  accent_color: ColorTheme;
+  roadmap_items: RoadmapItem[];
+}
+
 export interface CreateRequestPageViewProps {
-  onSubmit: (values: {
-    title: string;
-    kind: RequestKind;
-    priority: RequestPriority;
-    description: string;
-    ui_style: UIStyle;
-    color_theme: ColorTheme;
-  }) => Promise<unknown> | void;
+  onSubmit: (values: CreateRequestPageSubmitValues) => Promise<unknown> | void;
   onCancel: () => void;
   isLoading: boolean;
   errorMessage?: string | null;
 }
 
-const UI_STYLE_OPTIONS: Array<{ id: UIStyle; label: string }> = [
-  { id: "normal", label: "Normal / Old School" },
-  { id: "clean", label: "Clean (Borderless)" },
-  { id: "modern", label: "Modern" },
-  { id: "maximal", label: "Maximal" },
+const PROJECT_PRESET_OPTIONS = [
+  "Landing Page",
+  "Company Profile",
+  "Aplikasi Web / SaaS",
+  "Marketplace / E-Commerce",
+  "Dashboard Internal / Admin",
+  "Sistem ERP / Operasional",
+] as const;
+
+const OTHER_PROJECT_VALUE = "__other__";
+
+const KIND_OPTIONS: Array<{ value: RequestKind; label: string }> = [
+  { value: "feature", label: "Fitur Baru" },
+  { value: "improvement", label: "Peningkatan" },
+  { value: "integration", label: "Integrasi" },
+  { value: "bug", label: "Perbaikan Bug" },
+  { value: "question", label: "Konsultasi" },
 ];
 
-const RANDOM_HEX_BODIES = [
-  "2563eb",
-  "059669",
-  "d97706",
-  "e11d48",
-  "7c3aed",
-  "0891b2",
-  "4f46e5",
-  "0f766e",
-  "ea580c",
-  "c026d3",
-] as const;
+const UI_STYLE_OPTIONS: Array<{ id: UIStyle; label: string }> = [
+  { id: "normal", label: "Normal" },
+  { id: "clean", label: "Clean" },
+  { id: "modern", label: "Modern" },
+  { id: "maximal", label: "Maximal" },
+  { id: "glassmorphic", label: "Glassmorphic" },
+  { id: "clay", label: "Clay" },
+  { id: "custom", label: "Custom / Kustom" },
+];
 
 function buildHex(body: string): string {
   return String.fromCharCode(35) + body;
 }
+
+const PALETTE_PRESETS: Array<{
+  id: string;
+  label: string;
+  dominant: string;
+  secondary: string;
+  accent: string;
+}> = [
+  { id: "obsidian", label: "Obsidian", dominant: buildHex("121316"), secondary: buildHex("1b1d22"), accent: buildHex("f3f5f7") },
+  { id: "ocean", label: "Ocean", dominant: buildHex("0f172a"), secondary: buildHex("1e293b"), accent: buildHex("3b82f6") },
+  { id: "emerald", label: "Emerald", dominant: buildHex("06201a"), secondary: buildHex("0d2f27"), accent: buildHex("10b981") },
+  { id: "amber", label: "Warm", dominant: buildHex("1c150c"), secondary: buildHex("2b2114"), accent: buildHex("f59e0b") },
+  { id: "rose", label: "Rose", dominant: buildHex("1f1116"), secondary: buildHex("2e1820"), accent: buildHex("f43f5e") },
+  { id: "light-clean", label: "Terang", dominant: buildHex("f8fafc"), secondary: buildHex("ffffff"), accent: buildHex("2563eb") },
+];
 
 export function CreateRequestPageView({
   onSubmit,
@@ -56,286 +88,543 @@ export function CreateRequestPageView({
   isLoading,
   errorMessage,
 }: CreateRequestPageViewProps) {
-  const [title, setTitle] = React.useState("");
-  const [kind, setKind] = React.useState<RequestKind>("feature");
+  const [projectChoice, setProjectChoice] = React.useState<string>(PROJECT_PRESET_OPTIONS[0]);
+  const [customProjectTitle, setCustomProjectTitle] = React.useState("");
   const [priority, setPriority] = React.useState<RequestPriority>("normal");
   const [description, setDescription] = React.useState("");
-  const [uiStyle, setUiStyle] = React.useState<UIStyle>("normal");
-  const [colorTheme, setColorTheme] = React.useState<ColorTheme>("obsidian");
+
+  const [uiStyle, setUiStyle] = React.useState<UIStyle>("clean");
+  const [uiStyleNote, setUiStyleNote] = React.useState("");
+  const [dominantColor, setDominantColor] = React.useState<string>(PALETTE_PRESETS[0].dominant);
+  const [secondaryColor, setSecondaryColor] = React.useState<string>(PALETTE_PRESETS[0].secondary);
+  const [accentColor, setAccentColor] = React.useState<string>(PALETTE_PRESETS[0].accent);
+
+  const [roadmapItems, setRoadmapItems] = React.useState<RoadmapItem[]>([]);
+  const [isFeatureModalOpen, setIsFeatureModalOpen] = React.useState(false);
+  const [draftFeatureTitle, setDraftFeatureTitle] = React.useState("");
+  const [draftFeatureKind, setDraftFeatureKind] = React.useState<RequestKind>("feature");
+  const [draftFeatureDesc, setDraftFeatureDesc] = React.useState("");
+  const [draftFeatureErr, setDraftFeatureErr] = React.useState<string | null>(null);
+
   const [fieldErrors, setFieldErrors] = React.useState<{
     title?: string;
     description?: string;
+    ui_style_note?: string;
   }>({});
 
-  const titleRef = React.useRef<HTMLInputElement>(null);
+  const customTitleRef = React.useRef<HTMLInputElement>(null);
   const descriptionRef = React.useRef<HTMLTextAreaElement>(null);
-  const colorAnchorRef = React.useRef<HTMLDivElement>(null);
-  const colorInputRef = React.useRef<HTMLInputElement>(null);
 
-  React.useEffect(() => {
-    const inputEl = colorInputRef.current;
-    const anchorEl = colorAnchorRef.current;
-    if (!inputEl || !anchorEl) return;
+  const resolvedTitle =
+    projectChoice === OTHER_PROJECT_VALUE ? customProjectTitle.trim() : projectChoice;
 
-    if (colorTheme.length === 7 && colorTheme.charCodeAt(0) === 35) {
-      inputEl.value = colorTheme;
+  const handleRandomColors = () => {
+    const pick = PALETTE_PRESETS[Math.floor(Math.random() * PALETTE_PRESETS.length)];
+    const accentCandidates = [
+      buildHex("3b82f6"),
+      buildHex("10b981"),
+      buildHex("f59e0b"),
+      buildHex("f43f5e"),
+      buildHex("8b5cf6"),
+      buildHex("06b6d4"),
+      buildHex("ea580c"),
+    ];
+    const randomAccent = accentCandidates[Math.floor(Math.random() * accentCandidates.length)];
+    setDominantColor(pick.dominant);
+    setSecondaryColor(pick.secondary);
+    setAccentColor(randomAccent);
+  };
+
+  const handleAddFeature = () => {
+    const cleanTitle = draftFeatureTitle.trim();
+    if (cleanTitle.length < 2) {
+      setDraftFeatureErr("Nama fitur minimal 2 karakter.");
       return;
     }
+    setRoadmapItems((prev) => [
+      ...prev,
+      {
+        id: `draft-${Date.now()}-${prev.length + 1}`,
+        title: cleanTitle,
+        kind: draftFeatureKind,
+        description: draftFeatureDesc.trim(),
+        priority_order: prev.length + 1,
+        done: false,
+      },
+    ]);
+    setDraftFeatureTitle("");
+    setDraftFeatureKind("feature");
+    setDraftFeatureDesc("");
+    setDraftFeatureErr(null);
+    setIsFeatureModalOpen(false);
+  };
 
-    const computedAccent = getComputedStyle(anchorEl)
-      .getPropertyValue("--preview-accent")
-      .trim();
-    if (computedAccent.length === 7 && computedAccent.charCodeAt(0) === 35) {
-      inputEl.value = computedAccent;
-    }
-  }, [colorTheme]);
+  const handleMoveFeature = (index: number, delta: -1 | 1) => {
+    const nextIdx = index + delta;
+    if (nextIdx < 0 || nextIdx >= roadmapItems.length) return;
+    setRoadmapItems((prev) => {
+      const copy = [...prev];
+      const [moved] = copy.splice(index, 1);
+      copy.splice(nextIdx, 0, moved);
+      return copy.map((item, idx) => ({ ...item, priority_order: idx + 1 }));
+    });
+  };
 
-  const handleRandomColor = () => {
-    const pool = RANDOM_HEX_BODIES.map(buildHex).filter((hex) => hex !== colorTheme);
-    const chosen = pool[Math.floor(Math.random() * pool.length)] || buildHex(RANDOM_HEX_BODIES[0]);
-    setColorTheme(chosen);
+  const handleRemoveFeature = (index: number) => {
+    setRoadmapItems((prev) =>
+      prev
+        .filter((_, idx) => idx !== index)
+        .map((item, idx) => ({ ...item, priority_order: idx + 1 }))
+    );
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const nextErrors: { title?: string; description?: string } = {};
+    const errs: typeof fieldErrors = {};
 
-    if (title.trim().length < 3) {
-      nextErrors.title = "Judul minimal 3 karakter.";
-    } else if (title.trim().length > 120) {
-      nextErrors.title = "Judul maksimal 120 karakter.";
+    if (resolvedTitle.length < 3) {
+      errs.title = "Nama project minimal 3 karakter";
     }
-
     if (description.trim().length < 10) {
-      nextErrors.description = "Deskripsi minimal 10 karakter.";
+      errs.description = "Deskripsi project minimal 10 karakter";
     }
 
-    if (nextErrors.title || nextErrors.description) {
-      setFieldErrors(nextErrors);
-      if (nextErrors.title) {
-        titleRef.current?.focus();
-      } else {
+    if (Object.keys(errs).length > 0) {
+      setFieldErrors(errs);
+      if (errs.title && projectChoice === OTHER_PROJECT_VALUE) {
+        customTitleRef.current?.focus();
+      } else if (errs.description) {
         descriptionRef.current?.focus();
       }
       return;
     }
 
     setFieldErrors({});
-    try {
-      await onSubmit({
-        title: title.trim(),
-        kind,
-        priority,
-        description: description.trim(),
-        ui_style: uiStyle,
-        color_theme: colorTheme,
-      });
-    } catch {
-      // Pertahankan isi form jika gagal
-    }
+    const derivedKind = roadmapItems[0]?.kind ?? "feature";
+    await onSubmit({
+      title: resolvedTitle,
+      kind: derivedKind,
+      priority,
+      description: description.trim(),
+      ui_style: uiStyle,
+      ui_style_note: uiStyle === "custom" ? uiStyleNote.trim() : "",
+      color_theme: dominantColor,
+      secondary_color: secondaryColor,
+      accent_color: accentColor,
+      roadmap_items: roadmapItems,
+    });
   };
 
+  const baseSelectClass =
+    "flex h-10 w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-text focus:outline-none focus:ring-2 focus:ring-focus-ring cursor-pointer";
+
   return (
-    <div className="w-full space-y-5">
-      <div className="flex items-center gap-3">
-        <Link
-          href="/dashboard"
-          className="text-xs text-muted-foreground hover:text-foreground transition-colors cursor-pointer min-h-[44px] sm:min-h-0 inline-flex items-center"
-        >
-          &larr; Dashboard
-        </Link>
-        <span className="text-border">/</span>
-        <h1 className="text-lg font-semibold tracking-tight text-foreground">
-          Project Baru
-        </h1>
-      </div>
+    <form onSubmit={handleSubmit} className="max-w-7xl mx-auto space-y-5" noValidate>
+      {/* Studio Top Bar (No Sidebar Layout) */}
+      <header className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-border">
+        <div className="flex items-center gap-3">
+          <Link
+            href="/dashboard"
+            className="inline-flex items-center gap-1.5 text-sm font-medium text-text-muted hover:text-text cursor-pointer min-h-10 px-2 rounded-md"
+          >
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            <span>Dashboard</span>
+          </Link>
+          <span className="text-border" aria-hidden="true">/</span>
+          <div>
+            <h1 className="text-lg font-semibold text-text leading-tight">Project Baru</h1>
+            <p className="text-xs text-text-muted">Atur detail, fitur awal, gaya UI & 3 warna langsung.</p>
+          </div>
+        </div>
 
-      <form
-        onSubmit={handleSubmit}
-        noValidate
-        className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start"
-      >
-        <div className="lg:col-span-5 threads-container p-5 space-y-4">
-          {errorMessage && (
-            <div role="alert" className="p-3 rounded-lg bg-danger-subtle text-destructive text-xs">
-              {errorMessage}
-            </div>
-          )}
+        <div className="flex items-center gap-2">
+          <Button
+            type="button"
+            variant="outline"
+            onClick={onCancel}
+            disabled={isLoading}
+            className="cursor-pointer min-h-[44px]"
+          >
+            Batal
+          </Button>
+          <Button type="submit" disabled={isLoading} className="cursor-pointer min-h-[44px]">
+            {isLoading ? "Mengirim..." : "Kirim Project"}
+          </Button>
+        </div>
+      </header>
 
+      {errorMessage && (
+        <div className="p-3 text-sm rounded-md bg-danger/10 text-danger border border-danger/20">
+          {errorMessage}
+        </div>
+      )}
+
+      {/* Main 2-Column Studio */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Left Controls */}
+        <div className="lg:col-span-5 space-y-5">
           <FieldGroup className="space-y-4">
             <Field>
-              <FieldLabel htmlFor="new-req-title" required>
-                Nama Project
-              </FieldLabel>
-              <Input
-                ref={titleRef}
-                id="new-req-title"
-                placeholder="Mis. Marketplace atau Landing Page"
-                value={title}
-                onChange={(e) => {
-                  setTitle(e.target.value);
-                  if (fieldErrors.title) {
-                    setFieldErrors((prev) => ({ ...prev, title: undefined }));
-                  }
-                }}
-                aria-invalid={Boolean(fieldErrors.title)}
-                required
-              />
+              <FieldLabel htmlFor="project-preset">Nama Project</FieldLabel>
+              <select
+                id="project-preset"
+                value={projectChoice}
+                onChange={(e) => setProjectChoice(e.target.value)}
+                className={baseSelectClass}
+                disabled={isLoading}
+              >
+                {PROJECT_PRESET_OPTIONS.map((opt) => (
+                  <option key={opt} value={opt}>
+                    {opt}
+                  </option>
+                ))}
+                <option value={OTHER_PROJECT_VALUE}>Lainnya (Ketik sendiri)</option>
+              </select>
+              {projectChoice === OTHER_PROJECT_VALUE && (
+                <div className="mt-2">
+                  <Input
+                    ref={customTitleRef}
+                    id="req-title-custom"
+                    value={customProjectTitle}
+                    onChange={(e) => setCustomProjectTitle(e.target.value)}
+                    placeholder="Contoh: Portal Booking Klinik"
+                    disabled={isLoading}
+                    aria-label="Nama project kustom"
+                  />
+                </div>
+              )}
               {fieldErrors.title && <FieldError>{fieldErrors.title}</FieldError>}
             </Field>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-              <Field>
-                <FieldLabel htmlFor="new-req-kind">Kategori</FieldLabel>
-                <select
-                  id="new-req-kind"
-                  value={kind}
-                  onChange={(e) => setKind(e.target.value as RequestKind)}
-                  className="native-select w-full min-h-[44px] sm:min-h-9"
-                >
-                  <option value="feature">Fitur Baru</option>
-                  <option value="improvement">Peningkatan</option>
-                  <option value="integration">Integrasi API</option>
-                  <option value="bug">Perbaikan Bug</option>
-                  <option value="question">Konsultasi</option>
-                </select>
-              </Field>
-
-              <Field>
-                <FieldLabel htmlFor="new-req-priority">Prioritas</FieldLabel>
-                <select
-                  id="new-req-priority"
-                  value={priority}
-                  onChange={(e) => setPriority(e.target.value as RequestPriority)}
-                  className="native-select w-full min-h-[44px] sm:min-h-9"
-                >
-                  <option value="low">Rendah</option>
-                  <option value="normal">Normal</option>
-                  <option value="high">Tinggi</option>
-                  <option value="urgent">Mendesak</option>
-                </select>
-              </Field>
-            </div>
+            <Field>
+              <FieldLabel htmlFor="req-priority">Prioritas</FieldLabel>
+              <select
+                id="req-priority"
+                value={priority}
+                onChange={(e) => setPriority(e.target.value as RequestPriority)}
+                className={baseSelectClass}
+                disabled={isLoading}
+              >
+                <option value="normal">Normal</option>
+                <option value="high">Tinggi</option>
+                <option value="urgent">Mendesak</option>
+                <option value="low">Rendah</option>
+              </select>
+            </Field>
 
             <Field>
-              <FieldLabel htmlFor="new-req-description" required>
-                Deskripsi
-              </FieldLabel>
+              <FieldLabel htmlFor="req-desc">Deskripsi Project</FieldLabel>
               <textarea
                 ref={descriptionRef}
-                id="new-req-description"
-                rows={4}
-                placeholder="Alur utama dan daftar fitur inti..."
+                id="req-desc"
+                rows={3}
                 value={description}
-                onChange={(e) => {
-                  setDescription(e.target.value);
-                  if (fieldErrors.description) {
-                    setFieldErrors((prev) => ({ ...prev, description: undefined }));
-                  }
-                }}
-                aria-invalid={Boolean(fieldErrors.description)}
-                className="flex w-full rounded-xl bg-secondary p-3 text-xs text-foreground placeholder:text-muted-foreground border border-border focus:outline-none transition-colors resize-y"
-                required
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Ringkas tujuan project, target pengguna, dan alur utamanya..."
+                disabled={isLoading}
+                className="flex w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-text focus:outline-none focus:ring-2 focus:ring-focus-ring resize-y"
               />
               {fieldErrors.description && <FieldError>{fieldErrors.description}</FieldError>}
             </Field>
-
-            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
-              <div className="sm:col-span-8">
-                <Field>
-                  <FieldLabel htmlFor="new-req-style">Gaya UI</FieldLabel>
-                  <select
-                    id="new-req-style"
-                    value={uiStyle}
-                    onChange={(e) => setUiStyle(e.target.value as UIStyle)}
-                    className="native-select w-full min-h-[44px] sm:min-h-9"
-                  >
-                    {UI_STYLE_OPTIONS.map((opt) => (
-                      <option key={opt.id} value={opt.id}>
-                        {opt.label}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-              </div>
-
-              <div className="sm:col-span-4">
-                <Field>
-                  <FieldLabel htmlFor="new-req-color-picker">Warna</FieldLabel>
-                  <div
-                    ref={colorAnchorRef}
-                    data-preview-color={colorTheme}
-                    className="flex items-center gap-2"
-                  >
-                    <button
-                      type="button"
-                      onClick={handleRandomColor}
-                      title="Warna acak"
-                      aria-label="Warna acak"
-                      className="min-h-[44px] min-w-11 sm:h-9 sm:w-9 sm:min-h-0 sm:min-w-0 rounded-full border border-border bg-secondary hover:bg-surface-raised text-foreground flex items-center justify-center transition-colors cursor-pointer shrink-0"
-                    >
-                      <Shuffle className="h-4 w-4" aria-hidden="true" />
-                    </button>
-
-                    <div
-                      title="Pilih warna custom"
-                      className="relative min-h-[44px] min-w-11 sm:h-9 sm:w-9 sm:min-h-0 sm:min-w-0 rounded-full border border-border preview-swatch flex items-center justify-center overflow-hidden shrink-0 cursor-pointer"
-                    >
-                      <input
-                        ref={colorInputRef}
-                        id="new-req-color-picker"
-                        type="color"
-                        aria-label="Pilih warna custom"
-                        onInput={(e) => setColorTheme((e.target as HTMLInputElement).value)}
-                        onChange={(e) => setColorTheme(e.target.value)}
-                        className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
-                      />
-                      <span className="h-6 w-6 rounded-full bg-background/80 text-foreground flex items-center justify-center pointer-events-none">
-                        <Palette className="h-3.5 w-3.5" aria-hidden="true" />
-                      </span>
-                    </div>
-                  </div>
-                </Field>
-              </div>
-            </div>
           </FieldGroup>
 
-          <div className="pt-2 border-t border-border/60 flex items-center justify-end gap-2">
+          {/* Initial Request & Milestone Builder */}
+          <div className="rounded-lg border border-border bg-surface p-4 space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-semibold text-text">
+                Request & Milestone Awal ({roadmapItems.length})
+              </span>
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                onClick={() => {
+                  setDraftFeatureErr(null);
+                  setIsFeatureModalOpen(true);
+                }}
+                disabled={isLoading}
+                className="cursor-pointer min-h-9"
+              >
+                <Plus className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
+                <span>Tambah Fitur</span>
+              </Button>
+            </div>
+
+            {roadmapItems.length === 0 ? (
+              <p className="text-xs text-text-muted">
+                Belum ada fitur awal ditambahkan (opsional).
+              </p>
+            ) : (
+              <ol className="space-y-1.5 pt-1">
+                {roadmapItems.map((item, idx) => (
+                  <li
+                    key={item.id}
+                    className="flex items-start justify-between gap-2 rounded-md border border-border bg-surface-raised px-3 py-2 text-xs"
+                  >
+                    <div className="min-w-0 space-y-0.5">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="font-medium text-text">
+                          {idx + 1}. {item.title}
+                        </span>
+                        <span className="text-xs px-1.5 py-0.5 rounded bg-surface border border-border text-text-muted">
+                          {KIND_OPTIONS.find((k) => k.value === item.kind)?.label ?? "Fitur Baru"}
+                        </span>
+                      </div>
+                      {item.description ? (
+                        <p className="text-xs text-text-muted">{item.description}</p>
+                      ) : null}
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleMoveFeature(idx, -1)}
+                        disabled={idx === 0}
+                        aria-label={`Naikkan ${item.title}`}
+                        className="p-1 text-text-muted hover:text-text disabled:opacity-30 cursor-pointer"
+                      >
+                        <ArrowUp className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleMoveFeature(idx, 1)}
+                        disabled={idx === roadmapItems.length - 1}
+                        aria-label={`Turunkan ${item.title}`}
+                        className="p-1 text-text-muted hover:text-text disabled:opacity-30 cursor-pointer"
+                      >
+                        <ArrowDown className="h-3.5 w-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveFeature(idx)}
+                        aria-label={`Hapus ${item.title}`}
+                        className="p-1 text-text-muted hover:text-danger cursor-pointer"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  </li>
+                ))}
+              </ol>
+            )}
+          </div>
+
+          {/* UI Style & 3-Color Palette */}
+          <div className="rounded-lg border border-border bg-surface p-4 space-y-4">
+            <div className="space-y-2">
+              <span className="text-xs font-semibold text-text">Gaya UI</span>
+              <div className="flex flex-wrap gap-1.5" role="group" aria-label="Pilih gaya UI">
+                {UI_STYLE_OPTIONS.map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setUiStyle(opt.id)}
+                    aria-pressed={uiStyle === opt.id}
+                    className={`px-3 py-1.5 rounded-md text-xs font-medium border cursor-pointer transition-colors min-h-9 ${
+                      uiStyle === opt.id
+                        ? "border-primary bg-primary/10 text-text"
+                        : "border-border bg-surface text-text-muted hover:text-text"
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+              {uiStyle === "custom" && (
+                <div className="pt-1">
+                  <Input
+                    id="ui-style-note"
+                    value={uiStyleNote}
+                    onChange={(e) => setUiStyleNote(e.target.value)}
+                    placeholder="Jelaskan gaya UI pilihan Anda (mis. editorial bersih, retro terminal, dll)"
+                    disabled={isLoading}
+                    aria-label="Catatan gaya UI kustom"
+                  />
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-2.5 pt-2 border-t border-border">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold text-text flex items-center gap-1.5">
+                  <Palette className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                  <span>Palet 3 Warna</span>
+                </span>
+                <button
+                  type="button"
+                  onClick={handleRandomColors}
+                  className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline cursor-pointer"
+                >
+                  <Shuffle className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Acak Palet</span>
+                </button>
+              </div>
+
+              <div className="grid grid-cols-3 gap-2">
+                <label className="flex flex-col gap-1 text-xs text-text-muted cursor-pointer">
+                  <span>Dominan</span>
+                  <div className="flex items-center gap-2 rounded-md border border-border bg-surface-raised px-2 py-1.5">
+                    <input
+                      type="color"
+                      value={dominantColor}
+                      onChange={(e) => setDominantColor(e.target.value)}
+                      className="h-6 w-6 shrink-0 cursor-pointer border-0 bg-transparent p-0 preview-color-swatch"
+                      aria-label="Warna Dominan"
+                    />
+                    <span className="text-xs font-mono text-text truncate">{dominantColor}</span>
+                  </div>
+                </label>
+
+                <label className="flex flex-col gap-1 text-xs text-text-muted cursor-pointer">
+                  <span>Sekunder</span>
+                  <div className="flex items-center gap-2 rounded-md border border-border bg-surface-raised px-2 py-1.5">
+                    <input
+                      type="color"
+                      value={secondaryColor}
+                      onChange={(e) => setSecondaryColor(e.target.value)}
+                      className="h-6 w-6 shrink-0 cursor-pointer border-0 bg-transparent p-0 preview-color-swatch"
+                      aria-label="Warna Sekunder"
+                    />
+                    <span className="text-xs font-mono text-text truncate">{secondaryColor}</span>
+                  </div>
+                </label>
+
+                <label className="flex flex-col gap-1 text-xs text-text-muted cursor-pointer">
+                  <span>Aksen</span>
+                  <div className="flex items-center gap-2 rounded-md border border-border bg-surface-raised px-2 py-1.5">
+                    <input
+                      type="color"
+                      value={accentColor}
+                      onChange={(e) => setAccentColor(e.target.value)}
+                      className="h-6 w-6 shrink-0 cursor-pointer border-0 bg-transparent p-0 preview-color-swatch"
+                      aria-label="Warna Aksen"
+                    />
+                    <span className="text-xs font-mono text-text truncate">{accentColor}</span>
+                  </div>
+                </label>
+              </div>
+
+              <div className="flex flex-wrap gap-1.5 pt-1">
+                {PALETTE_PRESETS.map((preset) => (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => {
+                      setDominantColor(preset.dominant);
+                      setSecondaryColor(preset.secondary);
+                      setAccentColor(preset.accent);
+                    }}
+                    className="px-2 py-1 rounded border border-border bg-surface-raised text-xs text-text-muted hover:text-text cursor-pointer"
+                  >
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Right Large Interactive Studio Preview */}
+        <div className="lg:col-span-7 lg:sticky lg:top-6 space-y-2">
+          <div className="flex items-center justify-between text-xs text-text-muted px-1">
+            <span>Pratinjau Interaktif Langsung</span>
+            <span>Klik komponen preview untuk menguji alur</span>
+          </div>
+          <UIStylePreview
+            uiStyle={uiStyle}
+            uiStyleNote={uiStyleNote}
+            colorTheme={dominantColor}
+            secondaryColor={secondaryColor}
+            accentColor={accentColor}
+            title={resolvedTitle}
+            kind={roadmapItems[0]?.kind ?? "feature"}
+            roadmapItems={roadmapItems}
+          />
+        </div>
+      </div>
+
+      <Modal
+        isOpen={isFeatureModalOpen}
+        onClose={() => setIsFeatureModalOpen(false)}
+        title="Tambah Fitur Baru"
+      >
+        <div className="space-y-3">
+          {draftFeatureErr && (
+            <p role="alert" className="text-xs text-destructive">
+              {draftFeatureErr}
+            </p>
+          )}
+          <div className="space-y-1">
+            <label htmlFor="studio-feature-title" className="block text-xs font-medium text-text">
+              Nama Fitur
+            </label>
+            <Input
+              id="studio-feature-title"
+              autoFocus
+              value={draftFeatureTitle}
+              onChange={(e) => {
+                setDraftFeatureTitle(e.target.value);
+                if (draftFeatureErr) setDraftFeatureErr(null);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  handleAddFeature();
+                }
+              }}
+              placeholder="Contoh: Integrasi Kalender Dokter"
+              aria-label="Nama fitur awal"
+            />
+          </div>
+
+          <div className="space-y-1">
+            <label htmlFor="studio-feature-kind" className="block text-xs font-medium text-text">
+              Kategori
+            </label>
+            <select
+              id="studio-feature-kind"
+              value={draftFeatureKind}
+              onChange={(e) => setDraftFeatureKind(e.target.value as RequestKind)}
+              className={baseSelectClass}
+              aria-label="Kategori fitur awal"
+            >
+              {KIND_OPTIONS.map((k) => (
+                <option key={k.value} value={k.value}>
+                  {k.label}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="space-y-1">
+            <label htmlFor="studio-feature-desc" className="block text-xs font-medium text-text">
+              Deskripsi Singkat (opsional)
+            </label>
+            <textarea
+              id="studio-feature-desc"
+              rows={2}
+              value={draftFeatureDesc}
+              onChange={(e) => setDraftFeatureDesc(e.target.value)}
+              placeholder="Catatan ruang lingkup atau detail yang diinginkan..."
+              aria-label="Deskripsi fitur awal"
+              className="flex w-full rounded-md border border-border bg-surface px-3 py-2 text-xs text-text focus:outline-none focus:ring-2 focus:ring-focus-ring resize-y"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2 pt-1">
             <Button
               type="button"
-              variant="secondary"
+              variant="outline"
               size="sm"
-              onClick={onCancel}
-              className="min-h-[44px] sm:min-h-9"
+              onClick={() => setIsFeatureModalOpen(false)}
             >
               Batal
             </Button>
-            <Button
-              type="submit"
-              variant="default"
-              size="sm"
-              isLoading={isLoading}
-              className="min-h-[44px] sm:min-h-9"
-            >
-              Kirim
+            <Button type="button" size="sm" onClick={handleAddFeature}>
+              Simpan Fitur
             </Button>
           </div>
         </div>
-
-        <div className="lg:col-span-7 lg:sticky lg:top-6 space-y-2.5">
-          <div className="flex items-center justify-between text-xs px-1">
-            <span className="font-medium text-foreground">Pratinjau Antarmuka</span>
-            <span className="text-muted-foreground">Sidebar + Dashboard</span>
-          </div>
-
-          <UIStylePreview
-            uiStyle={uiStyle}
-            colorTheme={colorTheme}
-            title={title}
-            kind={kind}
-          />
-        </div>
-      </form>
-    </div>
+      </Modal>
+    </form>
   );
 }

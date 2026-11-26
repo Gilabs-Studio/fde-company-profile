@@ -26,17 +26,21 @@ const (
 
 // Permission identifiers
 const (
-	PermOrgRead         = "org:read"
-	PermOrgUpdate       = "org:update"
-	PermTeamRead        = "team:read"
-	PermTeamInvite      = "team:invite"
-	PermTeamManage      = "team:manage"
-	PermStaffAccess     = "staff:access"
-	PermStaffOrgsManage = "staff:orgs:manage"
-	PermStaffAuditRead  = "staff:audit:read"
-	PermBacklogCreate   = "backlog:create"
-	PermBacklogReview   = "backlog:review"
-	PermBillingManage   = "billing:manage"
+	PermOrgRead           = "org:read"
+	PermOrgUpdate         = "org:update"
+	PermTeamRead          = "team:read"
+	PermTeamInvite        = "team:invite"
+	PermTeamManage        = "team:manage"
+	PermStaffAccess       = "staff:access"
+	PermStaffOrgsManage   = "staff:orgs:manage"
+	PermStaffAuditRead    = "staff:audit:read"
+	PermBacklogRead       = "backlog:read"
+	PermBacklogCreate     = "backlog:create"
+	PermBacklogPrioritize = "backlog:prioritize"
+	PermBacklogReview     = "backlog:review"
+	PermBacklogApprove    = "backlog:approve"
+	PermBacklogSchedule   = "backlog:schedule"
+	PermBillingManage     = "billing:manage"
 )
 
 // PermissionsForRole returns the list of permissions granted to a given staff role and client role.
@@ -53,15 +57,18 @@ func PermissionsForRole(staffRole string, clientRole string) []string {
 		permsMap[PermTeamRead] = true
 		permsMap[PermTeamInvite] = true
 		permsMap[PermTeamManage] = true
-		permsMap[PermBacklogCreate] = true
-		permsMap[PermBacklogReview] = true
+		permsMap[PermBacklogRead] = true
+		permsMap[PermBacklogApprove] = true
+		permsMap[PermBacklogSchedule] = true
 		permsMap[PermBillingManage] = true
 	case StaffRoleEngineer:
 		permsMap[PermStaffAccess] = true
 		permsMap[PermStaffAuditRead] = true
 		permsMap[PermOrgRead] = true
 		permsMap[PermTeamRead] = true
-		permsMap[PermBacklogCreate] = true
+		permsMap[PermBacklogRead] = true
+		permsMap[PermBacklogApprove] = true
+		permsMap[PermBacklogSchedule] = true
 	}
 
 	switch clientRole {
@@ -71,13 +78,17 @@ func PermissionsForRole(staffRole string, clientRole string) []string {
 		permsMap[PermTeamRead] = true
 		permsMap[PermTeamInvite] = true
 		permsMap[PermTeamManage] = true
+		permsMap[PermBacklogRead] = true
 		permsMap[PermBacklogCreate] = true
+		permsMap[PermBacklogPrioritize] = true
 		permsMap[PermBacklogReview] = true
 		permsMap[PermBillingManage] = true
 	case RoleClientMember:
 		permsMap[PermOrgRead] = true
 		permsMap[PermTeamRead] = true
+		permsMap[PermBacklogRead] = true
 		permsMap[PermBacklogCreate] = true
+		permsMap[PermBacklogPrioritize] = true
 		permsMap[PermBacklogReview] = true
 	}
 

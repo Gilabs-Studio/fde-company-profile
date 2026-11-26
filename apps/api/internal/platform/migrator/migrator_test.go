@@ -75,3 +75,44 @@ func TestMigrationIdempotencyAndErrorRejection(t *testing.T) {
 		t.Logf("broken migration error message: %v", err)
 	}
 }
+
+func TestResetAllTablesInSchema(t *testing.T) {
+	dbURL := os.Getenv("DATABASE_URL")
+	if dbURL == "" {
+		dbURL = "postgres://postgres:postgres@localhost:5434/gilabs_dev?sslmode=disable"
+	}
+
+	_, sqlDB, err := db.Connect(dbURL, db.DefaultOptions())
+	if err != nil {
+		t.Skipf("skipping reset test, postgres unreachable: %v", err)
+		return
+	}
+	defer sqlDB.Close()
+
+	schema := "migrator_reset_test"
+	if _, err := sqlDB.Exec(`DROP SCHEMA IF EXISTS ` + schema + ` CASCADE`); err != nil {
+		t.Fatalf("drop schema prep failed: %v", err)
+	}
+	if _, err := sqlDB.Exec(`CREATE SCHEMA ` + schema); err != nil {
+		t.Fatalf("create test schema failed: %v", err)
+	}
+	defer func() {
+		_, _ = sqlDB.Exec(`DROP SCHEMA IF EXISTS ` + schema + ` CASCADE`)
+	}()
+
+	if _, err := sqlDB.Exec(`CREATE TABLE ` + schema + `.sample_items (id TEXT PRIMARY KEY)`); err != nil {
+		t.Fatalf("create sample table failed: %v", err)
+	}
+
+	if err := migrator.ResetAllTablesInSchema(sqlDB, schema); err != nil {
+		t.Fatalf("ResetAllTablesInSchema failed: %v", err)
+	}
+
+	var count int
+	if err := sqlDB.QueryRow(`SELECT COUNT(*) FROM pg_tables WHERE schemaname = $1`, schema).Scan(&count); err != nil {
+		t.Fatalf("count remaining tables failed: %v", err)
+	}
+	if count != 0 {
+		t.Fatalf("expected 0 remaining tables in %s after reset, got %d", schema, count)
+	}
+}

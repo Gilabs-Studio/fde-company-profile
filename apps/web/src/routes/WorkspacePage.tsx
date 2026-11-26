@@ -100,7 +100,12 @@ function WorkspacePageContent() {
           kind: r.kind || "feature",
           priority: r.priority || "normal",
           ui_style: r.ui_style,
+          ui_style_note: r.ui_style_note,
           color_theme: r.color_theme,
+          secondary_color: r.secondary_color,
+          accent_color: r.accent_color,
+          target_start_date: r.target_start_date,
+          target_end_date: r.target_end_date,
           estimated_duration: r.estimated_duration,
           developer_note: r.developer_note,
           confirmed_at: r.confirmed_at,
@@ -205,8 +210,23 @@ function WorkspacePageContent() {
     });
   };
 
-  const handleAddRoadmapItem = async (requestId: string, title: string) => {
-    await addRoadmapItem({ id: requestId, title });
+  const handleAddRoadmapItem = async (
+    requestId: string,
+    payload:
+      | string
+      | {
+          title: string;
+          description?: string;
+          kind?: string;
+          start_date?: string;
+          end_date?: string;
+        }
+  ) => {
+    if (typeof payload === "string") {
+      await addRoadmapItem({ id: requestId, title: payload });
+    } else {
+      await addRoadmapItem({ id: requestId, ...payload });
+    }
   };
 
   const handleConfirmEstimate = async (
@@ -258,8 +278,8 @@ function WorkspacePageContent() {
           router.push("/dashboard");
         }
       }}
-      onReorderProjects={(ids) => void reorderRequests(ids)}
-      onCreateProject={handleCreateRequest}
+      onReorderProjects={isStaff ? undefined : (ids) => void reorderRequests(ids)}
+      onCreateProject={isStaff ? undefined : handleCreateRequest}
     >
       <WorkspaceView
         isStaff={isStaff}

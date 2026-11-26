@@ -1,5 +1,5 @@
 import * as React from "react";
-import { ChevronDown, GripVertical } from "lucide-react";
+import { ChevronDown } from "lucide-react";
 import { Link } from "@/i18n/routing";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -83,12 +83,9 @@ function ExpandablePendingRequestRow({
 }: ExpandablePendingRequestRowProps) {
   const { request, clientName, planName, daysRemaining } = entry;
   const [isExpanded, setIsExpanded] = React.useState(false);
-  const [newMilestoneTitle, setNewMilestoneTitle] = React.useState("");
-  const [milestoneError, setMilestoneError] = React.useState<string | null>(null);
   const [draftRoadmap, setDraftRoadmap] = React.useState<RoadmapItem[]>(
     () => normalizeItems(request.roadmap_items || [])
   );
-  const [draggingIdx, setDraggingIdx] = React.useState<number | null>(null);
   const [startDate, setStartDate] = React.useState(
     () => request.target_start_date || todayISO()
   );
@@ -117,41 +114,6 @@ function ExpandablePendingRequestRow({
   ]);
 
   const doneCount = draftRoadmap.filter((item) => item.done).length;
-
-  const handleAddMilestone = () => {
-    const trimmed = newMilestoneTitle.trim();
-    if (trimmed.length < 2) {
-      setMilestoneError("Minimal 2 karakter.");
-      return;
-    }
-    setMilestoneError(null);
-    setDraftRoadmap((prev) =>
-      normalizeItems([
-        ...prev,
-        {
-          id: "",
-          title: trimmed,
-          priority_order: prev.length + 1,
-          done: false,
-        },
-      ])
-    );
-    setNewMilestoneTitle("");
-  };
-
-  const handleMoveMilestone = (fromIdx: number, toIdx: number) => {
-    if (toIdx < 0 || toIdx >= draftRoadmap.length || fromIdx === toIdx) return;
-    setDraftRoadmap((prev) => {
-      const next = [...prev];
-      const [moved] = next.splice(fromIdx, 1);
-      next.splice(toIdx, 0, moved);
-      return normalizeItems(next);
-    });
-  };
-
-  const handleRemoveMilestone = (idx: number) => {
-    setDraftRoadmap((prev) => normalizeItems(prev.filter((_, i) => i !== idx)));
-  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -233,101 +195,82 @@ function ExpandablePendingRequestRow({
               Request &amp; Milestone ({doneCount}/{draftRoadmap.length})
             </div>
 
-            <div className="flex items-center gap-2">
-              <label htmlFor={`milestone-add-${request.id}`} className="sr-only">
-                Tambah fitur di project {request.title}
-              </label>
-              <Input
-                id={`milestone-add-${request.id}`}
-                placeholder="Tambah fitur di project ini..."
-                value={newMilestoneTitle}
-                onChange={(e) => {
-                  setNewMilestoneTitle(e.target.value);
-                  if (milestoneError) setMilestoneError(null);
-                }}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter") {
-                    e.preventDefault();
-                    handleAddMilestone();
-                  }
-                }}
-              />
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={handleAddMilestone}
-                className="min-h-[44px] sm:min-h-9 shrink-0"
-              >
-                Tambah
-              </Button>
-            </div>
-
-            {milestoneError && (
-              <p role="alert" className="text-xs text-destructive">
-                {milestoneError}
-              </p>
-            )}
-
             {draftRoadmap.length === 0 ? (
               <div className="p-3.5 rounded-xl border border-dashed border-border text-xs text-muted-foreground text-center">
                 Belum ada request fitur di project ini.
               </div>
             ) : (
               <ol className="space-y-1.5">
-                {draftRoadmap.map((item, idx) => (
+                {draftRoadmap.map((item, idx) => {
+                  const hasSchedule = Boolean(item.start_date && item.end_date);
+                  const scheduleLabel = item.done
+                    ? "Selesai"
+                    : hasSchedule
+                    ? `Terjadwal ${item.start_date!.slice(5)}–${item.end_date!.slice(5)}`
+                    : "Belum Dijadwalkan";
+                  return (
                   <li
                     key={item.id || `${item.title}-${idx}`}
-                    draggable
-                    onDragStart={() => setDraggingIdx(idx)}
-                    onDragOver={(e) => e.preventDefault()}
-                    onDrop={(e) => {
-                      e.preventDefault();
-                      if (draggingIdx !== null) {
-                        handleMoveMilestone(draggingIdx, idx);
-                      }
-                      setDraggingIdx(null);
-                    }}
-                    onDragEnd={() => setDraggingIdx(null)}
-                    className="p-2.5 rounded-xl border border-border/60 bg-background flex items-center justify-between gap-2 text-xs"
+                    className="p-2.5 rounded-xl border border-border/60 bg-surface space-y-2 text-xs"
                   >
-                    <div className="flex items-center gap-2 min-w-0">
-                      <GripVertical
-                        className="h-3.5 w-3.5 text-muted-foreground/60 cursor-grab shrink-0"
-                        aria-hidden="true"
-                      />
-                      <span className="font-medium text-foreground truncate">
-                        {idx + 1}. {item.title}
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <span className="font-medium text-foreground truncate">
+                          {idx + 1}. {item.title}
+                        </span>
+                        {item.kind && (
+                          <span className="px-1.5 py-0.5 rounded bg-surface-raised border border-border text-xs text-muted-foreground shrink-0">
+                            {item.kind}
+                          </span>
+                        )}
+                      </div>
+
+                      <span
+                        className={cn(
+                          "px-2 py-0.5 rounded-full text-xs font-medium shrink-0",
+                          item.done
+                            ? "bg-success-subtle text-success"
+                            : hasSchedule
+                            ? "bg-info-subtle text-info"
+                            : "bg-warning-subtle text-warning"
+                        )}
+                      >
+                        {scheduleLabel}
                       </span>
                     </div>
 
-                    <div className="flex items-center gap-1 shrink-0">
-                      <button
-                        type="button"
-                        disabled={idx === 0}
-                        onClick={() => handleMoveMilestone(idx, idx - 1)}
-                        className="px-2 py-0.5 rounded border border-border text-xs text-muted-foreground hover:text-foreground disabled:opacity-40 cursor-pointer"
-                      >
-                        Naik
-                      </button>
-                      <button
-                        type="button"
-                        disabled={idx === draftRoadmap.length - 1}
-                        onClick={() => handleMoveMilestone(idx, idx + 1)}
-                        className="px-2 py-0.5 rounded border border-border text-xs text-muted-foreground hover:text-foreground disabled:opacity-40 cursor-pointer"
-                      >
-                        Turun
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveMilestone(idx)}
-                        className="px-2 py-0.5 rounded border border-border text-xs text-destructive hover:bg-danger-subtle cursor-pointer"
-                      >
-                        Hapus
-                      </button>
+                    {item.description && (
+                      <p className="text-xs text-muted-foreground">{item.description}</p>
+                    )}
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                      <Input
+                        aria-label={`Mulai fitur ${item.title}`}
+                        type="date"
+                        value={item.start_date || ""}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setDraftRoadmap((prev) =>
+                            prev.map((m, i) => (i === idx ? { ...m, start_date: val } : m))
+                          );
+                        }}
+                      />
+                      <Input
+                        aria-label={`Selesai fitur ${item.title}`}
+                        type="date"
+                        value={item.end_date || ""}
+                        min={item.start_date || undefined}
+                        onChange={(e) => {
+                          const val = e.target.value;
+                          setDraftRoadmap((prev) =>
+                            prev.map((m, i) => (i === idx ? { ...m, end_date: val } : m))
+                          );
+                        }}
+                      />
                     </div>
                   </li>
-                ))}
+                  );
+                })}
               </ol>
             )}
           </div>

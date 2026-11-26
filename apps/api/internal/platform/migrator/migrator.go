@@ -4,10 +4,47 @@ import (
 	"database/sql"
 	"embed"
 	"fmt"
+	"strings"
 
 	"github.com/pressly/goose/v3"
 	"gilabs.id/portal/api/internal/platform/module"
 )
+
+// ResetAllTables drops all tables inside the public schema so migrations and seeds start fresh.
+func ResetAllTables(sqlDB *sql.DB) error {
+	return ResetAllTablesInSchema(sqlDB, "public")
+}
+
+// ResetAllTablesInSchema drops all tables inside the given PostgreSQL schema.
+func ResetAllTablesInSchema(sqlDB *sql.DB, schema string) error {
+	rows, err := sqlDB.Query(`SELECT tablename FROM pg_tables WHERE schemaname = $1`, schema)
+	if err != nil {
+		return fmt.Errorf("listing tables in schema %s: %w", schema, err)
+	}
+	defer rows.Close()
+
+	var tables []string
+	for rows.Next() {
+		var name string
+		if err := rows.Scan(&name); err != nil {
+			return fmt.Errorf("scanning table name: %w", err)
+		}
+		tables = append(tables, name)
+	}
+	if err := rows.Err(); err != nil {
+		return fmt.Errorf("iterating tables in schema %s: %w", schema, err)
+	}
+
+	quotedSchema := strings.ReplaceAll(schema, `"`, `""`)
+	for _, table := range tables {
+		quoted := strings.ReplaceAll(table, `"`, `""`)
+		stmt := fmt.Sprintf(`DROP TABLE IF EXISTS "%s"."%s" CASCADE`, quotedSchema, quoted)
+		if _, err := sqlDB.Exec(stmt); err != nil {
+			return fmt.Errorf("dropping table %s.%s: %w", schema, table, err)
+		}
+	}
+	return nil
+}
 
 // RunAll executes embedded goose migrations for all provided modules in order.
 // Each module has its own independent version table: goose_<module_id>.

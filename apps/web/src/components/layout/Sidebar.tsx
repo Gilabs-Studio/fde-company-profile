@@ -167,7 +167,7 @@ export function Sidebar({
               className="brand-logo h-6 w-auto max-w-full object-contain"
             />
           </Link>
-          {!hideProjects && (
+          {!hideProjects && !isStaff && (
             <button
               type="button"
               onClick={() => {
@@ -250,7 +250,7 @@ export function Sidebar({
                   const isDragTarget = dragOverId === proj.id && draggingId !== proj.id;
                   const isDone = proj.status === "done";
                   const isActiveWork = proj.status === "active" || proj.status === "in_review";
-                  const canDragItem = Boolean(onReorderProjects) && (isStaff || proj.status !== "active");
+                  const canDragItem = !isStaff && Boolean(onReorderProjects) && proj.status !== "active";
 
                   return (
                     <li

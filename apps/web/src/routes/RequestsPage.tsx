@@ -12,11 +12,8 @@ import {
   useCreateRequest,
   useComments,
   type BillingRequirementReason,
-  type ColorTheme,
+  type CreateRequestPageSubmitValues,
   type RequestItem,
-  type RequestKind,
-  type RequestPriority,
-  type UIStyle,
 } from "@/features/requests";
 import { useSession } from "@/app/session";
 import { AppShell } from "@/components/layout/AppShell";
@@ -155,14 +152,27 @@ export function CreateRequestPage() {
     ? "paused"
     : "cancelled";
 
-  const handleCreate = async (values: {
-    title: string;
-    kind: RequestKind;
-    priority: RequestPriority;
-    description: string;
-    ui_style: UIStyle;
-    color_theme: ColorTheme;
-  }) => {
+  if (isStaff) {
+    return (
+      <main className="min-h-dvh bg-surface text-text flex items-center justify-center p-6">
+        <div className="max-w-md w-full rounded-xl border border-border bg-surface-raised p-6 text-center space-y-3">
+          <h1 className="text-base font-semibold text-text">Akses Pembuatan Project Khusus Klien</h1>
+          <p className="text-xs text-text-muted">
+            Staf developer berfokus pada approval request, pembaruan progres, dan penjadwalan fitur.
+          </p>
+          <button
+            type="button"
+            onClick={() => router.push("/dashboard")}
+            className="px-4 py-2 rounded-lg bg-primary text-primary-foreground text-xs font-medium cursor-pointer"
+          >
+            Kembali ke Dashboard
+          </button>
+        </div>
+      </main>
+    );
+  }
+
+  const handleCreate = async (values: CreateRequestPageSubmitValues) => {
     let active = hasActiveBilling;
     if (!active) {
       const fresh = await refetchSub();
@@ -180,7 +190,20 @@ export function CreateRequestPage() {
       description: values.description,
       acceptance_criteria: values.description || "-",
       ui_style: values.ui_style,
+      ui_style_note: values.ui_style_note,
       color_theme: values.color_theme,
+      secondary_color: values.secondary_color,
+      accent_color: values.accent_color,
+      roadmap_items: values.roadmap_items.map((item, idx) => ({
+        id: item.id || "",
+        title: item.title,
+        description: item.description ?? "",
+        kind: item.kind ?? "feature",
+        priority_order: item.priority_order || idx + 1,
+        done: Boolean(item.done),
+        start_date: item.start_date,
+        end_date: item.end_date,
+      })),
     });
 
     setActiveChannel(`req:${created.id}`);
@@ -188,7 +211,7 @@ export function CreateRequestPage() {
   };
 
   return (
-    <AppShell>
+    <main className="min-h-dvh bg-surface text-text py-6 px-4 sm:px-6 lg:px-8">
       <CreateRequestPageView
         onSubmit={handleCreate}
         onCancel={() => router.push("/dashboard")}
@@ -205,6 +228,6 @@ export function CreateRequestPage() {
           router.push(billingReason === "pending" ? "/billing?view=history" : "/billing");
         }}
       />
-    </AppShell>
+    </main>
   );
 }

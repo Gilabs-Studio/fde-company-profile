@@ -16,7 +16,14 @@ export type RequestKind =
 
 export type RequestPriority = 'low' | 'normal' | 'high' | 'urgent';
 
-export type UIStyle = 'clean' | 'modern' | 'maximal' | 'normal';
+export type UIStyle =
+  | 'clean'
+  | 'modern'
+  | 'maximal'
+  | 'normal'
+  | 'glassmorphic'
+  | 'clay'
+  | 'custom';
 
 export type ColorThemePreset =
   | 'obsidian'
@@ -31,6 +38,8 @@ export type ColorTheme = ColorThemePreset | (string & {});
 export interface RoadmapItem {
   id: string;
   title: string;
+  description?: string;
+  kind?: RequestKind;
   priority_order: number;
   done: boolean;
   start_date?: string;
@@ -49,7 +58,10 @@ export interface RequestItem {
   kind: RequestKind;
   priority: RequestPriority;
   ui_style?: UIStyle;
+  ui_style_note?: string;
   color_theme?: ColorTheme;
+  secondary_color?: ColorTheme;
+  accent_color?: ColorTheme;
   estimated_duration?: string;
   developer_note?: string;
   target_start_date?: string;

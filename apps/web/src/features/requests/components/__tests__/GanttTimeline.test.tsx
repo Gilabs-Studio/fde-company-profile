@@ -120,9 +120,9 @@ describe('GanttTimeline', () => {
     expect(onPageChange).toHaveBeenCalledWith(2);
   });
 
-  it('mengizinkan Staff membuka editor Atur Jadwal dan menyimpan target tanggal', () => {
+  it('mengizinkan Staff membuka editor Atur Jadwal berlebar dinamis dan menyimpan target tanggal', () => {
     const onSaveSchedule = vi.fn();
-    render(
+    const { container } = render(
       <GanttTimeline
         isStaff
         requests={[sampleRequest]}
@@ -141,7 +141,10 @@ describe('GanttTimeline', () => {
       />
     );
 
+    expect(container.querySelector('.gantt-scroll-container')).toBeTruthy();
+
     fireEvent.click(screen.getByRole('button', { name: 'Atur Jadwal' }));
+    expect(container.querySelector('.gantt-inline-panel')).toBeTruthy();
     const startInput = screen.getByLabelText('Mulai') as HTMLInputElement;
     const endInput = screen.getByLabelText('Target Selesai') as HTMLInputElement;
     fireEvent.change(startInput, { target: { value: '2026-12-01' } });

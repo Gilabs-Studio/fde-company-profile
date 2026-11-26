@@ -806,12 +806,16 @@ func TestVisualBriefEstimateAndRoadmap(t *testing.T) {
 	}
 
 	// Client adds a sub-request inside existing project
-	withSubReq, err := env.svc.AddRoadmapItem(ctx, orgID, customHexReq.ID, "Integrasi Checkout Multi-Kurir", false)
+	withSubReq, err := env.svc.AddRoadmapItem(ctx, orgID, customHexReq.ID, backlog.AddRoadmapItemInput{
+		Title:       "Integrasi Checkout Multi-Kurir",
+		Kind:        backlog.KindIntegration,
+		Description: "Hitung ongkir realtime JNE/SiCepat/Anteraja",
+	}, false)
 	if err != nil {
 		t.Fatalf("AddRoadmapItem failed: %v", err)
 	}
-	if len(withSubReq.RoadmapItems) != 1 || withSubReq.RoadmapItems[0].Title != "Integrasi Checkout Multi-Kurir" {
-		t.Fatalf("expected 1 roadmap item, got %+v", withSubReq.RoadmapItems)
+	if len(withSubReq.RoadmapItems) != 1 || withSubReq.RoadmapItems[0].Title != "Integrasi Checkout Multi-Kurir" || withSubReq.RoadmapItems[0].Kind != backlog.KindIntegration {
+		t.Fatalf("expected 1 integration roadmap item, got %+v", withSubReq.RoadmapItems)
 	}
 }
 
@@ -917,5 +921,136 @@ func TestScheduleDatesPriorityFlagAndPagination(t *testing.T) {
 	}
 	if page1[0].OrgName == "" {
 		t.Fatalf("expected org_name populated on listed requests")
+	}
+}
+
+func TestPerFeatureTimelineAndCustomStudioPalette(t *testing.T) {
+	env := setupTestBacklog(t)
+	if env == nil {
+		return
+	}
+
+	ctx := context.Background()
+	orgID, userID := createTestOrg(t, env.db, 2)
+
+	// Create request with empty project-level Kind (derived from features), glassmorphic/custom style, 3 colors & initial features
+	created, err := env.svc.CreateRequest(ctx, orgID, userID, "Client", backlog.CreateRequestInput{
+		Title:          "Aplikasi Web / SaaS",
+		Description:    "Portal analitik klien dengan billing dan kontrol modul per fitur.",
+		Priority:       backlog.PriorityHigh,
+		UIStyle:        backlog.UIStyleCustom,
+		UIStyleNote:    "Neubrutalism bersih dengan sudut tegas",
+		ColorTheme:     "#0f172a",
+		SecondaryColor: "#1e293b",
+		AccentColor:    "#38bdf8",
+		RoadmapItems: []backlog.RoadmapItem{
+			{Title: "Autentikasi SSO", Kind: backlog.KindIntegration, Description: "Login Google Workspace", Done: true},
+			{Title: "Dashboard KPI", Kind: backlog.KindFeature, Description: "Grafik pertumbuhan bulanan"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateRequest with 3-color studio failed: %v", err)
+	}
+	if created.Kind != backlog.KindIntegration {
+		t.Fatalf("expected derived kind integration, got %s", created.Kind)
+	}
+	if created.UIStyle != backlog.UIStyleCustom || created.SecondaryColor != "#1e293b" || created.AccentColor != "#38bdf8" {
+		t.Fatalf("expected custom style & 3 colors, got %+v", created)
+	}
+	if len(created.RoadmapItems) != 2 || created.RoadmapItems[0].Done {
+		t.Fatalf("expected 2 uncompleted initial features, got %+v", created.RoadmapItems)
+	}
+
+	// Staff updates independent timelines per feature -> invalid range must fail
+	badItems := append([]backlog.RoadmapItem{}, created.RoadmapItems...)
+	badItems[0].StartDate = "2026-12-10"
+	badItems[0].EndDate = "2026-12-05"
+	if _, err := env.svc.UpdateRoadmap(ctx, orgID, created.ID, badItems, true); err != backlog.ErrInvalidScheduleDates {
+		t.Fatalf("expected ErrInvalidScheduleDates for inverted feature dates, got %v", err)
+	}
+
+	// Valid independent per-feature timelines -> rolls up to parent target_start_date & target_end_date
+	validItems := append([]backlog.RoadmapItem{}, created.RoadmapItems...)
+	validItems[0].StartDate = "2026-12-01"
+	validItems[0].EndDate = "2026-12-04"
+	validItems[1].StartDate = "2026-12-05"
+	validItems[1].EndDate = "2026-12-12"
+	rolled, err := env.svc.UpdateRoadmap(ctx, orgID, created.ID, validItems, true)
+	if err != nil {
+		t.Fatalf("UpdateRoadmap with independent feature dates failed: %v", err)
+	}
+	if rolled.TargetStartDate != "2026-12-01" || rolled.TargetEndDate != "2026-12-12" {
+		t.Fatalf("expected rolled-up parent window 2026-12-01..2026-12-12, got %s..%s", rolled.TargetStartDate, rolled.TargetEndDate)
+	}
+	if rolled.RoadmapItems[0].EndDate != "2026-12-04" || rolled.RoadmapItems[1].StartDate != "2026-12-05" {
+		t.Fatalf("expected per-feature timelines preserved, got %+v", rolled.RoadmapItems)
+	}
+}
+
+func TestRolePermissionsAndApprovalFlow(t *testing.T) {
+	env := setupTestBacklog(t)
+	if env == nil {
+		return
+	}
+
+	hasPerm := func(perms []string, target string) bool {
+		for _, p := range perms {
+			if p == target {
+				return true
+			}
+		}
+		return false
+	}
+
+	staffPerms := core.PermissionsForRole(core.StaffRoleEngineer, "")
+	if !hasPerm(staffPerms, core.PermBacklogApprove) || !hasPerm(staffPerms, core.PermBacklogSchedule) {
+		t.Fatalf("expected staff engineer to hold approve & schedule permissions, got %v", staffPerms)
+	}
+	if hasPerm(staffPerms, core.PermBacklogCreate) || hasPerm(staffPerms, core.PermBacklogPrioritize) {
+		t.Fatalf("expected staff engineer NOT to hold create/prioritize permissions, got %v", staffPerms)
+	}
+
+	clientPerms := core.PermissionsForRole("", core.RoleClientOwner)
+	if !hasPerm(clientPerms, core.PermBacklogCreate) || !hasPerm(clientPerms, core.PermBacklogPrioritize) || !hasPerm(clientPerms, core.PermBacklogReview) {
+		t.Fatalf("expected client owner to hold create/prioritize/review permissions, got %v", clientPerms)
+	}
+
+	ctx := context.Background()
+	orgID, userID := createTestOrg(t, env.db, 2)
+
+	req, err := env.svc.CreateRequest(ctx, orgID, userID, "Client", backlog.CreateRequestInput{
+		Title:       "Marketplace / E-Commerce",
+		Description: "Project klien dengan dua fitur awal untuk verifikasi permission.",
+		Priority:    backlog.PriorityNormal,
+		RoadmapItems: []backlog.RoadmapItem{
+			{Title: "Katalog Produk", Kind: backlog.KindFeature, Description: "Daftar SKU dan filter"},
+			{Title: "Integrasi Pembayaran", Kind: backlog.KindIntegration, Description: "Virtual account"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("create request: %v", err)
+	}
+
+	// Staff must NOT add features, reorder requests, or delete/reorder features
+	if _, err := env.svc.AddRoadmapItem(ctx, orgID, req.ID, backlog.AddRoadmapItemInput{Title: "Fitur Ilegal"}, true); err != backlog.ErrStaffScopeMutationForbidden {
+		t.Fatalf("expected ErrStaffScopeMutationForbidden for staff AddRoadmapItem, got %v", err)
+	}
+	if _, err := env.svc.ReorderRequests(ctx, orgID, []string{req.ID}, true); err != backlog.ErrStaffScopeMutationForbidden {
+		t.Fatalf("expected ErrStaffScopeMutationForbidden for staff ReorderRequests, got %v", err)
+	}
+	if _, err := env.svc.UpdateRoadmap(ctx, orgID, req.ID, []backlog.RoadmapItem{req.RoadmapItems[1], req.RoadmapItems[0]}, true); err != backlog.ErrStaffScopeMutationForbidden {
+		t.Fatalf("expected ErrStaffScopeMutationForbidden when staff reorders roadmap items, got %v", err)
+	}
+	if _, err := env.svc.UpdateRoadmap(ctx, orgID, req.ID, []backlog.RoadmapItem{req.RoadmapItems[0]}, true); err != backlog.ErrStaffScopeMutationForbidden {
+		t.Fatalf("expected ErrStaffScopeMutationForbidden when staff removes a roadmap item, got %v", err)
+	}
+
+	// Staff approves request via inbox -> planned: populates ConfirmedAt cleanly
+	approved, err := env.svc.TransitionStatus(ctx, orgID, req.ID, backlog.TransitionInput{ToStatus: backlog.StatusPlanned}, "staff_1", "FDE Lead", backlog.ActorTypeStaff)
+	if err != nil {
+		t.Fatalf("staff approval transition failed: %v", err)
+	}
+	if approved.ConfirmedAt == nil || approved.ConfirmedByName != "FDE Lead" {
+		t.Fatalf("expected staff approval to set ConfirmedAt & ConfirmedByName, got confirmedAt=%v by=%s", approved.ConfirmedAt, approved.ConfirmedByName)
 	}
 }

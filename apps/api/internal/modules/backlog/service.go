@@ -18,7 +18,7 @@ type Service interface {
 	UpdateRequest(ctx context.Context, orgID, id string, input UpdateRequestInput, isStaff bool) (*Request, error)
 	ConfirmEstimate(ctx context.Context, orgID, id, staffID, staffName string, input ConfirmEstimateInput) (*Request, error)
 	UpdateRoadmap(ctx context.Context, orgID, id string, items []RoadmapItem, isStaff bool) (*Request, error)
-	AddRoadmapItem(ctx context.Context, orgID, id, title string, isStaff bool) (*Request, error)
+	AddRoadmapItem(ctx context.Context, orgID, id string, input AddRoadmapItemInput, isStaff bool) (*Request, error)
 	ReorderRequests(ctx context.Context, orgID string, orderedIDs []string, isStaff bool) ([]Request, error)
 	TransitionStatus(ctx context.Context, orgID, id string, input TransitionInput, actorID, actorName, actorType string) (*Request, error)
 	GetCapacity(ctx context.Context, orgID string) (*CapacityInfo, error)
@@ -45,7 +45,17 @@ func NewService(repo Repository, numbering *core.NumberingService, orgs *core.Or
 }
 
 func (s *service) CreateRequest(ctx context.Context, orgID, userID, userName string, input CreateRequestInput) (*Request, error) {
-	if !IsValidKind(input.Kind) {
+	kind := strings.TrimSpace(input.Kind)
+	if kind == "" {
+		kind = KindFeature
+		for _, item := range input.RoadmapItems {
+			if k := strings.TrimSpace(item.Kind); k != "" && IsValidKind(k) {
+				kind = k
+				break
+			}
+		}
+	}
+	if !IsValidKind(kind) {
 		return nil, ErrInvalidKind
 	}
 
@@ -73,6 +83,28 @@ func (s *service) CreateRequest(ctx context.Context, orgID, userID, userName str
 		return nil, ErrInvalidColorTheme
 	}
 
+	secondaryColor := strings.TrimSpace(input.SecondaryColor)
+	if !IsValidOptionalHexColor(secondaryColor) {
+		return nil, ErrInvalidColorTheme
+	}
+	accentColor := strings.TrimSpace(input.AccentColor)
+	if !IsValidOptionalHexColor(accentColor) {
+		return nil, ErrInvalidColorTheme
+	}
+
+	initialItems := make([]RoadmapItem, 0, len(input.RoadmapItems))
+	for _, it := range normalizeRoadmapItems(input.RoadmapItems) {
+		it.Done = false
+		it.StartDate = ""
+		it.EndDate = ""
+		initialItems = append(initialItems, it)
+	}
+
+	uiStyleNote := strings.TrimSpace(input.UIStyleNote)
+	if len(uiStyleNote) > 160 {
+		uiStyleNote = uiStyleNote[:160]
+	}
+
 	reqID, err := uuid.NewV7()
 	if err != nil {
 		return nil, fmt.Errorf("generating request uuid: %w", err)
@@ -91,12 +123,15 @@ func (s *service) CreateRequest(ctx context.Context, orgID, userID, userName str
 		Title:              strings.TrimSpace(input.Title),
 		Description:        strings.TrimSpace(input.Description),
 		AcceptanceCriteria: strings.TrimSpace(input.AcceptanceCriteria),
-		Kind:               input.Kind,
+		Kind:               kind,
 		Priority:           priority,
 		UIStyle:            uiStyle,
+		UIStyleNote:        uiStyleNote,
 		ColorTheme:         colorTheme,
+		SecondaryColor:     secondaryColor,
+		AccentColor:        accentColor,
 		RoadmapJSON:        "[]",
-		RoadmapItems:       []RoadmapItem{},
+		RoadmapItems:       initialItems,
 		Status:             StatusInbox,
 		Position:           float64(num * 1000),
 		RequestedBy:        userID,
@@ -104,6 +139,7 @@ func (s *service) CreateRequest(ctx context.Context, orgID, userID, userName str
 		CreatedAt:          now,
 		UpdatedAt:          now,
 	}
+	req.SyncRoadmapJSON()
 
 	tx := s.repo.DB().Begin()
 	defer func() {
@@ -190,6 +226,36 @@ func (s *service) UpdateRequest(ctx context.Context, orgID, id string, input Upd
 			}
 			req.ColorTheme = *input.ColorTheme
 		}
+		if input.UIStyleNote != nil {
+			req.UIStyleNote = strings.TrimSpace(*input.UIStyleNote)
+		}
+		if input.SecondaryColor != nil {
+			if !IsValidOptionalHexColor(*input.SecondaryColor) {
+				return nil, ErrInvalidColorTheme
+			}
+			req.SecondaryColor = strings.TrimSpace(*input.SecondaryColor)
+		}
+		if input.AccentColor != nil {
+			if !IsValidOptionalHexColor(*input.AccentColor) {
+				return nil, ErrInvalidColorTheme
+			}
+			req.AccentColor = strings.TrimSpace(*input.AccentColor)
+		}
+		if input.UIStyleNote != nil {
+			req.UIStyleNote = strings.TrimSpace(*input.UIStyleNote)
+		}
+		if input.SecondaryColor != nil {
+			if !IsValidOptionalHexColor(*input.SecondaryColor) {
+				return nil, ErrInvalidColorTheme
+			}
+			req.SecondaryColor = strings.TrimSpace(*input.SecondaryColor)
+		}
+		if input.AccentColor != nil {
+			if !IsValidOptionalHexColor(*input.AccentColor) {
+				return nil, ErrInvalidColorTheme
+			}
+			req.AccentColor = strings.TrimSpace(*input.AccentColor)
+		}
 	} else {
 		// Staff can update title, description, criteria, kind, priority, visual brief, and position
 		if input.Title != nil {
@@ -218,6 +284,21 @@ func (s *service) UpdateRequest(ctx context.Context, orgID, id string, input Upd
 				return nil, ErrInvalidColorTheme
 			}
 			req.ColorTheme = *input.ColorTheme
+		}
+		if input.UIStyleNote != nil {
+			req.UIStyleNote = strings.TrimSpace(*input.UIStyleNote)
+		}
+		if input.SecondaryColor != nil {
+			if !IsValidOptionalHexColor(*input.SecondaryColor) {
+				return nil, ErrInvalidColorTheme
+			}
+			req.SecondaryColor = strings.TrimSpace(*input.SecondaryColor)
+		}
+		if input.AccentColor != nil {
+			if !IsValidOptionalHexColor(*input.AccentColor) {
+				return nil, ErrInvalidColorTheme
+			}
+			req.AccentColor = strings.TrimSpace(*input.AccentColor)
 		}
 		if input.Position != nil {
 			req.Position = *input.Position
@@ -337,9 +418,15 @@ func normalizeRoadmapItems(items []RoadmapItem) []RoadmapItem {
 			uid, _ := uuid.NewV7()
 			id = uid.String()
 		}
+		kind := strings.TrimSpace(item.Kind)
+		if kind == "" || !IsValidKind(kind) {
+			kind = KindFeature
+		}
 		normalized = append(normalized, RoadmapItem{
 			ID:            id,
 			Title:         title,
+			Description:   strings.TrimSpace(item.Description),
+			Kind:          kind,
 			PriorityOrder: len(normalized) + 1,
 			Done:          item.Done,
 			StartDate:     strings.TrimSpace(item.StartDate),
@@ -347,6 +434,32 @@ func normalizeRoadmapItems(items []RoadmapItem) []RoadmapItem {
 		})
 	}
 	return normalized
+}
+
+func validateAndRollupMilestones(items []RoadmapItem) ([]RoadmapItem, *time.Time, *time.Time, error) {
+	normalized := normalizeRoadmapItems(items)
+	var minStart *time.Time
+	var maxEnd *time.Time
+	for i := range normalized {
+		sStr := normalized[i].StartDate
+		eStr := normalized[i].EndDate
+		if sStr == "" && eStr == "" {
+			continue
+		}
+		sTime, eTime, err := parseScheduleRange(sStr, eStr)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		if minStart == nil || sTime.Before(*minStart) {
+			t := *sTime
+			minStart = &t
+		}
+		if maxEnd == nil || eTime.After(*maxEnd) {
+			t := *eTime
+			maxEnd = &t
+		}
+	}
+	return normalized, minStart, maxEnd, nil
 }
 
 func distributeMilestoneDates(items []RoadmapItem, start, end *time.Time) []RoadmapItem {
@@ -385,9 +498,40 @@ func (s *service) ConfirmEstimate(ctx context.Context, orgID, id, staffID, staff
 		return nil, err
 	}
 
+	var mergedItems []RoadmapItem
+	if len(req.RoadmapItems) > 0 {
+		byID := make(map[string]RoadmapItem, len(input.RoadmapItems))
+		for _, item := range input.RoadmapItems {
+			if item.ID != "" {
+				byID[item.ID] = item
+			}
+		}
+		mergedItems = make([]RoadmapItem, len(req.RoadmapItems))
+		for i, existing := range req.RoadmapItems {
+			updated := existing
+			if match, ok := byID[existing.ID]; ok {
+				updated.Done = match.Done
+				updated.StartDate = strings.TrimSpace(match.StartDate)
+				updated.EndDate = strings.TrimSpace(match.EndDate)
+			}
+			mergedItems[i] = updated
+		}
+	} else {
+		mergedItems = input.RoadmapItems
+	}
+
+	normalizedItems, mMinStart, mMaxEnd, err := validateAndRollupMilestones(mergedItems)
+	if err != nil {
+		return nil, err
+	}
+
 	startTime, endTime, err := parseScheduleRange(input.TargetStartDate, input.TargetEndDate)
 	if err != nil {
 		return nil, err
+	}
+	if startTime == nil && mMinStart != nil {
+		startTime = mMinStart
+		endTime = mMaxEnd
 	}
 
 	durationLabel := strings.TrimSpace(input.EstimatedDuration)
@@ -408,7 +552,7 @@ func (s *service) ConfirmEstimate(ctx context.Context, orgID, id, staffID, staff
 	req.ClientReordered = false
 	req.ConfirmedAt = &now
 	req.ConfirmedByName = staffName
-	req.RoadmapItems = distributeMilestoneDates(input.RoadmapItems, req.TargetStartTime, req.TargetEndTime)
+	req.RoadmapItems = distributeMilestoneDates(normalizedItems, req.TargetStartTime, req.TargetEndTime)
 	req.SyncRoadmapJSON()
 	req.UpdatedAt = now
 
@@ -493,7 +637,35 @@ func (s *service) UpdateRoadmap(ctx context.Context, orgID, id string, items []R
 		}
 		req.RoadmapItems = reordered
 	} else {
-		req.RoadmapItems = distributeMilestoneDates(items, req.TargetStartTime, req.TargetEndTime)
+		if len(items) != len(req.RoadmapItems) {
+			return nil, ErrStaffScopeMutationForbidden
+		}
+		merged := make([]RoadmapItem, len(req.RoadmapItems))
+		for i, existing := range req.RoadmapItems {
+			if items[i].ID != existing.ID {
+				return nil, ErrStaffScopeMutationForbidden
+			}
+			updated := existing
+			updated.Done = items[i].Done
+			updated.StartDate = strings.TrimSpace(items[i].StartDate)
+			updated.EndDate = strings.TrimSpace(items[i].EndDate)
+			merged[i] = updated
+		}
+
+		validated, mMinStart, mMaxEnd, err := validateAndRollupMilestones(merged)
+		if err != nil {
+			return nil, err
+		}
+		req.RoadmapItems = validated
+		if mMinStart != nil && mMaxEnd != nil {
+			req.TargetStartTime = mMinStart
+			req.TargetEndTime = mMaxEnd
+			req.EstimatedDuration = formatIndonesianRangeLabel(*mMinStart, *mMaxEnd)
+			if req.ConfirmedAt == nil {
+				now := time.Now().UTC()
+				req.ConfirmedAt = &now
+			}
+		}
 	}
 
 	req.SyncRoadmapJSON()
@@ -507,6 +679,10 @@ func (s *service) UpdateRoadmap(ctx context.Context, orgID, id string, items []R
 }
 
 func (s *service) ReorderRequests(ctx context.Context, orgID string, orderedIDs []string, isStaff bool) ([]Request, error) {
+	if isStaff {
+		return nil, ErrStaffScopeMutationForbidden
+	}
+
 	existing, _, err := s.repo.ListRequests(ctx, ListRequestsFilter{
 		OrgID:            orgID,
 		Sort:             "position_asc",
@@ -604,7 +780,11 @@ func (s *service) ReorderRequests(ctx context.Context, orgID string, orderedIDs 
 	return items, nil
 }
 
-func (s *service) AddRoadmapItem(ctx context.Context, orgID, id, title string, isStaff bool) (*Request, error) {
+func (s *service) AddRoadmapItem(ctx context.Context, orgID, id string, input AddRoadmapItemInput, isStaff bool) (*Request, error) {
+	if isStaff {
+		return nil, ErrStaffScopeMutationForbidden
+	}
+
 	req, err := s.repo.GetRequestByID(ctx, orgID, id)
 	if err != nil {
 		return nil, err
@@ -614,18 +794,53 @@ func (s *service) AddRoadmapItem(ctx context.Context, orgID, id, title string, i
 		return nil, ErrOnlyInboxEditable
 	}
 
-	trimmed := strings.TrimSpace(title)
+	trimmed := strings.TrimSpace(input.Title)
 	if len(trimmed) < 2 {
 		return nil, ErrInvalidKind
+	}
+
+	kind := strings.TrimSpace(input.Kind)
+	if kind == "" {
+		kind = KindFeature
+	} else if !IsValidKind(kind) {
+		return nil, ErrInvalidKind
+	}
+
+	startStr := ""
+	endStr := ""
+	if isStaff && (strings.TrimSpace(input.StartDate) != "" || strings.TrimSpace(input.EndDate) != "") {
+		if _, _, err := parseScheduleRange(input.StartDate, input.EndDate); err != nil {
+			return nil, err
+		}
+		startStr = strings.TrimSpace(input.StartDate)
+		endStr = strings.TrimSpace(input.EndDate)
 	}
 
 	itemID, _ := uuid.NewV7()
 	req.RoadmapItems = append(req.RoadmapItems, RoadmapItem{
 		ID:            itemID.String(),
 		Title:         trimmed,
+		Description:   strings.TrimSpace(input.Description),
+		Kind:          kind,
 		PriorityOrder: len(req.RoadmapItems) + 1,
 		Done:          false,
+		StartDate:     startStr,
+		EndDate:       endStr,
 	})
+
+	if isStaff {
+		validated, mMinStart, mMaxEnd, err := validateAndRollupMilestones(req.RoadmapItems)
+		if err != nil {
+			return nil, err
+		}
+		req.RoadmapItems = validated
+		if mMinStart != nil && mMaxEnd != nil {
+			req.TargetStartTime = mMinStart
+			req.TargetEndTime = mMaxEnd
+			req.EstimatedDuration = formatIndonesianRangeLabel(*mMinStart, *mMaxEnd)
+		}
+	}
+
 	req.SyncRoadmapJSON()
 	req.UpdatedAt = time.Now().UTC()
 
@@ -789,6 +1004,21 @@ func (s *service) TransitionStatus(ctx context.Context, orgID, id string, input 
 			}
 		}()
 
+		if toStatus == StatusPlanned && actorType == ActorTypeStaff {
+			if req.ConfirmedAt == nil {
+				req.ConfirmedAt = &now
+			}
+			if strings.TrimSpace(req.ConfirmedByName) == "" {
+				req.ConfirmedByName = actorName
+			}
+			if strings.TrimSpace(req.EstimatedDuration) == "" {
+				if req.TargetStartTime != nil && req.TargetEndTime != nil {
+					req.EstimatedDuration = formatIndonesianRangeLabel(*req.TargetStartTime, *req.TargetEndTime)
+				} else {
+					req.EstimatedDuration = "Disetujui FDE"
+				}
+			}
+		}
 		if toStatus == StatusDone && req.DoneAt == nil {
 			req.DoneAt = &now
 		}

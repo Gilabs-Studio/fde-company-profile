@@ -1,8 +1,18 @@
 import { z } from 'zod';
 
-export const uiStyleSchema = z.enum(['clean', 'modern', 'maximal', 'normal'], {
-  errorMap: () => ({ message: 'Pilih gaya UI yang valid' }),
-});
+export const uiStyleSchema = z.enum(
+  ['clean', 'modern', 'maximal', 'normal', 'glassmorphic', 'clay', 'custom'],
+  {
+    errorMap: () => ({ message: 'Pilih gaya UI yang valid' }),
+  }
+);
+
+export const requestKindSchema = z.enum(
+  ['feature', 'bug', 'improvement', 'integration', 'question'],
+  {
+    errorMap: () => ({ message: 'Pilih jenis request yang valid' }),
+  }
+);
 
 export const colorThemePresetSchema = z.enum([
   'obsidian',
@@ -23,6 +33,23 @@ export const colorThemeSchema = z.union(
   }
 );
 
+export const optionalPaletteColorSchema = z.union([
+  z.literal(''),
+  z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  colorThemePresetSchema,
+]).optional().default('');
+
+export const roadmapItemSchema = z.object({
+  id: z.string().default(''),
+  title: z.string().trim().min(2, 'Judul fitur minimal 2 karakter'),
+  description: z.string().trim().max(1000, 'Deskripsi fitur maksimal 1000 karakter').optional().default(''),
+  kind: requestKindSchema.optional().default('feature'),
+  priority_order: z.number().int().min(1).default(1),
+  done: z.boolean().default(false),
+  start_date: z.string().optional(),
+  end_date: z.string().optional(),
+});
+
 export const createRequestSchema = z.object({
   title: z
     .string({ required_error: 'Judul request wajib diisi' })
@@ -34,16 +61,23 @@ export const createRequestSchema = z.object({
     .trim()
     .min(10, 'Deskripsi request minimal 10 karakter'),
   acceptance_criteria: z.string().optional().default(''),
-  kind: z.enum(['feature', 'bug', 'improvement', 'integration', 'question'], {
-    errorMap: () => ({ message: 'Pilih jenis request yang valid' }),
-  }),
+  kind: requestKindSchema.optional().default('feature'),
   priority: z
     .enum(['low', 'normal', 'high', 'urgent'], {
       errorMap: () => ({ message: 'Pilih prioritas yang valid' }),
     })
     .default('normal'),
   ui_style: uiStyleSchema.default('normal'),
+  ui_style_note: z
+    .string()
+    .trim()
+    .max(300, 'Catatan gaya UI maksimal 300 karakter')
+    .optional()
+    .default(''),
   color_theme: colorThemeSchema.default('obsidian'),
+  secondary_color: optionalPaletteColorSchema,
+  accent_color: optionalPaletteColorSchema,
+  roadmap_items: z.array(roadmapItemSchema).optional().default([]),
 });
 
 export type CreateRequestFormValues = z.infer<typeof createRequestSchema>;
@@ -56,15 +90,6 @@ export const updateRequestSchema = createRequestSchema.partial().extend({
   clear_client_reordered: z.boolean().optional(),
 });
 export type UpdateRequestFormValues = z.infer<typeof updateRequestSchema>;
-
-export const roadmapItemSchema = z.object({
-  id: z.string().default(''),
-  title: z.string().trim().min(2, 'Judul fitur minimal 2 karakter'),
-  priority_order: z.number().int().min(1).default(1),
-  done: z.boolean().default(false),
-  start_date: z.string().optional(),
-  end_date: z.string().optional(),
-});
 
 export const confirmEstimateSchema = z
   .object({

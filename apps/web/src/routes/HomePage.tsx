@@ -352,16 +352,18 @@ function HomePageContent() {
           </div>
           )}
 
-          <Button
-            type="button"
-            variant="default"
-            size="sm"
-            onClick={() => void handleCreateProject()}
-            className="min-h-[44px] sm:min-h-9"
-          >
-            <Plus className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
-            <span>Project Baru</span>
-          </Button>
+          {!isStaff && (
+            <Button
+              type="button"
+              variant="default"
+              size="sm"
+              onClick={() => void handleCreateProject()}
+              className="min-h-[44px] sm:min-h-9"
+            >
+              <Plus className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
+              <span>Project Baru</span>
+            </Button>
+          )}
         </div>
 
         {isStaff && clientPendingEntries.length > 0 && (
@@ -410,7 +412,7 @@ function HomePageContent() {
               const roadmapDone =
                 proj.roadmap_items?.filter((item) => item.done).length || 0;
               const isDragTarget = dragOverId === proj.id && draggingId !== proj.id;
-              const isActiveLocked = !isStaff && proj.status === "active";
+              const isActiveLocked = isStaff || proj.status === "active";
               const displayIdx = (projectPage - 1) * 10 + idx + 1;
 
               return (

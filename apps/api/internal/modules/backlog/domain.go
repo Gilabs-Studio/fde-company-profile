@@ -39,10 +39,13 @@ const (
 
 // UI Style constants
 const (
-	UIStyleClean   = "clean"
-	UIStyleModern  = "modern"
-	UIStyleMaximal = "maximal"
-	UIStyleNormal  = "normal"
+	UIStyleClean        = "clean"
+	UIStyleModern       = "modern"
+	UIStyleMaximal      = "maximal"
+	UIStyleNormal       = "normal"
+	UIStyleGlassmorphic = "glassmorphic"
+	UIStyleClay         = "clay"
+	UIStyleCustom       = "custom"
 )
 
 // Color Theme constants
@@ -72,8 +75,9 @@ var (
 	ErrInvalidKind           = errors.New("INVALID_KIND")
 	ErrInvalidPriority       = errors.New("INVALID_PRIORITY")
 	ErrInvalidUIStyle        = errors.New("INVALID_UI_STYLE")
-	ErrInvalidColorTheme     = errors.New("INVALID_COLOR_THEME")
-	ErrInvalidScheduleDates  = errors.New("INVALID_SCHEDULE_DATES")
+	ErrInvalidColorTheme          = errors.New("INVALID_COLOR_THEME")
+	ErrInvalidScheduleDates       = errors.New("INVALID_SCHEDULE_DATES")
+	ErrStaffScopeMutationForbidden = errors.New("STAFF_SCOPE_MUTATION_FORBIDDEN")
 )
 
 // IsValidKind validates request kind.
@@ -109,11 +113,29 @@ func IsValidStatus(s string) bool {
 // IsValidUIStyle validates request UI style preset.
 func IsValidUIStyle(style string) bool {
 	switch style {
-	case UIStyleClean, UIStyleModern, UIStyleMaximal, UIStyleNormal:
+	case UIStyleClean, UIStyleModern, UIStyleMaximal, UIStyleNormal, UIStyleGlassmorphic, UIStyleClay, UIStyleCustom:
 		return true
 	default:
 		return false
 	}
+}
+
+// IsValidOptionalHexColor validates an optional #RRGGBB hex string.
+func IsValidOptionalHexColor(c string) bool {
+	if c == "" {
+		return true
+	}
+	if len(c) != 7 || c[0] != '#' {
+		return false
+	}
+	for i := 1; i < len(c); i++ {
+		ch := c[i]
+		isHex := (ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'f') || (ch >= 'A' && ch <= 'F')
+		if !isHex {
+			return false
+		}
+	}
+	return true
 }
 
 // IsValidColorTheme validates request color theme preset or #RRGGBB hex code.
@@ -139,6 +161,8 @@ func IsValidColorTheme(theme string) bool {
 type RoadmapItem struct {
 	ID            string `json:"id"`
 	Title         string `json:"title"`
+	Description   string `json:"description,omitempty"`
+	Kind          string `json:"kind,omitempty"`
 	PriorityOrder int    `json:"priority_order"`
 	Done          bool   `json:"done"`
 	StartDate     string `json:"start_date,omitempty"`
@@ -158,7 +182,10 @@ type Request struct {
 	Kind               string        `gorm:"not null" json:"kind"`
 	Priority           string        `gorm:"default:'normal'" json:"priority"`
 	UIStyle            string        `gorm:"column:ui_style;not null;default:'modern'" json:"ui_style"`
+	UIStyleNote        string        `gorm:"column:ui_style_note;not null;default:''" json:"ui_style_note,omitempty"`
 	ColorTheme         string        `gorm:"column:color_theme;not null;default:'obsidian'" json:"color_theme"`
+	SecondaryColor     string        `gorm:"column:secondary_color;not null;default:''" json:"secondary_color,omitempty"`
+	AccentColor        string        `gorm:"column:accent_color;not null;default:''" json:"accent_color,omitempty"`
 	EstimatedDuration  string        `gorm:"column:estimated_duration;not null;default:''" json:"estimated_duration"`
 	DeveloperNote      string        `gorm:"column:developer_note;not null;default:''" json:"developer_note"`
 	TargetStartTime    *time.Time    `gorm:"column:target_start_date;type:date" json:"-"`
@@ -285,13 +312,17 @@ type CapacityInfo struct {
 
 // CreateRequestInput defines payload for creating a request.
 type CreateRequestInput struct {
-	Title              string `json:"title" binding:"required,min=3,max=120"`
-	Description        string `json:"description" binding:"required,min=10"`
-	AcceptanceCriteria string `json:"acceptance_criteria"`
-	Kind               string `json:"kind" binding:"required"`
-	Priority           string `json:"priority"`
-	UIStyle            string `json:"ui_style"`
-	ColorTheme         string `json:"color_theme"`
+	Title              string        `json:"title" binding:"required,min=3,max=120"`
+	Description        string        `json:"description" binding:"required,min=10"`
+	AcceptanceCriteria string        `json:"acceptance_criteria"`
+	Kind               string        `json:"kind"`
+	Priority           string        `json:"priority"`
+	UIStyle            string        `json:"ui_style"`
+	UIStyleNote        string        `json:"ui_style_note"`
+	ColorTheme         string        `json:"color_theme"`
+	SecondaryColor     string        `json:"secondary_color"`
+	AccentColor        string        `json:"accent_color"`
+	RoadmapItems       []RoadmapItem `json:"roadmap_items"`
 }
 
 // UpdateRequestInput defines payload for updating a request.
@@ -302,7 +333,10 @@ type UpdateRequestInput struct {
 	Kind                 *string  `json:"kind"`
 	Priority             *string  `json:"priority"`
 	UIStyle              *string  `json:"ui_style"`
+	UIStyleNote          *string  `json:"ui_style_note"`
 	ColorTheme           *string  `json:"color_theme"`
+	SecondaryColor       *string  `json:"secondary_color"`
+	AccentColor          *string  `json:"accent_color"`
 	Position             *float64 `json:"position"`
 	TargetStartDate      *string  `json:"target_start_date"`
 	TargetEndDate        *string  `json:"target_end_date"`
@@ -333,7 +367,11 @@ type ReorderRequestsInput struct {
 
 // AddRoadmapItemInput defines payload for appending a sub-request/milestone to a project.
 type AddRoadmapItemInput struct {
-	Title string `json:"title" binding:"required,min=2,max=160"`
+	Title       string `json:"title" binding:"required,min=2,max=160"`
+	Description string `json:"description"`
+	Kind        string `json:"kind"`
+	StartDate   string `json:"start_date"`
+	EndDate     string `json:"end_date"`
 }
 
 // TransitionInput defines payload for status transition.
