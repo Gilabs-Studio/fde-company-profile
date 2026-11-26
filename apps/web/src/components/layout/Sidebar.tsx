@@ -63,6 +63,9 @@ export interface SidebarProps {
   onReorderProjects?: (orderedIds: string[]) => void;
   onCreateProject?: () => void;
   onLogout?: () => Promise<void> | void;
+  staffOverviewMode?: boolean;
+  activeClientName?: string;
+  pendingApprovalsCount?: number;
 }
 
 export function Sidebar({
@@ -77,7 +80,11 @@ export function Sidebar({
   onReorderProjects,
   onCreateProject,
   onLogout,
+  staffOverviewMode = false,
+  activeClientName,
+  pendingApprovalsCount = 0,
 }: SidebarProps) {
+  const hideProjects = isStaff && staffOverviewMode;
   const pathname = usePathname();
   const router = useRouter();
   const { theme, toggleTheme } = useTheme();
@@ -144,39 +151,24 @@ export function Sidebar({
               className="brand-logo h-6 w-auto max-w-full object-contain"
             />
           </Link>
-          <button
-            type="button"
-            onClick={() => {
-              if (onCreateProject) {
-                onCreateProject();
-              } else {
-                router.push("/requests/new");
-              }
-            }}
-            title="Project Baru"
-            aria-label="Project Baru"
-            className="h-8 w-8 rounded-xl bg-secondary hover:bg-secondary-hover text-foreground flex items-center justify-center transition-colors cursor-pointer"
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-          </button>
-        </div>
-
-        {isStaff && orgs && orgs.length > 0 && (
-          <div className="px-1">
-            <select
-              aria-label="Pilih organisasi klien"
-              value={selectedOrgId || ""}
-              onChange={(e) => onSelectOrg?.(e.target.value)}
-              className="native-select w-full h-9 text-xs"
+          {!hideProjects && (
+            <button
+              type="button"
+              onClick={() => {
+                if (onCreateProject) {
+                  onCreateProject();
+                } else {
+                  router.push("/requests/new");
+                }
+              }}
+              title="Project Baru"
+              aria-label="Project Baru"
+              className="h-8 w-8 rounded-xl bg-secondary hover:bg-secondary-hover text-foreground flex items-center justify-center transition-colors cursor-pointer"
             >
-              {orgs.map((org) => (
-                <option key={org.org_id} value={org.org_id}>
-                  {org.name} ({org.message_count})
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
+              <Plus className="h-4 w-4" aria-hidden="true" />
+            </button>
+          )}
+        </div>
 
         <div className="flex-1 min-h-0 flex flex-col space-y-1 overflow-y-auto pr-0.5">
           <Link
@@ -190,9 +182,29 @@ export function Sidebar({
           >
             <LayoutGrid className="h-4 w-4 shrink-0" aria-hidden="true" />
             <span className="truncate">Dashboard</span>
+            {isStaff && pendingApprovalsCount > 0 && (
+              <span
+                className="ml-auto px-1.5 py-0.5 rounded-full bg-warning-subtle text-warning text-xs font-semibold tabular-nums"
+                aria-label={`${pendingApprovalsCount} menunggu approve`}
+              >
+                {pendingApprovalsCount}
+              </span>
+            )}
           </Link>
 
+          {!hideProjects && (
           <div className="pt-3 space-y-1">
+            {isStaff && activeClientName && (
+              <div className="px-2.5 pb-2 flex items-center justify-between gap-2 text-xs">
+                <span className="truncate font-medium text-foreground">{activeClientName}</span>
+                <Link
+                  href="/dashboard"
+                  className="text-muted-foreground hover:text-foreground shrink-0 cursor-pointer"
+                >
+                  Semua
+                </Link>
+              </div>
+            )}
             <div className="px-2.5 pb-1 flex items-center justify-between text-xs text-muted-foreground">
               <span>Prioritas Project</span>
               <span className="tabular-nums">{projects.length}</span>
@@ -280,6 +292,7 @@ export function Sidebar({
               </ul>
             )}
           </div>
+          )}
         </div>
       </div>
 

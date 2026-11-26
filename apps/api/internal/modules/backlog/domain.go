@@ -314,12 +314,14 @@ type CreateCommentInput struct {
 
 // ListRequestsFilter defines filtering, search, and pagination parameters.
 type ListRequestsFilter struct {
-	OrgID    string
-	Status   string
-	Kind     string
-	Priority string
-	Query    string
-	Sort     string
-	Offset   int
-	Limit    int
+	OrgID           string
+	Status          string
+	Kind            string
+	Priority        string
+	Query           string
+	Sort            string
+	RealOrgsOnly    bool
+	UnconfirmedOnly bool
+	Offset          int
+	Limit           int
 }

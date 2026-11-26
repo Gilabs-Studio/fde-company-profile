@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
 	"gilabs.id/portal/api/internal/core"
 	"gilabs.id/portal/api/internal/platform/storage"
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
@@ -149,6 +149,7 @@ func (s *Service) UpdatePlan(ctx context.Context, id string, input UpdatePlanInp
 // --- Subscriptions ---
 
 func (s *Service) GetClientSubscription(ctx context.Context, orgID string) (*Subscription, error) {
+	s.SyncPendingXenditInvoices(ctx, orgID)
 	return s.repo.GetSubscriptionByOrgID(ctx, orgID)
 }
 
@@ -243,6 +244,7 @@ func (s *Service) AssignSubscription(
 // --- Invoices ---
 
 func (s *Service) ClientListInvoices(ctx context.Context, orgID string, limit, offset int) ([]Invoice, int64, error) {
+	s.SyncPendingXenditInvoices(ctx, orgID)
 	if limit <= 0 || limit > 100 {
 		limit = 20
 	}
@@ -250,6 +252,7 @@ func (s *Service) ClientListInvoices(ctx context.Context, orgID string, limit, o
 }
 
 func (s *Service) ClientGetInvoice(ctx context.Context, orgID, invoiceID string) (*Invoice, error) {
+	s.SyncPendingXenditInvoices(ctx, orgID)
 	return s.repo.ClientGetInvoice(ctx, orgID, invoiceID)
 }
 
@@ -576,6 +579,12 @@ func (s *Service) UploadPaymentProof(
 	})
 	_ = s.coreAudit.Log(ctx, nil, &orgID, &userID, "BILLING_PAYMENT_UPLOAD", "payment", payment.ID, details, ip, ua)
 
+	if sub, sErr := s.repo.GetSubscriptionByOrgID(ctx, orgID); sErr == nil && sub != nil && sub.Status == SubscriptionStatusPending {
+		if confirmed, cErr := s.ConfirmPayment(ctx, payment.ID, "Auto Confirmation", userID, ip, ua); cErr == nil && confirmed != nil {
+			return confirmed, nil
+		}
+	}
+
 	return &payment, nil
 }
 
@@ -656,6 +665,13 @@ func (s *Service) ConfirmPayment(
 			}
 
 			newEnd := AddCalendarMonth(baseDate)
+			if sub.Status == SubscriptionStatusPending {
+				sub.CurrentPeriodStart = now
+				newEnd = AddCalendarMonth(now)
+			}
+			if sub.Plan != nil && sub.Plan.ActiveSlots > 0 {
+				_ = s.coreOrgs.SetActiveSlotLimit(ctx, tx, payment.OrgID, sub.Plan.ActiveSlots)
+			}
 			sub.CurrentPeriodEnd = newEnd
 			sub.Status = SubscriptionStatusActive
 			sub.UpdatedAt = now
@@ -991,11 +1007,16 @@ func (s *Service) HandleXenditWebhook(
 			return err
 		}
 		if sub != nil {
-			baseDate := sub.CurrentPeriodEnd
-			if baseDate.Before(inv.PeriodStart) {
-				baseDate = inv.PeriodStart
+			if sub.Status == SubscriptionStatusPending {
+				sub.CurrentPeriodStart = now
+				sub.CurrentPeriodEnd = AddCalendarMonth(now)
+			} else {
+				baseDate := sub.CurrentPeriodEnd
+				if baseDate.Before(inv.PeriodStart) {
+					baseDate = inv.PeriodStart
+				}
+				sub.CurrentPeriodEnd = AddCalendarMonth(baseDate)
 			}
-			sub.CurrentPeriodEnd = AddCalendarMonth(baseDate)
 			sub.Status = SubscriptionStatusActive
 			sub.UpdatedAt = now
 			if err := s.repo.UpsertSubscription(ctx, tx, sub); err != nil {
@@ -1019,4 +1040,158 @@ func (s *Service) HandleXenditWebhook(
 	}
 
 	return "paid", nil
+}
+
+// SyncPendingXenditInvoices polls Xendit for unpaid invoices of an org and activates paid subscriptions automatically.
+func (s *Service) SyncPendingXenditInvoices(ctx context.Context, orgID string) {
+	if orgID == "" || s.xendit == nil || !s.xendit.IsConfigured() {
+		return
+	}
+	invs, err := s.repo.ListUnpaidXenditInvoicesByOrg(ctx, orgID)
+	if err != nil || len(invs) == 0 {
+		return
+	}
+	for _, inv := range invs {
+		if inv.XenditInvoiceID == nil || *inv.XenditInvoiceID == "" {
+			continue
+		}
+		res, rawBytes, err := s.xendit.GetInvoice(ctx, *inv.XenditInvoiceID)
+		if err != nil || res == nil {
+			continue
+		}
+		if strings.EqualFold(res.Status, "PAID") || strings.EqualFold(res.Status, "SETTLED") {
+			amount := inv.Total
+			if res.Amount > 0 {
+				amount = res.Amount
+			}
+			_, _ = s.HandleXenditWebhook(
+				ctx,
+				"sync_"+*inv.XenditInvoiceID,
+				inv.Number,
+				*inv.XenditInvoiceID,
+				res.Status,
+				amount,
+				rawBytes,
+			)
+		}
+	}
+}
+
+// --- Staff client overview & subscription approval ---
+
+// StaffListClientOverviews lists client orgs with subscription progress for the staff dashboard.
+func (s *Service) StaffListClientOverviews(ctx context.Context) ([]StaffClientOverview, error) {
+	items, err := s.repo.ListStaffClientOverviews(ctx, time.Now().UTC())
+	if err != nil {
+		return nil, err
+	}
+	if s.xendit != nil && s.xendit.IsConfigured() {
+		syncedAny := false
+		for _, item := range items {
+			if item.SubscriptionStatus == SubscriptionStatusPending {
+				s.SyncPendingXenditInvoices(ctx, item.OrgID)
+				syncedAny = true
+			}
+		}
+		if syncedAny {
+			return s.repo.ListStaffClientOverviews(ctx, time.Now().UTC())
+		}
+	}
+	return items, nil
+}
+
+// ApproveOrgSubscription confirms a pending payment, or activates a pending subscription directly.
+func (s *Service) ApproveOrgSubscription(
+	ctx context.Context,
+	orgID, reviewerSnapshot, staffID, ip, ua string,
+) (*Subscription, error) {
+	pay, err := s.repo.GetLatestPendingPaymentByOrgID(ctx, orgID)
+	if err == nil && pay != nil {
+		if _, cErr := s.ConfirmPayment(ctx, pay.ID, reviewerSnapshot, staffID, ip, ua); cErr != nil {
+			return nil, cErr
+		}
+		return s.repo.GetSubscriptionByOrgID(ctx, orgID)
+	}
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		return nil, err
+	}
+
+	sub, err := s.repo.GetSubscriptionByOrgID(ctx, orgID)
+	if err != nil {
+		return nil, err
+	}
+
+	now := time.Now().UTC()
+	if sub.Status == SubscriptionStatusActive && sub.CurrentPeriodEnd.After(now) {
+		return sub, nil
+	}
+
+	err = s.repo.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		sub.Status = SubscriptionStatusActive
+		sub.CurrentPeriodStart = now
+		sub.CurrentPeriodEnd = AddCalendarMonth(now)
+		sub.UpdatedAt = now
+		if err := s.repo.UpsertSubscription(ctx, tx, sub); err != nil {
+			return err
+		}
+		if sub.Plan != nil && sub.Plan.ActiveSlots > 0 {
+			_ = s.coreOrgs.SetActiveSlotLimit(ctx, tx, orgID, sub.Plan.ActiveSlots)
+		}
+		if err := tx.Model(&Invoice{}).
+			Where("org_id = ? AND status = ?", orgID, InvoiceStatusSent).
+			Updates(map[string]any{"status": InvoiceStatusPaid, "paid_at": now, "updated_at": now}).Error; err != nil {
+			return err
+		}
+		details, _ := json.Marshal(map[string]any{"reviewer": reviewerSnapshot, "period_end": sub.CurrentPeriodEnd})
+		_ = s.coreAudit.Log(ctx, tx, &orgID, &staffID, "BILLING_SUBSCRIPTION_APPROVE", "subscription", sub.ID, details, ip, ua)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return sub, nil
+}
+
+// RejectOrgSubscription rejects a pending payment, or cancels a pending subscription with its open invoices.
+func (s *Service) RejectOrgSubscription(
+	ctx context.Context,
+	orgID, note, reviewerSnapshot, staffID, ip, ua string,
+) error {
+	note = strings.TrimSpace(note)
+	if note == "" {
+		return ErrNoteRequired
+	}
+
+	pay, err := s.repo.GetLatestPendingPaymentByOrgID(ctx, orgID)
+	if err == nil && pay != nil {
+		_, rErr := s.RejectPayment(ctx, pay.ID, note, reviewerSnapshot, staffID, ip, ua)
+		return rErr
+	}
+	if err != nil && !errors.Is(err, ErrNotFound) {
+		return err
+	}
+
+	sub, err := s.repo.GetSubscriptionByOrgID(ctx, orgID)
+	if err != nil {
+		return err
+	}
+
+	return s.repo.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		now := time.Now().UTC()
+		if sub.Status == SubscriptionStatusPending {
+			sub.Status = SubscriptionStatusCancelled
+			sub.UpdatedAt = now
+			if err := s.repo.UpsertSubscription(ctx, tx, sub); err != nil {
+				return err
+			}
+		}
+		if err := tx.Model(&Invoice{}).
+			Where("org_id = ? AND status = ?", orgID, InvoiceStatusSent).
+			Updates(map[string]any{"status": InvoiceStatusVoid, "updated_at": now}).Error; err != nil {
+			return err
+		}
+		details, _ := json.Marshal(map[string]any{"review_note": note, "reviewer": reviewerSnapshot})
+		_ = s.coreAudit.Log(ctx, tx, &orgID, &staffID, "BILLING_SUBSCRIPTION_REJECT", "subscription", sub.ID, details, ip, ua)
+		return nil
+	})
 }

@@ -9,10 +9,10 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/gin-gonic/gin"
 	"gilabs.id/portal/api/internal/core"
 	"gilabs.id/portal/api/internal/platform/httpx"
 	"gilabs.id/portal/api/internal/platform/storage"
+	"github.com/gin-gonic/gin"
 )
 
 type Handler struct {
@@ -624,4 +624,71 @@ func (h *Handler) XenditWebhook(c *gin.Context) {
 	}
 
 	httpx.Ok(c, gin.H{"status": result}, nil)
+}
+
+func reviewerSnapshotFromContext(c *gin.Context) string {
+	snapshot := "Staf Internal"
+	if v, ok := c.Get(core.ContextKeyUser); ok {
+		if u, ok := v.(*core.User); ok && u != nil {
+			snapshot = fmt.Sprintf("%s (%s)", u.Name, u.Email)
+		}
+	}
+	return snapshot
+}
+
+// StaffListClientOverviews returns clients sorted by paid status and remaining subscription time.
+func (h *Handler) StaffListClientOverviews(c *gin.Context) {
+	items, err := h.service.StaffListClientOverviews(c.Request.Context())
+	if err != nil {
+		httpx.Error(c, http.StatusInternalServerError, httpx.ErrCodeInternal,
+			"Gagal memuat daftar klien.", "Failed to load client overview.", nil)
+		return
+	}
+	httpx.Ok(c, items, nil)
+}
+
+// StaffApproveSubscription approves the pending payment or subscription of an org.
+func (h *Handler) StaffApproveSubscription(c *gin.Context) {
+	orgID := c.Param("id")
+	sub, err := h.service.ApproveOrgSubscription(
+		c.Request.Context(), orgID, reviewerSnapshotFromContext(c),
+		c.GetString(core.ContextKeyUserID), c.ClientIP(), c.Request.UserAgent(),
+	)
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			httpx.Error(c, http.StatusNotFound, httpx.ErrCodeNotFound,
+				"Langganan tidak ditemukan.", "Subscription not found.", nil)
+			return
+		}
+		httpx.Error(c, http.StatusInternalServerError, httpx.ErrCodeInternal,
+			"Gagal menyetujui langganan.", "Failed to approve subscription.", nil)
+		return
+	}
+	httpx.Ok(c, sub, nil)
+}
+
+// StaffRejectSubscription rejects the pending payment or subscription of an org.
+func (h *Handler) StaffRejectSubscription(c *gin.Context) {
+	orgID := c.Param("id")
+	var input RejectPaymentInput
+	if err := c.ShouldBindJSON(&input); err != nil || strings.TrimSpace(input.ReviewNote) == "" {
+		httpx.Error(c, http.StatusBadRequest, httpx.ErrCodeValidationFailed,
+			"Catatan alasan penolakan wajib diisi.", "Review note is required.", map[string]string{"review_note": "wajib diisi"})
+		return
+	}
+	err := h.service.RejectOrgSubscription(
+		c.Request.Context(), orgID, input.ReviewNote, reviewerSnapshotFromContext(c),
+		c.GetString(core.ContextKeyUserID), c.ClientIP(), c.Request.UserAgent(),
+	)
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			httpx.Error(c, http.StatusNotFound, httpx.ErrCodeNotFound,
+				"Langganan tidak ditemukan.", "Subscription not found.", nil)
+			return
+		}
+		httpx.Error(c, http.StatusInternalServerError, httpx.ErrCodeInternal,
+			"Gagal menolak langganan.", "Failed to reject subscription.", nil)
+		return
+	}
+	httpx.Ok(c, gin.H{"message": "ok"}, nil)
 }

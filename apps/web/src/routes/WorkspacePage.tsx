@@ -116,7 +116,10 @@ function WorkspacePageContent() {
 
   React.useEffect(() => {
     if (requestParam) {
-      setActiveChannel(`req:${requestParam}`);
+      const target = `req:${requestParam}`;
+      if (activeChannel !== target) {
+        setActiveChannel(target);
+      }
     } else if (allRequests.length > 0 && !activeChannel.startsWith("req:")) {
       setActiveChannel(`req:${allRequests[0].id}`);
     }

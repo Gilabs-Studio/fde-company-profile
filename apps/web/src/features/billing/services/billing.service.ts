@@ -18,6 +18,7 @@ import type {
   RejectPaymentRequest,
   InvoiceFilterParams,
   PaymentFilterParams,
+  StaffClientOverview,
 } from '../types/billing.types';
 
 export const billingService = {
@@ -216,6 +217,35 @@ export const billingService = {
     data: RejectPaymentRequest
   ): Promise<{ data: Payment }> {
     return apiClient<Payment>(`/api/v1/staff/payments/${paymentId}/reject`, {
+      method: 'POST',
+      body: JSON.stringify(data),
+    });
+  },
+
+  /**
+   * Ringkasan klien untuk dashboard staf (urut prioritas bayar dan sisa waktu)
+   */
+  async getStaffClientOverviews(): Promise<{ data: StaffClientOverview[] }> {
+    return apiClient<StaffClientOverview[]>('/api/v1/staff/billing/clients');
+  },
+
+  /**
+   * Menyetujui langganan atau pembayaran tertunda sebuah organisasi (staf)
+   */
+  async approveOrgSubscription(orgId: string): Promise<{ data: Subscription }> {
+    return apiClient<Subscription>(`/api/v1/staff/orgs/${orgId}/subscription/approve`, {
+      method: 'POST',
+    });
+  },
+
+  /**
+   * Menolak langganan atau pembayaran tertunda dengan catatan wajib (staf)
+   */
+  async rejectOrgSubscription(
+    orgId: string,
+    data: RejectPaymentRequest
+  ): Promise<{ data: unknown }> {
+    return apiClient<unknown>(`/api/v1/staff/orgs/${orgId}/subscription/reject`, {
       method: 'POST',
       body: JSON.stringify(data),
     });

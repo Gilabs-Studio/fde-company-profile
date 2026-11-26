@@ -97,9 +97,11 @@ export function usePayWithXendit() {
     }) => billingService.uploadPaymentProof(invoiceId, file, amount),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: BILLING_INVOICES_KEY });
+      queryClient.invalidateQueries({ queryKey: BILLING_SUBSCRIPTION_KEY });
+      queryClient.invalidateQueries({ queryKey: ['staff', 'billing'] });
       toast({
-        title: "Bukti Bayar Terkirim",
-        description: "Bukti pembayaran Anda akan ditinjau oleh tim keuangan GiLabs.",
+        title: "Bukti Bayar Diterima",
+        description: "Pembayaran diterima dan status langganan diperbarui otomatis.",
         type: "success",
       });
     },

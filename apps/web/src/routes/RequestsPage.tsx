@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import { useRouter } from "@/i18n/routing";
-import { useSubscription } from "@/features/billing";
+import { useStaffClientOverviews, useSubscription } from "@/features/billing";
 import {
   RequestsListView,
   CreateRequestPageView,
@@ -28,7 +28,7 @@ import {
 export function RequestsPage() {
   const router = useRouter();
   const { user, organization } = useSession();
-  const { subscription, isLoading: isSubLoading } = useSubscription();
+  const { subscription, refetch: refetchSub } = useSubscription();
   const { requests, isLoading, isError, refetch } = useRequests();
   const [searchQuery, setSearchQuery] = React.useState("");
   const [statusFilter, setStatusFilter] = React.useState("all");
@@ -66,9 +66,13 @@ export function RequestsPage() {
     ? "paused"
     : "cancelled";
 
-  const handleOpenCreate = () => {
-    if (isSubLoading) return;
-    if (!hasActiveBilling) {
+  const handleOpenCreate = async () => {
+    let active = hasActiveBilling;
+    if (!active) {
+      const fresh = await refetchSub();
+      active = (fresh.data ?? subscription)?.status === "active";
+    }
+    if (!active) {
       setIsBillingModalOpen(true);
       return;
     }
@@ -121,11 +125,12 @@ export function CreateRequestPage() {
   const router = useRouter();
   const { user, organization } = useSession();
   const isStaff = Boolean(user?.staff_role);
-  const { subscription, isLoading: isSubLoading } = useSubscription({ enabled: !isStaff });
+  const { subscription, refetch: refetchSub } = useSubscription({ enabled: !isStaff });
+  const { activeClients } = useStaffClientOverviews({ enabled: isStaff });
   const { selectedStaffOrgId, setActiveChannel } = useWorkspaceUIStore();
   const { orgs } = useWorkspaceOrgs(isStaff);
   const effectiveOrgId = isStaff
-    ? selectedStaffOrgId || orgs[0]?.org_id || ""
+    ? selectedStaffOrgId || activeClients[0]?.org_id || orgs[0]?.org_id || ""
     : organization?.id || "";
 
   const requestScope = React.useMemo(
@@ -158,8 +163,12 @@ export function CreateRequestPage() {
     ui_style: UIStyle;
     color_theme: ColorTheme;
   }) => {
-    if (isSubLoading) return;
-    if (!hasActiveBilling) {
+    let active = hasActiveBilling;
+    if (!active) {
+      const fresh = await refetchSub();
+      active = (fresh.data ?? subscription)?.status === "active";
+    }
+    if (!active) {
       setIsBillingModalOpen(true);
       return;
     }

@@ -10,12 +10,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/google/uuid"
 	"gilabs.id/portal/api/internal/core"
 	"gilabs.id/portal/api/internal/modules/billing"
 	"gilabs.id/portal/api/internal/platform/db"
 	"gilabs.id/portal/api/internal/platform/migrator"
 	"gilabs.id/portal/api/internal/platform/storage"
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
@@ -497,5 +497,68 @@ func TestVoidInvoice_Rules(t *testing.T) {
 	_, err = svc.VoidInvoice(ctx, paidInv.ID, "staff_admin", "127.0.0.1", "test")
 	if !errors.Is(err, billing.ErrCannotVoidPaid) && !errors.Is(err, billing.ErrCannotVoidActive) {
 		t.Fatalf("expected error rejecting void on paid invoice, got: %v", err)
+	}
+}
+
+func TestComputeSubscriptionProgress(t *testing.T) {
+	start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	end := start.AddDate(0, 0, 30)
+
+	cases := []struct {
+		name     string
+		now      time.Time
+		status   string
+		wantSegs int
+		wantEff  string
+	}{
+		{"full", start, billing.SubscriptionStatusActive, 5, billing.SubscriptionStatusActive},
+		{"three", start.AddDate(0, 0, 10), billing.SubscriptionStatusActive, 4, billing.SubscriptionStatusActive},
+		{"one", start.AddDate(0, 0, 28), billing.SubscriptionStatusActive, 1, billing.SubscriptionStatusActive},
+		{"expired", end.AddDate(0, 0, 1), billing.SubscriptionStatusActive, 0, billing.SubscriptionStatusExpired},
+		{"pending", start, billing.SubscriptionStatusPending, 0, billing.SubscriptionStatusPending},
+		{"none", start, "", 0, billing.SubscriptionStatusNone},
+	}
+	for _, tc := range cases {
+		_, _, segs, eff := billing.ComputeSubscriptionProgress(start, end, tc.now, tc.status)
+		if segs != tc.wantSegs || eff != tc.wantEff {
+			t.Errorf("%s: got segs=%d eff=%s, want segs=%d eff=%s", tc.name, segs, eff, tc.wantSegs, tc.wantEff)
+		}
+	}
+}
+
+func TestApproveOrgSubscription_ActivatesPending(t *testing.T) {
+	gormDB, sqlDB := setupTestDB(t)
+	defer sqlDB.Close()
+	svc, _, _, _, _ := setupTestServices(t, gormDB)
+	ctx := context.Background()
+
+	orgID := "org_appr_" + uuid.New().String()[:8]
+	org := core.Organization{ID: orgID, Name: "Approve Org", Slug: orgID, Status: core.OrgStatusActive, ActiveSlotLimit: 1}
+	if err := gormDB.Create(&org).Error; err != nil {
+		t.Fatalf("create org: %v", err)
+	}
+
+	res, err := svc.SubscribeAndCheckout(ctx, orgID, billing.PlanCodeStarter, "a@example.com", "usr_1", "127.0.0.1", "test")
+	if err != nil {
+		t.Fatalf("subscribe: %v", err)
+	}
+	if res.Subscription.Status != billing.SubscriptionStatusPending {
+		t.Fatalf("expected pending, got %s", res.Subscription.Status)
+	}
+
+	sub, err := svc.ApproveOrgSubscription(ctx, orgID, "Staff", "staff_admin", "127.0.0.1", "test")
+	if err != nil {
+		t.Fatalf("approve: %v", err)
+	}
+	if sub.Status != billing.SubscriptionStatusActive || !sub.CurrentPeriodEnd.After(time.Now().UTC()) {
+		t.Errorf("expected active with future end, got %s %s", sub.Status, sub.CurrentPeriodEnd)
+	}
+
+	if _, err := svc.ApproveOrgSubscription(ctx, orgID, "Staff", "staff_admin", "127.0.0.1", "test"); err != nil {
+		t.Errorf("second approve should be idempotent: %v", err)
+	}
+
+	if err := svc.RejectOrgSubscription(ctx, orgID, "  ", "Staff", "staff_admin", "127.0.0.1", "test"); !errors.Is(err, billing.ErrNoteRequired) {
+		t.Errorf("expected ErrNoteRequired, got %v", err)
 	}
 }

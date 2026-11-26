@@ -91,6 +91,14 @@ func (r *repository) ListRequests(ctx context.Context, filter ListRequestsFilter
 		q = q.Where("LOWER(title) LIKE ? OR LOWER(description) LIKE ?", term, term)
 	}
 
+	if filter.RealOrgsOnly {
+		q = q.Where("EXISTS (SELECT 1 FROM core_memberships m WHERE m.org_id = bl_requests.org_id) OR EXISTS (SELECT 1 FROM core_invites inv WHERE inv.org_id = bl_requests.org_id)")
+	}
+
+	if filter.UnconfirmedOnly {
+		q = q.Where("confirmed_at IS NULL AND status NOT IN ?", []string{StatusCancelled, StatusDone})
+	}
+
 	if err := q.Count(&total).Error; err != nil {
 		return nil, 0, err
 	}

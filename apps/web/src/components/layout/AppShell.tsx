@@ -49,6 +49,9 @@ export interface AppShellProps {
   onSelectProject?: (id: string | null) => void;
   onReorderProjects?: (orderedIds: string[]) => void;
   onCreateProject?: () => void;
+  staffOverviewMode?: boolean;
+  activeClientName?: string;
+  pendingApprovalsCount?: number;
 }
 
 export function AppShell({
@@ -64,6 +67,9 @@ export function AppShell({
   onSelectProject: onSelectProjectProp,
   onReorderProjects: onReorderProjectsProp,
   onCreateProject,
+  staffOverviewMode = false,
+  activeClientName: activeClientNameProp,
+  pendingApprovalsCount: pendingApprovalsCountProp,
 }: AppShellProps) {
   const pathname = usePathname();
   const router = useRouter();
@@ -109,6 +115,15 @@ export function AppShell({
     { enabled: !projectsProp && Boolean(requestScope) }
   );
 
+  const { requests: fetchedPendingRequests } = useRequests(
+    { unconfirmed: true, real_orgs: true, per_page: 100 },
+    { staff: true, orgId: "" },
+    { enabled: isStaff && pendingApprovalsCountProp === undefined }
+  );
+
+  const resolvedPendingCount =
+    pendingApprovalsCountProp ?? (isStaff ? fetchedPendingRequests.length : 0);
+
   const { reorderRequests } = useReorderRequests(requestScope);
 
   const projects: SidebarProjectItem[] = React.useMemo(() => {
@@ -122,6 +137,9 @@ export function AppShell({
         status: r.status,
       }));
   }, [fetchedRequests, projectsProp]);
+
+  const activeClientName =
+    activeClientNameProp ?? orgs.find((o) => o.org_id === effectiveOrgId)?.name;
 
   const selectedProjectId =
     selectedProjectIdProp !== undefined
@@ -183,6 +201,9 @@ export function AppShell({
         onReorderProjects={handleReorderProjects}
         onCreateProject={onCreateProject ?? (() => router.push("/requests/new"))}
         onLogout={logoutStub}
+        staffOverviewMode={staffOverviewMode}
+        activeClientName={activeClientName}
+        pendingApprovalsCount={resolvedPendingCount}
       />
 
       <header className="fixed top-0 inset-x-0 z-40 flex md:hidden h-14 items-center justify-between px-4 bg-background/95 backdrop-blur-md border-b border-border/30">

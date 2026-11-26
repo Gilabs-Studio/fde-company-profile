@@ -119,6 +119,8 @@ export interface RequestFilterParams {
   q?: string;
   search?: string;
   sort?: string;
+  real_orgs?: boolean;
+  unconfirmed?: boolean;
   page?: number;
   per_page?: number;
   view?: 'table' | 'board';

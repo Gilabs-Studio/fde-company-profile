@@ -106,7 +106,9 @@ export function BillingOverview({
           role="status"
           className="p-4 rounded-xl bg-success/10 border border-success/30 text-xs text-foreground"
         >
-          Pembayaran Xendit diterima. Status langganan dan slot aktif akan diperbarui otomatis setelah konfirmasi webhook.
+          {subscription?.status === "active"
+            ? "Pembayaran berhasil dikonfirmasi. Paket langganan Anda sudah aktif."
+            : "Pembayaran Xendit diterima. Status langganan sedang disinkronkan secara otomatis."}
         </div>
       )}
 

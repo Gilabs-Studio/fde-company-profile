@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { ArrowRight, GripVertical, Plus } from "lucide-react";
+import { useSearchParams } from "next/navigation";
 import { Link, useRouter } from "@/i18n/routing";
 import { AppShell } from "@/components/layout/AppShell";
 import { Button } from "@/components/ui/button";
@@ -9,36 +10,101 @@ import { StatusBadge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/shared/lib/cn";
 import { useSession } from "@/app/session";
-import { useSubscription } from "@/features/billing";
+import {
+  SegmentedProgress,
+  StaffClientOverviewList,
+  computeSubscriptionProgress,
+  useStaffClientOverviews,
+  useSubscription,
+} from "@/features/billing";
 import {
   BillingRequiredModal,
+  StaffPendingRequestsList,
+  useConfirmEstimate,
   useReorderRequests,
   useRequests,
   type BillingRequirementReason,
+  type ConfirmEstimatePayload,
   type RequestItem,
+  type StaffPendingRequestEntry,
 } from "@/features/requests";
-import {
-  useWorkspaceOrgs,
-  useWorkspaceUIStore,
-} from "@/features/workspace";
+import { useWorkspaceUIStore } from "@/features/workspace";
 
-export function HomePage() {
+function HomePageContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const orgParam = searchParams.get("org") || "";
   const { user, organization } = useSession();
   const isStaff = Boolean(user?.staff_role);
-  const { subscription, isLoading: isSubLoading } = useSubscription({ enabled: !isStaff });
+  const {
+    subscription,
+    refetch: refetchSub,
+  } = useSubscription({ enabled: !isStaff });
 
   const { selectedStaffOrgId, setSelectedStaffOrgId, setActiveChannel } = useWorkspaceUIStore();
-  const { orgs } = useWorkspaceOrgs(isStaff);
-  const effectiveOrgId = isStaff
-    ? selectedStaffOrgId || orgs[0]?.org_id || ""
-    : organization?.id || "";
+  const effectiveOrgId = isStaff ? orgParam : organization?.id || "";
+
+  const overview = useStaffClientOverviews({ enabled: isStaff });
+  const selectedClient = overview.clients.find((c) => c.org_id === orgParam);
+
+  const {
+    requests: pendingRequestsRaw,
+    isLoading: isPendingRequestsLoading,
+  } = useRequests(
+    { unconfirmed: true, real_orgs: true, per_page: 100 },
+    { staff: true, orgId: "" },
+    { enabled: isStaff }
+  );
+  const {
+    confirmEstimate,
+    errorMessage: confirmEstimateError,
+  } = useConfirmEstimate();
+  const [confirmingRequestId, setConfirmingRequestId] = React.useState<string | null>(null);
+
+  const pendingRequestEntries: StaffPendingRequestEntry[] = React.useMemo(() => {
+    if (!isStaff || pendingRequestsRaw.length === 0) return [];
+    const clientRank = new Map<string, number>();
+    const clientById = new Map(overview.clients.map((c, i) => {
+      clientRank.set(c.org_id, i);
+      return [c.org_id, c] as const;
+    }));
+    const orgNameFallback = new Map<string, string>();
+    return pendingRequestsRaw
+      .filter((r) => !r.confirmed_at && r.status !== "cancelled" && r.status !== "done")
+      .sort((a, b) => {
+        const ra = clientRank.get(a.org_id) ?? 9999;
+        const rb = clientRank.get(b.org_id) ?? 9999;
+        if (ra !== rb) return ra - rb;
+        return (a.position ?? 0) - (b.position ?? 0);
+      })
+      .map((req) => {
+        const client = clientById.get(req.org_id);
+        return {
+          request: req,
+          clientName: client?.org_name || orgNameFallback.get(req.org_id) || "Klien",
+          planName: client?.plan_name,
+          daysRemaining: client?.days_remaining,
+        };
+      });
+  }, [isStaff, overview.clients, pendingRequestsRaw]);
+
+  const handleConfirmPendingEstimate = async (
+    requestId: string,
+    payload: ConfirmEstimatePayload
+  ) => {
+    setConfirmingRequestId(requestId);
+    try {
+      await confirmEstimate({ id: requestId, payload });
+    } finally {
+      setConfirmingRequestId(null);
+    }
+  };
 
   React.useEffect(() => {
-    if (isStaff && !selectedStaffOrgId && orgs.length > 0) {
-      setSelectedStaffOrgId(orgs[0].org_id);
+    if (isStaff && orgParam && selectedStaffOrgId !== orgParam) {
+      setSelectedStaffOrgId(orgParam);
     }
-  }, [isStaff, orgs, selectedStaffOrgId, setSelectedStaffOrgId]);
+  }, [isStaff, orgParam, selectedStaffOrgId, setSelectedStaffOrgId]);
 
   const requestScope = React.useMemo(
     () =>
@@ -86,9 +152,13 @@ export function HomePage() {
     ? "paused"
     : "cancelled";
 
-  const handleCreateProject = () => {
-    if (isSubLoading) return;
-    if (!hasActiveBilling) {
+  const handleCreateProject = async () => {
+    let active = hasActiveBilling;
+    if (!active) {
+      const fresh = await refetchSub();
+      active = (fresh.data ?? subscription)?.status === "active";
+    }
+    if (!active) {
       setIsBillingModalOpen(true);
       return;
     }
@@ -116,15 +186,60 @@ export function HomePage() {
     await reorderRequests(ids);
   };
 
+  if (isStaff && !orgParam) {
+    return (
+      <AppShell
+        isStaff
+        staffOverviewMode
+        projects={[]}
+        pendingApprovalsCount={pendingRequestEntries.length}
+      >
+        <StaffClientOverviewList
+          topSlot={
+            <StaffPendingRequestsList
+              items={pendingRequestEntries}
+              isLoading={isPendingRequestsLoading}
+              confirmingRequestId={confirmingRequestId}
+              errorMessage={confirmEstimateError}
+              onConfirmEstimate={handleConfirmPendingEstimate}
+              onOpenWorkspace={(req) => {
+                setSelectedStaffOrgId(req.org_id);
+                setActiveChannel(`req:${req.id}`);
+              }}
+            />
+          }
+          activeClients={overview.activeClients}
+          inactiveClients={overview.inactiveClients}
+          isLoading={overview.isLoading}
+          isError={overview.isError}
+          onRetry={() => void overview.refetch()}
+          onSelectClient={(id) => {
+            setSelectedStaffOrgId(id);
+            setActiveChannel("general");
+          }}
+        />
+      </AppShell>
+    );
+  }
+
+  const clientPendingEntries = isStaff
+    ? pendingRequestEntries.filter((e) => e.request.org_id === orgParam)
+    : [];
+
+  const clientProgress = selectedClient
+    ? computeSubscriptionProgress({
+        status: selectedClient.subscription_status,
+        periodStart: selectedClient.current_period_start,
+        periodEnd: selectedClient.current_period_end,
+      })
+    : null;
+
   return (
     <AppShell
       isStaff={isStaff}
-      orgs={orgs}
       selectedOrgId={effectiveOrgId}
-      onSelectOrg={(orgId) => {
-        setSelectedStaffOrgId(orgId);
-        setActiveChannel("general");
-      }}
+      activeClientName={selectedClient?.org_name}
+      pendingApprovalsCount={isStaff ? pendingRequestEntries.length : 0}
       projects={projects}
       selectedProjectId={null}
       onSelectProject={(id) => {
@@ -139,6 +254,38 @@ export function HomePage() {
       <div className="w-full max-w-3xl mx-auto py-4 space-y-6">
         {/* Minimalist Header (No Chat on Dashboard) */}
         <div className="flex flex-wrap items-center justify-between gap-3">
+          {isStaff ? (
+            <div className="space-y-1.5 min-w-0">
+              <Link
+                href="/dashboard"
+                className="text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+              >
+                ← Semua Klien
+              </Link>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h1 className="text-xl font-bold tracking-tight text-foreground truncate">
+                  {selectedClient?.org_name || "Klien"}
+                </h1>
+                {selectedClient?.plan_name && (
+                  <span className="px-2 py-0.5 rounded-full bg-secondary text-xs text-muted-foreground">
+                    {selectedClient.plan_name}
+                  </span>
+                )}
+              </div>
+              {selectedClient && clientProgress && (
+                <div className="flex items-center gap-3">
+                  <SegmentedProgress
+                    segments={clientProgress.segments}
+                    ariaLabel={`Sisa langganan ${selectedClient.org_name}`}
+                    valueText={`${clientProgress.timeLabel}, ${clientProgress.segments} dari 5`}
+                  />
+                  <span className="text-xs text-muted-foreground tabular-nums">
+                    {clientProgress.timeLabel}
+                  </span>
+                </div>
+              )}
+            </div>
+          ) : (
           <div className="space-y-0.5">
             <h1 className="text-xl font-bold tracking-tight text-foreground">
               Dashboard
@@ -147,19 +294,33 @@ export function HomePage() {
               Urutan prioritas pengerjaan &amp; perkiraan estimasi FDE
             </p>
           </div>
+          )}
 
           <Button
             type="button"
             variant="default"
             size="sm"
-            disabled={isSubLoading}
-            onClick={handleCreateProject}
+            onClick={() => void handleCreateProject()}
             className="min-h-[44px] sm:min-h-9"
           >
             <Plus className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
             <span>Project Baru</span>
           </Button>
         </div>
+
+        {isStaff && clientPendingEntries.length > 0 && (
+          <StaffPendingRequestsList
+            items={clientPendingEntries}
+            isLoading={isPendingRequestsLoading}
+            confirmingRequestId={confirmingRequestId}
+            errorMessage={confirmEstimateError}
+            onConfirmEstimate={handleConfirmPendingEstimate}
+            onOpenWorkspace={(req) => {
+              setSelectedStaffOrgId(req.org_id);
+              setActiveChannel(`req:${req.id}`);
+            }}
+          />
+        )}
 
         {/* Super Simple Minimalist Priority Queue */}
         {isLoading ? (
@@ -318,5 +479,19 @@ export function HomePage() {
         }}
       />
     </AppShell>
+  );
+}
+
+export function HomePage() {
+  return (
+    <React.Suspense
+      fallback={
+        <AppShell>
+          <div className="p-6 text-xs text-muted-foreground">Memuat dashboard...</div>
+        </AppShell>
+      }
+    >
+      <HomePageContent />
+    </React.Suspense>
   );
 }

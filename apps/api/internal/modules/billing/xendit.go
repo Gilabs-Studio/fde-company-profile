@@ -93,6 +93,41 @@ type XenditCreateInvoiceResult struct {
 	ID         string `json:"id"`
 	InvoiceURL string `json:"invoice_url"`
 	Status     string `json:"status"`
+	Amount     int64  `json:"amount,omitempty"`
+}
+
+// GetInvoice fetches an invoice status and raw payload from Xendit GET /v2/invoices/{id}.
+func (c *XenditClient) GetInvoice(ctx context.Context, xenditInvoiceID string) (*XenditCreateInvoiceResult, []byte, error) {
+	if !c.IsConfigured() {
+		return nil, nil, ErrXenditNotConfigured
+	}
+	id := strings.TrimSpace(xenditInvoiceID)
+	if id == "" {
+		return nil, nil, errors.New("xendit invoice id is required")
+	}
+
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/v2/invoices/"+id, nil)
+	if err != nil {
+		return nil, nil, fmt.Errorf("building xendit get invoice request: %w", err)
+	}
+	req.SetBasicAuth(c.secretKey, "")
+
+	resp, err := c.httpClient.Do(req)
+	if err != nil {
+		return nil, nil, fmt.Errorf("calling xendit get invoice api: %w", err)
+	}
+	defer resp.Body.Close()
+
+	respBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 8192))
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return nil, respBytes, fmt.Errorf("xendit api error (status %d): %s", resp.StatusCode, strings.TrimSpace(string(respBytes)))
+	}
+
+	var result XenditCreateInvoiceResult
+	if err := json.Unmarshal(respBytes, &result); err != nil {
+		return nil, respBytes, fmt.Errorf("decoding xendit get invoice response: %w", err)
+	}
+	return &result, respBytes, nil
 }
 
 // CreateInvoice creates a hosted payment invoice via Xendit POST /v2/invoices.

@@ -3,9 +3,9 @@ package billing
 import (
 	"log/slog"
 
-	"github.com/gin-gonic/gin"
 	"gilabs.id/portal/api/internal/core"
 	"gilabs.id/portal/api/internal/platform/storage"
+	"github.com/gin-gonic/gin"
 	"gorm.io/gorm"
 )
 
@@ -61,6 +61,9 @@ func (m *Module) RegisterRoutes(rg *gin.RouterGroup, db *gorm.DB) {
 
 		// Manajemen langganan per organisasi
 		staffBilling.PUT("/orgs/:id/subscription", h.StaffAssignSubscription)
+		staffBilling.GET("/billing/clients", h.StaffListClientOverviews)
+		staffBilling.POST("/orgs/:id/subscription/approve", h.StaffApproveSubscription)
+		staffBilling.POST("/orgs/:id/subscription/reject", h.StaffRejectSubscription)
 
 		// Manajemen invoice per organisasi
 		staffBilling.GET("/orgs/:id/invoices", h.StaffListInvoices)

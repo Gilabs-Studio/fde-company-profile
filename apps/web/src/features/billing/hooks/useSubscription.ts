@@ -12,7 +12,9 @@ export function useSubscription(options?: { enabled?: boolean }) {
       return res.data ?? null;
     },
     enabled: options?.enabled ?? true,
-    staleTime: 1000 * 60 * 5, // 5 menit
+    staleTime: 0,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: true,
   });
 
   return {

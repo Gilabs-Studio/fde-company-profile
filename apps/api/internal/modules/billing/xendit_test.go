@@ -192,3 +192,58 @@ func TestSubscribeAndCheckout_WithAndWithoutXendit(t *testing.T) {
 	}
 }
 
+func TestGetClientSubscription_AutoSyncsPaidXenditInvoice(t *testing.T) {
+	gormDB, sqlDB := setupTestDB(t)
+	defer sqlDB.Close()
+
+	svc, _, _, coreOrgs, _ := setupTestServices(t, gormDB)
+	ctx := context.Background()
+
+	uid := uuid.NewString()[:8]
+	orgID := "org_sync_" + uid
+	err := gormDB.Exec(`
+		INSERT INTO core_orgs (id, name, slug, status, active_slot_limit)
+		VALUES (?, 'AutoSync Org', ?, 'active', 1)
+	`, orgID, "autosync-org-"+uid).Error
+	if err != nil {
+		t.Fatalf("failed to create test org: %v", err)
+	}
+
+	xndID := "xnd_sync_" + uid
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		if r.Method == http.MethodPost && r.URL.Path == "/v2/invoices" {
+			_, _ = w.Write([]byte(`{"id":"` + xndID + `","invoice_url":"https://checkout.xendit.co/web/` + xndID + `","status":"PENDING"}`))
+			return
+		}
+		if r.Method == http.MethodGet && r.URL.Path == "/v2/invoices/"+xndID {
+			_, _ = w.Write([]byte(`{"id":"` + xndID + `","invoice_url":"https://checkout.xendit.co/web/` + xndID + `","status":"PAID","amount":7700000}`))
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer srv.Close()
+
+	svc.SetXenditClient(billing.NewXenditClient("xnd_key", "cb_tok", srv.URL, "http://localhost:3000", ""))
+	res, err := svc.SubscribeAndCheckout(ctx, orgID, "growth", "owner@example.com", "usr_1", "127.0.0.1", "test")
+	if err != nil {
+		t.Fatalf("SubscribeAndCheckout failed: %v", err)
+	}
+	if res.Subscription.Status != billing.SubscriptionStatusPending {
+		t.Fatalf("expected initial pending status, got %s", res.Subscription.Status)
+	}
+
+	sub, err := svc.GetClientSubscription(ctx, orgID)
+	if err != nil {
+		t.Fatalf("GetClientSubscription failed: %v", err)
+	}
+	if sub.Status != billing.SubscriptionStatusActive {
+		t.Errorf("expected subscription auto-activated to active, got %s", sub.Status)
+	}
+
+	limit, err := coreOrgs.GetActiveSlotLimit(ctx, orgID)
+	if err != nil || limit != 2 {
+		t.Errorf("expected active slot limit 2 after auto-sync, got %d (err: %v)", limit, err)
+	}
+}
+

@@ -35,6 +35,8 @@ export const requestService = {
       priority: filters.priority && filters.priority !== 'all' ? filters.priority : undefined,
       q: filters.q ? filters.q.trim() : undefined,
       sort: filters.sort || undefined,
+      real_orgs: filters.real_orgs ? 'true' : undefined,
+      unconfirmed: filters.unconfirmed ? 'true' : undefined,
       page: filters.page || 1,
       per_page: filters.per_page || 20,
     };

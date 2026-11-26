@@ -1,6 +1,7 @@
 package billing
 
 import (
+	"math"
 	"time"
 )
 
@@ -23,6 +24,10 @@ const (
 	SubscriptionStatusActive    = "active"
 	SubscriptionStatusPaused    = "paused"
 	SubscriptionStatusCancelled = "cancelled"
+
+	// Status turunan untuk ringkasan staf (tidak disimpan di database).
+	SubscriptionStatusExpired = "expired"
+	SubscriptionStatusNone    = "none"
 )
 
 // Status Invoice
@@ -145,10 +150,70 @@ type Payment struct {
 	UpdatedAt  time.Time  `json:"updated_at"`
 
 	Invoice *Invoice `gorm:"foreignKey:InvoiceID" json:"invoice,omitempty"`
+	OrgName string   `gorm:"-" json:"org_name,omitempty"`
 }
 
 func (Payment) TableName() string {
 	return "bill_payments"
+}
+
+// StaffClientOverview adalah ringkasan satu klien untuk dashboard staf.
+type StaffClientOverview struct {
+	OrgID              string     `json:"org_id"`
+	OrgName            string     `json:"org_name"`
+	OrgSlug            string     `json:"org_slug"`
+	SubscriptionStatus string     `json:"subscription_status"`
+	PlanCode           string     `json:"plan_code,omitempty"`
+	PlanName           string     `json:"plan_name,omitempty"`
+	PriceIDR           int64      `json:"price_idr"`
+	CurrentPeriodStart *time.Time `json:"current_period_start,omitempty"`
+	CurrentPeriodEnd   *time.Time `json:"current_period_end,omitempty"`
+	DaysRemaining      int        `json:"days_remaining"`
+	TotalDays          int        `json:"total_days"`
+	ProgressSegments   int        `json:"progress_segments"`
+	PendingPaymentID   string     `json:"pending_payment_id,omitempty"`
+	PendingInvoiceNum  string     `json:"pending_invoice_number,omitempty"`
+	PendingAmountIDR   int64      `json:"pending_amount_idr,omitempty"`
+	HasPaymentProof    bool       `json:"has_payment_proof"`
+	CreatedAt          time.Time  `json:"created_at"`
+}
+
+// ComputeSubscriptionProgress menghitung sisa hari dan jumlah segmen (0..5) dari sisa masa langganan.
+func ComputeSubscriptionProgress(start, end, now time.Time, rawStatus string) (daysRemaining, totalDays, segments int, effectiveStatus string) {
+	if rawStatus == "" {
+		return 0, 30, 0, SubscriptionStatusNone
+	}
+
+	totalDuration := end.Sub(start)
+	if totalDuration <= 0 {
+		totalDuration = 30 * 24 * time.Hour
+	}
+	totalDays = int(math.Ceil(totalDuration.Hours() / 24.0))
+	if totalDays < 1 {
+		totalDays = 1
+	}
+
+	if rawStatus != SubscriptionStatusActive {
+		return 0, totalDays, 0, rawStatus
+	}
+	if !end.After(now) {
+		return 0, totalDays, 0, SubscriptionStatusExpired
+	}
+
+	rem := end.Sub(now)
+	daysRemaining = int(math.Ceil(rem.Hours() / 24.0))
+	if daysRemaining < 1 {
+		daysRemaining = 1
+	}
+	ratio := math.Min(1.0, math.Max(0.0, float64(rem)/float64(totalDuration)))
+	segments = int(math.Ceil(ratio * 5.0))
+	if segments < 1 {
+		segments = 1
+	}
+	if segments > 5 {
+		segments = 5
+	}
+	return daysRemaining, totalDays, segments, SubscriptionStatusActive
 }
 
 // DTO Inputs

@@ -15,7 +15,10 @@ export const useWorkspaceUIStore = create<WorkspaceUIState>((set) => ({
   activeChannel: 'general',
   mobilePane: 'chat',
   selectedStaffOrgId: '',
-  setActiveChannel: (activeChannel) => set({ activeChannel }),
-  setMobilePane: (mobilePane) => set({ mobilePane }),
-  setSelectedStaffOrgId: (selectedStaffOrgId) => set({ selectedStaffOrgId }),
+  setActiveChannel: (activeChannel) =>
+    set((state) => (state.activeChannel === activeChannel ? state : { activeChannel })),
+  setMobilePane: (mobilePane) =>
+    set((state) => (state.mobilePane === mobilePane ? state : { mobilePane })),
+  setSelectedStaffOrgId: (selectedStaffOrgId) =>
+    set((state) => (state.selectedStaffOrgId === selectedStaffOrgId ? state : { selectedStaffOrgId })),
 }));

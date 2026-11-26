@@ -147,14 +147,16 @@ func (h *Handler) ListRequests(c *gin.Context) {
 	p := httpx.ParsePagination(c)
 
 	filter := ListRequestsFilter{
-		OrgID:    orgID,
-		Status:   c.Query("status"),
-		Kind:     c.Query("kind"),
-		Priority: c.Query("priority"),
-		Query:    c.Query("q"),
-		Sort:     c.Query("sort"),
-		Offset:   p.Offset(),
-		Limit:    p.PerPage,
+		OrgID:           orgID,
+		Status:          c.Query("status"),
+		Kind:            c.Query("kind"),
+		Priority:        c.Query("priority"),
+		Query:           c.Query("q"),
+		Sort:            c.Query("sort"),
+		RealOrgsOnly:    c.Query("real_orgs") == "true",
+		UnconfirmedOnly: c.Query("unconfirmed") == "true",
+		Offset:          p.Offset(),
+		Limit:           p.PerPage,
 	}
 
 	items, total, err := h.svc.ListRequests(c.Request.Context(), filter)
@@ -285,14 +287,16 @@ func (h *Handler) StaffListRequests(c *gin.Context) {
 	orgID := c.Query("org_id")
 
 	filter := ListRequestsFilter{
-		OrgID:    orgID,
-		Status:   c.Query("status"),
-		Kind:     c.Query("kind"),
-		Priority: c.Query("priority"),
-		Query:    c.Query("q"),
-		Sort:     c.Query("sort"),
-		Offset:   p.Offset(),
-		Limit:    p.PerPage,
+		OrgID:           orgID,
+		Status:          c.Query("status"),
+		Kind:            c.Query("kind"),
+		Priority:        c.Query("priority"),
+		Query:           c.Query("q"),
+		Sort:            c.Query("sort"),
+		RealOrgsOnly:    c.Query("real_orgs") == "true",
+		UnconfirmedOnly: c.Query("unconfirmed") == "true",
+		Offset:          p.Offset(),
+		Limit:           p.PerPage,
 	}
 
 	items, total, err := h.svc.ListRequests(c.Request.Context(), filter)
@@ -320,14 +324,16 @@ func (h *Handler) StaffListOrgRequests(c *gin.Context) {
 	p := httpx.ParsePagination(c)
 
 	filter := ListRequestsFilter{
-		OrgID:    orgID,
-		Status:   c.Query("status"),
-		Kind:     c.Query("kind"),
-		Priority: c.Query("priority"),
-		Query:    c.Query("q"),
-		Sort:     c.Query("sort"),
-		Offset:   p.Offset(),
-		Limit:    p.PerPage,
+		OrgID:           orgID,
+		Status:          c.Query("status"),
+		Kind:            c.Query("kind"),
+		Priority:        c.Query("priority"),
+		Query:           c.Query("q"),
+		Sort:            c.Query("sort"),
+		RealOrgsOnly:    c.Query("real_orgs") == "true",
+		UnconfirmedOnly: c.Query("unconfirmed") == "true",
+		Offset:          p.Offset(),
+		Limit:           p.PerPage,
 	}
 
 	items, total, err := h.svc.ListRequests(c.Request.Context(), filter)

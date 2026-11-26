@@ -87,6 +87,7 @@ export interface Payment {
   status: PaymentStatus;
   review_note?: string | null;
   reviewed_by?: string | null;
+  org_name?: string;
   created_at: string;
   updated_at: string;
   invoice?: Invoice;
@@ -124,4 +125,24 @@ export interface PaymentFilterParams {
   status?: PaymentStatus | 'all';
   page?: number;
   per_page?: number;
+}
+
+export interface StaffClientOverview {
+  org_id: string;
+  org_name: string;
+  org_slug: string;
+  subscription_status: SubscriptionStatus | 'expired' | 'none';
+  plan_code?: string;
+  plan_name?: string;
+  price_idr: number;
+  current_period_start?: string | null;
+  current_period_end?: string | null;
+  days_remaining: number;
+  total_days: number;
+  progress_segments: number;
+  pending_payment_id?: string;
+  pending_invoice_number?: string;
+  pending_amount_idr?: number;
+  has_payment_proof: boolean;
+  created_at: string;
 }

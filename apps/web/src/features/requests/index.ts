@@ -11,6 +11,7 @@ export * from "./components/UIStylePreview";
 export * from "./components/BillingRequiredModal";
 export * from "./components/RequestDetailModal";
 export * from "./components/CapacityMeter";
+export * from "./components/StaffPendingRequestsList";
 export * from "./hooks/useCreateRequest";
 export * from "./hooks/useUpdateRequest";
 export * from "./hooks/useTransitionRequest";
