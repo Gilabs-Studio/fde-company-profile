@@ -55,15 +55,16 @@ Seluruh pengujian otomatis dan verifikasi browser langsung lulus setelah perubah
   * `pnpm check:boundaries`: lulus (0 pelanggaran aturan `routes -> features -> shared`).
 * **Frontend Typecheck, Unit Tests, & Build**:
   * `pnpm --filter web typecheck`: lulus (0 error).
-  * `pnpm --filter web test:run`: lulus (`7` berkas uji, `46/46` unit test lulus).
+  * `pnpm --filter web test:run`: lulus (`7` berkas uji, `47/47` unit test lulus).
   * `pnpm --filter web build`: production build Next.js berhasil (17 rute).
 * **API Suite (`pnpm qa:api`)**: Lulus (`45/45` request, `150/150` assertion, status PASS).
 * **Penghapusan Modul Bersih (`scripts/verify-module-removal.mjs`)**:
-  * Modul `workspace`: lulus (`go test`, `typecheck`, `vitest` 6 berkas / 44 test, `next build`).
+  * Modul `workspace`: lulus (`go test`, `typecheck`, `vitest` 6 berkas / 45 test, `next build`).
   * Modul `backlog`: lulus (`go test`, `typecheck`, `vitest` 6 berkas / 34 test, `next build`).
 * **Verifikasi Browser Langsung (`chrome-devtools-mcp`)**:
-  * **Alur Staf (`staff@gilabs.id`)**: `/dashboard` bebas HTTP 4xx/5xx & 0 console error; `/workspace` otomatis memilih `PT Nusantara QA`, SSE berstatus `Live terhubung`, konfirmasi estimasi `"3 bulan (bertahap di 1 slot Starter)"` dengan 3 item prioritas fitur + `AutoPlan` ke `planned`, dan balasan chat terkirim; logout berhasil lewat `/account` (`Keluar dari Akun`).
-  * **Alur Klien (`qa.client.2026@example.com`)**: Sidebar tetap 5 item dengan `Workspace` tepat setelah `Dashboard`; `/dashboard` memiliki `0` `<svg>` di `<main>`, KPI `1 dikonfirmasi`, collapse/expand grup `Antrean & Prioritas` berfungsi, dan baris request menampilkan estimasi, badge `Terencana`, serta `0/3 fitur`; `/workspace?request=...` menampilkan pesan developer, estimasi terkonfirmasi, dan pengurutan ulang item prioritas (`Pembelian & Stok Masuk` naik ke posisi `#1` dan persisten setelah reload).
-  * **Halaman `/requests/new`**: Validasi kosong Bahasa Indonesia berfungsi, grid-2 form ringkas + pratinjau konsisten (sidebar + dashboard) pada `UIStylePreview` merespons 4 gaya (`clean`, `modern`, `maximal`, `normal`), 6 preset warna, dan native `<input type="color">` (`#RRGGBB`), submit mengarah ke `/workspace?request=<id>`.
-  * **Tema & Responsivitas**: Palet tenang selaras `thread-management` (`#101010` dark, `#fafafa` light), toggle mode `dark` dan `light` via `Ganti tema tampilan` berfungsi; `scrollWidth <= innerWidth` dan `mainOverflow === false` pada `1280x800`, `768x1024`, serta `375x812` dengan `0` console error/warning.
+  * **Sidebar Konsisten Global (`AppShell.tsx`)**: Sidebar borderless ala `thread-management` identik pada `/dashboard`, `/requests/new`, `/workspace`, `/billing`, `/team`, dan `/account`, dengan urutan project prioritas dan Popover Profil.
+  * **Halaman `/requests/new`**: Default `Gaya UI` adalah `normal` (`Normal / Old School`), grid-2 form ringkas + pratinjau konsisten (sidebar + dashboard) pada `UIStylePreview` merespons 4 gaya (`normal`, `clean` borderless, `modern`, `maximal`) dan tombol ikon warna acak/custom (`Shuffle` + `Palette` native color input). Pembuatan project oleh Staff memakai scope organisasi aktif melalui `POST /api/v1/staff/orgs/:id/requests` (`201 Created`).
+  * **Halaman `/dashboard` Tanpa Chat**: Menampilkan antrean prioritas project minimalis beserta estimasi FDE yang sudah dikonfirmasi tanpa komponen chat. Mendukung reorder (drag-and-drop maupun tombol `Naik`/`Turun`) untuk Client (`PATCH /api/v1/requests/reorder`) dan Staff (`PATCH /api/v1/staff/orgs/:id/requests/reorder` -> `200 OK`).
+  * **Halaman `/workspace?request=<id>` Terisolasi Per Project**: Membuka satu project secara terpisah (mis. `Marketplace B2B` atau `Landing Page Promo`), mendukung tambah sub-request khusus project (`POST /api/v1/requests/:id/roadmap` & `POST /api/v1/staff/requests/:id/roadmap`), pengurutan milestone prioritas, konfirmasi perkiraan FDE oleh Staff, dan Live Chat FDE terisolasi per project.
+  * **Tema & Responsivitas**: Palet tenang selaras `thread-management` (`#101010` dark, `#fafafa` light), toggle mode `dark` dan `light` berfungsi; `scrollWidth <= innerWidth` pada `1280x800`, `768x1024`, serta `375x812` dengan `0` console error/warning.
   * **Dev Auth Sync (`.env`)**: `SyncDevUser` dan `config.Load` menyinkronkan `admin@example.com`, `engineer@example.com`, `owner@example.com`, dan `member@example.com` dengan kata sandi dev `.env` (`admin123`) saat startup `ENV=development`, diverifikasi login browser untuk `admin@example.com`.

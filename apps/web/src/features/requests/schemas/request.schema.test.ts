@@ -69,7 +69,7 @@ describe('Request Schemas (Zod)', () => {
       expect(res.success).toBe(true);
       if (res.success) {
         expect(res.data.priority).toBe('normal');
-        expect(res.data.ui_style).toBe('modern');
+        expect(res.data.ui_style).toBe('normal');
         expect(res.data.color_theme).toBe('obsidian');
       }
     });

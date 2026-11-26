@@ -794,4 +794,22 @@ func TestVisualBriefEstimateAndRoadmap(t *testing.T) {
 	if err != backlog.ErrOnlyInboxEditable {
 		t.Errorf("expected ErrOnlyInboxEditable when client reorders active request, got %v", err)
 	}
+
+	// Verify ReorderRequests prioritizes second request before first request
+	reorderedList, err := env.svc.ReorderRequests(ctx, orgID, []string{req.ID, customHexReq.ID})
+	if err != nil {
+		t.Fatalf("ReorderRequests failed: %v", err)
+	}
+	if len(reorderedList) < 2 || reorderedList[0].ID != req.ID || reorderedList[1].ID != customHexReq.ID {
+		t.Fatalf("expected reordered sequence [%s, %s], got %+v", req.ID, customHexReq.ID, reorderedList)
+	}
+
+	// Client adds a sub-request inside existing project
+	withSubReq, err := env.svc.AddRoadmapItem(ctx, orgID, customHexReq.ID, "Integrasi Checkout Multi-Kurir", false)
+	if err != nil {
+		t.Fatalf("AddRoadmapItem failed: %v", err)
+	}
+	if len(withSubReq.RoadmapItems) != 1 || withSubReq.RoadmapItems[0].Title != "Integrasi Checkout Multi-Kurir" {
+		t.Fatalf("expected 1 roadmap item, got %+v", withSubReq.RoadmapItems)
+	}
 }

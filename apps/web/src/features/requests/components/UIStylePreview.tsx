@@ -74,19 +74,23 @@ export function UIStylePreview({
       data-preview-style={uiStyle}
       aria-label={`Pratinjau gaya ${styleName}`}
       className={cn(
-        "preview-frame border overflow-hidden transition-colors duration-200",
-        isNormal
-          ? "border-border-strong bg-surface-raised"
-          : "border-border bg-surface-sunken"
+        "preview-frame overflow-hidden transition-colors duration-200",
+        isClean
+          ? "bg-background"
+          : isNormal
+          ? "border border-border-strong bg-surface-raised"
+          : "border border-border bg-surface-sunken"
       )}
     >
-      {/* Mini App Top Bar */}
+      {/* Mini App Top Bar (hidden divider for genuinely clean borderless style) */}
       <div
         className={cn(
-          "px-3.5 py-2.5 flex items-center justify-between gap-2 border-b",
-          isNormal
-            ? "border-border-strong bg-surface-raised"
-            : "border-border/70 bg-surface"
+          "px-3.5 py-2.5 flex items-center justify-between gap-2",
+          isClean
+            ? "bg-transparent"
+            : isNormal
+            ? "border-b border-border-strong bg-surface-raised"
+            : "border-b border-border/70 bg-surface"
         )}
       >
         <div className="flex items-center gap-2 min-w-0">
@@ -98,7 +102,9 @@ export function UIStylePreview({
         <span
           className={cn(
             "text-xs px-2 py-0.5 shrink-0",
-            isNormal ? "border border-border bg-surface text-foreground" : "rounded-full bg-secondary text-muted-foreground"
+            isNormal
+              ? "border border-border bg-surface text-foreground"
+              : "rounded-full bg-secondary text-muted-foreground"
           )}
         >
           {styleName}
@@ -106,21 +112,28 @@ export function UIStylePreview({
       </div>
 
       {/* Consistent App Layout: Left Sidebar + Right Simple Dashboard */}
-      <div className="grid grid-cols-1 sm:grid-cols-12 min-h-72 bg-surface">
-        {/* Mini Sidebar */}
+      <div
+        className={cn(
+          "grid grid-cols-1 sm:grid-cols-12 min-h-72",
+          isClean ? "bg-background gap-3 px-2 pb-2" : "bg-surface"
+        )}
+      >
+        {/* Mini Sidebar: Borderless in clean mode like thread-management */}
         <aside
           aria-label="Contoh Sidebar"
           className={cn(
-            "sm:col-span-4 border-b sm:border-b-0 sm:border-r flex flex-col justify-between p-3",
-            isNormal
-              ? "border-border-strong bg-surface-sunken"
-              : isClean
-              ? "border-border-subtle bg-surface"
-              : "border-border/70 bg-surface-raised/60"
+            "sm:col-span-4 flex flex-col justify-between p-3",
+            isClean
+              ? "bg-transparent border-0"
+              : isNormal
+              ? "border-b sm:border-b-0 sm:border-r border-border-strong bg-surface-sunken"
+              : "border-b sm:border-b-0 sm:border-r border-border/70 bg-surface-raised/60"
           )}
         >
           <div className="space-y-1">
-            <div className="px-2 pb-2 text-xs font-medium text-muted-foreground">Menu</div>
+            {!isClean && (
+              <div className="px-2 pb-2 text-xs font-medium text-muted-foreground">Menu</div>
+            )}
             <div className="grid grid-cols-2 sm:grid-cols-1 gap-1">
               {MINI_NAV_ITEMS.map((navLabel, idx) => {
                 const isActive = idx === 0;
@@ -134,7 +147,7 @@ export function UIStylePreview({
                         ? isMaximal
                           ? "preview-accent-bg font-semibold border-transparent"
                           : isClean
-                          ? "preview-accent-soft font-medium border-transparent"
+                          ? "bg-muted text-foreground font-semibold"
                           : isNormal
                           ? "preview-accent-bg border-border-strong font-semibold"
                           : "preview-accent-soft border font-semibold"
@@ -153,24 +166,30 @@ export function UIStylePreview({
             </div>
           </div>
 
-          <div
-            className={cn(
-              "hidden sm:flex items-center justify-between px-2.5 py-2 mt-4 text-xs",
-              isNormal
-                ? "border border-border bg-surface text-muted-foreground"
-                : "rounded-lg bg-secondary/70 text-muted-foreground"
-            )}
-          >
-            <span className="truncate">{kindLabel}</span>
-            <span className="preview-accent-text font-semibold">v1</span>
-          </div>
+          {!isClean && (
+            <div
+              className={cn(
+                "hidden sm:flex items-center justify-between px-2.5 py-2 mt-4 text-xs",
+                isNormal
+                  ? "border border-border bg-surface text-muted-foreground"
+                  : "rounded-lg bg-secondary/70 text-muted-foreground"
+              )}
+            >
+              <span className="truncate">{kindLabel}</span>
+              <span className="preview-accent-text font-semibold">v1</span>
+            </div>
+          )}
         </aside>
 
         {/* Mini Dashboard Canvas */}
         <div
           className={cn(
             "sm:col-span-8 flex flex-col justify-between",
-            isClean ? "p-4 space-y-4" : isNormal ? "p-3 space-y-3" : "p-3.5 space-y-3"
+            isClean
+              ? "threads-container p-4 space-y-4"
+              : isNormal
+              ? "p-3 space-y-3"
+              : "p-3.5 space-y-3"
           )}
         >
           {/* Style-driven Dashboard Header / Hero */}
@@ -188,7 +207,11 @@ export function UIStylePreview({
             <div
               className={cn(
                 "flex items-center justify-between gap-2 pb-2.5",
-                isNormal ? "border-b border-border-strong" : "border-b border-border/60"
+                isClean
+                  ? "border-b border-border/30"
+                  : isNormal
+                  ? "border-b border-border-strong"
+                  : "border-b border-border/60"
               )}
             >
               <div className="min-w-0">
@@ -224,7 +247,7 @@ export function UIStylePreview({
                     : isMaximal
                     ? "rounded-xl border preview-accent-border bg-surface-raised"
                     : isClean
-                    ? "rounded-lg bg-surface-raised/60 border border-border-subtle"
+                    ? "rounded-xl bg-surface-raised/40 border border-border/30"
                     : "rounded-lg border border-border bg-surface-raised"
                 )}
               >
@@ -248,7 +271,7 @@ export function UIStylePreview({
               isNormal
                 ? "border border-border-strong bg-surface divide-y divide-border"
                 : isClean
-                ? "border border-border-subtle rounded-lg divide-y divide-border/40 bg-surface"
+                ? "divide-y divide-border/30 bg-transparent"
                 : "border border-border rounded-lg divide-y divide-border/60 bg-surface-raised/40"
             )}
           >

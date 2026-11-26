@@ -290,6 +290,16 @@ type UpdateRoadmapInput struct {
 	RoadmapItems []RoadmapItem `json:"roadmap_items" binding:"required"`
 }
 
+// ReorderRequestsInput defines payload for reordering requests/projects by priority.
+type ReorderRequestsInput struct {
+	OrderedIDs []string `json:"ordered_ids" binding:"required"`
+}
+
+// AddRoadmapItemInput defines payload for appending a sub-request/milestone to a project.
+type AddRoadmapItemInput struct {
+	Title string `json:"title" binding:"required,min=2,max=160"`
+}
+
 // TransitionInput defines payload for status transition.
 type TransitionInput struct {
 	ToStatus string `json:"to_status" binding:"required"`

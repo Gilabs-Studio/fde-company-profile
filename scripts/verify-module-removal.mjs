@@ -277,6 +277,16 @@ export const useUpdateRoadmap = (..._args: any[]) => ({
   isUpdatingRoadmap: false,
   errorMessage: null as string | null,
 });
+export const useAddRoadmapItem = (..._args: any[]) => ({
+  addRoadmapItem: async (_args?: any) => ({ id: 'req-stub' }),
+  isAddingRoadmapItem: false,
+  errorMessage: null as string | null,
+});
+export const useReorderRequests = (..._args: any[]) => ({
+  reorderRequests: async (_ids?: string[]) => [],
+  isReorderingRequests: false,
+  errorMessage: null as string | null,
+});
 export const useUpdateRequest = (..._args: any[]) => ({
   updateRequest: async (_args?: any) => ({ id: 'req-stub' }),
   isUpdating: false,
@@ -521,7 +531,51 @@ export interface StaffCreateInvoiceModalProps {
 }
 export const StaffCreateInvoiceModal = (_props: StaffCreateInvoiceModalProps) => null;
 
-export const WorkspaceView = (_props: Record<string, any>) => null;
+export interface WorkspaceRoadmapItem {
+  id: string;
+  title: string;
+  priority_order: number;
+  done: boolean;
+}
+export interface WorkspaceConfirmEstimateInput {
+  estimated_duration: string;
+  developer_note?: string;
+  roadmap_items: WorkspaceRoadmapItem[];
+  auto_plan?: boolean;
+}
+export interface WorkspaceRequestSummary {
+  id: string;
+  request_number: number;
+  formatted_number?: string;
+  title: string;
+  description: string;
+  kind: string;
+  priority: string;
+  ui_style?: string;
+  color_theme?: string;
+  estimated_duration?: string;
+  developer_note?: string;
+  confirmed_at?: string | null;
+  confirmed_by_name?: string;
+  roadmap_items?: WorkspaceRoadmapItem[];
+  status: string;
+  requested_by_name: string;
+  created_at: string;
+  updated_at?: string;
+}
+export interface WorkspaceViewProps {
+  onSelectOrg?: (orgId: string) => void;
+  [key: string]: any;
+}
+export const WorkspaceView = (_props: WorkspaceViewProps) => null;
+export const useWorkspaceUIStore = () => ({
+  activeChannel: 'general',
+  mobilePane: 'chat' as const,
+  selectedStaffOrgId: '',
+  setActiveChannel: (_c: string) => {},
+  setMobilePane: (_p: any) => {},
+  setSelectedStaffOrgId: (_id: string) => {},
+});
 export const useWorkspaceChat = (..._args: any[]) => ({
   messages: [] as any[],
   threads: [] as any[],

@@ -16,6 +16,7 @@ type Repository interface {
 	GetRequestByID(ctx context.Context, orgID, id string) (*Request, error)
 	ListRequests(ctx context.Context, filter ListRequestsFilter) ([]Request, int64, error)
 	UpdateRequest(ctx context.Context, tx *gorm.DB, req *Request) error
+	ReorderRequests(ctx context.Context, orgID string, orderedIDs []string) error
 	CountActiveRequests(ctx context.Context, tx *gorm.DB, orgID string) (int, error)
 	CountRequestsByStatus(ctx context.Context, orgID string) (map[string]int, error)
 	CreateStatusHistory(ctx context.Context, tx *gorm.DB, history *StatusHistory) error
@@ -95,7 +96,7 @@ func (r *repository) ListRequests(ctx context.Context, filter ListRequestsFilter
 	}
 
 	// Order resolution
-	orderClause := "created_at DESC"
+	orderClause := "position ASC, created_at DESC"
 	switch filter.Sort {
 	case "position_asc":
 		orderClause = "position ASC, created_at DESC"
@@ -104,9 +105,9 @@ func (r *repository) ListRequests(ctx context.Context, filter ListRequestsFilter
 	case "created_desc":
 		orderClause = "created_at DESC"
 	case "priority_desc":
-		orderClause = "CASE priority WHEN 'urgent' THEN 1 WHEN 'high' THEN 2 WHEN 'normal' THEN 3 WHEN 'low' THEN 4 ELSE 5 END, created_at DESC"
+		orderClause = "CASE priority WHEN 'urgent' THEN 1 WHEN 'high' THEN 2 WHEN 'normal' THEN 3 WHEN 'low' THEN 4 ELSE 5 END, position ASC, created_at DESC"
 	default:
-		orderClause = "created_at DESC"
+		orderClause = "position ASC, created_at DESC"
 	}
 
 	limit := filter.Limit
@@ -165,6 +166,22 @@ func (r *repository) UpdateRequest(ctx context.Context, tx *gorm.DB, req *Reques
 		return ErrRequestNotFound
 	}
 	return nil
+}
+
+func (r *repository) ReorderRequests(ctx context.Context, orgID string, orderedIDs []string) error {
+	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		for idx, id := range orderedIDs {
+			pos := float64((idx + 1) * 1000)
+			res := tx.Model(&Request{}).
+				Scopes(db.TenantScope(orgID)).
+				Where("id = ?", id).
+				Update("position", pos)
+			if res.Error != nil {
+				return res.Error
+			}
+		}
+		return nil
+	})
 }
 
 func (r *repository) CountActiveRequests(ctx context.Context, tx *gorm.DB, orgID string) (int, error) {

@@ -192,4 +192,38 @@ export const requestService = {
     });
     return res.data;
   },
+
+  async reorderRequests(
+    orderedIds: string[],
+    scope?: ServiceScope
+  ): Promise<RequestItem[]> {
+    const isStaff = scope && 'staff' in scope && scope.staff;
+    const url =
+      isStaff && scope.orgId
+        ? `/api/v1/staff/orgs/${encodeURIComponent(scope.orgId)}/requests/reorder`
+        : '/api/v1/requests/reorder';
+
+    const res = await apiClient<RequestItem[]>(url, {
+      method: 'PATCH',
+      body: JSON.stringify({ ordered_ids: orderedIds }),
+    });
+    return res.data;
+  },
+
+  async addRoadmapItem(
+    id: string,
+    title: string,
+    scope?: ServiceScope
+  ): Promise<RequestItem> {
+    const isStaff = scope && 'staff' in scope && scope.staff;
+    const url = isStaff
+      ? `/api/v1/staff/requests/${encodeURIComponent(id)}/roadmap`
+      : `/api/v1/requests/${encodeURIComponent(id)}/roadmap`;
+
+    const res = await apiClient<RequestItem>(url, {
+      method: 'POST',
+      body: JSON.stringify({ title }),
+    });
+    return res.data;
+  },
 };

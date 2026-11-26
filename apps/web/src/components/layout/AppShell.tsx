@@ -1,11 +1,36 @@
 "use client";
 
 import * as React from "react";
-import { Sidebar, navItems } from "./Sidebar";
-import { ThemeToggle } from "./ThemeToggle";
-import { Link, usePathname } from "@/i18n/routing";
+import {
+  CreditCard,
+  LogOut,
+  Menu,
+  Moon,
+  Package,
+  Plus,
+  Settings,
+  Sun,
+  Users,
+} from "lucide-react";
+import {
+  Sidebar,
+  navItems,
+  type SidebarOrgItem,
+  type SidebarProjectItem,
+} from "./Sidebar";
+import { Link, usePathname, useRouter } from "@/i18n/routing";
 import { cn } from "@/shared/lib/cn";
 import { useSession } from "@/app/session";
+import { useTheme } from "@/shared/hooks/useTheme";
+import {
+  useReorderRequests,
+  useRequests,
+  type RequestItem,
+} from "@/features/requests";
+import {
+  useWorkspaceOrgs,
+  useWorkspaceUIStore,
+} from "@/features/workspace";
 
 export interface AppShellProps {
   children: React.ReactNode;
@@ -14,11 +39,127 @@ export interface AppShellProps {
     email?: string;
     role?: string;
   };
+  fullHeight?: boolean;
+  isStaff?: boolean;
+  orgs?: SidebarOrgItem[];
+  selectedOrgId?: string;
+  onSelectOrg?: (orgId: string) => void;
+  projects?: SidebarProjectItem[];
+  selectedProjectId?: string | null;
+  onSelectProject?: (id: string | null) => void;
+  onReorderProjects?: (orderedIds: string[]) => void;
+  onCreateProject?: () => void;
 }
 
-export function AppShell({ children, user: userProp }: AppShellProps) {
+export function AppShell({
+  children,
+  user: userProp,
+  fullHeight = false,
+  isStaff: isStaffProp,
+  orgs: orgsProp,
+  selectedOrgId: selectedOrgIdProp,
+  onSelectOrg: onSelectOrgProp,
+  projects: projectsProp,
+  selectedProjectId: selectedProjectIdProp,
+  onSelectProject: onSelectProjectProp,
+  onReorderProjects: onReorderProjectsProp,
+  onCreateProject,
+}: AppShellProps) {
   const pathname = usePathname();
-  const { user: sessionUser, organization } = useSession();
+  const router = useRouter();
+  const { user: sessionUser, organization, logoutStub } = useSession();
+  const { theme, toggleTheme } = useTheme();
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = React.useState(false);
+
+  const isStaff = isStaffProp ?? Boolean(sessionUser?.staff_role);
+  const {
+    activeChannel,
+    selectedStaffOrgId,
+    setActiveChannel,
+    setSelectedStaffOrgId,
+  } = useWorkspaceUIStore();
+
+  const { orgs: fetchedOrgs } = useWorkspaceOrgs(isStaff && !orgsProp);
+  const orgs = orgsProp ?? fetchedOrgs;
+  const effectiveOrgId =
+    selectedOrgIdProp ??
+    (isStaff ? selectedStaffOrgId || orgs[0]?.org_id || "" : organization?.id || "");
+
+  React.useEffect(() => {
+    if (isStaff && !selectedStaffOrgId && orgs.length > 0) {
+      setSelectedStaffOrgId(orgs[0].org_id);
+    }
+  }, [isStaff, orgs, selectedStaffOrgId, setSelectedStaffOrgId]);
+
+  const requestScope = React.useMemo(
+    () =>
+      isStaff
+        ? effectiveOrgId
+          ? ({ staff: true, orgId: effectiveOrgId } as const)
+          : undefined
+        : organization?.id
+        ? ({ client: true } as const)
+        : undefined,
+    [effectiveOrgId, isStaff, organization?.id]
+  );
+
+  const { requests: fetchedRequests } = useRequests(
+    { sort: "position_asc", per_page: 100 },
+    requestScope,
+    { enabled: !projectsProp && Boolean(requestScope) }
+  );
+
+  const { reorderRequests } = useReorderRequests(requestScope);
+
+  const projects: SidebarProjectItem[] = React.useMemo(() => {
+    if (projectsProp) return projectsProp;
+    return (fetchedRequests || [])
+      .filter((r: RequestItem) => r.status !== "cancelled")
+      .map((r: RequestItem) => ({
+        id: r.id,
+        request_number: r.request_number ?? 0,
+        title: r.title || "",
+        status: r.status,
+      }));
+  }, [fetchedRequests, projectsProp]);
+
+  const selectedProjectId =
+    selectedProjectIdProp !== undefined
+      ? selectedProjectIdProp
+      : activeChannel.startsWith("req:")
+      ? activeChannel.slice(4)
+      : null;
+
+  const handleSelectOrg = (orgId: string) => {
+    if (onSelectOrgProp) {
+      onSelectOrgProp(orgId);
+      return;
+    }
+    setSelectedStaffOrgId(orgId);
+    setActiveChannel("general");
+  };
+
+  const handleSelectProject = (projectId: string | null) => {
+    if (onSelectProjectProp) {
+      onSelectProjectProp(projectId);
+      return;
+    }
+    if (projectId) {
+      setActiveChannel(`req:${projectId}`);
+      router.push(`/workspace?request=${projectId}`);
+    } else {
+      setActiveChannel("general");
+      router.push("/dashboard");
+    }
+  };
+
+  const handleReorderProjects = (orderedIds: string[]) => {
+    if (onReorderProjectsProp) {
+      onReorderProjectsProp(orderedIds);
+      return;
+    }
+    void reorderRequests(orderedIds);
+  };
 
   const resolvedUser = userProp ?? (sessionUser
     ? {
@@ -30,9 +171,21 @@ export function AppShell({ children, user: userProp }: AppShellProps) {
 
   return (
     <div className="min-h-dvh bg-background text-foreground antialiased flex w-full">
-      <Sidebar user={resolvedUser} />
+      <Sidebar
+        user={resolvedUser}
+        isStaff={isStaff}
+        orgs={orgs}
+        selectedOrgId={effectiveOrgId}
+        onSelectOrg={handleSelectOrg}
+        projects={projects}
+        selectedProjectId={selectedProjectId}
+        onSelectProject={handleSelectProject}
+        onReorderProjects={handleReorderProjects}
+        onCreateProject={onCreateProject ?? (() => router.push("/requests/new"))}
+        onLogout={logoutStub}
+      />
 
-      <header className="fixed top-0 inset-x-0 z-40 flex md:hidden h-14 items-center justify-between px-4 bg-background/90 backdrop-blur-md border-b border-border/40">
+      <header className="fixed top-0 inset-x-0 z-40 flex md:hidden h-14 items-center justify-between px-4 bg-background/95 backdrop-blur-md border-b border-border/30">
         <Link href="/dashboard" className="flex items-center cursor-pointer">
           <img
             src="/logo-gilabs.png"
@@ -42,24 +195,110 @@ export function AppShell({ children, user: userProp }: AppShellProps) {
         </Link>
 
         <div className="flex items-center gap-2">
-          {resolvedUser?.name && (
-            <span className="text-xs text-muted-foreground truncate max-w-36">
-              {resolvedUser.name}
-            </span>
-          )}
-          <ThemeToggle className="min-h-[44px] min-w-11" />
+          <button
+            type="button"
+            onClick={() => {
+              if (onCreateProject) {
+                onCreateProject();
+              } else {
+                router.push("/requests/new");
+              }
+            }}
+            aria-label="Project Baru"
+            className="min-h-[44px] min-w-11 flex items-center justify-center rounded-xl text-foreground hover:bg-muted cursor-pointer"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+          </button>
+
+          <div className="relative">
+            <button
+              type="button"
+              aria-label="Menu Profil"
+              aria-expanded={isMobileMenuOpen}
+              onClick={() => setIsMobileMenuOpen((prev) => !prev)}
+              className="min-h-[44px] min-w-11 flex items-center justify-center rounded-xl text-foreground hover:bg-muted cursor-pointer"
+            >
+              <Menu className="h-5 w-5" aria-hidden="true" />
+            </button>
+
+            {isMobileMenuOpen && (
+              <div className="absolute right-0 top-12 w-56 rounded-2xl bg-popover border border-border/60 p-1.5 shadow-xl z-50 space-y-0.5">
+                <Link
+                  href="/billing"
+                  onClick={() => setIsMobileMenuOpen(false)}
+                  className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-foreground hover:bg-muted/60 cursor-pointer"
+                >
+                  <CreditCard className="h-4 w-4 text-muted-foreground" />
+                  <span>Billing</span>
+                </Link>
+                <Link
+                  href="/team"
+                  onClick={() => setIsMobileMenuOpen(false)}
+                  className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-foreground hover:bg-muted/60 cursor-pointer"
+                >
+                  <Users className="h-4 w-4 text-muted-foreground" />
+                  <span>Team</span>
+                </Link>
+                <Link
+                  href="/releases"
+                  onClick={() => setIsMobileMenuOpen(false)}
+                  className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-foreground hover:bg-muted/60 cursor-pointer"
+                >
+                  <Package className="h-4 w-4 text-muted-foreground" />
+                  <span>Rilis</span>
+                </Link>
+                <Link
+                  href="/account"
+                  onClick={() => setIsMobileMenuOpen(false)}
+                  className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-foreground hover:bg-muted/60 cursor-pointer"
+                >
+                  <Settings className="h-4 w-4 text-muted-foreground" />
+                  <span>Pengaturan</span>
+                </Link>
+                <button
+                  type="button"
+                  onClick={() => {
+                    toggleTheme();
+                    setIsMobileMenuOpen(false);
+                  }}
+                  className="flex w-full items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-foreground hover:bg-muted/60 cursor-pointer text-left"
+                >
+                  {theme === "light" ? (
+                    <Moon className="h-4 w-4 text-muted-foreground" />
+                  ) : (
+                    <Sun className="h-4 w-4 text-muted-foreground" />
+                  )}
+                  <span>{theme === "light" ? "Mode Gelap" : "Mode Terang"}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    setIsMobileMenuOpen(false);
+                    await logoutStub();
+                    router.push("/login");
+                  }}
+                  className="flex w-full items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-destructive hover:bg-danger-subtle cursor-pointer text-left"
+                >
+                  <LogOut className="h-4 w-4" />
+                  <span>Keluar</span>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       </header>
 
       <nav
-        className="fixed bottom-0 inset-x-0 z-40 flex md:hidden h-16 items-center justify-around bg-background/95 backdrop-blur-md border-t border-border/40 px-1 select-none"
+        className="fixed bottom-0 inset-x-0 z-40 flex md:hidden h-16 items-center justify-around bg-background/95 backdrop-blur-md border-t border-border/30 px-1 select-none"
         role="navigation"
         aria-label="Mobile Navigation"
       >
         {navItems.map((item) => {
           const Icon = item.icon;
           const isActive =
-            pathname === item.href || pathname.startsWith(item.href + "/");
+            pathname === item.href ||
+            pathname.startsWith(item.href + "/") ||
+            (item.href === "/dashboard" && pathname === "/workspace");
 
           return (
             <Link
@@ -70,15 +309,25 @@ export function AppShell({ children, user: userProp }: AppShellProps) {
                 isActive ? "text-foreground font-semibold" : "text-muted-foreground hover:text-foreground"
               )}
             >
-              <Icon className={cn("h-4 w-4", isActive && "text-link")} aria-hidden="true" />
+              <Icon className={cn("h-4 w-4", isActive && "text-foreground")} aria-hidden="true" />
               <span className="text-xs mt-0.5">{item.label}</span>
             </Link>
           );
         })}
       </nav>
 
-      <main className="flex-1 flex flex-col min-w-0 px-4 sm:px-6 lg:px-8 pt-20 pb-24 md:py-8">
-        <div className="w-full max-w-6xl mx-auto flex-1 flex flex-col">
+      <main
+        className={cn(
+          "flex-1 flex flex-col min-w-0 px-3 sm:px-6 lg:px-8 pt-16 pb-20 md:py-5",
+          fullHeight && "md:h-dvh md:overflow-hidden"
+        )}
+      >
+        <div
+          className={cn(
+            "w-full mx-auto flex-1 flex flex-col",
+            fullHeight ? "max-w-7xl min-h-0" : "max-w-6xl"
+          )}
+        >
           {children}
         </div>
       </main>

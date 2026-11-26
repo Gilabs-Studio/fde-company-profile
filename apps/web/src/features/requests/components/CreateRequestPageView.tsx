@@ -1,13 +1,12 @@
 import * as React from "react";
+import { Palette, Shuffle } from "lucide-react";
 import { Link } from "@/i18n/routing";
 import { FieldGroup, Field, FieldLabel, FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
-import { cn } from "@/shared/lib/cn";
 import { UIStylePreview } from "./UIStylePreview";
 import type {
   ColorTheme,
-  ColorThemePreset,
   RequestKind,
   RequestPriority,
   UIStyle,
@@ -28,20 +27,28 @@ export interface CreateRequestPageViewProps {
 }
 
 const UI_STYLE_OPTIONS: Array<{ id: UIStyle; label: string }> = [
-  { id: "clean", label: "Clean (Minimalis)" },
-  { id: "modern", label: "Modern (Terstruktur)" },
-  { id: "maximal", label: "Maximal (Ekspresif)" },
-  { id: "normal", label: "Normal / Old School (ERP Klasik)" },
+  { id: "normal", label: "Normal / Old School" },
+  { id: "clean", label: "Clean (Borderless)" },
+  { id: "modern", label: "Modern" },
+  { id: "maximal", label: "Maximal" },
 ];
 
-const COLOR_PRESETS: Array<{ id: ColorThemePreset; label: string }> = [
-  { id: "obsidian", label: "Monokrom" },
-  { id: "blue", label: "Biru" },
-  { id: "emerald", label: "Emerald" },
-  { id: "amber", label: "Amber" },
-  { id: "rose", label: "Rose" },
-  { id: "violet", label: "Violet" },
-];
+const RANDOM_HEX_BODIES = [
+  "2563eb",
+  "059669",
+  "d97706",
+  "e11d48",
+  "7c3aed",
+  "0891b2",
+  "4f46e5",
+  "0f766e",
+  "ea580c",
+  "c026d3",
+] as const;
+
+function buildHex(body: string): string {
+  return String.fromCharCode(35) + body;
+}
 
 export function CreateRequestPageView({
   onSubmit,
@@ -53,7 +60,7 @@ export function CreateRequestPageView({
   const [kind, setKind] = React.useState<RequestKind>("feature");
   const [priority, setPriority] = React.useState<RequestPriority>("normal");
   const [description, setDescription] = React.useState("");
-  const [uiStyle, setUiStyle] = React.useState<UIStyle>("modern");
+  const [uiStyle, setUiStyle] = React.useState<UIStyle>("normal");
   const [colorTheme, setColorTheme] = React.useState<ColorTheme>("obsidian");
   const [fieldErrors, setFieldErrors] = React.useState<{
     title?: string;
@@ -82,6 +89,12 @@ export function CreateRequestPageView({
       inputEl.value = computedAccent;
     }
   }, [colorTheme]);
+
+  const handleRandomColor = () => {
+    const pool = RANDOM_HEX_BODIES.map(buildHex).filter((hex) => hex !== colorTheme);
+    const chosen = pool[Math.floor(Math.random() * pool.length)] || buildHex(RANDOM_HEX_BODIES[0]);
+    setColorTheme(chosen);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -118,25 +131,23 @@ export function CreateRequestPageView({
         color_theme: colorTheme,
       });
     } catch {
-      // Pertahankan isi form jika request gagal
+      // Pertahankan isi form jika gagal
     }
   };
 
   return (
     <div className="w-full space-y-5">
-      <div className="flex items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <Link
-            href="/dashboard"
-            className="text-xs text-muted-foreground hover:text-foreground transition-colors cursor-pointer min-h-[44px] sm:min-h-0 inline-flex items-center"
-          >
-            &larr; Dashboard
-          </Link>
-          <span className="text-border">/</span>
-          <h1 className="text-lg font-semibold tracking-tight text-foreground">
-            Buat Request
-          </h1>
-        </div>
+      <div className="flex items-center gap-3">
+        <Link
+          href="/dashboard"
+          className="text-xs text-muted-foreground hover:text-foreground transition-colors cursor-pointer min-h-[44px] sm:min-h-0 inline-flex items-center"
+        >
+          &larr; Dashboard
+        </Link>
+        <span className="text-border">/</span>
+        <h1 className="text-lg font-semibold tracking-tight text-foreground">
+          Project Baru
+        </h1>
       </div>
 
       <form
@@ -144,7 +155,6 @@ export function CreateRequestPageView({
         noValidate
         className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start"
       >
-        {/* Left: Compact Form */}
         <div className="lg:col-span-5 threads-container p-5 space-y-4">
           {errorMessage && (
             <div role="alert" className="p-3 rounded-lg bg-danger-subtle text-destructive text-xs">
@@ -155,12 +165,12 @@ export function CreateRequestPageView({
           <FieldGroup className="space-y-4">
             <Field>
               <FieldLabel htmlFor="new-req-title" required>
-                Judul Request
+                Nama Project
               </FieldLabel>
               <Input
                 ref={titleRef}
                 id="new-req-title"
-                placeholder="Contoh: Modul Stok & Pembelian"
+                placeholder="Mis. Marketplace atau Landing Page"
                 value={title}
                 onChange={(e) => {
                   setTitle(e.target.value);
@@ -209,13 +219,13 @@ export function CreateRequestPageView({
 
             <Field>
               <FieldLabel htmlFor="new-req-description" required>
-                Deskripsi Kebutuhan
+                Deskripsi
               </FieldLabel>
               <textarea
                 ref={descriptionRef}
                 id="new-req-description"
                 rows={4}
-                placeholder="Alur utama dan daftar fitur yang dibutuhkan..."
+                placeholder="Alur utama dan daftar fitur inti..."
                 value={description}
                 onChange={(e) => {
                   setDescription(e.target.value);
@@ -230,68 +240,64 @@ export function CreateRequestPageView({
               {fieldErrors.description && <FieldError>{fieldErrors.description}</FieldError>}
             </Field>
 
-            <Field>
-              <FieldLabel htmlFor="new-req-style">Gaya UI</FieldLabel>
-              <select
-                id="new-req-style"
-                value={uiStyle}
-                onChange={(e) => setUiStyle(e.target.value as UIStyle)}
-                className="native-select w-full min-h-[44px] sm:min-h-9"
-              >
-                {UI_STYLE_OPTIONS.map((opt) => (
-                  <option key={opt.id} value={opt.id}>
-                    {opt.label}
-                  </option>
-                ))}
-              </select>
-            </Field>
-
-            <Field>
-              <FieldLabel htmlFor="new-req-color-picker">Warna Aksen</FieldLabel>
-              <div
-                ref={colorAnchorRef}
-                data-preview-color={colorTheme}
-                className="flex flex-wrap items-center gap-2 pt-0.5"
-              >
-                {COLOR_PRESETS.map((preset) => {
-                  const isSelected = colorTheme === preset.id;
-                  return (
-                    <button
-                      key={preset.id}
-                      type="button"
-                      title={preset.label}
-                      aria-label={`Warna ${preset.label}`}
-                      aria-pressed={isSelected}
-                      data-preview-color={preset.id}
-                      onClick={() => setColorTheme(preset.id)}
-                      className={cn(
-                        "h-9 w-9 sm:h-8 sm:w-8 rounded-full border flex items-center justify-center transition-transform cursor-pointer",
-                        isSelected
-                          ? "border-foreground ring-2 ring-focus-ring scale-105"
-                          : "border-border hover:border-border-strong"
-                      )}
-                    >
-                      <span className="preview-swatch h-5 w-5 rounded-full" />
-                    </button>
-                  );
-                })}
-
-                <div className="flex items-center gap-2 pl-1 border-l border-border">
-                  <input
-                    ref={colorInputRef}
-                    id="new-req-color-picker"
-                    type="color"
-                    aria-label="Pilih warna custom"
-                    onInput={(e) => setColorTheme((e.target as HTMLInputElement).value)}
-                    onChange={(e) => setColorTheme(e.target.value)}
-                    className="native-color-input"
-                  />
-                  <span className="text-xs font-mono text-muted-foreground">
-                    {colorTheme}
-                  </span>
-                </div>
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-3 items-end">
+              <div className="sm:col-span-8">
+                <Field>
+                  <FieldLabel htmlFor="new-req-style">Gaya UI</FieldLabel>
+                  <select
+                    id="new-req-style"
+                    value={uiStyle}
+                    onChange={(e) => setUiStyle(e.target.value as UIStyle)}
+                    className="native-select w-full min-h-[44px] sm:min-h-9"
+                  >
+                    {UI_STYLE_OPTIONS.map((opt) => (
+                      <option key={opt.id} value={opt.id}>
+                        {opt.label}
+                      </option>
+                    ))}
+                  </select>
+                </Field>
               </div>
-            </Field>
+
+              <div className="sm:col-span-4">
+                <Field>
+                  <FieldLabel htmlFor="new-req-color-picker">Warna</FieldLabel>
+                  <div
+                    ref={colorAnchorRef}
+                    data-preview-color={colorTheme}
+                    className="flex items-center gap-2"
+                  >
+                    <button
+                      type="button"
+                      onClick={handleRandomColor}
+                      title="Warna acak"
+                      aria-label="Warna acak"
+                      className="min-h-[44px] min-w-11 sm:h-9 sm:w-9 sm:min-h-0 sm:min-w-0 rounded-full border border-border bg-secondary hover:bg-surface-raised text-foreground flex items-center justify-center transition-colors cursor-pointer shrink-0"
+                    >
+                      <Shuffle className="h-4 w-4" aria-hidden="true" />
+                    </button>
+
+                    <div
+                      title="Pilih warna custom"
+                      className="relative min-h-[44px] min-w-11 sm:h-9 sm:w-9 sm:min-h-0 sm:min-w-0 rounded-full border border-border preview-swatch flex items-center justify-center overflow-hidden shrink-0 cursor-pointer"
+                    >
+                      <input
+                        ref={colorInputRef}
+                        id="new-req-color-picker"
+                        type="color"
+                        aria-label="Pilih warna custom"
+                        onInput={(e) => setColorTheme((e.target as HTMLInputElement).value)}
+                        onChange={(e) => setColorTheme(e.target.value)}
+                        className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
+                      />
+                      <span className="h-6 w-6 rounded-full bg-background/80 text-foreground flex items-center justify-center pointer-events-none">
+                        <Palette className="h-3.5 w-3.5" aria-hidden="true" />
+                      </span>
+                    </div>
+                  </div>
+                </Field>
+              </div>
+            </div>
           </FieldGroup>
 
           <div className="pt-2 border-t border-border/60 flex items-center justify-end gap-2">
@@ -311,16 +317,15 @@ export function CreateRequestPageView({
               isLoading={isLoading}
               className="min-h-[44px] sm:min-h-9"
             >
-              Kirim Request
+              Kirim
             </Button>
           </div>
         </div>
 
-        {/* Right: Consistent Live Preview (Sidebar + Simple Dashboard) */}
         <div className="lg:col-span-7 lg:sticky lg:top-6 space-y-2.5">
           <div className="flex items-center justify-between text-xs px-1">
             <span className="font-medium text-foreground">Pratinjau Antarmuka</span>
-            <span className="text-muted-foreground">Bandingkan gaya &amp; warna langsung</span>
+            <span className="text-muted-foreground">Sidebar + Dashboard</span>
           </div>
 
           <UIStylePreview

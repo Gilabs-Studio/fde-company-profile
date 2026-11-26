@@ -515,3 +515,126 @@ func (h *Handler) StaffUpdateRoadmap(c *gin.Context) {
 
 	httpx.Ok(c, req, nil)
 }
+
+func (h *Handler) ReorderRequests(c *gin.Context) {
+	orgID := c.GetString(core.ContextKeyOrgID)
+
+	var input ReorderRequestsInput
+	if err := c.ShouldBindJSON(&input); err != nil {
+		httpx.BadRequest(c, httpx.ErrCodeValidationFailed, "Urutan request wajib diisi.", "ordered_ids is required.", nil)
+		return
+	}
+
+	items, err := h.svc.ReorderRequests(c.Request.Context(), orgID, input.OrderedIDs)
+	if err != nil {
+		h.handleError(c, err)
+		return
+	}
+	if items == nil {
+		items = []Request{}
+	}
+
+	httpx.Ok(c, items, nil)
+}
+
+func (h *Handler) StaffReorderRequests(c *gin.Context) {
+	orgID := c.Param("id")
+	if orgID == "" {
+		orgID = c.Param("orgId")
+	}
+
+	var input ReorderRequestsInput
+	if err := c.ShouldBindJSON(&input); err != nil {
+		httpx.BadRequest(c, httpx.ErrCodeValidationFailed, "Urutan request wajib diisi.", "ordered_ids is required.", nil)
+		return
+	}
+
+	items, err := h.svc.ReorderRequests(c.Request.Context(), orgID, input.OrderedIDs)
+	if err != nil {
+		h.handleError(c, err)
+		return
+	}
+	if items == nil {
+		items = []Request{}
+	}
+
+	httpx.Ok(c, items, nil)
+}
+
+func (h *Handler) StaffCreateRequest(c *gin.Context) {
+	orgID := c.Param("id")
+	if orgID == "" {
+		orgID = c.Param("orgId")
+	}
+	userID, userName, _, _ := getActorInfo(c)
+
+	var input CreateRequestInput
+	if err := c.ShouldBindJSON(&input); err != nil {
+		httpx.BadRequest(c, httpx.ErrCodeValidationFailed,
+			"Data request tidak valid. Periksa kembali judul (min 3) dan deskripsi (min 10).",
+			"Invalid request data. Please check title (min 3) and description (min 10).",
+			nil,
+		)
+		return
+	}
+
+	req, err := h.svc.CreateRequest(c.Request.Context(), orgID, userID, userName, input)
+	if err != nil {
+		h.handleError(c, err)
+		return
+	}
+
+	httpx.Created(c, req)
+}
+
+func (h *Handler) AddRoadmapItem(c *gin.Context) {
+	orgID := c.GetString(core.ContextKeyOrgID)
+	id := c.Param("id")
+	_, _, _, isStaff := getActorInfo(c)
+
+	var input AddRoadmapItemInput
+	if err := c.ShouldBindJSON(&input); err != nil {
+		httpx.BadRequest(c, httpx.ErrCodeValidationFailed,
+			"Nama fitur/request minimal 2 karakter.",
+			"Feature title must be at least 2 characters.",
+			nil,
+		)
+		return
+	}
+
+	req, err := h.svc.AddRoadmapItem(c.Request.Context(), orgID, id, input.Title, isStaff)
+	if err != nil {
+		h.handleError(c, err)
+		return
+	}
+
+	httpx.Created(c, req)
+}
+
+func (h *Handler) StaffAddRoadmapItem(c *gin.Context) {
+	id := c.Param("id")
+
+	existing, err := h.svc.GetRequest(c.Request.Context(), "", id)
+	if err != nil {
+		h.handleError(c, err)
+		return
+	}
+
+	var input AddRoadmapItemInput
+	if err := c.ShouldBindJSON(&input); err != nil {
+		httpx.BadRequest(c, httpx.ErrCodeValidationFailed,
+			"Nama fitur/request minimal 2 karakter.",
+			"Feature title must be at least 2 characters.",
+			nil,
+		)
+		return
+	}
+
+	req, err := h.svc.AddRoadmapItem(c.Request.Context(), existing.OrgID, id, input.Title, true)
+	if err != nil {
+		h.handleError(c, err)
+		return
+	}
+
+	httpx.Created(c, req)
+}

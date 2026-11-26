@@ -1,4 +1,12 @@
 import * as React from "react";
+import {
+  ArrowLeft,
+  ArrowUp,
+  GripVertical,
+  Loader2,
+  Plus,
+} from "lucide-react";
+import { Link } from "@/i18n/routing";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { StatusBadge } from "@/components/ui/badge";
@@ -29,8 +37,7 @@ export interface WorkspaceViewProps {
   requests: WorkspaceRequestSummary[];
   isRequestsLoading: boolean;
   selectedRequest: WorkspaceRequestSummary | null;
-  usedSlots: number;
-  totalSlots: number;
+  projectPriorityRank?: number;
   messages: WorkspaceMessage[];
   isLoadingMessages: boolean;
   isMessagesError: boolean;
@@ -40,6 +47,9 @@ export interface WorkspaceViewProps {
   sendError?: string | null;
   streamStatus: StreamConnectionStatus;
   onCreateRequest: () => void;
+  onAddRoadmapItem?: (requestId: string, title: string) => Promise<unknown> | void;
+  isAddingRoadmapItem?: boolean;
+  addRoadmapError?: string | null;
   onConfirmEstimate?: (requestId: string, payload: WorkspaceConfirmEstimateInput) => Promise<unknown> | void;
   isConfirmingEstimate?: boolean;
   confirmEstimateError?: string | null;
@@ -51,30 +61,26 @@ export interface WorkspaceViewProps {
   transitionError?: string | null;
 }
 
-function getStreamLabel(status: StreamConnectionStatus): { label: string; dotClass: string } {
-  if (status === "connected") {
-    return { label: "Live", dotClass: "bg-success" };
-  }
-  if (status === "connecting") {
-    return { label: "Menghubungkan", dotClass: "bg-warning" };
-  }
+const STARTER_PROMPTS = [
+  "Prioritaskan fitur MVP",
+  "Breakdown milestone FDE",
+  "Cek estimasi rilis",
+] as const;
+
+function getStreamMeta(status: StreamConnectionStatus): { label: string; dotClass: string } {
+  if (status === "connected") return { label: "Live", dotClass: "bg-success" };
+  if (status === "connecting") return { label: "Menghubungkan", dotClass: "bg-warning" };
   return { label: "Sinkron", dotClass: "bg-info" };
 }
 
 export function WorkspaceView({
   isStaff,
-  orgs = [],
-  selectedOrgId = "",
-  onSelectOrg,
   activeChannel,
-  onSelectChannel,
   mobilePane,
   onSelectMobilePane,
-  requests,
   isRequestsLoading,
   selectedRequest,
-  usedSlots,
-  totalSlots,
+  projectPriorityRank = 1,
   messages,
   isLoadingMessages,
   isMessagesError,
@@ -84,6 +90,9 @@ export function WorkspaceView({
   sendError,
   streamStatus,
   onCreateRequest,
+  onAddRoadmapItem,
+  isAddingRoadmapItem = false,
+  addRoadmapError,
   onConfirmEstimate,
   isConfirmingEstimate = false,
   confirmEstimateError,
@@ -96,7 +105,9 @@ export function WorkspaceView({
 }: WorkspaceViewProps) {
   const [composerText, setComposerText] = React.useState("");
   const [composerError, setComposerError] = React.useState<string | null>(null);
-  const [showEstimatePanel, setShowEstimatePanel] = React.useState(true);
+  const [newItemTitle, setNewItemTitle] = React.useState("");
+  const [newItemError, setNewItemError] = React.useState<string | null>(null);
+  const [draggingIdx, setDraggingIdx] = React.useState<number | null>(null);
 
   const [showRevisionBox, setShowRevisionBox] = React.useState(false);
   const [revisionNote, setRevisionNote] = React.useState("");
@@ -106,11 +117,11 @@ export function WorkspaceView({
   const [devNote, setDevNote] = React.useState("");
   const [autoPlan, setAutoPlan] = React.useState(true);
   const [draftRoadmap, setDraftRoadmap] = React.useState<WorkspaceRoadmapItem[]>([]);
-  const [newFeatureTitle, setNewFeatureTitle] = React.useState("");
   const [estimateSavedMsg, setEstimateSavedMsg] = React.useState<string | null>(null);
   const [estimateValidationErr, setEstimateValidationErr] = React.useState<string | null>(null);
 
-  const messagesEndRef = React.useRef<HTMLDivElement>(null);
+  const chatBottomRef = React.useRef<HTMLDivElement>(null);
+  const textareaRef = React.useRef<HTMLTextAreaElement>(null);
 
   React.useEffect(() => {
     setShowRevisionBox(false);
@@ -118,6 +129,8 @@ export function WorkspaceView({
     setRevisionError(null);
     setEstimateSavedMsg(null);
     setEstimateValidationErr(null);
+    setNewItemTitle("");
+    setNewItemError(null);
 
     if (selectedRequest) {
       setEstDuration(selectedRequest.estimated_duration || "");
@@ -129,17 +142,22 @@ export function WorkspaceView({
       setDevNote("");
       setDraftRoadmap([]);
     }
-  }, [selectedRequest?.id, selectedRequest?.confirmed_at, selectedRequest?.updated_at]);
+  }, [selectedRequest?.id, selectedRequest?.confirmed_at, selectedRequest?.updated_at, selectedRequest?.roadmap_items]);
 
   React.useEffect(() => {
-    if (messagesEndRef.current && typeof messagesEndRef.current.scrollIntoView === "function") {
-      messagesEndRef.current.scrollIntoView({ behavior: "smooth", block: "end" });
-    }
+    chatBottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [messages.length, activeChannel]);
 
-  const handleSend = async (e?: React.FormEvent) => {
-    e?.preventDefault();
-    const trimmed = composerText.trim();
+  React.useEffect(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 128)}px`;
+  }, [composerText]);
+
+  const handleSend = async (customText?: string) => {
+    const raw = typeof customText === "string" ? customText : composerText;
+    const trimmed = raw.trim();
     if (!trimmed) {
       setComposerError("Tulis pesan terlebih dahulu.");
       return;
@@ -147,40 +165,42 @@ export function WorkspaceView({
     setComposerError(null);
     try {
       await onSendMessage(trimmed);
-      setComposerText("");
+      if (typeof customText !== "string") {
+        setComposerText("");
+      }
     } catch {
-      // Pertahankan isi composer jika gagal terkirim
+      // Pertahankan isi input
     }
   };
 
   const handleComposerKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
-      handleSend();
+      void handleSend();
     }
   };
 
-  const handleAddFeatureItem = () => {
-    const trimmed = newFeatureTitle.trim();
-    if (trimmed.length < 2) return;
-    setDraftRoadmap((prev) => [
-      ...prev,
-      {
-        id: "",
-        title: trimmed,
-        priority_order: prev.length + 1,
-        done: false,
-      },
-    ]);
-    setNewFeatureTitle("");
+  const handleAddProjectFeature = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selectedRequest) return;
+    const trimmed = newItemTitle.trim();
+    if (trimmed.length < 2) {
+      setNewItemError("Minimal 2 karakter.");
+      return;
+    }
+    setNewItemError(null);
+
+    if (onAddRoadmapItem) {
+      await onAddRoadmapItem(selectedRequest.id, trimmed);
+      setNewItemTitle("");
+    }
   };
 
-  const handleMoveRoadmapItem = async (index: number, delta: -1 | 1, persistImmediately: boolean) => {
-    const target = index + delta;
-    if (target < 0 || target >= draftRoadmap.length) return;
+  const handleReorderRoadmap = async (fromIdx: number, toIdx: number, persistImmediately: boolean) => {
+    if (fromIdx === toIdx || toIdx < 0 || toIdx >= draftRoadmap.length) return;
     const next = [...draftRoadmap];
-    const [moved] = next.splice(index, 1);
-    next.splice(target, 0, moved);
+    const [moved] = next.splice(fromIdx, 1);
+    next.splice(toIdx, 0, moved);
     const normalized = next.map((item, idx) => ({ ...item, priority_order: idx + 1 }));
     setDraftRoadmap(normalized);
 
@@ -189,18 +209,24 @@ export function WorkspaceView({
     }
   };
 
-  const handleToggleRoadmapDone = (index: number) => {
-    setDraftRoadmap((prev) =>
-      prev.map((item, idx) => (idx === index ? { ...item, done: !item.done } : item))
+  const handleToggleRoadmapDone = async (index: number) => {
+    const updated = draftRoadmap.map((item, idx) =>
+      idx === index ? { ...item, done: !item.done } : item
     );
+    setDraftRoadmap(updated);
+    if (isStaff && selectedRequest && onUpdateRoadmap) {
+      await onUpdateRoadmap(selectedRequest.id, updated);
+    }
   };
 
-  const handleRemoveRoadmapItem = (index: number) => {
-    setDraftRoadmap((prev) =>
-      prev
-        .filter((_, idx) => idx !== index)
-        .map((item, idx) => ({ ...item, priority_order: idx + 1 }))
-    );
+  const handleRemoveRoadmapItem = async (index: number) => {
+    const updated = draftRoadmap
+      .filter((_, idx) => idx !== index)
+      .map((item, idx) => ({ ...item, priority_order: idx + 1 }));
+    setDraftRoadmap(updated);
+    if (isStaff && selectedRequest && onUpdateRoadmap) {
+      await onUpdateRoadmap(selectedRequest.id, updated);
+    }
   };
 
   const handleSaveEstimate = async (e: React.FormEvent) => {
@@ -219,7 +245,7 @@ export function WorkspaceView({
         roadmap_items: draftRoadmap,
         auto_plan: autoPlan,
       });
-      setEstimateSavedMsg("Estimasi dikonfirmasi.");
+      setEstimateSavedMsg("Perkiraan disimpan.");
     } catch {
       // Handled via confirmEstimateError
     }
@@ -238,165 +264,172 @@ export function WorkspaceView({
     setRevisionNote("");
   };
 
-  const streamMeta = getStreamLabel(streamStatus);
-  const canClientReorder =
-    !isStaff &&
-    Boolean(selectedRequest) &&
-    (selectedRequest?.status === "inbox" || selectedRequest?.status === "planned");
+  if (isRequestsLoading) {
+    return (
+      <div className="space-y-4 py-4">
+        <Skeleton className="h-10 w-64" />
+        <Skeleton className="h-96 w-full rounded-2xl" />
+      </div>
+    );
+  }
 
-  const doneFeaturesCount = draftRoadmap.filter((item) => item.done).length;
-  const hasAside = Boolean(selectedRequest) && showEstimatePanel;
-
-  return (
-    <div className="space-y-4">
-      {/* Spacious Top Bar with Dropdown Selectors */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-3 min-w-0">
-          <h1 className="text-xl font-bold tracking-tight text-foreground">Workspace</h1>
-          <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground px-2.5 py-1 rounded-full border border-border bg-surface-raised">
-            <span className={cn("h-1.5 w-1.5 rounded-full shrink-0", streamMeta.dotClass)} />
-            <span>{streamMeta.label}</span>
-          </span>
-          <span className="hidden sm:inline text-xs text-muted-foreground tabular-nums">
-            {usedSlots}/{totalSlots} slot
-          </span>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {isStaff && (
-            <select
-              id="ws-org-select"
-              aria-label="Pilih organisasi klien"
-              value={selectedOrgId}
-              onChange={(e) => onSelectOrg?.(e.target.value)}
-              className="native-select max-w-52 min-h-[44px] sm:min-h-9"
+  if (!selectedRequest) {
+    return (
+      <div className="flex-1 flex items-center justify-center p-6">
+        <div className="threads-container p-10 text-center max-w-md space-y-3">
+          <div className="text-sm font-semibold text-foreground">Belum ada project dipilih</div>
+          <p className="text-xs text-muted-foreground">
+            Pilih project di sidebar atau buat project baru untuk mulai mengirim request fitur dan berdiskusi dengan FDE.
+          </p>
+          <div className="flex items-center justify-center gap-2 pt-1">
+            <Link
+              href="/dashboard"
+              className="px-3 py-2 rounded-xl border border-border text-xs font-medium text-foreground hover:bg-secondary cursor-pointer"
             >
-              {orgs.length === 0 ? (
-                <option value="">Memuat organisasi...</option>
-              ) : (
-                orgs.map((org) => (
-                  <option key={org.org_id} value={org.org_id}>
-                    {org.name} ({org.message_count})
-                  </option>
-                ))
-              )}
-            </select>
-          )}
-
-          <select
-            id="ws-channel-select"
-            aria-label="Pilih saluran atau request"
-            value={activeChannel}
-            disabled={isRequestsLoading && requests.length === 0}
-            onChange={(e) => onSelectChannel(e.target.value)}
-            className="native-select max-w-64 min-h-[44px] sm:min-h-9"
-          >
-            <option value="general">Diskusi Umum</option>
-            {requests.map((req) => (
-              <option key={req.id} value={`req:${req.id}`}>
-                #{req.request_number} {req.title} ({req.status})
-              </option>
-            ))}
-          </select>
-
-          {selectedRequest && (
-            <Button
-              type="button"
-              variant="secondary"
-              size="sm"
-              onClick={() => setShowEstimatePanel((prev) => !prev)}
-              className="hidden lg:inline-flex min-h-[44px] sm:min-h-9"
-            >
-              {showEstimatePanel ? "Tutup Panel" : "Estimasi & Fitur"}
+              Ke Dashboard
+            </Link>
+            <Button type="button" variant="default" size="sm" onClick={onCreateRequest}>
+              + Project Baru
             </Button>
-          )}
-
-          <Button
-            type="button"
-            variant="default"
-            size="sm"
-            onClick={onCreateRequest}
-            className="min-h-[44px] sm:min-h-9"
-          >
-            + Request
-          </Button>
+          </div>
         </div>
       </div>
+    );
+  }
 
-      {/* Mobile Pane Tabs when a Request is Selected */}
-      {selectedRequest && (
-        <div
-          role="tablist"
-          aria-label="Panel Workspace"
-          className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-secondary lg:hidden"
+  const streamMeta = getStreamMeta(streamStatus);
+  const canClientReorder =
+    !isStaff &&
+    (selectedRequest.status === "inbox" || selectedRequest.status === "planned");
+  const canAddFeature =
+    isStaff || (selectedRequest.status !== "done" && selectedRequest.status !== "cancelled");
+  const doneCount = draftRoadmap.filter((item) => item.done).length;
+
+  return (
+    <div className="flex flex-col flex-1 min-h-0 space-y-4">
+      {/* Isolated Project Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3 shrink-0">
+        <div className="space-y-1 min-w-0">
+          <div className="flex items-center gap-2 text-xs text-muted-foreground">
+            <Link
+              href="/dashboard"
+              className="inline-flex items-center gap-1 hover:text-foreground transition-colors cursor-pointer"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Dashboard</span>
+            </Link>
+            <span>/</span>
+            <span className="tabular-nums">Prioritas #{projectPriorityRank}</span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-xl font-bold tracking-tight text-foreground truncate">
+              {selectedRequest.title}
+            </h1>
+            <StatusBadge status={selectedRequest.status} />
+            <span className="text-xs px-2 py-0.5 rounded-full bg-secondary text-muted-foreground">
+              {selectedRequest.ui_style || "normal"}
+            </span>
+            <span className="text-xs px-2 py-0.5 rounded-full bg-secondary text-muted-foreground font-mono">
+              {selectedRequest.color_theme || "obsidian"}
+            </span>
+          </div>
+        </div>
+
+        <Button
+          type="button"
+          variant="secondary"
+          size="sm"
+          onClick={onCreateRequest}
+          className="min-h-[44px] sm:min-h-9 shrink-0"
         >
-          {(
-            [
-              { id: "chat", label: "Live Chat" },
-              { id: "roadmap", label: "Estimasi & Fitur" },
-            ] as const
-          ).map((tab) => (
+          <Plus className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
+          <span>Project Baru</span>
+        </Button>
+      </div>
+
+      {/* Mobile Tab Switcher */}
+      <div
+        role="tablist"
+        aria-label="Panel Project"
+        className="grid grid-cols-2 gap-1 p-1 rounded-xl bg-secondary lg:hidden shrink-0"
+      >
+        {(
+          [
+            { id: "roadmap", label: "Request & Milestone" },
+            { id: "chat", label: "Chat FDE" },
+          ] as const
+        ).map((tab) => {
+          const active = tab.id === "chat" ? mobilePane === "chat" : mobilePane !== "chat";
+          return (
             <button
               key={tab.id}
               type="button"
               role="tab"
-              aria-selected={mobilePane === tab.id || (mobilePane === "threads" && tab.id === "chat")}
+              aria-selected={active}
               onClick={() => onSelectMobilePane(tab.id)}
               className={cn(
                 "min-h-[44px] rounded-lg text-xs font-medium transition-colors cursor-pointer",
-                mobilePane === tab.id || (mobilePane === "threads" && tab.id === "chat")
+                active
                   ? "bg-surface-raised text-foreground font-semibold"
                   : "text-muted-foreground hover:text-foreground"
               )}
             >
               {tab.label}
             </button>
-          ))}
-        </div>
-      )}
+          );
+        })}
+      </div>
 
-      {/* Spacious Threads-Style Feed + Optional Right Panel */}
-      <div
-        className={cn(
-          "grid grid-cols-1 gap-5 items-start",
-          hasAside ? "lg:grid-cols-12" : "max-w-3xl mx-auto w-full"
-        )}
-      >
-        {/* Main Breathable Conversation Stream */}
+      {/* Isolated Single-Project Split Workspace: Request/Milestones + Dedicated Live Chat */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 flex-1 min-h-0">
+        {/* LEFT PANE: Sub-Requests, Milestones, & FDE Estimate for THIS Project */}
         <section
-          aria-label="Percakapan Live Chat"
+          aria-label="Request dan Milestone Project"
           className={cn(
-            "threads-container overflow-hidden flex flex-col",
-            hasAside ? "lg:col-span-8" : "w-full",
-            selectedRequest && mobilePane === "roadmap" && "hidden lg:flex"
+            "lg:col-span-6 threads-container p-5 flex flex-col min-h-0 overflow-y-auto space-y-5",
+            mobilePane === "chat" && "hidden lg:flex"
           )}
         >
-          <div className="px-5 py-3.5 border-b border-border/60 flex flex-wrap items-center justify-between gap-2 bg-surface-raised/30">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <span className="text-sm font-semibold text-foreground truncate">
-                {selectedRequest
-                  ? `#${selectedRequest.request_number} ${selectedRequest.title}`
-                  : "Diskusi Umum"}
-              </span>
-              {selectedRequest && <StatusBadge status={selectedRequest.status} />}
-            </div>
+          {/* Project Brief & Estimate */}
+          <div className="space-y-3">
+            {selectedRequest.description && (
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                {selectedRequest.description}
+              </p>
+            )}
 
-            <div className="flex items-center gap-2">
-              {selectedRequest && (
-                <span className="text-xs text-muted-foreground">
-                  {selectedRequest.ui_style || "modern"} / {selectedRequest.color_theme || "obsidian"}
-                </span>
-              )}
+            {!isStaff && (
+              <div
+                className={cn(
+                  "p-3.5 rounded-xl border text-xs space-y-1",
+                  selectedRequest.confirmed_at
+                    ? "bg-success-subtle border-success/30"
+                    : "bg-warning-subtle border-warning/30"
+                )}
+              >
+                <div className="font-semibold text-foreground">
+                  {selectedRequest.confirmed_at
+                    ? `Perkiraan FDE: ${selectedRequest.estimated_duration}`
+                    : "Menunggu konfirmasi perkiraan FDE"}
+                </div>
+                {selectedRequest.developer_note && (
+                  <p className="text-foreground/85 leading-relaxed">
+                    {selectedRequest.developer_note}
+                  </p>
+                )}
+              </div>
+            )}
 
-              {!isStaff && selectedRequest?.status === "in_review" && onTransitionStatus && (
-                <div className="flex items-center gap-2 shrink-0">
+            {!isStaff && selectedRequest.status === "in_review" && onTransitionStatus && (
+              <div className="space-y-2 pt-1">
+                <div className="flex items-center gap-2">
                   <Button
                     type="button"
                     variant="secondary"
                     size="sm"
                     disabled={isTransitioning}
                     onClick={() => setShowRevisionBox((prev) => !prev)}
-                    className="min-h-[44px] sm:min-h-8"
                   >
                     Revisi
                   </Button>
@@ -405,348 +438,236 @@ export function WorkspaceView({
                     variant="default"
                     size="sm"
                     isLoading={isTransitioning}
-                    onClick={() => onTransitionStatus(selectedRequest.id, "done", "Disetujui klien di Workspace")}
-                    className="min-h-[44px] sm:min-h-8"
+                    onClick={() =>
+                      onTransitionStatus(selectedRequest.id, "done", "Disetujui klien")
+                    }
                   >
-                    Setujui
+                    Setujui Hasil
                   </Button>
                 </div>
-              )}
-            </div>
+
+                {showRevisionBox && (
+                  <form
+                    onSubmit={handleRequestRevisionSubmit}
+                    className="p-3 rounded-xl bg-warning-subtle space-y-2"
+                  >
+                    <div className="flex items-center gap-2">
+                      <Input
+                        aria-label="Catatan revisi"
+                        placeholder="Bagian yang perlu diperbaiki..."
+                        value={revisionNote}
+                        onChange={(e) => {
+                          setRevisionNote(e.target.value);
+                          if (revisionError) setRevisionError(null);
+                        }}
+                      />
+                      <Button type="submit" size="sm" isLoading={isTransitioning}>
+                        Kirim
+                      </Button>
+                    </div>
+                    {revisionError && (
+                      <p role="alert" className="text-xs text-destructive">
+                        {revisionError}
+                      </p>
+                    )}
+                  </form>
+                )}
+              </div>
+            )}
+
+            {transitionError && (
+              <div role="alert" className="p-2 rounded-lg bg-danger-subtle text-destructive text-xs">
+                {transitionError}
+              </div>
+            )}
           </div>
 
-          {showRevisionBox && selectedRequest && (
-            <form
-              onSubmit={handleRequestRevisionSubmit}
-              className="px-5 py-3.5 border-b border-border/60 bg-warning-subtle space-y-2"
-            >
-              <label htmlFor="ws-revision-note" className="block text-xs font-medium text-foreground">
-                Catatan Revisi
-              </label>
-              <div className="flex items-center gap-2">
+          {/* Per-Project Sub-Request / Feature Form + Priority List */}
+          <div className="space-y-3 border-t border-border/50 pt-4">
+            <div className="flex items-center justify-between text-xs">
+              <span className="font-semibold text-foreground">
+                Request &amp; Milestone ({doneCount}/{draftRoadmap.length})
+              </span>
+              {canClientReorder && draftRoadmap.length > 1 && (
+                <span className="text-muted-foreground">Geser untuk atur prioritas</span>
+              )}
+            </div>
+
+            {canAddFeature && onAddRoadmapItem && (
+              <form onSubmit={handleAddProjectFeature} className="flex items-center gap-2">
                 <Input
-                  id="ws-revision-note"
-                  placeholder="Bagian yang perlu diperbaiki..."
-                  value={revisionNote}
+                  aria-label="Tambah request di project ini"
+                  placeholder={`Tambah fitur khusus ${selectedRequest.title}...`}
+                  value={newItemTitle}
                   onChange={(e) => {
-                    setRevisionNote(e.target.value);
-                    if (revisionError) setRevisionError(null);
+                    setNewItemTitle(e.target.value);
+                    if (newItemError) setNewItemError(null);
                   }}
                 />
-                <Button type="submit" size="sm" isLoading={isTransitioning}>
-                  Kirim
+                <Button
+                  type="submit"
+                  variant="secondary"
+                  size="sm"
+                  isLoading={isAddingRoadmapItem}
+                  className="min-h-[44px] sm:min-h-9 shrink-0"
+                >
+                  Tambah
                 </Button>
-              </div>
-              {revisionError && (
-                <p role="alert" className="text-xs text-destructive">
-                  {revisionError}
-                </p>
-              )}
-            </form>
-          )}
-
-          {transitionError && (
-            <div role="alert" className="px-5 py-2.5 bg-danger-subtle text-destructive text-xs">
-              {transitionError}
-            </div>
-          )}
-
-          {/* Threads-like Breathable Message Feed */}
-          <div className="divide-y divide-border/50 max-h-128 overflow-y-auto">
-            {isLoadingMessages ? (
-              <div className="p-5 space-y-4">
-                <Skeleton className="h-14 w-3/4" />
-                <Skeleton className="h-14 w-2/3" />
-                <Skeleton className="h-14 w-3/4" />
-              </div>
-            ) : isMessagesError ? (
-              <div className="p-8 text-center space-y-3">
-                <p className="text-xs text-destructive">Gagal memuat percakapan.</p>
-                <Button type="button" variant="secondary" size="sm" onClick={onRetryMessages}>
-                  Coba Lagi
-                </Button>
-              </div>
-            ) : messages.length === 0 ? (
-              <div className="p-10 text-center space-y-1.5">
-                <div className="text-xs font-medium text-foreground">Belum ada pesan</div>
-                <p className="text-xs text-muted-foreground">
-                  Mulai percakapan di bawah.
-                </p>
-              </div>
-            ) : (
-              messages.map((msg) => {
-                const isDeveloper = msg.sender_role === "staff";
-                return (
-                  <article key={msg.id} className="px-5 py-4 space-y-1.5 hover:bg-surface-raised/40 transition-colors">
-                    <div className="flex items-center justify-between gap-3 text-xs">
-                      <div className="flex items-center gap-2 min-w-0">
-                        <span className="font-semibold text-foreground truncate">
-                          {msg.sender_name}
-                        </span>
-                        <span
-                          className={cn(
-                            "px-2 py-0.5 rounded-full text-xs shrink-0",
-                            isDeveloper
-                              ? "bg-secondary text-foreground"
-                              : "bg-surface-raised border border-border text-muted-foreground"
-                          )}
-                        >
-                          {isDeveloper ? "Developer" : "Klien"}
-                        </span>
-                      </div>
-                      <span className="text-muted-foreground tabular-nums shrink-0">
-                        {formatDateID(msg.created_at)}
-                      </span>
-                    </div>
-                    <p className="text-sm text-foreground/95 whitespace-pre-wrap leading-relaxed">
-                      {msg.body}
-                    </p>
-                  </article>
-                );
-              })
+              </form>
             )}
-            <div ref={messagesEndRef} />
-          </div>
 
-          <form onSubmit={handleSend} className="p-4 border-t border-border/60 bg-surface-raised/20 space-y-2">
-            {(composerError || sendError) && (
+            {(newItemError || addRoadmapError || roadmapError) && (
               <p role="alert" className="text-xs text-destructive">
-                {composerError || sendError}
+                {newItemError || addRoadmapError || roadmapError}
               </p>
             )}
-            <div className="flex items-end gap-2.5">
-              <div className="flex-1">
-                <label htmlFor="ws-chat-input" className="sr-only">
-                  Tulis pesan live chat
-                </label>
-                <textarea
-                  id="ws-chat-input"
-                  rows={2}
-                  placeholder="Tulis pesan..."
-                  value={composerText}
-                  onChange={(e) => {
-                    setComposerText(e.target.value);
-                    if (composerError) setComposerError(null);
-                  }}
-                  onKeyDown={handleComposerKeyDown}
-                  disabled={isSending}
-                  className="flex w-full rounded-xl bg-secondary px-3.5 py-2.5 text-sm text-foreground placeholder:text-muted-foreground border border-border focus:outline-none resize-none"
-                />
+
+            {draftRoadmap.length === 0 ? (
+              <div className="p-4 rounded-xl border border-dashed border-border text-xs text-muted-foreground text-center">
+                Belum ada request fitur di project ini.
               </div>
-              <Button
-                type="submit"
-                size="default"
-                isLoading={isSending}
-                className="min-h-[44px] sm:min-h-10 shrink-0"
-              >
-                Kirim
-              </Button>
-            </div>
-          </form>
-        </section>
-
-        {/* Lean Side Panel: Developer Estimate & Feature Priority Order */}
-        {hasAside && selectedRequest && (
-          <aside
-            aria-label="Estimasi dan Prioritas Fitur"
-            className={cn(
-              "lg:col-span-4 threads-container-raised overflow-hidden flex flex-col divide-y divide-border/50",
-              mobilePane !== "roadmap" && "hidden lg:flex"
-            )}
-          >
-            <div className="p-4 space-y-2.5">
-              <div className="flex items-center justify-between gap-2 text-xs">
-                <span className="font-semibold text-foreground">Status &amp; Tampilan</span>
-                <StatusBadge status={selectedRequest.status} />
-              </div>
-
-              <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                <span className="px-2.5 py-1 rounded-lg border border-border bg-surface text-foreground">
-                  {selectedRequest.ui_style || "modern"}
-                </span>
-                <span className="px-2.5 py-1 rounded-lg border border-border bg-surface text-foreground font-mono">
-                  {selectedRequest.color_theme || "obsidian"}
-                </span>
-              </div>
-
-              {!isStaff && (
-                <div
-                  className={cn(
-                    "p-3 rounded-xl border space-y-1 text-xs",
-                    selectedRequest.confirmed_at
-                      ? "bg-success-subtle border-success/30"
-                      : "bg-warning-subtle border-warning/30"
-                  )}
-                >
-                  <div className="font-semibold text-foreground">
-                    {selectedRequest.confirmed_at
-                      ? selectedRequest.estimated_duration
-                      : "Menunggu estimasi developer"}
-                  </div>
-                  {selectedRequest.developer_note && (
-                    <p className="text-foreground/85 leading-relaxed">
-                      {selectedRequest.developer_note}
-                    </p>
-                  )}
-                  {selectedRequest.confirmed_by_name && (
-                    <div className="text-muted-foreground">
-                      Oleh {selectedRequest.confirmed_by_name}
-                    </div>
-                  )}
-                </div>
-              )}
-            </div>
-
-            {isStaff ? (
-              <form onSubmit={handleSaveEstimate} className="p-4 space-y-3">
-                <div className="text-xs font-semibold text-foreground">Konfirmasi &amp; Prioritas</div>
-
-                {estimateSavedMsg && (
-                  <div role="status" className="p-2.5 rounded-lg bg-success-subtle text-success text-xs">
-                    {estimateSavedMsg}
-                  </div>
-                )}
-                {(estimateValidationErr || confirmEstimateError || roadmapError) && (
-                  <div role="alert" className="p-2.5 rounded-lg bg-danger-subtle text-destructive text-xs">
-                    {estimateValidationErr || confirmEstimateError || roadmapError}
-                  </div>
-                )}
-
-                <div className="space-y-1">
-                  <label htmlFor="ws-est-duration" className="block text-xs font-medium text-foreground">
-                    Estimasi Waktu
-                  </label>
-                  <Input
-                    id="ws-est-duration"
-                    placeholder="Mis. 3 bulan (1 slot Starter)"
-                    value={estDuration}
-                    onChange={(e) => setEstDuration(e.target.value)}
-                  />
-                </div>
-
-                <div className="space-y-1">
-                  <label htmlFor="ws-dev-note" className="block text-xs font-medium text-foreground">
-                    Catatan Developer
-                  </label>
-                  <textarea
-                    id="ws-dev-note"
-                    rows={2}
-                    placeholder="Pembagian fase..."
-                    value={devNote}
-                    onChange={(e) => setDevNote(e.target.value)}
-                    className="flex w-full rounded-xl bg-secondary p-2.5 text-xs text-foreground placeholder:text-muted-foreground border border-border focus:outline-none resize-y"
-                  />
-                </div>
-
-                <div className="space-y-2">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-medium text-foreground">
-                      Prioritas ({doneFeaturesCount}/{draftRoadmap.length})
-                    </span>
-                  </div>
-
-                  <div className="flex items-center gap-2">
-                    <Input
-                      aria-label="Tambah fitur prioritas"
-                      placeholder="Tambah fitur..."
-                      value={newFeatureTitle}
-                      onChange={(e) => setNewFeatureTitle(e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === "Enter") {
-                          e.preventDefault();
-                          handleAddFeatureItem();
-                        }
+            ) : (
+              <ol className="space-y-1.5">
+                {draftRoadmap.map((item, idx) => {
+                  const canDrag = isStaff || canClientReorder;
+                  return (
+                    <li
+                      key={item.id || `${item.title}-${idx}`}
+                      draggable={canDrag}
+                      onDragStart={() => setDraggingIdx(idx)}
+                      onDragOver={(e) => {
+                        if (canDrag) e.preventDefault();
                       }}
-                    />
-                    <Button
-                      type="button"
-                      variant="secondary"
-                      size="sm"
-                      onClick={handleAddFeatureItem}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        if (draggingIdx !== null) {
+                          void handleReorderRoadmap(draggingIdx, idx, true);
+                        }
+                        setDraggingIdx(null);
+                      }}
+                      onDragEnd={() => setDraggingIdx(null)}
+                      className="p-2.5 rounded-xl border border-border/60 bg-surface-raised flex items-center justify-between gap-2 text-xs"
                     >
-                      Tambah
-                    </Button>
-                  </div>
-
-                  {draftRoadmap.length > 0 && (
-                    <ol className="space-y-1.5 max-h-48 overflow-y-auto">
-                      {draftRoadmap.map((item, idx) => (
-                        <li
-                          key={item.id || `${item.title}-${idx}`}
-                          className="p-2 rounded-lg border border-border bg-surface flex items-center justify-between gap-2 text-xs"
+                      <div className="flex items-center gap-2 min-w-0">
+                        {canDrag && (
+                          <GripVertical
+                            className="h-3.5 w-3.5 text-muted-foreground/60 cursor-grab shrink-0"
+                            aria-hidden="true"
+                          />
+                        )}
+                        {isStaff && (
+                          <input
+                            type="checkbox"
+                            aria-label={`Selesai ${item.title}`}
+                            checked={item.done}
+                            onChange={() => void handleToggleRoadmapDone(idx)}
+                            className="cursor-pointer"
+                          />
+                        )}
+                        <span
+                          className={cn(
+                            "font-medium truncate",
+                            item.done ? "line-through text-muted-foreground" : "text-foreground"
+                          )}
                         >
-                          <div className="flex items-center gap-2 min-w-0">
-                            <input
-                              type="checkbox"
-                              aria-label={`Tandai selesai ${item.title}`}
-                              checked={item.done}
-                              onChange={() => handleToggleRoadmapDone(idx)}
-                              className="cursor-pointer"
-                            />
-                            <span
-                              className={cn(
-                                "truncate",
-                                item.done ? "line-through text-muted-foreground" : "text-foreground"
-                              )}
-                            >
-                              {idx + 1}. {item.title}
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-1 shrink-0">
+                          {idx + 1}. {item.title}
+                        </span>
+                      </div>
+
+                      <div className="flex items-center gap-1 shrink-0">
+                        {canDrag && (
+                          <>
                             <button
                               type="button"
-                              disabled={idx === 0}
-                              onClick={() => handleMoveRoadmapItem(idx, -1, false)}
-                              className="px-1.5 py-0.5 rounded border border-border text-xs text-muted-foreground hover:text-foreground disabled:opacity-40 cursor-pointer"
+                              disabled={idx === 0 || isUpdatingRoadmap}
+                              onClick={() => void handleReorderRoadmap(idx, idx - 1, true)}
+                              className="px-2 py-0.5 rounded border border-border text-xs text-muted-foreground hover:text-foreground disabled:opacity-40 cursor-pointer"
                             >
                               Naik
                             </button>
                             <button
                               type="button"
-                              disabled={idx === draftRoadmap.length - 1}
-                              onClick={() => handleMoveRoadmapItem(idx, 1, false)}
-                              className="px-1.5 py-0.5 rounded border border-border text-xs text-muted-foreground hover:text-foreground disabled:opacity-40 cursor-pointer"
+                              disabled={idx === draftRoadmap.length - 1 || isUpdatingRoadmap}
+                              onClick={() => void handleReorderRoadmap(idx, idx + 1, true)}
+                              className="px-2 py-0.5 rounded border border-border text-xs text-muted-foreground hover:text-foreground disabled:opacity-40 cursor-pointer"
                             >
                               Turun
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => handleRemoveRoadmapItem(idx)}
-                              className="px-1.5 py-0.5 rounded border border-border text-xs text-destructive hover:bg-danger-subtle cursor-pointer"
-                            >
-                              Hapus
-                            </button>
-                          </div>
-                        </li>
-                      ))}
-                    </ol>
-                  )}
-                </div>
+                          </>
+                        )}
+                        {isStaff && (
+                          <button
+                            type="button"
+                            onClick={() => void handleRemoveRoadmapItem(idx)}
+                            className="px-2 py-0.5 rounded border border-border text-xs text-destructive hover:bg-danger-subtle cursor-pointer"
+                          >
+                            Hapus
+                          </button>
+                        )}
+                      </div>
+                    </li>
+                  );
+                })}
+              </ol>
+            )}
+          </div>
 
-                {selectedRequest.status === "inbox" && (
+          {/* Staff Estimate & Lifecycle Controls */}
+          {isStaff && (
+            <form onSubmit={handleSaveEstimate} className="space-y-3 border-t border-border/50 pt-4">
+              <div className="text-xs font-semibold text-foreground">
+                Konfirmasi Perkiraan FDE
+              </div>
+
+              {estimateSavedMsg && (
+                <div role="status" className="p-2 rounded-lg bg-success-subtle text-success text-xs">
+                  {estimateSavedMsg}
+                </div>
+              )}
+              {(estimateValidationErr || confirmEstimateError) && (
+                <div role="alert" className="p-2 rounded-lg bg-danger-subtle text-destructive text-xs">
+                  {estimateValidationErr || confirmEstimateError}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="space-y-1">
+                  <label htmlFor="ws-est-duration" className="block text-xs font-medium text-foreground">
+                    Perkiraan Waktu
+                  </label>
+                  <Input
+                    id="ws-est-duration"
+                    placeholder="Mis. 2 bulan bertahap"
+                    value={estDuration}
+                    onChange={(e) => setEstDuration(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="ws-dev-note" className="block text-xs font-medium text-foreground">
+                    Catatan Scope FDE
+                  </label>
+                  <Input
+                    id="ws-dev-note"
+                    placeholder="Pembagian fase agen..."
+                    value={devNote}
+                    onChange={(e) => setDevNote(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                {selectedRequest.status === "inbox" ? (
                   <label className="flex items-center gap-2 text-xs text-muted-foreground cursor-pointer">
                     <input
                       type="checkbox"
                       checked={autoPlan}
                       onChange={(e) => setAutoPlan(e.target.checked)}
                     />
-                    <span>Ubah status ke Planned</span>
+                    <span>Set ke Planned</span>
                   </label>
-                )}
-
-                <Button
-                  type="submit"
-                  variant="default"
-                  size="sm"
-                  isLoading={isConfirmingEstimate}
-                  className="w-full min-h-[44px] sm:min-h-9"
-                >
-                  Simpan Estimasi
-                </Button>
-
-                {onTransitionStatus && (
-                  <div className="pt-2 border-t border-border/50 flex flex-wrap gap-2">
-                    {selectedRequest.status === "planned" && (
+                ) : (
+                  <div className="flex items-center gap-2">
+                    {onTransitionStatus && selectedRequest.status === "planned" && (
                       <Button
                         type="button"
                         variant="secondary"
@@ -757,7 +678,7 @@ export function WorkspaceView({
                         Mulai Kerjakan
                       </Button>
                     )}
-                    {selectedRequest.status === "active" && (
+                    {onTransitionStatus && selectedRequest.status === "active" && (
                       <Button
                         type="button"
                         variant="secondary"
@@ -765,87 +686,142 @@ export function WorkspaceView({
                         isLoading={isTransitioning}
                         onClick={() => onTransitionStatus(selectedRequest.id, "in_review")}
                       >
-                        Kirim ke Review
+                        Kirim Review
                       </Button>
                     )}
                   </div>
                 )}
-              </form>
-            ) : (
-              <div className="p-4 space-y-3">
-                <div className="flex items-center justify-between gap-2 text-xs">
-                  <span className="font-semibold text-foreground">Prioritas Fitur</span>
-                  {draftRoadmap.length > 0 && (
-                    <span className="text-muted-foreground tabular-nums">
-                      {doneFeaturesCount}/{draftRoadmap.length}
-                    </span>
-                  )}
-                </div>
 
-                {roadmapError && (
-                  <div role="alert" className="p-2.5 rounded-lg bg-danger-subtle text-destructive text-xs">
-                    {roadmapError}
-                  </div>
-                )}
-
-                {draftRoadmap.length === 0 ? (
-                  <p className="text-xs text-muted-foreground">Belum ada daftar fitur.</p>
-                ) : (
-                  <>
-                    <ol className="space-y-2">
-                      {draftRoadmap.map((item, idx) => (
-                        <li
-                          key={item.id || `${item.title}-${idx}`}
-                          className="p-2.5 rounded-xl border border-border bg-surface flex items-center justify-between gap-2 text-xs"
-                        >
-                          <div className="min-w-0">
-                            <span
-                              className={cn(
-                                "font-medium",
-                                item.done ? "line-through text-muted-foreground" : "text-foreground"
-                              )}
-                            >
-                              {idx + 1}. {item.title}
-                            </span>
-                            <div className="text-xs text-muted-foreground">
-                              {item.done ? "Selesai" : "Antrean"}
-                            </div>
-                          </div>
-
-                          {canClientReorder && (
-                            <div className="flex items-center gap-1 shrink-0">
-                              <button
-                                type="button"
-                                disabled={idx === 0 || isUpdatingRoadmap}
-                                onClick={() => handleMoveRoadmapItem(idx, -1, true)}
-                                className="px-2 py-1 rounded border border-border text-xs text-muted-foreground hover:text-foreground disabled:opacity-40 cursor-pointer"
-                              >
-                                Naik
-                              </button>
-                              <button
-                                type="button"
-                                disabled={idx === draftRoadmap.length - 1 || isUpdatingRoadmap}
-                                onClick={() => handleMoveRoadmapItem(idx, 1, true)}
-                                className="px-2 py-1 rounded border border-border text-xs text-muted-foreground hover:text-foreground disabled:opacity-40 cursor-pointer"
-                              >
-                                Turun
-                              </button>
-                            </div>
-                          )}
-                        </li>
-                      ))}
-                    </ol>
-                    {canClientReorder && (
-                      <p className="text-xs text-muted-foreground">
-                        Ubah urutan sebelum dikerjakan.
-                      </p>
-                    )}
-                  </>
-                )}
+                <Button type="submit" variant="default" size="sm" isLoading={isConfirmingEstimate}>
+                  Simpan Perkiraan
+                </Button>
               </div>
+            </form>
+          )}
+        </section>
+
+        {/* RIGHT PANE: Dedicated Live Chat FDE (thread-management Planner Style) */}
+        <section
+          aria-label={`Diskusi ${selectedRequest.title}`}
+          className={cn(
+            "lg:col-span-6 threads-container flex flex-col min-h-0 overflow-hidden bg-background",
+            mobilePane !== "chat" && "hidden lg:flex"
+          )}
+        >
+          <div className="px-4 py-3 border-b border-border/50 flex items-center justify-between gap-2 shrink-0">
+            <span className="text-xs font-semibold text-foreground truncate">
+              Diskusi {selectedRequest.title}
+            </span>
+            <span className="text-xs text-muted-foreground flex items-center gap-1.5 shrink-0">
+              <span className={cn("h-1.5 w-1.5 rounded-full shrink-0", streamMeta.dotClass)} />
+              <span>{streamMeta.label}</span>
+            </span>
+          </div>
+
+          <div className="flex-1 min-h-0 overflow-y-auto px-4 py-4 space-y-5">
+            {isLoadingMessages ? (
+              <div className="space-y-4">
+                <Skeleton className="h-12 w-3/4" />
+                <Skeleton className="h-10 w-2/3 ml-auto rounded-3xl" />
+              </div>
+            ) : isMessagesError ? (
+              <div className="p-6 text-center space-y-3">
+                <p className="text-xs text-destructive">Gagal memuat diskusi.</p>
+                <Button type="button" variant="secondary" size="sm" onClick={onRetryMessages}>
+                  Coba Lagi
+                </Button>
+              </div>
+            ) : messages.length === 0 ? (
+              <div className="h-full flex flex-col items-center justify-center text-center space-y-4 py-8">
+                <div className="text-sm font-medium text-foreground">
+                  Diskusi khusus {selectedRequest.title}
+                </div>
+                <div className="flex flex-wrap justify-center gap-1.5">
+                  {STARTER_PROMPTS.map((starter) => (
+                    <button
+                      key={starter}
+                      type="button"
+                      onClick={() => void handleSend(starter)}
+                      className="rounded-full border border-border/60 bg-secondary/40 hover:bg-secondary text-xs px-3 py-1.5 text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                    >
+                      {starter}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ) : (
+              messages.map((msg) => {
+                const isFde = msg.sender_role === "staff";
+                if (!isFde) {
+                  return (
+                    <div key={msg.id} className="flex flex-col items-end space-y-1">
+                      <div className="rounded-3xl rounded-tr-sm px-4 py-2.5 bg-secondary text-foreground text-sm leading-relaxed max-w-md whitespace-pre-wrap">
+                        {msg.body}
+                      </div>
+                      <span className="text-xs text-muted-foreground pr-1 tabular-nums">
+                        {msg.sender_name} • {formatDateID(msg.created_at)}
+                      </span>
+                    </div>
+                  );
+                }
+
+                return (
+                  <div key={msg.id} className="space-y-1">
+                    <div className="flex items-center justify-between text-xs text-muted-foreground">
+                      <span className="font-medium text-foreground">
+                        FDE • {msg.sender_name}
+                      </span>
+                      <span className="tabular-nums">{formatDateID(msg.created_at)}</span>
+                    </div>
+                    <div className="text-sm leading-relaxed text-foreground whitespace-pre-wrap">
+                      {msg.body}
+                    </div>
+                  </div>
+                );
+              })
             )}
-          </aside>
-        )}
+            <div ref={chatBottomRef} />
+          </div>
+
+          <form onSubmit={(e) => { e.preventDefault(); void handleSend(); }} className="p-3 pt-1 shrink-0">
+            {(composerError || sendError) && (
+              <p role="alert" className="text-xs text-destructive px-2 pb-1.5">
+                {composerError || sendError}
+              </p>
+            )}
+            <div className="rounded-3xl bg-secondary/80 border border-border/60 focus-within:border-border-strong p-2 flex items-end gap-2 transition-colors">
+              <label htmlFor="ws-chat-input" className="sr-only">
+                Tulis pesan ke FDE
+              </label>
+              <textarea
+                ref={textareaRef}
+                id="ws-chat-input"
+                rows={1}
+                placeholder={`Tulis pesan tentang ${selectedRequest.title}...`}
+                value={composerText}
+                onChange={(e) => {
+                  setComposerText(e.target.value);
+                  if (composerError) setComposerError(null);
+                }}
+                onKeyDown={handleComposerKeyDown}
+                disabled={isSending}
+                className="flex-1 resize-none bg-transparent px-2.5 py-1.5 text-sm text-foreground placeholder:text-muted-foreground focus:outline-none border-0 leading-relaxed min-h-9 max-h-32"
+              />
+              <button
+                type="submit"
+                disabled={isSending}
+                aria-label="Kirim pesan"
+                className="h-9 w-9 rounded-full bg-primary text-primary-foreground flex items-center justify-center hover:opacity-90 active:scale-95 transition-all cursor-pointer shrink-0 disabled:opacity-50"
+              >
+                {isSending ? (
+                  <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                ) : (
+                  <ArrowUp className="h-4 w-4" aria-hidden="true" />
+                )}
+              </button>
+            </div>
+          </form>
+        </section>
       </div>
     </div>
   );

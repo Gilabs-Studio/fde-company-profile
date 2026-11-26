@@ -18,6 +18,8 @@ type Service interface {
 	UpdateRequest(ctx context.Context, orgID, id string, input UpdateRequestInput, isStaff bool) (*Request, error)
 	ConfirmEstimate(ctx context.Context, orgID, id, staffID, staffName string, input ConfirmEstimateInput) (*Request, error)
 	UpdateRoadmap(ctx context.Context, orgID, id string, items []RoadmapItem, isStaff bool) (*Request, error)
+	AddRoadmapItem(ctx context.Context, orgID, id, title string, isStaff bool) (*Request, error)
+	ReorderRequests(ctx context.Context, orgID string, orderedIDs []string) ([]Request, error)
 	TransitionStatus(ctx context.Context, orgID, id string, input TransitionInput, actorID, actorName, actorType string) (*Request, error)
 	GetCapacity(ctx context.Context, orgID string) (*CapacityInfo, error)
 	CreateComment(ctx context.Context, orgID, requestID, authorID, authorName string, input CreateCommentInput, isStaff bool) (*Comment, error)
@@ -57,7 +59,7 @@ func (s *service) CreateRequest(ctx context.Context, orgID, userID, userName str
 
 	uiStyle := input.UIStyle
 	if uiStyle == "" {
-		uiStyle = UIStyleModern
+		uiStyle = UIStyleNormal
 	}
 	if !IsValidUIStyle(uiStyle) {
 		return nil, ErrInvalidUIStyle
@@ -140,6 +142,7 @@ func (s *service) CreateRequest(ctx context.Context, orgID, userID, userName str
 	req.AfterFind(nil)
 	return req, nil
 }
+
 
 func (s *service) GetRequest(ctx context.Context, orgID, id string) (*Request, error) {
 	return s.repo.GetRequestByID(ctx, orgID, id)
@@ -231,6 +234,7 @@ func (s *service) UpdateRequest(ctx context.Context, orgID, id string, input Upd
 	return req, nil
 }
 
+
 func normalizeRoadmapItems(items []RoadmapItem) []RoadmapItem {
 	normalized := make([]RoadmapItem, 0, len(items))
 	for _, item := range items {
@@ -313,6 +317,7 @@ func (s *service) ConfirmEstimate(ctx context.Context, orgID, id, staffID, staff
 	return req, nil
 }
 
+
 func (s *service) UpdateRoadmap(ctx context.Context, orgID, id string, items []RoadmapItem, isStaff bool) (*Request, error) {
 	req, err := s.repo.GetRequestByID(ctx, orgID, id)
 	if err != nil {
@@ -360,6 +365,68 @@ func (s *service) UpdateRoadmap(ctx context.Context, orgID, id string, items []R
 	req.AfterFind(nil)
 	return req, nil
 }
+
+func (s *service) ReorderRequests(ctx context.Context, orgID string, orderedIDs []string) ([]Request, error) {
+	seen := make(map[string]bool, len(orderedIDs))
+	cleaned := make([]string, 0, len(orderedIDs))
+	for _, rawID := range orderedIDs {
+		id := strings.TrimSpace(rawID)
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		cleaned = append(cleaned, id)
+	}
+	if len(cleaned) > 0 {
+		if err := s.repo.ReorderRequests(ctx, orgID, cleaned); err != nil {
+			return nil, fmt.Errorf("reordering requests: %w", err)
+		}
+	}
+
+	items, _, err := s.repo.ListRequests(ctx, ListRequestsFilter{
+		OrgID: orgID,
+		Sort:  "position_asc",
+		Limit: 100,
+	})
+	if err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
+func (s *service) AddRoadmapItem(ctx context.Context, orgID, id, title string, isStaff bool) (*Request, error) {
+	req, err := s.repo.GetRequestByID(ctx, orgID, id)
+	if err != nil {
+		return nil, err
+	}
+
+	if !isStaff && (req.Status == StatusDone || req.Status == StatusCancelled) {
+		return nil, ErrOnlyInboxEditable
+	}
+
+	trimmed := strings.TrimSpace(title)
+	if len(trimmed) < 2 {
+		return nil, ErrInvalidKind
+	}
+
+	itemID, _ := uuid.NewV7()
+	req.RoadmapItems = append(req.RoadmapItems, RoadmapItem{
+		ID:            itemID.String(),
+		Title:         trimmed,
+		PriorityOrder: len(req.RoadmapItems) + 1,
+		Done:          false,
+	})
+	req.SyncRoadmapJSON()
+	req.UpdatedAt = time.Now().UTC()
+
+	if err := s.repo.UpdateRequest(ctx, nil, req); err != nil {
+		return nil, err
+	}
+
+	req.AfterFind(nil)
+	return req, nil
+}
+
 
 // validateTransition checks whether the status transition is valid according to business rules and actor role.
 func validateTransition(fromStatus, toStatus, actorType, notes string) error {
@@ -566,6 +633,7 @@ func (s *service) TransitionStatus(ctx context.Context, orgID, id string, input 
 	req.AfterFind(nil)
 	return req, nil
 }
+
 
 func (s *service) GetCapacity(ctx context.Context, orgID string) (*CapacityInfo, error) {
 	limit, err := s.orgs.GetActiveSlotLimit(ctx, orgID)

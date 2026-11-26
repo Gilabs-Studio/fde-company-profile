@@ -8,7 +8,9 @@ import { useSession } from "@/app/session";
 import { useSubscription } from "@/features/billing";
 import {
   BillingRequiredModal,
+  useAddRoadmapItem,
   useConfirmEstimate,
+  useReorderRequests,
   useRequests,
   useTransitionRequest,
   useUpdateRoadmap,
@@ -67,55 +69,68 @@ function WorkspacePageContent() {
     }
   }, [isStaff, orgs, requestParam, selectedStaffOrgId, setSelectedStaffOrgId, staffLookupRequests]);
 
-  React.useEffect(() => {
-    if (requestParam) {
-      setActiveChannel(`req:${requestParam}`);
-    }
-  }, [requestParam, setActiveChannel]);
-
   const requestScope = React.useMemo(
     () =>
       isStaff
         ? effectiveOrgId
           ? ({ staff: true, orgId: effectiveOrgId } as const)
           : undefined
-        : ({ client: true } as const),
-    [effectiveOrgId, isStaff]
+        : organization?.id
+        ? ({ client: true } as const)
+        : undefined,
+    [effectiveOrgId, isStaff, organization?.id]
   );
 
-  const { requests, isLoading: isRequestsLoading } = useRequests({}, requestScope, {
-    enabled: !isStaff || Boolean(effectiveOrgId),
-  });
+  const { requests, isLoading: isRequestsLoading } = useRequests(
+    { sort: "position_asc", per_page: 100 },
+    requestScope,
+    { enabled: Boolean(requestScope) }
+  );
+
   const allRequests: WorkspaceRequestSummary[] = React.useMemo(
     () =>
-      (requests || []).map((r: RequestItem) => ({
-        id: r.id,
-        request_number: r.request_number ?? 0,
-        formatted_number: r.formatted_number,
-        title: r.title || "",
-        description: r.description || "",
-        kind: r.kind || "feature",
-        priority: r.priority || "normal",
-        ui_style: r.ui_style,
-        color_theme: r.color_theme,
-        estimated_duration: r.estimated_duration,
-        developer_note: r.developer_note,
-        confirmed_at: r.confirmed_at,
-        confirmed_by_name: r.confirmed_by_name,
-        roadmap_items: r.roadmap_items || [],
-        status: r.status,
-        requested_by_name: r.requested_by_name || "",
-        created_at: r.created_at || "",
-        updated_at: r.updated_at,
-      })),
+      (requests || [])
+        .filter((r: RequestItem) => r.status !== "cancelled")
+        .map((r: RequestItem) => ({
+          id: r.id,
+          request_number: r.request_number ?? 0,
+          formatted_number: r.formatted_number,
+          title: r.title || "",
+          description: r.description || "",
+          kind: r.kind || "feature",
+          priority: r.priority || "normal",
+          ui_style: r.ui_style,
+          color_theme: r.color_theme,
+          estimated_duration: r.estimated_duration,
+          developer_note: r.developer_note,
+          confirmed_at: r.confirmed_at,
+          confirmed_by_name: r.confirmed_by_name,
+          roadmap_items: r.roadmap_items || [],
+          status: r.status,
+          requested_by_name: r.requested_by_name || "",
+          created_at: r.created_at || "",
+          updated_at: r.updated_at,
+        })),
     [requests]
   );
 
-  const selectedRequest = React.useMemo(() => {
-    if (!activeChannel.startsWith("req:")) return null;
-    const reqId = activeChannel.slice(4);
-    return allRequests.find((r) => r.id === reqId) || null;
-  }, [activeChannel, allRequests]);
+  React.useEffect(() => {
+    if (requestParam) {
+      setActiveChannel(`req:${requestParam}`);
+    } else if (allRequests.length > 0 && !activeChannel.startsWith("req:")) {
+      setActiveChannel(`req:${allRequests[0].id}`);
+    }
+  }, [requestParam, allRequests, activeChannel, setActiveChannel]);
+
+  const selectedIndex = React.useMemo(() => {
+    const targetId = requestParam || (activeChannel.startsWith("req:") ? activeChannel.slice(4) : "");
+    return allRequests.findIndex((r) => r.id === targetId);
+  }, [activeChannel, allRequests, requestParam]);
+
+  const selectedRequest =
+    selectedIndex >= 0 ? allRequests[selectedIndex] : allRequests[0] || null;
+
+  const projectChannel = selectedRequest ? `req:${selectedRequest.id}` : activeChannel;
 
   const {
     threads,
@@ -127,10 +142,16 @@ function WorkspacePageContent() {
     isSending,
     sendError,
     streamStatus,
-  } = useWorkspaceChat(activeChannel, {
+  } = useWorkspaceChat(projectChannel, {
     isStaff,
     orgId: effectiveOrgId || undefined,
   });
+
+  const {
+    addRoadmapItem,
+    isAddingRoadmapItem,
+    errorMessage: addRoadmapError,
+  } = useAddRoadmapItem(requestScope);
 
   const {
     confirmEstimate,
@@ -143,6 +164,8 @@ function WorkspacePageContent() {
     isUpdatingRoadmap,
     errorMessage: roadmapError,
   } = useUpdateRoadmap(requestScope);
+
+  const { reorderRequests } = useReorderRequests(requestScope);
 
   const {
     transitionStatus,
@@ -161,14 +184,6 @@ function WorkspacePageContent() {
     ? "paused"
     : "cancelled";
 
-  const usedSlots = allRequests.filter(
-    (r) => r.status === "active" || r.status === "in_review"
-  ).length;
-  const activeOrg = isStaff ? orgs.find((o) => o.org_id === effectiveOrgId) : null;
-  const totalSlots = isStaff
-    ? activeOrg?.active_slot_limit ?? 1
-    : organization?.active_slot_limit ?? 1;
-
   const handleCreateRequest = () => {
     if (isSubLoading) return;
     if (!hasActiveBilling) {
@@ -180,11 +195,15 @@ function WorkspacePageContent() {
 
   const handleSendMessage = async (body: string) => {
     await sendMessage({
-      channel: activeChannel,
+      channel: projectChannel,
       request_ref: selectedRequest?.id || "",
       request_title_snapshot: selectedRequest?.title || "",
       body,
     });
+  };
+
+  const handleAddRoadmapItem = async (requestId: string, title: string) => {
+    await addRoadmapItem({ id: requestId, title });
   };
 
   const handleConfirmEstimate = async (
@@ -217,16 +236,37 @@ function WorkspacePageContent() {
   };
 
   return (
-    <AppShell>
+    <AppShell
+      fullHeight
+      isStaff={isStaff}
+      orgs={orgs}
+      selectedOrgId={effectiveOrgId}
+      onSelectOrg={(orgId: string) => {
+        setSelectedStaffOrgId(orgId);
+        setActiveChannel("general");
+      }}
+      projects={allRequests}
+      selectedProjectId={selectedRequest?.id || null}
+      onSelectProject={(projectId) => {
+        if (projectId) {
+          setActiveChannel(`req:${projectId}`);
+          router.push(`/workspace?request=${projectId}`);
+        } else {
+          router.push("/dashboard");
+        }
+      }}
+      onReorderProjects={(ids) => void reorderRequests(ids)}
+      onCreateProject={handleCreateRequest}
+    >
       <WorkspaceView
         isStaff={isStaff}
         orgs={orgs}
         selectedOrgId={effectiveOrgId}
-        onSelectOrg={(orgId) => {
+        onSelectOrg={(orgId: string) => {
           setSelectedStaffOrgId(orgId);
           setActiveChannel("general");
         }}
-        activeChannel={activeChannel}
+        activeChannel={projectChannel}
         onSelectChannel={setActiveChannel}
         mobilePane={mobilePane}
         onSelectMobilePane={setMobilePane}
@@ -234,8 +274,7 @@ function WorkspacePageContent() {
         requests={allRequests}
         isRequestsLoading={isRequestsLoading}
         selectedRequest={selectedRequest}
-        usedSlots={usedSlots}
-        totalSlots={totalSlots}
+        projectPriorityRank={selectedIndex >= 0 ? selectedIndex + 1 : 1}
         messages={messages}
         isLoadingMessages={isLoadingMessages}
         isMessagesError={isMessagesError}
@@ -245,6 +284,9 @@ function WorkspacePageContent() {
         sendError={sendError}
         streamStatus={streamStatus}
         onCreateRequest={handleCreateRequest}
+        onAddRoadmapItem={handleAddRoadmapItem}
+        isAddingRoadmapItem={isAddingRoadmapItem}
+        addRoadmapError={addRoadmapError}
         onConfirmEstimate={handleConfirmEstimate}
         isConfirmingEstimate={isConfirmingEstimate}
         confirmEstimateError={confirmEstimateError}
@@ -273,8 +315,8 @@ export function WorkspacePage() {
   return (
     <React.Suspense
       fallback={
-        <AppShell>
-          <div className="p-6 text-xs text-muted-foreground">Memuat workspace...</div>
+        <AppShell fullHeight>
+          <div className="p-6 text-xs text-muted-foreground">Memuat project...</div>
         </AppShell>
       }
     >

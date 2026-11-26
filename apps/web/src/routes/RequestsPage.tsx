@@ -20,6 +20,10 @@ import {
 } from "@/features/requests";
 import { useSession } from "@/app/session";
 import { AppShell } from "@/components/layout/AppShell";
+import {
+  useWorkspaceOrgs,
+  useWorkspaceUIStore,
+} from "@/features/workspace";
 
 export function RequestsPage() {
   const router = useRouter();
@@ -115,12 +119,28 @@ export function RequestsPage() {
 
 export function CreateRequestPage() {
   const router = useRouter();
-  const { user } = useSession();
-  const { subscription, isLoading: isSubLoading } = useSubscription();
-  const { createRequest, isCreating, errorMessage: createError } = useCreateRequest();
+  const { user, organization } = useSession();
+  const isStaff = Boolean(user?.staff_role);
+  const { subscription, isLoading: isSubLoading } = useSubscription({ enabled: !isStaff });
+  const { selectedStaffOrgId, setActiveChannel } = useWorkspaceUIStore();
+  const { orgs } = useWorkspaceOrgs(isStaff);
+  const effectiveOrgId = isStaff
+    ? selectedStaffOrgId || orgs[0]?.org_id || ""
+    : organization?.id || "";
+
+  const requestScope = React.useMemo(
+    () =>
+      isStaff
+        ? effectiveOrgId
+          ? ({ staff: true, orgId: effectiveOrgId } as const)
+          : undefined
+        : ({ client: true } as const),
+    [effectiveOrgId, isStaff]
+  );
+
+  const { createRequest, isCreating, errorMessage: createError } = useCreateRequest(requestScope);
   const [isBillingModalOpen, setIsBillingModalOpen] = React.useState(false);
 
-  const isStaff = Boolean(user?.staff_role);
   const hasActiveBilling = isStaff || subscription?.status === "active";
   const billingReason: BillingRequirementReason = !subscription
     ? "none"
@@ -154,6 +174,7 @@ export function CreateRequestPage() {
       color_theme: values.color_theme,
     });
 
+    setActiveChannel(`req:${created.id}`);
     router.push(`/workspace?request=${created.id}`);
   };
 

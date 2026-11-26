@@ -42,7 +42,7 @@ export const createRequestSchema = z.object({
       errorMap: () => ({ message: 'Pilih prioritas yang valid' }),
     })
     .default('normal'),
-  ui_style: uiStyleSchema.default('modern'),
+  ui_style: uiStyleSchema.default('normal'),
   color_theme: colorThemeSchema.default('obsidian'),
 });
 
