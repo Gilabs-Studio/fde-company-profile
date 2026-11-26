@@ -13,7 +13,7 @@ import (
 
 // loadDotEnv loads key-value pairs from .env if present.
 func loadDotEnv() {
-	candidates := []string{".env", "../.env", "../../.env"}
+	candidates := []string{".env", "apps/api/.env", "../.env", "../../.env"}
 	for _, p := range candidates {
 		f, err := os.Open(p)
 		if err != nil {

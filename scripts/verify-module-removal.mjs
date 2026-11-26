@@ -42,6 +42,14 @@ const moduleConfigMap = {
     routerComponents: ['BillingPage'],
     navIds: ['billing'],
   },
+  workspace: {
+    backendMod: 'workspace',
+    frontendFeature: 'workspace',
+    routeFiles: ['WorkspacePage.tsx'],
+    routePaths: ['workspace'],
+    routerComponents: ['WorkspacePage'],
+    navIds: ['workspace'],
+  },
 };
 
 const config = moduleConfigMap[moduleId] || {
@@ -225,13 +233,22 @@ export interface RequestItem {
   id: string;
   org_id?: string;
   position?: number;
-  title?: string;
-  description?: string;
+  title: string;
+  description: string;
   status: string;
-  priority?: string;
-  kind?: string;
-  request_number?: number;
-  requested_by_name?: string;
+  priority: string;
+  kind: string;
+  request_number: number;
+  requested_by_name: string;
+  ui_style?: string;
+  color_theme?: string;
+  estimated_duration?: string;
+  developer_note?: string;
+  confirmed_at?: string | null;
+  confirmed_by_name?: string;
+  roadmap_items?: Array<{ id: string; title: string; priority_order: number; done: boolean }>;
+  created_at: string;
+  updated_at?: string;
   [key: string]: any;
 }
 
@@ -241,11 +258,28 @@ export type RequestPriority = string;
 export type BillingRequirementReason = "none" | "pending" | "paused" | "cancelled";
 
 export const CreateRequestModal = (_props: Record<string, any>) => null;
+export const CreateRequestPageView = (_props: Record<string, any>) => null;
+export const UIStylePreview = (_props: Record<string, any>) => null;
 export const BillingRequiredModal = (_props: Record<string, any>) => null;
 export const CapacityMeter = (_props: Record<string, any>) => null;
 export const useCreateRequest = (..._args: any[]) => ({
-  createRequest: async (_args?: any) => {},
+  createRequest: async (_args?: any) => ({ id: 'req-stub' }),
   isCreating: false,
+  errorMessage: null as string | null,
+});
+export const useConfirmEstimate = (..._args: any[]) => ({
+  confirmEstimate: async (_args?: any) => ({ id: 'req-stub' }),
+  isConfirming: false,
+  errorMessage: null as string | null,
+});
+export const useUpdateRoadmap = (..._args: any[]) => ({
+  updateRoadmap: async (_args?: any) => ({ id: 'req-stub' }),
+  isUpdatingRoadmap: false,
+  errorMessage: null as string | null,
+});
+export const useUpdateRequest = (..._args: any[]) => ({
+  updateRequest: async (_args?: any) => ({ id: 'req-stub' }),
+  isUpdating: false,
   errorMessage: null as string | null,
 });
 
@@ -346,6 +380,7 @@ export const useRequestDetail = (..._args: any[]) => ({
   isLoading: false,
 });
 export const useTransitionRequest = (..._args: any[]) => ({
+  transitionStatus: async (_args?: any) => {},
   transitionRequest: async (_args?: any) => {},
   mutateAsync: async (_args?: any) => {},
   isTransitioning: false,
@@ -485,6 +520,25 @@ export interface StaffCreateInvoiceModalProps {
   [key: string]: any;
 }
 export const StaffCreateInvoiceModal = (_props: StaffCreateInvoiceModalProps) => null;
+
+export const WorkspaceView = (_props: Record<string, any>) => null;
+export const useWorkspaceChat = (..._args: any[]) => ({
+  messages: [] as any[],
+  threads: [] as any[],
+  isLoadingMessages: false,
+  isMessagesError: false,
+  refetchMessages: () => {},
+  sendMessage: async (_args?: any) => {},
+  isSending: false,
+  sendError: null as string | null,
+  streamStatus: 'connected' as 'connecting' | 'connected' | 'polling',
+});
+export const useWorkspaceOrgs = (..._args: any[]) => ({
+  orgs: [] as any[],
+  isLoading: false,
+  isError: false,
+  refetch: () => {},
+});
 
 export default {};
 `;

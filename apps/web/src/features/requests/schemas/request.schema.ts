@@ -1,5 +1,28 @@
 import { z } from 'zod';
 
+export const uiStyleSchema = z.enum(['clean', 'modern', 'maximal', 'normal'], {
+  errorMap: () => ({ message: 'Pilih gaya UI yang valid' }),
+});
+
+export const colorThemePresetSchema = z.enum([
+  'obsidian',
+  'blue',
+  'emerald',
+  'amber',
+  'rose',
+  'violet',
+]);
+
+export const colorThemeSchema = z.union(
+  [
+    colorThemePresetSchema,
+    z.string().regex(/^#[0-9a-fA-F]{6}$/),
+  ],
+  {
+    errorMap: () => ({ message: 'Pilih tema warna atau hex #RRGGBB yang valid' }),
+  }
+);
+
 export const createRequestSchema = z.object({
   title: z
     .string({ required_error: 'Judul request wajib diisi' })
@@ -19,12 +42,34 @@ export const createRequestSchema = z.object({
       errorMap: () => ({ message: 'Pilih prioritas yang valid' }),
     })
     .default('normal'),
+  ui_style: uiStyleSchema.default('modern'),
+  color_theme: colorThemeSchema.default('obsidian'),
 });
 
 export type CreateRequestFormValues = z.infer<typeof createRequestSchema>;
 
 export const updateRequestSchema = createRequestSchema.partial();
 export type UpdateRequestFormValues = z.infer<typeof updateRequestSchema>;
+
+export const roadmapItemSchema = z.object({
+  id: z.string().default(''),
+  title: z.string().trim().min(2, 'Judul fitur minimal 2 karakter'),
+  priority_order: z.number().int().min(1).default(1),
+  done: z.boolean().default(false),
+});
+
+export const confirmEstimateSchema = z.object({
+  estimated_duration: z
+    .string({ required_error: 'Estimasi waktu wajib diisi' })
+    .trim()
+    .min(2, 'Estimasi waktu minimal 2 karakter')
+    .max(160, 'Estimasi waktu maksimal 160 karakter'),
+  developer_note: z.string().trim().optional().default(''),
+  roadmap_items: z.array(roadmapItemSchema).default([]),
+  auto_plan: z.boolean().default(true),
+});
+
+export type ConfirmEstimateFormValues = z.infer<typeof confirmEstimateSchema>;
 
 export const revisionNotesSchema = z.object({
   notes: z

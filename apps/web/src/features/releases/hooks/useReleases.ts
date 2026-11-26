@@ -2,10 +2,16 @@ import { useQuery } from "@tanstack/react-query";
 import { releasesService } from "../services/releases.service";
 import type { ReleaseScope, Release } from "../types/releases.types";
 
-export function useReleases(scope: ReleaseScope = { scope: "client" }, page = 1, perPage = 10) {
+export function useReleases(
+  scope: ReleaseScope = { scope: "client" },
+  page = 1,
+  perPage = 10,
+  options?: { enabled?: boolean }
+) {
   const query = useQuery({
     queryKey: ["releases", scope, page, perPage],
     queryFn: () => releasesService.list(scope, page, perPage),
+    enabled: options?.enabled ?? true,
   });
 
   return {

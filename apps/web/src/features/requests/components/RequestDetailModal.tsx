@@ -1,5 +1,6 @@
 import * as React from "react";
 import { RotateCcw, Send } from "lucide-react";
+import { Link } from "@/i18n/routing";
 import { Modal } from "@/components/ui/modal";
 import { StatusBadge, Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -76,7 +77,41 @@ export function RequestDetailModal({
           <Badge variant="outline" className="capitalize">
             Prioritas: {request.priority}
           </Badge>
+          <Badge variant="outline" className="capitalize">
+            UI: {request.ui_style || "modern"} • {request.color_theme || "obsidian"}
+          </Badge>
         </div>
+
+        {(request.estimated_duration || request.developer_note || (request.roadmap_items && request.roadmap_items.length > 0)) && (
+          <div className="rounded-xl border border-border/60 bg-surface-raised p-3.5 space-y-2">
+            <div className="flex items-center justify-between gap-2 text-xs">
+              <span className="font-semibold text-foreground">Konfirmasi Developer</span>
+              <span className={request.estimated_duration ? "text-success font-medium" : "text-warning font-medium"}>
+                {request.estimated_duration || "Menunggu konfirmasi"}
+              </span>
+            </div>
+            {request.developer_note && (
+              <p className="text-xs text-muted-foreground leading-relaxed">
+                {request.developer_note}
+              </p>
+            )}
+            {request.roadmap_items && request.roadmap_items.length > 0 && (
+              <div className="pt-1 space-y-1">
+                <div className="text-xs font-medium text-foreground">Prioritas Fitur:</div>
+                <ol className="space-y-1">
+                  {request.roadmap_items.map((item, idx) => (
+                    <li key={item.id || idx} className="text-xs text-muted-foreground flex items-center justify-between gap-2">
+                      <span>{idx + 1}. {item.title}</span>
+                      <span className={item.done ? "text-success" : "text-muted-foreground"}>
+                        {item.done ? "Selesai" : "Antrean"}
+                      </span>
+                    </li>
+                  ))}
+                </ol>
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="space-y-1.5">
           <div className="text-xs font-semibold text-foreground">Deskripsi</div>
@@ -172,7 +207,14 @@ export function RequestDetailModal({
           )}
         </div>
 
-        <div className="flex justify-end pt-2">
+        <div className="flex justify-between items-center pt-2 gap-2">
+          <Link
+            href={`/workspace?request=${request.id}`}
+            onClick={onClose}
+            className="text-xs font-medium text-link hover:underline cursor-pointer"
+          >
+            Buka di Workspace &rarr;
+          </Link>
           <Button type="button" variant="secondary" size="sm" onClick={onClose}>
             Tutup
           </Button>

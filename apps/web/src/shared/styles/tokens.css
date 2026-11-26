@@ -1,91 +1,95 @@
 @import "tailwindcss";
 
 @theme {
-  /* Latar Utama Canvas (Obsidian Linear-aligned) */
-  --color-background: #0a0b0c;
-  --color-background-secondary: #0a0b0c;
-  --color-background-tertiary: #17191d;
-  --color-background-elevated: #121316;
+  /* Latar Utama Canvas (Calm Threads-aligned Dark) */
+  --color-background: #101010;
+  --color-background-secondary: #101010;
+  --color-background-tertiary: #1c1c1e;
+  --color-background-elevated: #161617;
 
   /* Surface & Card Semantics */
-  --color-surface: #0a0b0c;
-  --color-surface-raised: #121316;
-  --color-surface-overlay: #17191d;
-  --color-surface-sunken: #070809;
-  --color-card: #0e1013;
-  --color-card-foreground: #f4f5f6;
+  --color-surface: #101010;
+  --color-surface-raised: #161617;
+  --color-surface-overlay: #1c1c1e;
+  --color-surface-sunken: #0b0b0c;
+  --color-card: #121213;
+  --color-card-foreground: #f3f5f7;
 
   /* Typography */
   --font-sans: var(--font-sans), -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-mono: var(--font-mono), ui-monospace, SFMono-Regular, Menlo, monospace;
-  --color-foreground: #f4f5f6;
-  --color-text: #f4f5f6;
-  --color-text-muted: #8a8f98;
-  --color-text-subtle: #5c616b;
-  --color-text-inverse: #0a0b0c;
-  --color-muted: #16181c;
-  --color-muted-foreground: #8a8f98;
+  --color-foreground: #f3f5f7;
+  --color-text: #f3f5f7;
+  --color-text-muted: #8e9298;
+  --color-text-subtle: #666a70;
+  --color-text-inverse: #101010;
+  --color-muted: #1a1a1c;
+  --color-muted-foreground: #8e9298;
 
   /* Featured Tier & Ownership Showcase Surfaces */
-  --color-surface-featured: #14161b;
+  --color-surface-featured: #161617;
   --color-ownership-ice-from: #dce6ff;
   --color-ownership-ice-mid: #e8eeff;
   --color-ownership-ice-to: #cfe2ff;
   --color-ownership-lime: #e2f516;
-  --color-ownership-ink: #0a0b0c;
+  --color-ownership-ink: #101010;
   --color-ownership-ink-muted: #3d424c;
   --color-ownership-watermark: rgba(255, 255, 255, 0.36);
 
-  /* Primary CTA: Crisp White with dark ink */
-  --color-primary: #f4f5f6;
+  /* Primary CTA: Calm crisp ink */
+  --color-primary: #f3f5f7;
   --color-primary-hover: #e2e4e8;
   --color-primary-active: #cfd3d9;
-  --color-primary-foreground: #0a0b0c;
+  --color-primary-foreground: #101010;
 
-  /* Secondary: Neutral Dark Pill */
-  --color-secondary: #17191d;
-  --color-secondary-hover: #212429;
-  --color-secondary-active: #2b2e35;
-  --color-secondary-foreground: #f4f5f6;
+  /* Secondary: Neutral Calm Dark Pill */
+  --color-secondary: #1c1c1e;
+  --color-secondary-hover: #252629;
+  --color-secondary-active: #2e3034;
+  --color-secondary-foreground: #f3f5f7;
 
   /* Accent */
-  --color-accent: #17191d;
-  --color-accent-foreground: #f4f5f6;
-  --color-accent-blue: #2563eb;
+  --color-accent: #1c1c1e;
+  --color-accent-foreground: #f3f5f7;
+  --color-accent-blue: #3b82f6;
   --color-accent-blue-foreground: #ffffff;
 
   /* Popover / Menus */
-  --color-popover: #121316;
-  --color-popover-foreground: #f4f5f6;
+  --color-popover: #161617;
+  --color-popover-foreground: #f3f5f7;
 
-  /* Borders & Dividers (Linear-style hairline) */
-  --color-border: #232529;
-  --color-border-subtle: #181a1e;
-  --color-border-strong: #34373e;
-  --color-input: #232529;
-  --color-ring: #2563eb;
-  --color-focus-ring: #2563eb;
+  /* Borders & Dividers (Calm Hairline) */
+  --color-border: #262729;
+  --color-border-subtle: #1d1e20;
+  --color-border-strong: #36383b;
+  --color-input: #262729;
+  --color-ring: #71717a;
+  --color-focus-ring: #71717a;
 
   /* Status Colors */
   --color-destructive: #ff3040;
   --color-destructive-foreground: #ffffff;
   --color-danger: #ff3040;
   --color-danger-foreground: #ffffff;
+  --color-danger-subtle: rgba(255, 48, 64, 0.14);
   --color-success: #20c584;
   --color-success-foreground: #ffffff;
+  --color-success-subtle: rgba(32, 197, 132, 0.14);
   --color-warning: #f7b928;
   --color-warning-foreground: #000000;
+  --color-warning-subtle: rgba(247, 185, 40, 0.14);
   --color-info: #18a3fe;
   --color-info-foreground: #ffffff;
-  --color-link: #38bdf8;
+  --color-info-subtle: rgba(24, 163, 254, 0.14);
+  --color-link: #60a5fa;
 
-  /* Text Selection Highlighter (Blue Accent) */
-  --color-selection: #2563eb;
+  /* Text Selection Highlighter */
+  --color-selection: #3f3f46;
   --color-selection-foreground: #ffffff;
 
   /* Radius System */
   --radius: 0.75rem;
-  --radius-container: 1.5rem;
+  --radius-container: 1.25rem;
 }
 
 :root {
@@ -99,63 +103,71 @@
 :root[data-theme="light"] {
   color-scheme: light;
 
-  /* Latar Utama Canvas (Light - neutral Threads-aligned) */
-  --color-background: #ffffff;
-  --color-background-secondary: #ffffff;
-  --color-background-tertiary: #f2f2f2;
+  /* Latar Utama Canvas (Calm warm off-white, Threads-aligned) */
+  --color-background: #fafafa;
+  --color-background-secondary: #fafafa;
+  --color-background-tertiary: #f1f2f4;
   --color-background-elevated: #ffffff;
 
   /* Surface & Card Semantics */
-  --color-surface: #ffffff;
-  --color-surface-raised: #f7f7f7;
+  --color-surface: #fafafa;
+  --color-surface-raised: #ffffff;
   --color-surface-overlay: #ffffff;
-  --color-surface-sunken: #f5f5f5;
-  --color-surface-featured: #f7f7f7;
+  --color-surface-sunken: #f3f4f6;
+  --color-surface-featured: #ffffff;
   --color-card: #ffffff;
-  --color-card-foreground: #101010;
+  --color-card-foreground: #141415;
 
   /* Typography */
-  --color-foreground: #101010;
-  --color-text: #101010;
-  --color-text-muted: #5c5c5c;
-  --color-text-subtle: #737373;
+  --color-foreground: #141415;
+  --color-text: #141415;
+  --color-text-muted: #5e626a;
+  --color-text-subtle: #787c84;
   --color-text-inverse: #ffffff;
-  --color-muted: #f2f2f2;
-  --color-muted-foreground: #5c5c5c;
+  --color-muted: #f1f2f4;
+  --color-muted-foreground: #5e626a;
 
   /* Primary CTA */
-  --color-primary: #101010;
-  --color-primary-hover: #262626;
-  --color-primary-active: #3a3a3a;
+  --color-primary: #141415;
+  --color-primary-hover: #27272a;
+  --color-primary-active: #3f3f46;
   --color-primary-foreground: #ffffff;
 
   /* Secondary */
-  --color-secondary: #f2f2f2;
-  --color-secondary-hover: #e5e5e5;
-  --color-secondary-active: #d4d4d4;
-  --color-secondary-foreground: #101010;
+  --color-secondary: #f1f2f4;
+  --color-secondary-hover: #e7e8eb;
+  --color-secondary-active: #dcdee2;
+  --color-secondary-foreground: #141415;
 
   /* Accent */
-  --color-accent: #f2f2f2;
-  --color-accent-foreground: #101010;
+  --color-accent: #f1f2f4;
+  --color-accent-foreground: #141415;
 
   /* Popover / Menus */
   --color-popover: #ffffff;
-  --color-popover-foreground: #101010;
+  --color-popover-foreground: #141415;
 
-  /* Hairline Borders & Dividers (crisp neutral visibility) */
-  --color-border: #d0d0d0;
-  --color-border-subtle: #e4e4e4;
-  --color-border-strong: #a3a3a3;
-  --color-input: #d0d0d0;
+  /* Calm Hairline Borders & Dividers */
+  --color-border: #e4e5e8;
+  --color-border-subtle: #ededf0;
+  --color-border-strong: #c8cad0;
+  --color-input: #d8dadf;
+  --color-ring: #52525b;
+  --color-focus-ring: #52525b;
+  --color-selection: #e4e4e7;
+  --color-selection-foreground: #141415;
 
-  /* Status Colors (WCAG AA on light surfaces) */
+  /* Status Colors (Calm WCAG AA on light surfaces) */
   --color-destructive: #dc2626;
   --color-danger: #dc2626;
+  --color-danger-subtle: rgba(220, 38, 38, 0.08);
   --color-success: #15803d;
   --color-success-foreground: #ffffff;
+  --color-success-subtle: rgba(21, 128, 61, 0.09);
   --color-warning: #b45309;
   --color-warning-foreground: #ffffff;
-  --color-info: #0284c7;
-  --color-link: #18a3fe;
+  --color-warning-subtle: rgba(180, 83, 9, 0.09);
+  --color-info: #0369a1;
+  --color-info-subtle: rgba(3, 105, 161, 0.09);
+  --color-link: #0284c7;
 }

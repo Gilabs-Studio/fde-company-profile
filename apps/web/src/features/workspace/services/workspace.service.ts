@@ -1,0 +1,76 @@
+import { apiClient } from '@/shared/lib/apiClient';
+import type {
+  WorkspaceMessage,
+  WorkspaceOrgSummary,
+  WorkspaceThreadSummary,
+} from '../types/workspace.types';
+import type { WorkspaceMessageFormValues } from '../schemas/workspace.schema';
+
+export interface WorkspaceScope {
+  isStaff: boolean;
+  orgId?: string;
+}
+
+export const workspaceService = {
+  async listOrgs(): Promise<WorkspaceOrgSummary[]> {
+    const res = await apiClient<WorkspaceOrgSummary[]>('/api/v1/staff/workspace/orgs');
+    return res.data || [];
+  },
+
+  async listThreads(scope: WorkspaceScope): Promise<WorkspaceThreadSummary[]> {
+    if (scope.isStaff) {
+      if (!scope.orgId) return [];
+      const res = await apiClient<WorkspaceThreadSummary[]>('/api/v1/staff/workspace/threads', {
+        params: { org_id: scope.orgId },
+      });
+      return res.data || [];
+    }
+    const res = await apiClient<WorkspaceThreadSummary[]>('/api/v1/workspace/threads');
+    return res.data || [];
+  },
+
+  async listMessages(
+    channel: string,
+    scope: WorkspaceScope,
+    limit = 100
+  ): Promise<WorkspaceMessage[]> {
+    if (scope.isStaff) {
+      if (!scope.orgId) return [];
+      const res = await apiClient<WorkspaceMessage[]>('/api/v1/staff/workspace/messages', {
+        params: { org_id: scope.orgId, channel, limit },
+      });
+      return res.data || [];
+    }
+    const res = await apiClient<WorkspaceMessage[]>('/api/v1/workspace/messages', {
+      params: { channel, limit },
+    });
+    return res.data || [];
+  },
+
+  async sendMessage(
+    payload: WorkspaceMessageFormValues,
+    scope: WorkspaceScope
+  ): Promise<WorkspaceMessage> {
+    if (scope.isStaff) {
+      const res = await apiClient<WorkspaceMessage>('/api/v1/staff/workspace/messages', {
+        method: 'POST',
+        params: { org_id: scope.orgId },
+        body: JSON.stringify(payload),
+      });
+      return res.data;
+    }
+    const res = await apiClient<WorkspaceMessage>('/api/v1/workspace/messages', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    return res.data;
+  },
+
+  getStreamUrl(scope: WorkspaceScope): string | null {
+    if (scope.isStaff) {
+      if (!scope.orgId) return null;
+      return `/api/v1/staff/workspace/stream?org_id=${encodeURIComponent(scope.orgId)}`;
+    }
+    return '/api/v1/workspace/stream';
+  },
+};

@@ -1,0 +1,70 @@
+export type SenderRole = 'client' | 'staff';
+
+export interface WorkspaceMessage {
+  id: string;
+  org_id: string;
+  channel: string;
+  request_ref: string;
+  request_title_snapshot: string;
+  sender_id: string;
+  sender_name: string;
+  sender_role: SenderRole;
+  body: string;
+  created_at: string;
+}
+
+export interface WorkspaceThreadSummary {
+  channel: string;
+  request_ref: string;
+  request_title_snapshot: string;
+  last_message: string;
+  last_sender_name: string;
+  last_message_at: string;
+  message_count: number;
+}
+
+export interface WorkspaceOrgSummary {
+  org_id: string;
+  name: string;
+  slug: string;
+  active_slot_limit: number;
+  message_count: number;
+  last_message_at?: string | null;
+}
+
+export interface WorkspaceRoadmapItem {
+  id: string;
+  title: string;
+  priority_order: number;
+  done: boolean;
+}
+
+export interface WorkspaceRequestSummary {
+  id: string;
+  request_number: number;
+  formatted_number?: string;
+  title: string;
+  description: string;
+  kind: string;
+  priority: string;
+  ui_style?: string;
+  color_theme?: string;
+  estimated_duration?: string;
+  developer_note?: string;
+  confirmed_at?: string | null;
+  confirmed_by_name?: string;
+  roadmap_items?: WorkspaceRoadmapItem[];
+  status: string;
+  requested_by_name: string;
+  created_at: string;
+  updated_at?: string;
+}
+
+export interface WorkspaceConfirmEstimateInput {
+  estimated_duration: string;
+  developer_note?: string;
+  roadmap_items: WorkspaceRoadmapItem[];
+  auto_plan?: boolean;
+}
+
+export type StreamConnectionStatus = 'connecting' | 'connected' | 'polling';

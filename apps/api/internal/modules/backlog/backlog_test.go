@@ -681,3 +681,117 @@ func TestCapacityInfo(t *testing.T) {
 		t.Errorf("expected status_counts[active] == 1, got %d", capInfo.StatusCounts[backlog.StatusActive])
 	}
 }
+
+// TC-08: Visual Brief, Konfirmasi Estimasi Developer, & Prioritas Fitur
+func TestVisualBriefEstimateAndRoadmap(t *testing.T) {
+	env := setupTestBacklog(t)
+	if env == nil {
+		return
+	}
+
+	ctx := context.Background()
+	orgID, userID := createTestOrg(t, env.db, 1)
+
+	// Invalid ui_style must be rejected
+	_, err := env.svc.CreateRequest(ctx, orgID, userID, "Client", backlog.CreateRequestInput{
+		Title:       "Invalid Style Request",
+		Description: "Testing validation for unknown UI style.",
+		Kind:        backlog.KindFeature,
+		UIStyle:     "brutalist",
+	})
+	if err != backlog.ErrInvalidUIStyle {
+		t.Fatalf("expected ErrInvalidUIStyle, got %v", err)
+	}
+
+	// Valid request with custom hex color theme
+	customHexReq, err := env.svc.CreateRequest(ctx, orgID, userID, "Client", backlog.CreateRequestInput{
+		Title:       "Custom Accent App",
+		Description: "Testing custom hex color theme persistence in backlog.",
+		Kind:        backlog.KindFeature,
+		Priority:    backlog.PriorityNormal,
+		UIStyle:     backlog.UIStyleModern,
+		ColorTheme:  "#0f766e",
+	})
+	if err != nil || customHexReq.ColorTheme != "#0f766e" {
+		t.Fatalf("expected custom hex color theme to pass, err=%v req=%+v", err, customHexReq)
+	}
+
+	// Valid request with visual brief
+	req, err := env.svc.CreateRequest(ctx, orgID, userID, "Client", backlog.CreateRequestInput{
+		Title:       "Sistem ERP Gudang & Akuntansi",
+		Description: "Membutuhkan modul stok multi-gudang, pembelian, dan jurnal otomatis.",
+		Kind:        backlog.KindFeature,
+		Priority:    backlog.PriorityHigh,
+		UIStyle:     backlog.UIStyleClean,
+		ColorTheme:  backlog.ColorThemeEmerald,
+	})
+	if err != nil {
+		t.Fatalf("create request with visual brief failed: %v", err)
+	}
+	if req.UIStyle != backlog.UIStyleClean || req.ColorTheme != backlog.ColorThemeEmerald {
+		t.Fatalf("expected clean/emerald, got %s/%s", req.UIStyle, req.ColorTheme)
+	}
+
+	// Staff confirms estimate with AutoPlan & feature roadmap
+	confirmed, err := env.svc.ConfirmEstimate(ctx, orgID, req.ID, "staff_1", "Lead Engineer", backlog.ConfirmEstimateInput{
+		EstimatedDuration: "Estimasi 3 bulan (bertahap di 1 slot Starter)",
+		DeveloperNote:     "Karena paket Starter memiliki 1 slot aktif, modul ERP dipecah menjadi 3 prioritas bertahap.",
+		AutoPlan:          true,
+		RoadmapItems: []backlog.RoadmapItem{
+			{Title: "Master Produk & Multi-Gudang", Done: false},
+			{Title: "Pembelian & Stok Masuk", Done: false},
+			{Title: "Jurnal Otomatis & Laporan", Done: false},
+		},
+	})
+	if err != nil {
+		t.Fatalf("confirm estimate failed: %v", err)
+	}
+	if confirmed.Status != backlog.StatusPlanned {
+		t.Errorf("expected auto-plan status planned, got %s", confirmed.Status)
+	}
+	if confirmed.ConfirmedAt == nil || confirmed.ConfirmedByName != "Lead Engineer" {
+		t.Errorf("expected confirmation metadata to be populated")
+	}
+	if len(confirmed.RoadmapItems) != 3 {
+		t.Fatalf("expected 3 roadmap items, got %d", len(confirmed.RoadmapItems))
+	}
+
+	// Client reorders roadmap while in planned (attempting to fake Done=true must be ignored)
+	reordered, err := env.svc.UpdateRoadmap(ctx, orgID, req.ID, []backlog.RoadmapItem{
+		{ID: confirmed.RoadmapItems[2].ID, Title: "Hijacked", Done: true},
+		{ID: confirmed.RoadmapItems[0].ID},
+		{ID: confirmed.RoadmapItems[1].ID},
+	}, false)
+	if err != nil {
+		t.Fatalf("client roadmap reorder failed: %v", err)
+	}
+	if reordered.RoadmapItems[0].ID != confirmed.RoadmapItems[2].ID {
+		t.Errorf("expected client reorder to move item 2 first")
+	}
+	if reordered.RoadmapItems[0].Done {
+		t.Errorf("client reorder must not toggle Done status")
+	}
+	if reordered.RoadmapItems[0].Title != "Jurnal Otomatis & Laporan" {
+		t.Errorf("client reorder must preserve original title, got %s", reordered.RoadmapItems[0].Title)
+	}
+
+	// Staff marks item done
+	reordered.RoadmapItems[0].Done = true
+	staffUpdated, err := env.svc.UpdateRoadmap(ctx, orgID, req.ID, reordered.RoadmapItems, true)
+	if err != nil {
+		t.Fatalf("staff roadmap update failed: %v", err)
+	}
+	if !staffUpdated.RoadmapItems[0].Done {
+		t.Errorf("expected staff to mark roadmap item done")
+	}
+
+	// Move to active -> client can no longer reorder roadmap
+	_, err = env.svc.TransitionStatus(ctx, orgID, req.ID, backlog.TransitionInput{ToStatus: backlog.StatusActive}, "staff_1", "Lead Engineer", backlog.ActorTypeStaff)
+	if err != nil {
+		t.Fatalf("transition to active failed: %v", err)
+	}
+	_, err = env.svc.UpdateRoadmap(ctx, orgID, req.ID, staffUpdated.RoadmapItems, false)
+	if err != backlog.ErrOnlyInboxEditable {
+		t.Errorf("expected ErrOnlyInboxEditable when client reorders active request, got %v", err)
+	}
+}

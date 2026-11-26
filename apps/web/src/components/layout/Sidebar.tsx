@@ -3,6 +3,7 @@
 import * as React from "react";
 import {
   LayoutDashboard,
+  MessageSquare,
   CreditCard,
   Users,
   Settings,
@@ -21,6 +22,7 @@ export interface NavItem {
 
 export const navItems: NavItem[] = [
   { id: "dashboard", label: "Dashboard", href: "/dashboard", icon: LayoutDashboard },
+  { id: "workspace", label: "Workspace", href: "/workspace", icon: MessageSquare },
   { id: "billing", label: "Billing", href: "/billing", icon: CreditCard },
   { id: "team", label: "Team", href: "/team", icon: Users },
   { id: "account", label: "Pengaturan", href: "/account", icon: Settings },

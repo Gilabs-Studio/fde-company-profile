@@ -5,16 +5,18 @@ import { useRouter } from "@/i18n/routing";
 import { useSubscription } from "@/features/billing";
 import {
   RequestsListView,
-  CreateRequestModal,
+  CreateRequestPageView,
   BillingRequiredModal,
   RequestDetailModal,
   useRequests,
   useCreateRequest,
   useComments,
   type BillingRequirementReason,
+  type ColorTheme,
   type RequestItem,
   type RequestKind,
   type RequestPriority,
+  type UIStyle,
 } from "@/features/requests";
 import { useSession } from "@/app/session";
 import { AppShell } from "@/components/layout/AppShell";
@@ -24,10 +26,8 @@ export function RequestsPage() {
   const { user, organization } = useSession();
   const { subscription, isLoading: isSubLoading } = useSubscription();
   const { requests, isLoading, isError, refetch } = useRequests();
-  const { createRequest, isCreating, errorMessage: createError } = useCreateRequest();
   const [searchQuery, setSearchQuery] = React.useState("");
   const [statusFilter, setStatusFilter] = React.useState("all");
-  const [isModalOpen, setIsModalOpen] = React.useState(false);
   const [isBillingModalOpen, setIsBillingModalOpen] = React.useState(false);
   const [selectedRequest, setSelectedRequest] = React.useState<RequestItem | null>(null);
   const {
@@ -68,23 +68,7 @@ export function RequestsPage() {
       setIsBillingModalOpen(true);
       return;
     }
-    setIsModalOpen(true);
-  };
-
-  const handleCreate = async (values: {
-    title: string;
-    kind: string;
-    priority: string;
-    description: string;
-  }) => {
-    await createRequest({
-      title: values.title,
-      kind: values.kind as RequestKind,
-      priority: values.priority as RequestPriority,
-      description: values.description,
-      acceptance_criteria: values.description || "-",
-    });
-    setIsModalOpen(false);
+    router.push("/requests/new");
   };
 
   return (
@@ -102,14 +86,6 @@ export function RequestsPage() {
         onSelectRequest={(req: RequestItem) => setSelectedRequest(req)}
         usedSlots={usedSlots}
         totalSlots={totalSlots}
-      />
-
-      <CreateRequestModal
-        isOpen={isModalOpen}
-        onClose={() => setIsModalOpen(false)}
-        onSubmit={handleCreate}
-        isLoading={isCreating}
-        errorMessage={createError}
       />
 
       <BillingRequiredModal
@@ -132,6 +108,72 @@ export function RequestsPage() {
         onAddComment={(body) => addComment({ body })}
         isAddingComment={isAddingComment}
         addCommentError={addCommentError}
+      />
+    </AppShell>
+  );
+}
+
+export function CreateRequestPage() {
+  const router = useRouter();
+  const { user } = useSession();
+  const { subscription, isLoading: isSubLoading } = useSubscription();
+  const { createRequest, isCreating, errorMessage: createError } = useCreateRequest();
+  const [isBillingModalOpen, setIsBillingModalOpen] = React.useState(false);
+
+  const isStaff = Boolean(user?.staff_role);
+  const hasActiveBilling = isStaff || subscription?.status === "active";
+  const billingReason: BillingRequirementReason = !subscription
+    ? "none"
+    : subscription.status === "pending"
+    ? "pending"
+    : subscription.status === "paused"
+    ? "paused"
+    : "cancelled";
+
+  const handleCreate = async (values: {
+    title: string;
+    kind: RequestKind;
+    priority: RequestPriority;
+    description: string;
+    ui_style: UIStyle;
+    color_theme: ColorTheme;
+  }) => {
+    if (isSubLoading) return;
+    if (!hasActiveBilling) {
+      setIsBillingModalOpen(true);
+      return;
+    }
+
+    const created = await createRequest({
+      title: values.title,
+      kind: values.kind,
+      priority: values.priority,
+      description: values.description,
+      acceptance_criteria: values.description || "-",
+      ui_style: values.ui_style,
+      color_theme: values.color_theme,
+    });
+
+    router.push(`/workspace?request=${created.id}`);
+  };
+
+  return (
+    <AppShell>
+      <CreateRequestPageView
+        onSubmit={handleCreate}
+        onCancel={() => router.push("/dashboard")}
+        isLoading={isCreating}
+        errorMessage={createError}
+      />
+
+      <BillingRequiredModal
+        isOpen={isBillingModalOpen}
+        onClose={() => setIsBillingModalOpen(false)}
+        reason={billingReason}
+        onGoToBilling={() => {
+          setIsBillingModalOpen(false);
+          router.push(billingReason === "pending" ? "/billing?view=history" : "/billing");
+        }}
       />
     </AppShell>
   );

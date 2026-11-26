@@ -959,23 +959,47 @@ func (s *Service) SyncDevUser(ctx context.Context, seed DevUserSeed) (*User, err
 		return nil, nil
 	}
 
-	if seed.Role == StaffRoleAdmin || seed.Role == StaffRoleEngineer {
-		return s.CreateStaff(ctx, email, seed.Name, seed.Password, seed.Role)
-	}
-
-	if seed.Role != RoleClientOwner && seed.Role != RoleClientMember {
-		return nil, fmt.Errorf("invalid dev user role: %s", seed.Role)
-	}
-	if len(seed.Password) < 10 {
-		return nil, ErrPasswordTooShort
-	}
-
 	hash, err := HashPassword(seed.Password)
 	if err != nil {
 		return nil, err
 	}
 
 	now := time.Now().UTC()
+
+	if seed.Role == StaffRoleAdmin || seed.Role == StaffRoleEngineer {
+		user, err := s.repo.FindUserByEmail(ctx, email)
+		if err != nil {
+			return nil, err
+		}
+		if user == nil {
+			id, _ := uuid.NewV7()
+			user = &User{
+				ID:           id.String(),
+				Email:        email,
+				Name:         strings.TrimSpace(seed.Name),
+				PasswordHash: hash,
+				StaffRole:    seed.Role,
+				CreatedAt:    now,
+				UpdatedAt:    now,
+			}
+			if err := s.repo.CreateUser(ctx, nil, user); err != nil {
+				return nil, err
+			}
+		} else {
+			user.Name = strings.TrimSpace(seed.Name)
+			user.StaffRole = seed.Role
+			user.PasswordHash = hash
+			user.UpdatedAt = now
+			if err := s.repo.DB().WithContext(ctx).Save(user).Error; err != nil {
+				return nil, err
+			}
+		}
+		return user, nil
+	}
+
+	if seed.Role != RoleClientOwner && seed.Role != RoleClientMember {
+		return nil, fmt.Errorf("invalid dev user role: %s", seed.Role)
+	}
 
 	// Ensure default dev organization exists
 	const devOrgSlug = "gilabs-dev-org"

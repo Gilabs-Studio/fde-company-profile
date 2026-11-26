@@ -6,6 +6,8 @@ import type {
   CapacityData,
   ServiceScope,
   RequestFilterParams,
+  ConfirmEstimatePayload,
+  RoadmapItem,
 } from '../types/request.types';
 import type {
   CreateRequestFormValues,
@@ -157,6 +159,37 @@ export const requestService = {
     const res = await apiClient<StatusHistoryItem[]>(
       `/api/v1/requests/${encodeURIComponent(requestId)}/history`
     );
+    return res.data;
+  },
+
+  async confirmEstimate(
+    id: string,
+    payload: ConfirmEstimatePayload
+  ): Promise<RequestItem> {
+    const res = await apiClient<RequestItem>(
+      `/api/v1/staff/requests/${encodeURIComponent(id)}/confirm-estimate`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    );
+    return res.data;
+  },
+
+  async updateRoadmap(
+    id: string,
+    roadmapItems: RoadmapItem[],
+    scope?: ServiceScope
+  ): Promise<RequestItem> {
+    const isStaff = scope && 'staff' in scope && scope.staff;
+    const url = isStaff
+      ? `/api/v1/staff/requests/${encodeURIComponent(id)}/roadmap`
+      : `/api/v1/requests/${encodeURIComponent(id)}/roadmap`;
+
+    const res = await apiClient<RequestItem>(url, {
+      method: 'PATCH',
+      body: JSON.stringify({ roadmap_items: roadmapItems }),
+    });
     return res.data;
   },
 };

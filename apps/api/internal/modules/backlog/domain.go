@@ -1,6 +1,7 @@
 package backlog
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -36,6 +37,24 @@ const (
 	PriorityUrgent = "urgent"
 )
 
+// UI Style constants
+const (
+	UIStyleClean   = "clean"
+	UIStyleModern  = "modern"
+	UIStyleMaximal = "maximal"
+	UIStyleNormal  = "normal"
+)
+
+// Color Theme constants
+const (
+	ColorThemeObsidian = "obsidian"
+	ColorThemeBlue     = "blue"
+	ColorThemeEmerald  = "emerald"
+	ColorThemeAmber    = "amber"
+	ColorThemeRose     = "rose"
+	ColorThemeViolet   = "violet"
+)
+
 // Actor type constants
 const (
 	ActorTypeClient = "client"
@@ -52,6 +71,8 @@ var (
 	ErrRevisionNotesRequired = errors.New("REVISION_NOTES_REQUIRED")
 	ErrInvalidKind           = errors.New("INVALID_KIND")
 	ErrInvalidPriority       = errors.New("INVALID_PRIORITY")
+	ErrInvalidUIStyle        = errors.New("INVALID_UI_STYLE")
+	ErrInvalidColorTheme     = errors.New("INVALID_COLOR_THEME")
 )
 
 // IsValidKind validates request kind.
@@ -84,30 +105,106 @@ func IsValidStatus(s string) bool {
 	}
 }
 
+// IsValidUIStyle validates request UI style preset.
+func IsValidUIStyle(style string) bool {
+	switch style {
+	case UIStyleClean, UIStyleModern, UIStyleMaximal, UIStyleNormal:
+		return true
+	default:
+		return false
+	}
+}
+
+// IsValidColorTheme validates request color theme preset or #RRGGBB hex code.
+func IsValidColorTheme(theme string) bool {
+	switch theme {
+	case ColorThemeObsidian, ColorThemeBlue, ColorThemeEmerald, ColorThemeAmber, ColorThemeRose, ColorThemeViolet:
+		return true
+	}
+	if len(theme) != 7 || theme[0] != '#' {
+		return false
+	}
+	for i := 1; i < len(theme); i++ {
+		c := theme[i]
+		isHex := (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F')
+		if !isHex {
+			return false
+		}
+	}
+	return true
+}
+
+// RoadmapItem represents a single prioritized feature item confirmed by developer.
+type RoadmapItem struct {
+	ID            string `json:"id"`
+	Title         string `json:"title"`
+	PriorityOrder int    `json:"priority_order"`
+	Done          bool   `json:"done"`
+}
+
 // Request represents a backlog request item.
 type Request struct {
-	ID                 string     `gorm:"primaryKey" json:"id"`
-	OrgID              string     `gorm:"index;not null" json:"org_id"`
-	RequestNumber      int64      `gorm:"not null" json:"request_number"`
-	FormattedNumber    string     `gorm:"-" json:"formatted_number"`
-	Title              string     `gorm:"not null" json:"title"`
-	Description        string     `gorm:"not null" json:"description"`
-	AcceptanceCriteria string     `gorm:"not null;default:''" json:"acceptance_criteria"`
-	Kind               string     `gorm:"not null" json:"kind"`
-	Priority           string     `gorm:"default:'normal'" json:"priority"`
-	Status             string     `gorm:"default:'inbox'" json:"status"`
-	Position           float64    `gorm:"default:0" json:"position"`
-	RequestedBy        string     `gorm:"not null" json:"requested_by"`
-	RequestedByName    string     `gorm:"not null" json:"requested_by_name"`
-	StartedAt          *time.Time `json:"started_at"`
-	DoneAt             *time.Time `json:"done_at"`
-	CreatedAt          time.Time  `json:"created_at"`
-	UpdatedAt          time.Time  `json:"updated_at"`
+	ID                 string        `gorm:"primaryKey" json:"id"`
+	OrgID              string        `gorm:"index;not null" json:"org_id"`
+	RequestNumber      int64         `gorm:"not null" json:"request_number"`
+	FormattedNumber    string        `gorm:"-" json:"formatted_number"`
+	Title              string        `gorm:"not null" json:"title"`
+	Description        string        `gorm:"not null" json:"description"`
+	AcceptanceCriteria string        `gorm:"not null;default:''" json:"acceptance_criteria"`
+	Kind               string        `gorm:"not null" json:"kind"`
+	Priority           string        `gorm:"default:'normal'" json:"priority"`
+	UIStyle            string        `gorm:"column:ui_style;not null;default:'modern'" json:"ui_style"`
+	ColorTheme         string        `gorm:"column:color_theme;not null;default:'obsidian'" json:"color_theme"`
+	EstimatedDuration  string        `gorm:"column:estimated_duration;not null;default:''" json:"estimated_duration"`
+	DeveloperNote      string        `gorm:"column:developer_note;not null;default:''" json:"developer_note"`
+	ConfirmedAt        *time.Time    `gorm:"column:confirmed_at" json:"confirmed_at"`
+	ConfirmedByName    string        `gorm:"column:confirmed_by_name;not null;default:''" json:"confirmed_by_name"`
+	RoadmapJSON        string        `gorm:"column:roadmap_items;type:jsonb;not null;default:'[]'" json:"-"`
+	RoadmapItems       []RoadmapItem `gorm:"-" json:"roadmap_items"`
+	Status             string        `gorm:"default:'inbox'" json:"status"`
+	Position           float64       `gorm:"default:0" json:"position"`
+	RequestedBy        string        `gorm:"not null" json:"requested_by"`
+	RequestedByName    string        `gorm:"not null" json:"requested_by_name"`
+	StartedAt          *time.Time    `json:"started_at"`
+	DoneAt             *time.Time    `json:"done_at"`
+	CreatedAt          time.Time     `json:"created_at"`
+	UpdatedAt          time.Time     `json:"updated_at"`
+}
+
+// SyncRoadmapJSON serializes RoadmapItems into RoadmapJSON for persistence.
+func (r *Request) SyncRoadmapJSON() {
+	if r.RoadmapItems == nil {
+		r.RoadmapItems = []RoadmapItem{}
+	}
+	raw, err := json.Marshal(r.RoadmapItems)
+	if err != nil {
+		r.RoadmapJSON = "[]"
+		return
+	}
+	r.RoadmapJSON = string(raw)
 }
 
 func (r *Request) AfterFind(tx *gorm.DB) error {
 	if r.FormattedNumber == "" && r.RequestNumber > 0 {
 		r.FormattedNumber = fmt.Sprintf("REQ-%d", r.RequestNumber)
+	}
+	if r.UIStyle == "" {
+		r.UIStyle = UIStyleModern
+	}
+	if r.ColorTheme == "" {
+		r.ColorTheme = ColorThemeObsidian
+	}
+	if r.RoadmapItems == nil {
+		if r.RoadmapJSON != "" {
+			var parsed []RoadmapItem
+			if err := json.Unmarshal([]byte(r.RoadmapJSON), &parsed); err == nil && parsed != nil {
+				r.RoadmapItems = parsed
+			} else {
+				r.RoadmapItems = []RoadmapItem{}
+			}
+		} else {
+			r.RoadmapItems = []RoadmapItem{}
+		}
 	}
 	return nil
 }
@@ -164,6 +261,8 @@ type CreateRequestInput struct {
 	AcceptanceCriteria string `json:"acceptance_criteria"`
 	Kind               string `json:"kind" binding:"required"`
 	Priority           string `json:"priority"`
+	UIStyle            string `json:"ui_style"`
+	ColorTheme         string `json:"color_theme"`
 }
 
 // UpdateRequestInput defines payload for updating a request.
@@ -173,7 +272,22 @@ type UpdateRequestInput struct {
 	AcceptanceCriteria *string  `json:"acceptance_criteria"`
 	Kind               *string  `json:"kind"`
 	Priority           *string  `json:"priority"`
+	UIStyle            *string  `json:"ui_style"`
+	ColorTheme         *string  `json:"color_theme"`
 	Position           *float64 `json:"position"`
+}
+
+// ConfirmEstimateInput defines staff payload for confirming timeline estimate and feature roadmap.
+type ConfirmEstimateInput struct {
+	EstimatedDuration string        `json:"estimated_duration" binding:"required,min=2,max=160"`
+	DeveloperNote     string        `json:"developer_note"`
+	RoadmapItems      []RoadmapItem `json:"roadmap_items"`
+	AutoPlan          bool          `json:"auto_plan"`
+}
+
+// UpdateRoadmapInput defines payload for updating/reordering prioritized feature items.
+type UpdateRoadmapInput struct {
+	RoadmapItems []RoadmapItem `json:"roadmap_items" binding:"required"`
 }
 
 // TransitionInput defines payload for status transition.

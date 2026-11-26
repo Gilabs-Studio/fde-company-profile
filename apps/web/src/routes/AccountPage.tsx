@@ -3,6 +3,8 @@
 import * as React from "react";
 import { useSearchParams } from "next/navigation";
 import { useRouter } from "@/i18n/routing";
+import { useSession } from "@/app/session";
+import { Button } from "@/components/ui/button";
 import {
   SettingsLayout,
   ProfileSettings,
@@ -43,6 +45,8 @@ const CATEGORIES: SettingsCategoryItem[] = [
 function AccountSettingsContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
+  const { logoutStub } = useSession();
+  const [isLoggingOut, setIsLoggingOut] = React.useState(false);
   const queryTab = searchParams.get("tab");
   const [activeCategory, setActiveCategory] = React.useState<string | null>(queryTab);
 
@@ -138,14 +142,35 @@ function AccountSettingsContent() {
     }
   };
 
+  const handleLogout = async () => {
+    setIsLoggingOut(true);
+    await logoutStub();
+    router.push("/login");
+  };
+
   return (
     <AppShell>
-      <SettingsLayout
-        activeCategory={activeCategory}
-        onSelectCategory={handleSelectCategory}
-        categories={CATEGORIES}
-        renderCategory={renderCategory}
-      />
+      <div className="space-y-6">
+        <SettingsLayout
+          activeCategory={activeCategory}
+          onSelectCategory={handleSelectCategory}
+          categories={CATEGORIES}
+          renderCategory={renderCategory}
+        />
+
+        <div className="w-full max-w-2xl mx-auto flex justify-end">
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            isLoading={isLoggingOut}
+            onClick={handleLogout}
+            className="min-h-[44px] sm:min-h-9"
+          >
+            Keluar dari Akun
+          </Button>
+        </div>
+      </div>
     </AppShell>
   );
 }

@@ -1,6 +1,7 @@
 import * as React from "react";
 import {
   LayoutDashboard,
+  MessageSquare,
   CreditCard,
   Users,
   Settings,
@@ -21,6 +22,13 @@ export const clientNavigationConfig: NavItem[] = [
     title: "Dashboard",
     href: "/dashboard",
     icon: LayoutDashboard,
+    section: "main",
+  },
+  {
+    id: "workspace",
+    title: "Workspace",
+    href: "/workspace",
+    icon: MessageSquare,
     section: "main",
   },
   {

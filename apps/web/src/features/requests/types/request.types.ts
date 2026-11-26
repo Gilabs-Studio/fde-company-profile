@@ -16,6 +16,25 @@ export type RequestKind =
 
 export type RequestPriority = 'low' | 'normal' | 'high' | 'urgent';
 
+export type UIStyle = 'clean' | 'modern' | 'maximal' | 'normal';
+
+export type ColorThemePreset =
+  | 'obsidian'
+  | 'blue'
+  | 'emerald'
+  | 'amber'
+  | 'rose'
+  | 'violet';
+
+export type ColorTheme = ColorThemePreset | (string & {});
+
+export interface RoadmapItem {
+  id: string;
+  title: string;
+  priority_order: number;
+  done: boolean;
+}
+
 export interface RequestItem {
   id: string;
   org_id: string;
@@ -26,6 +45,13 @@ export interface RequestItem {
   acceptance_criteria: string;
   kind: RequestKind;
   priority: RequestPriority;
+  ui_style?: UIStyle;
+  color_theme?: ColorTheme;
+  estimated_duration?: string;
+  developer_note?: string;
+  confirmed_at?: string | null;
+  confirmed_by_name?: string;
+  roadmap_items?: RoadmapItem[];
   status: RequestStatus;
   position: number;
   requested_by: string;
@@ -38,6 +64,13 @@ export interface RequestItem {
 
 export type RequestItemAlias = RequestItem;
 export type RequestDetail = RequestItem;
+
+export interface ConfirmEstimatePayload {
+  estimated_duration: string;
+  developer_note?: string;
+  roadmap_items: RoadmapItem[];
+  auto_plan?: boolean;
+}
 
 export interface CommentItem {
   id: string;
@@ -98,5 +131,3 @@ export interface PaginationMeta {
   total_pages: number;
   total_items: number;
 }
-
-

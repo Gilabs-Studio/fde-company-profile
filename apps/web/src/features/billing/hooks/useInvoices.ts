@@ -5,7 +5,10 @@ import type { Invoice, InvoiceFilterParams } from '../types/billing.types';
 
 export const BILLING_INVOICES_KEY = ['billing', 'invoices'] as const;
 
-export function useInvoices(initialParams?: InvoiceFilterParams) {
+export function useInvoices(
+  initialParams?: InvoiceFilterParams,
+  options?: { enabled?: boolean }
+) {
   const [params, setParams] = useState<InvoiceFilterParams>({
     status: initialParams?.status || 'all',
     page: initialParams?.page || 1,
@@ -21,6 +24,7 @@ export function useInvoices(initialParams?: InvoiceFilterParams) {
         meta: res.meta,
       };
     },
+    enabled: options?.enabled ?? true,
     staleTime: 1000 * 60 * 2, // 2 menit
   });
 

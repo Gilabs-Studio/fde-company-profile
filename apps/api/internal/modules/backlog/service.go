@@ -16,6 +16,8 @@ type Service interface {
 	GetRequest(ctx context.Context, orgID, id string) (*Request, error)
 	ListRequests(ctx context.Context, filter ListRequestsFilter) ([]Request, int64, error)
 	UpdateRequest(ctx context.Context, orgID, id string, input UpdateRequestInput, isStaff bool) (*Request, error)
+	ConfirmEstimate(ctx context.Context, orgID, id, staffID, staffName string, input ConfirmEstimateInput) (*Request, error)
+	UpdateRoadmap(ctx context.Context, orgID, id string, items []RoadmapItem, isStaff bool) (*Request, error)
 	TransitionStatus(ctx context.Context, orgID, id string, input TransitionInput, actorID, actorName, actorType string) (*Request, error)
 	GetCapacity(ctx context.Context, orgID string) (*CapacityInfo, error)
 	CreateComment(ctx context.Context, orgID, requestID, authorID, authorName string, input CreateCommentInput, isStaff bool) (*Comment, error)
@@ -53,6 +55,22 @@ func (s *service) CreateRequest(ctx context.Context, orgID, userID, userName str
 		return nil, ErrInvalidPriority
 	}
 
+	uiStyle := input.UIStyle
+	if uiStyle == "" {
+		uiStyle = UIStyleModern
+	}
+	if !IsValidUIStyle(uiStyle) {
+		return nil, ErrInvalidUIStyle
+	}
+
+	colorTheme := input.ColorTheme
+	if colorTheme == "" {
+		colorTheme = ColorThemeObsidian
+	}
+	if !IsValidColorTheme(colorTheme) {
+		return nil, ErrInvalidColorTheme
+	}
+
 	reqID, err := uuid.NewV7()
 	if err != nil {
 		return nil, fmt.Errorf("generating request uuid: %w", err)
@@ -73,6 +91,10 @@ func (s *service) CreateRequest(ctx context.Context, orgID, userID, userName str
 		AcceptanceCriteria: strings.TrimSpace(input.AcceptanceCriteria),
 		Kind:               input.Kind,
 		Priority:           priority,
+		UIStyle:            uiStyle,
+		ColorTheme:         colorTheme,
+		RoadmapJSON:        "[]",
+		RoadmapItems:       []RoadmapItem{},
 		Status:             StatusInbox,
 		Position:           float64(num * 1000),
 		RequestedBy:        userID,
@@ -153,8 +175,20 @@ func (s *service) UpdateRequest(ctx context.Context, orgID, id string, input Upd
 		if input.Priority != nil && IsValidPriority(*input.Priority) {
 			req.Priority = *input.Priority
 		}
+		if input.UIStyle != nil {
+			if !IsValidUIStyle(*input.UIStyle) {
+				return nil, ErrInvalidUIStyle
+			}
+			req.UIStyle = *input.UIStyle
+		}
+		if input.ColorTheme != nil {
+			if !IsValidColorTheme(*input.ColorTheme) {
+				return nil, ErrInvalidColorTheme
+			}
+			req.ColorTheme = *input.ColorTheme
+		}
 	} else {
-		// Staff can update title, description, criteria, kind, priority, and position
+		// Staff can update title, description, criteria, kind, priority, visual brief, and position
 		if input.Title != nil {
 			req.Title = strings.TrimSpace(*input.Title)
 		}
@@ -170,11 +204,154 @@ func (s *service) UpdateRequest(ctx context.Context, orgID, id string, input Upd
 		if input.Priority != nil && IsValidPriority(*input.Priority) {
 			req.Priority = *input.Priority
 		}
+		if input.UIStyle != nil {
+			if !IsValidUIStyle(*input.UIStyle) {
+				return nil, ErrInvalidUIStyle
+			}
+			req.UIStyle = *input.UIStyle
+		}
+		if input.ColorTheme != nil {
+			if !IsValidColorTheme(*input.ColorTheme) {
+				return nil, ErrInvalidColorTheme
+			}
+			req.ColorTheme = *input.ColorTheme
+		}
 		if input.Position != nil {
 			req.Position = *input.Position
 		}
 	}
 
+	req.SyncRoadmapJSON()
+	req.UpdatedAt = time.Now().UTC()
+	if err := s.repo.UpdateRequest(ctx, nil, req); err != nil {
+		return nil, err
+	}
+
+	req.AfterFind(nil)
+	return req, nil
+}
+
+func normalizeRoadmapItems(items []RoadmapItem) []RoadmapItem {
+	normalized := make([]RoadmapItem, 0, len(items))
+	for _, item := range items {
+		title := strings.TrimSpace(item.Title)
+		if title == "" {
+			continue
+		}
+		id := strings.TrimSpace(item.ID)
+		if id == "" {
+			uid, _ := uuid.NewV7()
+			id = uid.String()
+		}
+		normalized = append(normalized, RoadmapItem{
+			ID:            id,
+			Title:         title,
+			PriorityOrder: len(normalized) + 1,
+			Done:          item.Done,
+		})
+	}
+	return normalized
+}
+
+func (s *service) ConfirmEstimate(ctx context.Context, orgID, id, staffID, staffName string, input ConfirmEstimateInput) (*Request, error) {
+	req, err := s.repo.GetRequestByID(ctx, orgID, id)
+	if err != nil {
+		return nil, err
+	}
+
+	now := time.Now().UTC()
+	req.EstimatedDuration = strings.TrimSpace(input.EstimatedDuration)
+	req.DeveloperNote = strings.TrimSpace(input.DeveloperNote)
+	req.ConfirmedAt = &now
+	req.ConfirmedByName = staffName
+	req.RoadmapItems = normalizeRoadmapItems(input.RoadmapItems)
+	req.SyncRoadmapJSON()
+	req.UpdatedAt = now
+
+	if input.AutoPlan && req.Status == StatusInbox {
+		tx := s.repo.DB().Begin()
+		defer func() {
+			if r := recover(); r != nil {
+				tx.Rollback()
+			}
+		}()
+
+		req.Status = StatusPlanned
+		if err := s.repo.UpdateRequest(ctx, tx, req); err != nil {
+			tx.Rollback()
+			return nil, fmt.Errorf("confirming estimate and planning request: %w", err)
+		}
+
+		histID, _ := uuid.NewV7()
+		hist := &StatusHistory{
+			ID:         histID.String(),
+			OrgID:      orgID,
+			RequestID:  req.ID,
+			FromStatus: StatusInbox,
+			ToStatus:   StatusPlanned,
+			ActorID:    staffID,
+			ActorName:  staffName,
+			ActorType:  ActorTypeStaff,
+			Notes:      "Estimasi dikonfirmasi: " + req.EstimatedDuration,
+			CreatedAt:  now,
+		}
+		if err := s.repo.CreateStatusHistory(ctx, tx, hist); err != nil {
+			tx.Rollback()
+			return nil, fmt.Errorf("recording estimate status history: %w", err)
+		}
+
+		if err := tx.Commit().Error; err != nil {
+			return nil, fmt.Errorf("committing estimate confirmation: %w", err)
+		}
+	} else {
+		if err := s.repo.UpdateRequest(ctx, nil, req); err != nil {
+			return nil, err
+		}
+	}
+
+	req.AfterFind(nil)
+	return req, nil
+}
+
+func (s *service) UpdateRoadmap(ctx context.Context, orgID, id string, items []RoadmapItem, isStaff bool) (*Request, error) {
+	req, err := s.repo.GetRequestByID(ctx, orgID, id)
+	if err != nil {
+		return nil, err
+	}
+
+	if !isStaff {
+		if req.Status != StatusInbox && req.Status != StatusPlanned {
+			return nil, ErrOnlyInboxEditable
+		}
+		existingByID := make(map[string]RoadmapItem, len(req.RoadmapItems))
+		for _, item := range req.RoadmapItems {
+			existingByID[item.ID] = item
+		}
+
+		reordered := make([]RoadmapItem, 0, len(req.RoadmapItems))
+		seen := make(map[string]bool, len(req.RoadmapItems))
+		for _, item := range items {
+			existing, ok := existingByID[item.ID]
+			if !ok || seen[item.ID] {
+				continue
+			}
+			seen[item.ID] = true
+			existing.PriorityOrder = len(reordered) + 1
+			reordered = append(reordered, existing)
+		}
+		// Keep any existing items not included in payload at the end so nothing is lost
+		for _, existing := range req.RoadmapItems {
+			if !seen[existing.ID] {
+				existing.PriorityOrder = len(reordered) + 1
+				reordered = append(reordered, existing)
+			}
+		}
+		req.RoadmapItems = reordered
+	} else {
+		req.RoadmapItems = normalizeRoadmapItems(items)
+	}
+
+	req.SyncRoadmapJSON()
 	req.UpdatedAt = time.Now().UTC()
 	if err := s.repo.UpdateRequest(ctx, nil, req); err != nil {
 		return nil, err

@@ -324,3 +324,188 @@ details[open] .faq-plus {
 :root[data-theme="light"] .theme-show-in-light {
   display: inline-flex;
 }
+
+/* Request UI Style & Color Theme Live Preview Tokens */
+:root {
+  --preview-ink-light: #ffffff;
+  --preview-ink-dark: #101010;
+}
+
+/* Native accessible select with progressive base-select customization */
+.native-select {
+  appearance: auto;
+  background-color: var(--color-secondary);
+  color: var(--color-foreground);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius);
+  padding: 0 0.75rem;
+  min-height: 2.375rem;
+  font-size: 0.8125rem;
+  line-height: 1.25rem;
+  cursor: pointer;
+}
+
+.native-select:hover {
+  border-color: var(--color-border-strong);
+}
+
+@supports (appearance: base-select) {
+  .native-select,
+  .native-select::picker(select) {
+    appearance: base-select;
+  }
+
+  .native-select::picker(select) {
+    background-color: var(--color-popover);
+    color: var(--color-popover-foreground);
+    border: 1px solid var(--color-border-strong);
+    border-radius: var(--radius);
+    padding: 0.25rem;
+    margin-top: 0.25rem;
+  }
+
+  .native-select option {
+    padding: 0.45rem 0.65rem;
+    border-radius: 0.5rem;
+    cursor: pointer;
+  }
+
+  .native-select option:hover {
+    background-color: var(--color-secondary);
+  }
+}
+
+/* Native HTML color picker input */
+.native-color-input {
+  appearance: none;
+  -webkit-appearance: none;
+  width: 2.25rem;
+  height: 2.25rem;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 9999px;
+  background: transparent;
+  cursor: pointer;
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.native-color-input::-webkit-color-swatch-wrapper {
+  padding: 0;
+}
+
+.native-color-input::-webkit-color-swatch {
+  border: none;
+  border-radius: 9999px;
+}
+
+.native-color-input::-moz-color-swatch {
+  border: none;
+  border-radius: 9999px;
+}
+
+[data-preview-color] {
+  --preview-accent: #f3f5f7;
+  --preview-accent-fg: #101010;
+  --preview-accent-soft: color-mix(in oklab, var(--preview-accent) 14%, transparent);
+  --preview-accent-border: color-mix(in oklab, var(--preview-accent) 32%, transparent);
+}
+
+:root[data-theme="light"] [data-preview-color] {
+  --preview-accent: #141415;
+  --preview-accent-fg: #ffffff;
+}
+
+[data-preview-color="obsidian"] {
+  --preview-accent: #f3f5f7;
+  --preview-accent-fg: #101010;
+}
+
+:root[data-theme="light"] [data-preview-color="obsidian"] {
+  --preview-accent: #141415;
+  --preview-accent-fg: #ffffff;
+}
+
+[data-preview-color="blue"] {
+  --preview-accent: #2563eb;
+  --preview-accent-fg: #ffffff;
+}
+
+[data-preview-color="emerald"] {
+  --preview-accent: #10b981;
+  --preview-accent-fg: #06281e;
+}
+
+:root[data-theme="light"] [data-preview-color="emerald"] {
+  --preview-accent: #059669;
+  --preview-accent-fg: #ffffff;
+}
+
+[data-preview-color="amber"] {
+  --preview-accent: #f59e0b;
+  --preview-accent-fg: #1f1402;
+}
+
+:root[data-theme="light"] [data-preview-color="amber"] {
+  --preview-accent: #b45309;
+  --preview-accent-fg: #ffffff;
+}
+
+[data-preview-color="rose"] {
+  --preview-accent: #f43f5e;
+  --preview-accent-fg: #ffffff;
+}
+
+:root[data-theme="light"] [data-preview-color="rose"] {
+  --preview-accent: #e11d48;
+  --preview-accent-fg: #ffffff;
+}
+
+[data-preview-color="violet"] {
+  --preview-accent: #8b5cf6;
+  --preview-accent-fg: #ffffff;
+}
+
+:root[data-theme="light"] [data-preview-color="violet"] {
+  --preview-accent: #7c3aed;
+  --preview-accent-fg: #ffffff;
+}
+
+.preview-accent-bg {
+  background-color: var(--preview-accent);
+  color: var(--preview-accent-fg);
+}
+
+.preview-accent-text {
+  color: var(--preview-accent);
+}
+
+.preview-accent-soft {
+  background-color: var(--preview-accent-soft);
+  color: var(--preview-accent);
+  border-color: var(--preview-accent-border);
+}
+
+.preview-accent-border {
+  border-color: var(--preview-accent-border);
+}
+
+.preview-swatch {
+  background-color: var(--preview-accent);
+}
+
+[data-preview-style="normal"] .preview-frame {
+  border-radius: 0.25rem;
+}
+
+[data-preview-style="clean"] .preview-frame {
+  border-radius: 0.75rem;
+}
+
+[data-preview-style="modern"] .preview-frame {
+  border-radius: 0.75rem;
+}
+
+[data-preview-style="maximal"] .preview-frame {
+  border-radius: 1rem;
+}

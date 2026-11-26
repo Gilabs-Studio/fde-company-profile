@@ -40,4 +40,10 @@ Ketika suatu modul dihapus (`verify-module-removal.mjs`), rute komposisi fronten
 ## ADR-012: Dukungan Method HEAD pada Endpoint Health & Ready untuk Kompatibilitas Container Healthcheck
 Perintah `wget --spider` yang umum digunakan dalam healthcheck container Alpine mengeksekusi request HTTP method `HEAD` secara bawaan. Untuk memastikan container API dapat melaporkan status `healthy` secara andal tanpa kegagalan 404, router backend mendaftarkan handler endpoint `/health` dan `/ready` untuk mendukung method `GET` dan `HEAD` secara bersamaan.
 
+## ADR-013: Modul Workspace Independen dengan SSE dan Fallback Polling Tanpa Broker Eksternal
+Kami memisahkan fitur live chat organisasi dan diskusi per request ke dalam modul backend mandiri `workspace` (tabel `ws_messages`) menggunakan Server-Sent Events (`GET /api/v1/workspace/stream` dengan `http.NewResponseController` untuk menonaktifkan batas waktu tulis 15 detik khusus koneksi stream) yang dipadukan dengan polling cadangan di klien dan referensi request berupa teks biasa (`request_ref`, `request_title_snapshot`), sehingga kolaborasi real-time berjalan tanpa menambah Redis/broker eksternal serta tetap menjaga batas isolasi antar modul.
+
+## ADR-014: Konfirmasi Estimasi Developer, Roadmap Prioritas Fitur, dan Brief Visual pada Backlog
+Untuk menangani permintaan berlingkup besar lintas paket langganan tanpa memblokir pengiriman request klien secara kaku, tabel `bl_requests` diperluas lewat migrasi `00002` dengan kolom brief visual (`ui_style`, `color_theme`), konfirmasi developer (`estimated_duration`, `developer_note`, `confirmed_at`, `confirmed_by_name`), dan daftar prioritas fitur bertahap (`roadmap_items` JSONB) yang memungkinkan developer menetapkan estimasi waktu sesuai kapasitas slot paket sementara klien dapat mengatur urutan prioritas fitur sebelum dikerjakan.
+
 

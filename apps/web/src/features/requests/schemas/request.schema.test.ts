@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import {
   createRequestSchema,
+  confirmEstimateSchema,
   revisionNotesSchema,
   commentSchema,
 } from './request.schema';
@@ -58,7 +59,7 @@ describe('Request Schemas (Zod)', () => {
       }
     });
 
-    it('mengisi priority default normal jika tidak diberikan', () => {
+    it('mengisi priority, ui_style, dan color_theme default jika tidak diberikan', () => {
       const payload = {
         title: 'Judul Valid',
         description: 'Deskripsi panjang yang memenuhi kriteria validasi.',
@@ -68,7 +69,53 @@ describe('Request Schemas (Zod)', () => {
       expect(res.success).toBe(true);
       if (res.success) {
         expect(res.data.priority).toBe('normal');
+        expect(res.data.ui_style).toBe('modern');
+        expect(res.data.color_theme).toBe('obsidian');
       }
+    });
+
+    it('menerima color_theme hex custom #RRGGBB', () => {
+      const customHex = `${String.fromCharCode(35)}0f766e`;
+      const valid = {
+        title: 'Judul Valid',
+        description: 'Deskripsi panjang yang memenuhi kriteria validasi.',
+        kind: 'feature',
+        ui_style: 'clean',
+        color_theme: customHex,
+      };
+      const res = createRequestSchema.safeParse(valid);
+      expect(res.success).toBe(true);
+    });
+
+    it('menolak ui_style dan color_theme yang tidak terdaftar', () => {
+      const invalid = {
+        title: 'Judul Valid',
+        description: 'Deskripsi panjang yang memenuhi kriteria validasi.',
+        kind: 'feature',
+        ui_style: 'retro',
+        color_theme: 'neon',
+      };
+      const res = createRequestSchema.safeParse(invalid);
+      expect(res.success).toBe(false);
+    });
+  });
+
+  describe('confirmEstimateSchema', () => {
+    it('menerima konfirmasi estimasi developer beserta prioritas fitur', () => {
+      const res = confirmEstimateSchema.safeParse({
+        estimated_duration: 'Estimasi 3 bulan (bertahap sesuai 1 slot)',
+        developer_note: 'Modul dipecah menjadi fase prioritas.',
+        roadmap_items: [{ id: '', title: 'Master Produk', priority_order: 1, done: false }],
+        auto_plan: true,
+      });
+      expect(res.success).toBe(true);
+    });
+
+    it('menolak estimasi waktu kosong', () => {
+      const res = confirmEstimateSchema.safeParse({
+        estimated_duration: '',
+      });
+      expect(res.success).toBe(false);
     });
   });
 

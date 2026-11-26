@@ -546,3 +546,44 @@ func TestRegisterCreatesOrgAndSession(t *testing.T) {
 	}
 }
 
+func TestSyncDevUserAllowsShortDevPassword(t *testing.T) {
+	gormDB, svc := setupTestDB(t)
+	if gormDB == nil {
+		return
+	}
+
+	ctx := context.Background()
+	staffEmail := fmt.Sprintf("devadmin_%s@example.com", uuid.New().String()[:6])
+	staffUser, err := svc.SyncDevUser(ctx, core.DevUserSeed{
+		Email:    staffEmail,
+		Name:     "Dev Admin",
+		Password: "admin123",
+		Role:     core.StaffRoleAdmin,
+	})
+	if err != nil {
+		t.Fatalf("SyncDevUser staff failed: %v", err)
+	}
+	if staffUser == nil || staffUser.StaffRole != core.StaffRoleAdmin {
+		t.Fatalf("expected staff_admin user, got: %+v", staffUser)
+	}
+
+	loggedInUser, _, _, rawToken, err := svc.Login(ctx, staffEmail, "admin123", "127.0.0.1", "agent")
+	if err != nil || loggedInUser == nil || rawToken == "" {
+		t.Fatalf("Login after SyncDevUser failed: err=%v user=%+v", err, loggedInUser)
+	}
+
+	clientEmail := fmt.Sprintf("devowner_%s@example.com", uuid.New().String()[:6])
+	clientUser, err := svc.SyncDevUser(ctx, core.DevUserSeed{
+		Email:    clientEmail,
+		Name:     "Dev Owner",
+		Password: "admin123",
+		Role:     core.RoleClientOwner,
+	})
+	if err != nil {
+		t.Fatalf("SyncDevUser client failed: %v", err)
+	}
+	if clientUser == nil || clientUser.Email != clientEmail {
+		t.Fatalf("expected client owner user, got: %+v", clientUser)
+	}
+}
+

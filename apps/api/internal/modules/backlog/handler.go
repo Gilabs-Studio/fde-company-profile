@@ -92,10 +92,10 @@ func (h *Handler) handleError(c *gin.Context, err error) {
 		return
 	}
 
-	if errors.Is(err, ErrInvalidKind) || errors.Is(err, ErrInvalidPriority) {
+	if errors.Is(err, ErrInvalidKind) || errors.Is(err, ErrInvalidPriority) || errors.Is(err, ErrInvalidUIStyle) || errors.Is(err, ErrInvalidColorTheme) {
 		httpx.BadRequest(c, httpx.ErrCodeValidationFailed,
-			"Parameter jenis atau prioritas request tidak valid.",
-			"Invalid kind or priority parameter.",
+			"Parameter jenis, prioritas, gaya UI, atau tema warna tidak valid.",
+			"Invalid kind, priority, ui_style, or color_theme parameter.",
 			nil,
 		)
 		return
@@ -441,4 +441,77 @@ func (h *Handler) StaffListComments(c *gin.Context) {
 	}
 
 	httpx.Ok(c, comments, nil)
+}
+
+func (h *Handler) UpdateRoadmap(c *gin.Context) {
+	orgID := c.GetString(core.ContextKeyOrgID)
+	id := c.Param("id")
+	_, _, _, isStaff := getActorInfo(c)
+
+	var input UpdateRoadmapInput
+	if err := c.ShouldBindJSON(&input); err != nil {
+		httpx.BadRequest(c, httpx.ErrCodeValidationFailed, "Daftar prioritas fitur tidak valid.", "Invalid roadmap payload.", nil)
+		return
+	}
+
+	req, err := h.svc.UpdateRoadmap(c.Request.Context(), orgID, id, input.RoadmapItems, isStaff)
+	if err != nil {
+		h.handleError(c, err)
+		return
+	}
+
+	httpx.Ok(c, req, nil)
+}
+
+func (h *Handler) StaffConfirmEstimate(c *gin.Context) {
+	id := c.Param("id")
+	userID, userName, _, _ := getActorInfo(c)
+
+	existing, err := h.svc.GetRequest(c.Request.Context(), "", id)
+	if err != nil {
+		h.handleError(c, err)
+		return
+	}
+
+	var input ConfirmEstimateInput
+	if err := c.ShouldBindJSON(&input); err != nil {
+		httpx.BadRequest(c, httpx.ErrCodeValidationFailed,
+			"Estimasi waktu pengerjaan wajib diisi (minimal 2 karakter).",
+			"Estimated duration is required (min 2 chars).",
+			map[string]string{"estimated_duration": "Estimasi waktu wajib diisi"},
+		)
+		return
+	}
+
+	req, err := h.svc.ConfirmEstimate(c.Request.Context(), existing.OrgID, id, userID, userName, input)
+	if err != nil {
+		h.handleError(c, err)
+		return
+	}
+
+	httpx.Ok(c, req, nil)
+}
+
+func (h *Handler) StaffUpdateRoadmap(c *gin.Context) {
+	id := c.Param("id")
+
+	existing, err := h.svc.GetRequest(c.Request.Context(), "", id)
+	if err != nil {
+		h.handleError(c, err)
+		return
+	}
+
+	var input UpdateRoadmapInput
+	if err := c.ShouldBindJSON(&input); err != nil {
+		httpx.BadRequest(c, httpx.ErrCodeValidationFailed, "Daftar prioritas fitur tidak valid.", "Invalid roadmap payload.", nil)
+		return
+	}
+
+	req, err := h.svc.UpdateRoadmap(c.Request.Context(), existing.OrgID, id, input.RoadmapItems, true)
+	if err != nil {
+		h.handleError(c, err)
+		return
+	}
+
+	httpx.Ok(c, req, nil)
 }

@@ -4,13 +4,14 @@ import type { Subscription } from '../types/billing.types';
 
 export const BILLING_SUBSCRIPTION_KEY = ['billing', 'subscription'] as const;
 
-export function useSubscription() {
+export function useSubscription(options?: { enabled?: boolean }) {
   const query = useQuery({
     queryKey: BILLING_SUBSCRIPTION_KEY,
     queryFn: async () => {
       const res = await billingService.getSubscription();
       return res.data ?? null;
     },
+    enabled: options?.enabled ?? true,
     staleTime: 1000 * 60 * 5, // 5 menit
   });
 
