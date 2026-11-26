@@ -2,12 +2,14 @@
 
 import * as React from "react";
 import {
+  CalendarRange,
   Check,
   ChevronDown,
   CreditCard,
   GripVertical,
   LayoutGrid,
   LogOut,
+  MessageSquare,
   Moon,
   Package,
   Plus,
@@ -42,9 +44,21 @@ export interface NavItem {
 
 export const navItems: NavItem[] = [
   { id: "dashboard", label: "Dashboard", href: "/dashboard", icon: LayoutGrid },
+  { id: "schedule", label: "Timeline", href: "/schedule", icon: CalendarRange },
   { id: "billing", label: "Billing", href: "/billing", icon: CreditCard },
   { id: "team", label: "Team", href: "/team", icon: Users },
   { id: "account", label: "Pengaturan", href: "/account", icon: Settings },
+];
+
+export const staffPrimaryNavItems: NavItem[] = [
+  { id: "dashboard", label: "Dashboard", href: "/dashboard", icon: LayoutGrid },
+  { id: "schedule", label: "Scheduler", href: "/schedule", icon: CalendarRange },
+  { id: "workspace", label: "Workspace", href: "/workspace", icon: MessageSquare },
+];
+
+export const clientPrimaryNavItems: NavItem[] = [
+  { id: "dashboard", label: "Dashboard", href: "/dashboard", icon: LayoutGrid },
+  { id: "schedule", label: "Timeline", href: "/schedule", icon: CalendarRange },
 ];
 
 export interface SidebarProps {
@@ -112,6 +126,8 @@ export function Sidebar({
   }, []);
 
   const isDashboardActive = pathname === "/dashboard";
+  const primaryItems = isStaff ? staffPrimaryNavItems : clientPrimaryNavItems;
+  const showProjectsList = !hideProjects && (!isStaff || Boolean(activeClientName));
 
   const handleDropProject = (targetId: string) => {
     if (!draggingId || draggingId === targetId || !onReorderProjects) {
@@ -171,28 +187,41 @@ export function Sidebar({
         </div>
 
         <div className="flex-1 min-h-0 flex flex-col space-y-1 overflow-y-auto pr-0.5">
-          <Link
-            href="/dashboard"
-            className={cn(
-              "flex items-center gap-2.5 h-9 rounded-xl px-2.5 text-sm font-medium transition-colors cursor-pointer",
-              isDashboardActive
-                ? "bg-muted text-foreground font-semibold"
-                : "text-muted-foreground hover:text-foreground hover:bg-muted/40"
-            )}
-          >
-            <LayoutGrid className="h-4 w-4 shrink-0" aria-hidden="true" />
-            <span className="truncate">Dashboard</span>
-            {isStaff && pendingApprovalsCount > 0 && (
-              <span
-                className="ml-auto px-1.5 py-0.5 rounded-full bg-warning-subtle text-warning text-xs font-semibold tabular-nums"
-                aria-label={`${pendingApprovalsCount} menunggu approve`}
-              >
-                {pendingApprovalsCount}
-              </span>
-            )}
-          </Link>
+          {primaryItems.map((item) => {
+            const Icon = item.icon;
+            const isActive =
+              item.href === "/dashboard"
+                ? isDashboardActive
+                : pathname === item.href || pathname.startsWith(item.href + "/");
+            const showBadge = item.id === "dashboard" && isStaff && pendingApprovalsCount > 0;
 
-          {!hideProjects && (
+            return (
+              <Link
+                key={item.id}
+                href={item.href}
+                aria-current={isActive ? "page" : undefined}
+                className={cn(
+                  "flex items-center gap-2.5 h-9 rounded-xl px-2.5 text-sm font-medium transition-colors cursor-pointer",
+                  isActive
+                    ? "bg-muted text-foreground font-semibold"
+                    : "text-muted-foreground hover:text-foreground hover:bg-muted/40"
+                )}
+              >
+                <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
+                <span className="truncate">{item.label}</span>
+                {showBadge && (
+                  <span
+                    className="ml-auto px-1.5 py-0.5 rounded-full bg-warning-subtle text-warning text-xs font-semibold tabular-nums"
+                    aria-label={`${pendingApprovalsCount} menunggu approve`}
+                  >
+                    {pendingApprovalsCount}
+                  </span>
+                )}
+              </Link>
+            );
+          })}
+
+          {showProjectsList && (
           <div className="pt-3 space-y-1">
             {isStaff && activeClientName && (
               <div className="px-2.5 pb-2 flex items-center justify-between gap-2 text-xs">
@@ -221,14 +250,17 @@ export function Sidebar({
                   const isDragTarget = dragOverId === proj.id && draggingId !== proj.id;
                   const isDone = proj.status === "done";
                   const isActiveWork = proj.status === "active" || proj.status === "in_review";
+                  const canDragItem = Boolean(onReorderProjects) && (isStaff || proj.status !== "active");
 
                   return (
                     <li
                       key={proj.id}
-                      draggable={Boolean(onReorderProjects)}
-                      onDragStart={() => setDraggingId(proj.id)}
+                      draggable={canDragItem}
+                      onDragStart={() => {
+                        if (canDragItem) setDraggingId(proj.id);
+                      }}
                       onDragOver={(e) => {
-                        if (!onReorderProjects) return;
+                        if (!canDragItem) return;
                         e.preventDefault();
                         if (dragOverId !== proj.id) setDragOverId(proj.id);
                       }}
@@ -237,7 +269,7 @@ export function Sidebar({
                       }}
                       onDrop={(e) => {
                         e.preventDefault();
-                        handleDropProject(proj.id);
+                        if (canDragItem) handleDropProject(proj.id);
                       }}
                       onDragEnd={() => {
                         setDraggingId(null);
@@ -251,7 +283,7 @@ export function Sidebar({
                         isDragTarget && "bg-secondary ring-1 ring-focus-ring"
                       )}
                     >
-                      {onReorderProjects && (
+                      {canDragItem && (
                         <span
                           title="Geser urutan prioritas"
                           className="text-muted-foreground/50 group-hover:text-muted-foreground cursor-grab active:cursor-grabbing shrink-0"

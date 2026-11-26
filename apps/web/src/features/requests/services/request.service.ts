@@ -37,6 +37,10 @@ export const requestService = {
       sort: filters.sort || undefined,
       real_orgs: filters.real_orgs ? 'true' : undefined,
       unconfirmed: filters.unconfirmed ? 'true' : undefined,
+      exclude_cancelled: filters.exclude_cancelled ? 'true' : undefined,
+      scheduled: filters.scheduled ? 'true' : undefined,
+      from: filters.from || undefined,
+      to: filters.to || undefined,
       page: filters.page || 1,
       per_page: filters.per_page || 20,
     };

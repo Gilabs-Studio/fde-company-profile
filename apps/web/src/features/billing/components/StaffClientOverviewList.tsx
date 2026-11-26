@@ -5,12 +5,21 @@ import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/shared/lib/cn";
 import { SegmentedProgress } from "./SegmentedProgress";
+import { PaginationBar } from "@/components/ui/pagination";
 import type { StaffClientOverview } from "../types/billing.types";
 
 export interface StaffClientOverviewListProps {
   topSlot?: React.ReactNode;
   activeClients: StaffClientOverview[];
   inactiveClients: StaffClientOverview[];
+  activeTotal?: number;
+  activePage?: number;
+  activePerPage?: number;
+  onActivePageChange?: (page: number) => void;
+  inactiveTotal?: number;
+  inactivePage?: number;
+  inactivePerPage?: number;
+  onInactivePageChange?: (page: number) => void;
   isLoading: boolean;
   isError: boolean;
   onRetry: () => void;
@@ -32,17 +41,28 @@ export function StaffClientOverviewList({
   topSlot,
   activeClients,
   inactiveClients,
+  activeTotal,
+  activePage = 1,
+  activePerPage = 10,
+  onActivePageChange,
+  inactiveTotal,
+  inactivePage = 1,
+  inactivePerPage = 10,
+  onInactivePageChange,
   isLoading,
   isError,
   onRetry,
   onSelectClient,
 }: StaffClientOverviewListProps) {
+  const displayActiveTotal = activeTotal ?? activeClients.length;
+  const displayInactiveTotal = inactiveTotal ?? inactiveClients.length;
+
   return (
     <div className="w-full max-w-3xl mx-auto py-4 space-y-6">
       <div className="space-y-0.5">
         <h1 className="text-xl font-bold tracking-tight text-foreground">Klien</h1>
         <p className="text-xs text-muted-foreground">
-          {activeClients.length} langganan aktif, diurutkan dari sisa waktu tersingkat
+          {displayActiveTotal} langganan aktif, diurutkan dari sisa waktu tersingkat
         </p>
       </div>
 
@@ -85,7 +105,7 @@ export function StaffClientOverviewList({
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         <span className="tabular-nums text-xs text-muted-foreground w-4 shrink-0">
-                          {idx + 1}
+                          {(activePage - 1) * activePerPage + idx + 1}
                         </span>
                         <span className="text-sm font-medium text-foreground truncate">
                           {client.org_name}
@@ -121,22 +141,37 @@ export function StaffClientOverviewList({
                 ))}
               </ol>
             )}
+            {onActivePageChange && (
+              <PaginationBar
+                page={activePage}
+                perPage={activePerPage}
+                total={displayActiveTotal}
+                onPageChange={onActivePageChange}
+                ariaLabel="Halaman Klien Aktif"
+                itemLabel="klien"
+              />
+            )}
           </section>
 
-          {inactiveClients.length > 0 && (
+          {displayInactiveTotal > 0 && (
             <details className="group">
               <summary className="text-xs text-muted-foreground hover:text-foreground cursor-pointer select-none py-2 min-h-[44px] sm:min-h-8 inline-flex items-center gap-1.5">
-                Belum aktif ({inactiveClients.length})
+                Belum aktif ({displayInactiveTotal})
               </summary>
               <ul className="mt-2 rounded-2xl border border-border/60 bg-card/60 divide-y divide-border/50 overflow-hidden">
-                {inactiveClients.map((client) => (
+                {inactiveClients.map((client, idx) => (
                   <li key={client.org_id}>
                     <Link
                       href={`/dashboard?org=${client.org_id}`}
                       onClick={() => onSelectClient?.(client.org_id)}
                       className="min-h-[44px] px-4 py-3 flex items-center justify-between gap-3 hover:bg-muted/40 transition-colors cursor-pointer"
                     >
-                      <span className="text-sm text-foreground truncate">{client.org_name}</span>
+                      <span className="flex items-center gap-3 min-w-0">
+                        <span className="tabular-nums text-xs text-muted-foreground w-4 shrink-0">
+                          {(inactivePage - 1) * inactivePerPage + idx + 1}
+                        </span>
+                        <span className="text-sm text-foreground truncate">{client.org_name}</span>
+                      </span>
                       <span className="flex items-center gap-3 shrink-0">
                         <span className="text-xs text-muted-foreground">
                           {inactiveLabel(client.subscription_status)}
@@ -151,6 +186,16 @@ export function StaffClientOverviewList({
                   </li>
                 ))}
               </ul>
+              {onInactivePageChange && (
+                <PaginationBar
+                  page={inactivePage}
+                  perPage={inactivePerPage}
+                  total={displayInactiveTotal}
+                  onPageChange={onInactivePageChange}
+                  ariaLabel="Halaman Klien Belum Aktif"
+                  itemLabel="klien"
+                />
+              )}
             </details>
           )}
         </>

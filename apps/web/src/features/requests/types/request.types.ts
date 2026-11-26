@@ -33,11 +33,14 @@ export interface RoadmapItem {
   title: string;
   priority_order: number;
   done: boolean;
+  start_date?: string;
+  end_date?: string;
 }
 
 export interface RequestItem {
   id: string;
   org_id: string;
+  org_name?: string;
   request_number: number;
   formatted_number?: string;
   title: string;
@@ -49,6 +52,9 @@ export interface RequestItem {
   color_theme?: ColorTheme;
   estimated_duration?: string;
   developer_note?: string;
+  target_start_date?: string;
+  target_end_date?: string;
+  client_reordered?: boolean;
   confirmed_at?: string | null;
   confirmed_by_name?: string;
   roadmap_items?: RoadmapItem[];
@@ -66,8 +72,10 @@ export type RequestItemAlias = RequestItem;
 export type RequestDetail = RequestItem;
 
 export interface ConfirmEstimatePayload {
-  estimated_duration: string;
+  estimated_duration?: string;
   developer_note?: string;
+  target_start_date?: string;
+  target_end_date?: string;
   roadmap_items: RoadmapItem[];
   auto_plan?: boolean;
 }
@@ -121,6 +129,10 @@ export interface RequestFilterParams {
   sort?: string;
   real_orgs?: boolean;
   unconfirmed?: boolean;
+  exclude_cancelled?: boolean;
+  scheduled?: boolean;
+  from?: string;
+  to?: string;
   page?: number;
   per_page?: number;
   view?: 'table' | 'board';

@@ -796,12 +796,13 @@ func TestVisualBriefEstimateAndRoadmap(t *testing.T) {
 	}
 
 	// Verify ReorderRequests prioritizes second request before first request
-	reorderedList, err := env.svc.ReorderRequests(ctx, orgID, []string{req.ID, customHexReq.ID})
+	// Active request stays pinned ahead of non-active request when client reorders
+	reorderedList, err := env.svc.ReorderRequests(ctx, orgID, []string{customHexReq.ID, req.ID}, false)
 	if err != nil {
 		t.Fatalf("ReorderRequests failed: %v", err)
 	}
 	if len(reorderedList) < 2 || reorderedList[0].ID != req.ID || reorderedList[1].ID != customHexReq.ID {
-		t.Fatalf("expected reordered sequence [%s, %s], got %+v", req.ID, customHexReq.ID, reorderedList)
+		t.Fatalf("expected active request pinned first [%s, %s], got %+v", req.ID, customHexReq.ID, reorderedList)
 	}
 
 	// Client adds a sub-request inside existing project
@@ -811,5 +812,110 @@ func TestVisualBriefEstimateAndRoadmap(t *testing.T) {
 	}
 	if len(withSubReq.RoadmapItems) != 1 || withSubReq.RoadmapItems[0].Title != "Integrasi Checkout Multi-Kurir" {
 		t.Fatalf("expected 1 roadmap item, got %+v", withSubReq.RoadmapItems)
+	}
+}
+
+func TestScheduleDatesPriorityFlagAndPagination(t *testing.T) {
+	env := setupTestBacklog(t)
+	if env == nil {
+		return
+	}
+
+	ctx := context.Background()
+	orgID, userID := createTestOrg(t, env.db, 1)
+
+	var created []*backlog.Request
+	for i := 0; i < 3; i++ {
+		r, err := env.svc.CreateRequest(ctx, orgID, userID, "Client", backlog.CreateRequestInput{
+			Title:       fmt.Sprintf("Project Schedule %d", i+1),
+			Description: "Detailed description for schedule date and pagination test.",
+			Kind:        backlog.KindFeature,
+			Priority:    backlog.PriorityNormal,
+		})
+		if err != nil {
+			t.Fatalf("create request %d: %v", i, err)
+		}
+		created = append(created, r)
+	}
+
+	// Invalid range (end before start) must return ErrInvalidScheduleDates
+	_, err := env.svc.ConfirmEstimate(ctx, orgID, created[0].ID, "staff_1", "FDE", backlog.ConfirmEstimateInput{
+		TargetStartDate: "2026-12-10",
+		TargetEndDate:   "2026-12-01",
+		AutoPlan:        true,
+	})
+	if err != backlog.ErrInvalidScheduleDates {
+		t.Fatalf("expected ErrInvalidScheduleDates, got %v", err)
+	}
+
+	// Confirm with dates only -> auto summary & proportional milestone dates
+	confirmed, err := env.svc.ConfirmEstimate(ctx, orgID, created[0].ID, "staff_1", "FDE", backlog.ConfirmEstimateInput{
+		TargetStartDate: "2026-12-01",
+		TargetEndDate:   "2026-12-06",
+		AutoPlan:        true,
+		RoadmapItems: []backlog.RoadmapItem{
+			{Title: "Desain Wireframe"},
+			{Title: "Implementasi API"},
+			{Title: "Uji Integrasi"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("confirm estimate with dates: %v", err)
+	}
+	if confirmed.TargetStartDate != "2026-12-01" || confirmed.TargetEndDate != "2026-12-06" {
+		t.Fatalf("unexpected target dates: %s..%s", confirmed.TargetStartDate, confirmed.TargetEndDate)
+	}
+	if confirmed.EstimatedDuration == "" {
+		t.Fatalf("expected auto-populated estimated_duration")
+	}
+	for idx, m := range confirmed.RoadmapItems {
+		if m.StartDate == "" || m.EndDate == "" {
+			t.Fatalf("milestone %d missing distributed dates: %+v", idx, m)
+		}
+	}
+
+	// Move project 0 to active and reorder project 2 before project 1 as client
+	_, err = env.svc.TransitionStatus(ctx, orgID, created[0].ID, backlog.TransitionInput{ToStatus: backlog.StatusActive}, "staff_1", "FDE", backlog.ActorTypeStaff)
+	if err != nil {
+		t.Fatalf("activate project 0: %v", err)
+	}
+	reordered, err := env.svc.ReorderRequests(ctx, orgID, []string{created[2].ID, created[0].ID, created[1].ID}, false)
+	if err != nil {
+		t.Fatalf("client reorder failed: %v", err)
+	}
+	if reordered[0].ID != created[0].ID {
+		t.Fatalf("expected active request pinned at index 0, got %s", reordered[0].ID)
+	}
+	if reordered[1].ID != created[2].ID || !reordered[1].ClientReordered {
+		t.Fatalf("expected queued request %s moved to index 1 with client_reordered=true, got %+v", created[2].ID, reordered[1])
+	}
+
+	// Staff sets schedule date on reordered item -> clears client_reordered
+	newStart := "2026-12-07"
+	newEnd := "2026-12-12"
+	updated, err := env.svc.UpdateRequest(ctx, orgID, created[2].ID, backlog.UpdateRequestInput{
+		TargetStartDate: &newStart,
+		TargetEndDate:   &newEnd,
+	}, true)
+	if err != nil {
+		t.Fatalf("staff update schedule failed: %v", err)
+	}
+	if updated.ClientReordered {
+		t.Fatalf("expected staff schedule adjustment to clear client_reordered")
+	}
+
+	// Server-side pagination check with exclude_cancelled & org_name populated
+	page1, total, err := env.svc.ListRequests(ctx, backlog.ListRequestsFilter{
+		OrgID:            orgID,
+		ExcludeCancelled: true,
+		Sort:             "schedule_asc",
+		Offset:           0,
+		Limit:            2,
+	})
+	if err != nil || total != 3 || len(page1) != 2 {
+		t.Fatalf("expected total=3, len=2, got total=%d len=%d err=%v", total, len(page1), err)
+	}
+	if page1[0].OrgName == "" {
+		t.Fatalf("expected org_name populated on listed requests")
 	}
 }

@@ -111,11 +111,20 @@ describe('Request Schemas (Zod)', () => {
       expect(res.success).toBe(true);
     });
 
-    it('menolak estimasi waktu kosong', () => {
+    it('menolak estimasi waktu kosong ketika tanggal tidak diisi', () => {
       const res = confirmEstimateSchema.safeParse({
         estimated_duration: '',
       });
       expect(res.success).toBe(false);
+    });
+
+    it('menerima rentang tanggal target_start_date dan target_end_date tanpa teks manual', () => {
+      const res = confirmEstimateSchema.safeParse({
+        target_start_date: '2026-12-01',
+        target_end_date: '2026-12-10',
+        auto_plan: true,
+      });
+      expect(res.success).toBe(true);
     });
   });
 

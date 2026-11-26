@@ -19,6 +19,7 @@ import type {
   InvoiceFilterParams,
   PaymentFilterParams,
   StaffClientOverview,
+  StaffClientOverviewParams,
 } from '../types/billing.types';
 
 export const billingService = {
@@ -223,10 +224,19 @@ export const billingService = {
   },
 
   /**
-   * Ringkasan klien untuk dashboard staf (urut prioritas bayar dan sisa waktu)
+   * Ringkasan klien untuk dashboard staf (urut prioritas bayar dan sisa waktu + pagination server-side)
    */
-  async getStaffClientOverviews(): Promise<{ data: StaffClientOverview[] }> {
-    return apiClient<StaffClientOverview[]>('/api/v1/staff/billing/clients');
+  async getStaffClientOverviews(
+    params?: StaffClientOverviewParams
+  ): Promise<{ data: StaffClientOverview[]; meta?: ApiMeta }> {
+    return apiClient<StaffClientOverview[]>('/api/v1/staff/billing/clients', {
+      params: {
+        status: params?.status && params.status !== 'all' ? params.status : undefined,
+        q: params?.q ? params.q.trim() : undefined,
+        page: params?.page,
+        per_page: params?.per_page,
+      },
+    });
   },
 
   /**

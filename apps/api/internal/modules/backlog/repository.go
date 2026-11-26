@@ -16,7 +16,7 @@ type Repository interface {
 	GetRequestByID(ctx context.Context, orgID, id string) (*Request, error)
 	ListRequests(ctx context.Context, filter ListRequestsFilter) ([]Request, int64, error)
 	UpdateRequest(ctx context.Context, tx *gorm.DB, req *Request) error
-	ReorderRequests(ctx context.Context, orgID string, orderedIDs []string) error
+	ReorderRequests(ctx context.Context, orgID string, updates []RequestReorderUpdate) error
 	CountActiveRequests(ctx context.Context, tx *gorm.DB, orgID string) (int, error)
 	CountRequestsByStatus(ctx context.Context, orgID string) (map[string]int, error)
 	CreateStatusHistory(ctx context.Context, tx *gorm.DB, history *StatusHistory) error
@@ -24,6 +24,13 @@ type Repository interface {
 	CreateComment(ctx context.Context, comment *Comment) error
 	ListComments(ctx context.Context, orgID, requestID string, includeInternal bool) ([]Comment, error)
 	FindUserEmailByID(ctx context.Context, userID string) (string, error)
+}
+
+// RequestReorderUpdate holds deterministic position and flag updates during reordering.
+type RequestReorderUpdate struct {
+	ID              string
+	Position        float64
+	ClientReordered *bool
 }
 
 type repository struct {
@@ -61,6 +68,11 @@ func (r *repository) GetRequestByID(ctx context.Context, orgID, id string) (*Req
 		return nil, err
 	}
 	req.AfterFind(nil)
+	if req.OrgID != "" {
+		var orgName string
+		_ = r.db.WithContext(ctx).Table("core_orgs").Select("name").Where("id = ?", req.OrgID).Scan(&orgName).Error
+		req.OrgName = orgName
+	}
 	return &req, nil
 }
 
@@ -99,6 +111,21 @@ func (r *repository) ListRequests(ctx context.Context, filter ListRequestsFilter
 		q = q.Where("confirmed_at IS NULL AND status NOT IN ?", []string{StatusCancelled, StatusDone})
 	}
 
+	if filter.ExcludeCancelled {
+		q = q.Where("status <> ?", StatusCancelled)
+	}
+
+	if filter.ScheduledOnly {
+		q = q.Where("(target_start_date IS NOT NULL OR status IN ?) AND status <> ?", []string{StatusPlanned, StatusActive, StatusInReview, StatusDone}, StatusCancelled)
+	}
+
+	if filter.FromDate != "" && filter.ToDate != "" {
+		q = q.Where(
+			"(target_start_date IS NULL OR (target_start_date <= ? AND COALESCE(target_end_date, target_start_date) >= ?))",
+			filter.ToDate, filter.FromDate,
+		)
+	}
+
 	if err := q.Count(&total).Error; err != nil {
 		return nil, 0, err
 	}
@@ -114,6 +141,8 @@ func (r *repository) ListRequests(ctx context.Context, filter ListRequestsFilter
 		orderClause = "created_at DESC"
 	case "priority_desc":
 		orderClause = "CASE priority WHEN 'urgent' THEN 1 WHEN 'high' THEN 2 WHEN 'normal' THEN 3 WHEN 'low' THEN 4 ELSE 5 END, position ASC, created_at DESC"
+	case "schedule_asc":
+		orderClause = "CASE status WHEN 'active' THEN 1 WHEN 'in_review' THEN 2 WHEN 'planned' THEN 3 WHEN 'inbox' THEN 4 WHEN 'parked' THEN 5 ELSE 6 END, CASE WHEN client_reordered THEN 0 ELSE 1 END, COALESCE(target_start_date, DATE '9999-12-31') ASC, position ASC, created_at DESC"
 	default:
 		orderClause = "position ASC, created_at DESC"
 	}
@@ -130,8 +159,33 @@ func (r *repository) ListRequests(ctx context.Context, filter ListRequestsFilter
 		return nil, 0, err
 	}
 
+	orgIDSet := make(map[string]struct{}, len(items))
+	orgIDs := make([]string, 0, len(items))
+	for _, it := range items {
+		if it.OrgID != "" {
+			if _, ok := orgIDSet[it.OrgID]; !ok {
+				orgIDSet[it.OrgID] = struct{}{}
+				orgIDs = append(orgIDs, it.OrgID)
+			}
+		}
+	}
+	orgNameByID := make(map[string]string, len(orgIDs))
+	if len(orgIDs) > 0 {
+		type orgRow struct {
+			ID   string
+			Name string
+		}
+		var rows []orgRow
+		if err := r.db.WithContext(ctx).Table("core_orgs").Select("id, name").Where("id IN ?", orgIDs).Scan(&rows).Error; err == nil {
+			for _, row := range rows {
+				orgNameByID[row.ID] = row.Name
+			}
+		}
+	}
+
 	for i := range items {
 		items[i].AfterFind(nil)
+		items[i].OrgName = orgNameByID[items[i].OrgID]
 	}
 
 	return items, total, nil
@@ -157,6 +211,9 @@ func (r *repository) UpdateRequest(ctx context.Context, tx *gorm.DB, req *Reques
 			"color_theme":         req.ColorTheme,
 			"estimated_duration":  req.EstimatedDuration,
 			"developer_note":      req.DeveloperNote,
+			"target_start_date":   req.TargetStartTime,
+			"target_end_date":     req.TargetEndTime,
+			"client_reordered":    req.ClientReordered,
 			"confirmed_at":        req.ConfirmedAt,
 			"confirmed_by_name":   req.ConfirmedByName,
 			"roadmap_items":       req.RoadmapJSON,
@@ -176,14 +233,19 @@ func (r *repository) UpdateRequest(ctx context.Context, tx *gorm.DB, req *Reques
 	return nil
 }
 
-func (r *repository) ReorderRequests(ctx context.Context, orgID string, orderedIDs []string) error {
+func (r *repository) ReorderRequests(ctx context.Context, orgID string, updates []RequestReorderUpdate) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		for idx, id := range orderedIDs {
-			pos := float64((idx + 1) * 1000)
+		for _, u := range updates {
+			fields := map[string]any{
+				"position": u.Position,
+			}
+			if u.ClientReordered != nil {
+				fields["client_reordered"] = *u.ClientReordered
+			}
 			res := tx.Model(&Request{}).
 				Scopes(db.TenantScope(orgID)).
-				Where("id = ?", id).
-				Update("position", pos)
+				Where("id = ?", u.ID).
+				Updates(fields)
 			if res.Error != nil {
 				return res.Error
 			}

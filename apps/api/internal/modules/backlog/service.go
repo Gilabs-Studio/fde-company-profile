@@ -19,7 +19,7 @@ type Service interface {
 	ConfirmEstimate(ctx context.Context, orgID, id, staffID, staffName string, input ConfirmEstimateInput) (*Request, error)
 	UpdateRoadmap(ctx context.Context, orgID, id string, items []RoadmapItem, isStaff bool) (*Request, error)
 	AddRoadmapItem(ctx context.Context, orgID, id, title string, isStaff bool) (*Request, error)
-	ReorderRequests(ctx context.Context, orgID string, orderedIDs []string) ([]Request, error)
+	ReorderRequests(ctx context.Context, orgID string, orderedIDs []string, isStaff bool) ([]Request, error)
 	TransitionStatus(ctx context.Context, orgID, id string, input TransitionInput, actorID, actorName, actorType string) (*Request, error)
 	GetCapacity(ctx context.Context, orgID string) (*CapacityInfo, error)
 	CreateComment(ctx context.Context, orgID, requestID, authorID, authorName string, input CreateCommentInput, isStaff bool) (*Comment, error)
@@ -222,6 +222,54 @@ func (s *service) UpdateRequest(ctx context.Context, orgID, id string, input Upd
 		if input.Position != nil {
 			req.Position = *input.Position
 		}
+		scheduleChanged := false
+		if input.TargetStartDate != nil {
+			startStr := strings.TrimSpace(*input.TargetStartDate)
+			if startStr == "" {
+				req.TargetStartTime = nil
+			} else {
+				parsed, err := time.Parse("2006-01-02", startStr)
+				if err != nil {
+					return nil, ErrInvalidScheduleDates
+				}
+				t := parsed.UTC()
+				req.TargetStartTime = &t
+			}
+			scheduleChanged = true
+		}
+		if input.TargetEndDate != nil {
+			endStr := strings.TrimSpace(*input.TargetEndDate)
+			if endStr == "" {
+				req.TargetEndTime = nil
+			} else {
+				parsed, err := time.Parse("2006-01-02", endStr)
+				if err != nil {
+					return nil, ErrInvalidScheduleDates
+				}
+				t := parsed.UTC()
+				req.TargetEndTime = &t
+			}
+			scheduleChanged = true
+		}
+		if req.TargetStartTime != nil && req.TargetEndTime != nil && req.TargetEndTime.Before(*req.TargetStartTime) {
+			return nil, ErrInvalidScheduleDates
+		}
+		if input.EstimatedDuration != nil {
+			req.EstimatedDuration = strings.TrimSpace(*input.EstimatedDuration)
+		} else if scheduleChanged && req.TargetStartTime != nil && req.TargetEndTime != nil {
+			req.EstimatedDuration = formatIndonesianRangeLabel(*req.TargetStartTime, *req.TargetEndTime)
+		}
+		if input.DeveloperNote != nil {
+			req.DeveloperNote = strings.TrimSpace(*input.DeveloperNote)
+		}
+		if scheduleChanged {
+			req.ClientReordered = false
+			if req.TargetStartTime != nil && req.TargetEndTime != nil {
+				req.RoadmapItems = distributeMilestoneDates(req.RoadmapItems, req.TargetStartTime, req.TargetEndTime)
+			}
+		} else if input.ClearClientReordered != nil && *input.ClearClientReordered {
+			req.ClientReordered = false
+		}
 	}
 
 	req.SyncRoadmapJSON()
@@ -234,6 +282,48 @@ func (s *service) UpdateRequest(ctx context.Context, orgID, id string, input Upd
 	return req, nil
 }
 
+func parseScheduleRange(startStr, endStr string) (*time.Time, *time.Time, error) {
+	sTrim := strings.TrimSpace(startStr)
+	eTrim := strings.TrimSpace(endStr)
+	if sTrim == "" && eTrim == "" {
+		return nil, nil, nil
+	}
+	if sTrim == "" || eTrim == "" {
+		return nil, nil, ErrInvalidScheduleDates
+	}
+	sParsed, err := time.Parse("2006-01-02", sTrim)
+	if err != nil {
+		return nil, nil, ErrInvalidScheduleDates
+	}
+	eParsed, err := time.Parse("2006-01-02", eTrim)
+	if err != nil {
+		return nil, nil, ErrInvalidScheduleDates
+	}
+	if eParsed.Before(sParsed) {
+		return nil, nil, ErrInvalidScheduleDates
+	}
+	sUTC := sParsed.UTC()
+	eUTC := eParsed.UTC()
+	return &sUTC, &eUTC, nil
+}
+
+var idShortMonths = []string{"Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des"}
+
+func formatShortDateID(t time.Time) string {
+	m := idShortMonths[int(t.Month())-1]
+	return fmt.Sprintf("%d %s %d", t.Day(), m, t.Year())
+}
+
+func formatIndonesianRangeLabel(start, end time.Time) string {
+	days := int(end.Sub(start).Hours()/24) + 1
+	if days < 1 {
+		days = 1
+	}
+	if start.Year() == end.Year() && start.Month() == end.Month() {
+		return fmt.Sprintf("%d–%d %s %d (%d hari)", start.Day(), end.Day(), idShortMonths[int(start.Month())-1], start.Year(), days)
+	}
+	return fmt.Sprintf("%s – %s (%d hari)", formatShortDateID(start), formatShortDateID(end), days)
+}
 
 func normalizeRoadmapItems(items []RoadmapItem) []RoadmapItem {
 	normalized := make([]RoadmapItem, 0, len(items))
@@ -252,7 +342,39 @@ func normalizeRoadmapItems(items []RoadmapItem) []RoadmapItem {
 			Title:         title,
 			PriorityOrder: len(normalized) + 1,
 			Done:          item.Done,
+			StartDate:     strings.TrimSpace(item.StartDate),
+			EndDate:       strings.TrimSpace(item.EndDate),
 		})
+	}
+	return normalized
+}
+
+func distributeMilestoneDates(items []RoadmapItem, start, end *time.Time) []RoadmapItem {
+	normalized := normalizeRoadmapItems(items)
+	if start == nil || end == nil || len(normalized) == 0 {
+		return normalized
+	}
+	totalDays := int(end.Sub(*start).Hours()/24) + 1
+	if totalDays < 1 {
+		totalDays = 1
+	}
+	n := len(normalized)
+	for i := range normalized {
+		if normalized[i].StartDate != "" && normalized[i].EndDate != "" {
+			continue
+		}
+		startOffset := (i * totalDays) / n
+		endOffset := ((i + 1) * totalDays) / n - 1
+		if endOffset < startOffset {
+			endOffset = startOffset
+		}
+		if endOffset >= totalDays {
+			endOffset = totalDays - 1
+		}
+		mStart := start.AddDate(0, 0, startOffset)
+		mEnd := start.AddDate(0, 0, endOffset)
+		normalized[i].StartDate = mStart.Format("2006-01-02")
+		normalized[i].EndDate = mEnd.Format("2006-01-02")
 	}
 	return normalized
 }
@@ -263,12 +385,30 @@ func (s *service) ConfirmEstimate(ctx context.Context, orgID, id, staffID, staff
 		return nil, err
 	}
 
+	startTime, endTime, err := parseScheduleRange(input.TargetStartDate, input.TargetEndDate)
+	if err != nil {
+		return nil, err
+	}
+
+	durationLabel := strings.TrimSpace(input.EstimatedDuration)
+	if durationLabel == "" && startTime != nil && endTime != nil {
+		durationLabel = formatIndonesianRangeLabel(*startTime, *endTime)
+	}
+	if len(durationLabel) < 2 {
+		return nil, ErrInvalidScheduleDates
+	}
+
 	now := time.Now().UTC()
-	req.EstimatedDuration = strings.TrimSpace(input.EstimatedDuration)
+	req.EstimatedDuration = durationLabel
 	req.DeveloperNote = strings.TrimSpace(input.DeveloperNote)
+	if startTime != nil && endTime != nil {
+		req.TargetStartTime = startTime
+		req.TargetEndTime = endTime
+	}
+	req.ClientReordered = false
 	req.ConfirmedAt = &now
 	req.ConfirmedByName = staffName
-	req.RoadmapItems = normalizeRoadmapItems(input.RoadmapItems)
+	req.RoadmapItems = distributeMilestoneDates(input.RoadmapItems, req.TargetStartTime, req.TargetEndTime)
 	req.SyncRoadmapJSON()
 	req.UpdatedAt = now
 
@@ -353,7 +493,7 @@ func (s *service) UpdateRoadmap(ctx context.Context, orgID, id string, items []R
 		}
 		req.RoadmapItems = reordered
 	} else {
-		req.RoadmapItems = normalizeRoadmapItems(items)
+		req.RoadmapItems = distributeMilestoneDates(items, req.TargetStartTime, req.TargetEndTime)
 	}
 
 	req.SyncRoadmapJSON()
@@ -366,7 +506,24 @@ func (s *service) UpdateRoadmap(ctx context.Context, orgID, id string, items []R
 	return req, nil
 }
 
-func (s *service) ReorderRequests(ctx context.Context, orgID string, orderedIDs []string) ([]Request, error) {
+func (s *service) ReorderRequests(ctx context.Context, orgID string, orderedIDs []string, isStaff bool) ([]Request, error) {
+	existing, _, err := s.repo.ListRequests(ctx, ListRequestsFilter{
+		OrgID:            orgID,
+		Sort:             "position_asc",
+		ExcludeCancelled: true,
+		Limit:            100,
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	byID := make(map[string]Request, len(existing))
+	oldIndex := make(map[string]int, len(existing))
+	for i, r := range existing {
+		byID[r.ID] = r
+		oldIndex[r.ID] = i
+	}
+
 	seen := make(map[string]bool, len(orderedIDs))
 	cleaned := make([]string, 0, len(orderedIDs))
 	for _, rawID := range orderedIDs {
@@ -374,11 +531,64 @@ func (s *service) ReorderRequests(ctx context.Context, orgID string, orderedIDs 
 		if id == "" || seen[id] {
 			continue
 		}
+		if _, ok := byID[id]; !ok {
+			continue
+		}
 		seen[id] = true
 		cleaned = append(cleaned, id)
 	}
-	if len(cleaned) > 0 {
-		if err := s.repo.ReorderRequests(ctx, orgID, cleaned); err != nil {
+	for _, r := range existing {
+		if !seen[r.ID] {
+			seen[r.ID] = true
+			cleaned = append(cleaned, r.ID)
+		}
+	}
+
+	var finalOrder []string
+	var updates []RequestReorderUpdate
+
+	if isStaff {
+		finalOrder = cleaned
+		updates = make([]RequestReorderUpdate, 0, len(finalOrder))
+		falseVal := false
+		for idx, id := range finalOrder {
+			updates = append(updates, RequestReorderUpdate{
+				ID:              id,
+				Position:        float64((idx + 1) * 1000),
+				ClientReordered: &falseVal,
+			})
+		}
+	} else {
+		// Active requests stay locked ahead of queued requests (inbox/planned/etc.)
+		activeOrder := make([]string, 0, len(existing))
+		queuedOrder := make([]string, 0, len(cleaned))
+		for _, r := range existing {
+			if r.Status == StatusActive {
+				activeOrder = append(activeOrder, r.ID)
+			}
+		}
+		for _, id := range cleaned {
+			if byID[id].Status != StatusActive {
+				queuedOrder = append(queuedOrder, id)
+			}
+		}
+		finalOrder = append(activeOrder, queuedOrder...)
+		updates = make([]RequestReorderUpdate, 0, len(finalOrder))
+		for idx, id := range finalOrder {
+			upd := RequestReorderUpdate{
+				ID:       id,
+				Position: float64((idx + 1) * 1000),
+			}
+			if byID[id].Status != StatusActive && oldIndex[id] != idx {
+				trueVal := true
+				upd.ClientReordered = &trueVal
+			}
+			updates = append(updates, upd)
+		}
+	}
+
+	if len(updates) > 0 {
+		if err := s.repo.ReorderRequests(ctx, orgID, updates); err != nil {
 			return nil, fmt.Errorf("reordering requests: %w", err)
 		}
 	}

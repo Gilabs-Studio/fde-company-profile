@@ -37,6 +37,8 @@ export interface WorkspaceRoadmapItem {
   title: string;
   priority_order: number;
   done: boolean;
+  start_date?: string;
+  end_date?: string;
 }
 
 export interface WorkspaceRequestSummary {
@@ -51,6 +53,9 @@ export interface WorkspaceRequestSummary {
   color_theme?: string;
   estimated_duration?: string;
   developer_note?: string;
+  target_start_date?: string;
+  target_end_date?: string;
+  client_reordered?: boolean;
   confirmed_at?: string | null;
   confirmed_by_name?: string;
   roadmap_items?: WorkspaceRoadmapItem[];
@@ -61,8 +66,10 @@ export interface WorkspaceRequestSummary {
 }
 
 export interface WorkspaceConfirmEstimateInput {
-  estimated_duration: string;
+  estimated_duration?: string;
   developer_note?: string;
+  target_start_date?: string;
+  target_end_date?: string;
   roadmap_items: WorkspaceRoadmapItem[];
   auto_plan?: boolean;
 }

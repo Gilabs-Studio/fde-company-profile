@@ -115,6 +115,8 @@ export function WorkspaceView({
   const [revisionError, setRevisionError] = React.useState<string | null>(null);
 
   const [estDuration, setEstDuration] = React.useState("");
+  const [targetStartDate, setTargetStartDate] = React.useState("");
+  const [targetEndDate, setTargetEndDate] = React.useState("");
   const [devNote, setDevNote] = React.useState("");
   const [autoPlan, setAutoPlan] = React.useState(true);
   const [draftRoadmap, setDraftRoadmap] = React.useState<WorkspaceRoadmapItem[]>([]);
@@ -135,15 +137,26 @@ export function WorkspaceView({
 
     if (selectedRequest) {
       setEstDuration(selectedRequest.estimated_duration || "");
+      setTargetStartDate(selectedRequest.target_start_date || "");
+      setTargetEndDate(selectedRequest.target_end_date || "");
       setDevNote(selectedRequest.developer_note || "");
       setDraftRoadmap(selectedRequest.roadmap_items ? [...selectedRequest.roadmap_items] : []);
       setAutoPlan(selectedRequest.status === "inbox");
     } else {
       setEstDuration("");
+      setTargetStartDate("");
+      setTargetEndDate("");
       setDevNote("");
       setDraftRoadmap([]);
     }
-  }, [selectedRequest?.id, selectedRequest?.confirmed_at, selectedRequest?.updated_at, selectedRequest?.roadmap_items]);
+  }, [
+    selectedRequest?.id,
+    selectedRequest?.confirmed_at,
+    selectedRequest?.updated_at,
+    selectedRequest?.roadmap_items,
+    selectedRequest?.target_start_date,
+    selectedRequest?.target_end_date,
+  ]);
 
   React.useEffect(() => {
     chatBottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
@@ -233,15 +246,21 @@ export function WorkspaceView({
   const handleSaveEstimate = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedRequest || !onConfirmEstimate) return;
-    if (estDuration.trim().length < 2) {
-      setEstimateValidationErr("Estimasi waktu minimal 2 karakter.");
+    if (targetStartDate && targetEndDate && targetEndDate < targetStartDate) {
+      setEstimateValidationErr("Target selesai tidak boleh sebelum tanggal mulai.");
+      return;
+    }
+    if (!targetStartDate && !targetEndDate && estDuration.trim().length < 2) {
+      setEstimateValidationErr("Isi tanggal mulai & selesai atau estimasi waktu.");
       return;
     }
     setEstimateValidationErr(null);
     setEstimateSavedMsg(null);
     try {
       await onConfirmEstimate(selectedRequest.id, {
-        estimated_duration: estDuration.trim(),
+        estimated_duration: estDuration.trim() || undefined,
+        target_start_date: targetStartDate || undefined,
+        target_end_date: targetEndDate || undefined,
         developer_note: devNote.trim(),
         roadmap_items: draftRoadmap,
         auto_plan: autoPlan,
@@ -633,12 +652,38 @@ export function WorkspaceView({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <div className="space-y-1">
+                  <label htmlFor="ws-est-start" className="block text-xs font-medium text-foreground">
+                    Mulai Pengerjaan
+                  </label>
+                  <Input
+                    id="ws-est-start"
+                    type="date"
+                    value={targetStartDate}
+                    onChange={(e) => setTargetStartDate(e.target.value)}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="ws-est-end" className="block text-xs font-medium text-foreground">
+                    Target Selesai
+                  </label>
+                  <Input
+                    id="ws-est-end"
+                    type="date"
+                    value={targetEndDate}
+                    min={targetStartDate || undefined}
+                    onChange={(e) => setTargetEndDate(e.target.value)}
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="space-y-1">
                   <label htmlFor="ws-est-duration" className="block text-xs font-medium text-foreground">
-                    Perkiraan Waktu
+                    Ringkasan Durasi (opsional)
                   </label>
                   <Input
                     id="ws-est-duration"
-                    placeholder="Mis. 2 bulan bertahap"
+                    placeholder="Otomatis dari tanggal"
                     value={estDuration}
                     onChange={(e) => setEstDuration(e.target.value)}
                   />

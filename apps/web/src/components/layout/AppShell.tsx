@@ -14,7 +14,9 @@ import {
 } from "lucide-react";
 import {
   Sidebar,
+  clientPrimaryNavItems,
   navItems,
+  staffPrimaryNavItems,
   type SidebarOrgItem,
   type SidebarProjectItem,
 } from "./Sidebar";
@@ -110,25 +112,36 @@ export function AppShell({
   );
 
   const { requests: fetchedRequests } = useRequests(
-    { sort: "position_asc", per_page: 100 },
+    { sort: "position_asc", exclude_cancelled: true, per_page: 100 },
     requestScope,
     { enabled: !projectsProp && Boolean(requestScope) }
   );
 
-  const { requests: fetchedPendingRequests } = useRequests(
-    { unconfirmed: true, real_orgs: true, per_page: 100 },
+  const { requests: fetchedPendingRequests, meta: fetchedPendingMeta } = useRequests(
+    { unconfirmed: true, real_orgs: true, page: 1, per_page: 1 },
     { staff: true, orgId: "" },
     { enabled: isStaff && pendingApprovalsCountProp === undefined }
   );
 
   const resolvedPendingCount =
-    pendingApprovalsCountProp ?? (isStaff ? fetchedPendingRequests.length : 0);
+    pendingApprovalsCountProp ??
+    (isStaff ? fetchedPendingMeta?.total ?? fetchedPendingRequests.length : 0);
 
   const { reorderRequests } = useReorderRequests(requestScope);
 
   const projects: SidebarProjectItem[] = React.useMemo(() => {
     if (projectsProp) return projectsProp;
-    return (fetchedRequests || [])
+    const mobileBottomItems = isStaff
+    ? [
+        ...staffPrimaryNavItems,
+        { id: "account", label: "Pengaturan", href: "/account", icon: Settings },
+      ]
+    : [
+        ...clientPrimaryNavItems,
+        ...navItems.filter((it) => it.id === "billing" || it.id === "account"),
+      ];
+
+  return (fetchedRequests || [])
       .filter((r: RequestItem) => r.status !== "cancelled")
       .map((r: RequestItem) => ({
         id: r.id,
@@ -186,6 +199,16 @@ export function AppShell({
         role: sessionUser.staff_role ?? organization?.name,
       }
     : undefined);
+
+  const mobileBottomItems = isStaff
+    ? [
+        ...staffPrimaryNavItems,
+        { id: "account", label: "Pengaturan", href: "/account", icon: Settings },
+      ]
+    : [
+        ...clientPrimaryNavItems,
+        ...navItems.filter((it) => it.id === "billing" || it.id === "account"),
+      ];
 
   return (
     <div className="min-h-dvh bg-background text-foreground antialiased flex w-full">
@@ -314,17 +337,18 @@ export function AppShell({
         role="navigation"
         aria-label="Mobile Navigation"
       >
-        {navItems.map((item) => {
+        {mobileBottomItems.map((item) => {
           const Icon = item.icon;
           const isActive =
             pathname === item.href ||
             pathname.startsWith(item.href + "/") ||
-            (item.href === "/dashboard" && pathname === "/workspace");
+            (item.href === "/dashboard" && !isStaff && pathname === "/workspace");
 
           return (
             <Link
               key={item.id}
               href={item.href}
+              aria-current={isActive ? "page" : undefined}
               className={cn(
                 "flex flex-col items-center justify-center min-h-[44px] py-1 px-2 rounded-lg transition-colors cursor-pointer",
                 isActive ? "text-foreground font-semibold" : "text-muted-foreground hover:text-foreground"

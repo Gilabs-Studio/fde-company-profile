@@ -73,6 +73,7 @@ var (
 	ErrInvalidPriority       = errors.New("INVALID_PRIORITY")
 	ErrInvalidUIStyle        = errors.New("INVALID_UI_STYLE")
 	ErrInvalidColorTheme     = errors.New("INVALID_COLOR_THEME")
+	ErrInvalidScheduleDates  = errors.New("INVALID_SCHEDULE_DATES")
 )
 
 // IsValidKind validates request kind.
@@ -140,12 +141,15 @@ type RoadmapItem struct {
 	Title         string `json:"title"`
 	PriorityOrder int    `json:"priority_order"`
 	Done          bool   `json:"done"`
+	StartDate     string `json:"start_date,omitempty"`
+	EndDate       string `json:"end_date,omitempty"`
 }
 
 // Request represents a backlog request item.
 type Request struct {
 	ID                 string        `gorm:"primaryKey" json:"id"`
 	OrgID              string        `gorm:"index;not null" json:"org_id"`
+	OrgName            string        `gorm:"-" json:"org_name,omitempty"`
 	RequestNumber      int64         `gorm:"not null" json:"request_number"`
 	FormattedNumber    string        `gorm:"-" json:"formatted_number"`
 	Title              string        `gorm:"not null" json:"title"`
@@ -157,6 +161,11 @@ type Request struct {
 	ColorTheme         string        `gorm:"column:color_theme;not null;default:'obsidian'" json:"color_theme"`
 	EstimatedDuration  string        `gorm:"column:estimated_duration;not null;default:''" json:"estimated_duration"`
 	DeveloperNote      string        `gorm:"column:developer_note;not null;default:''" json:"developer_note"`
+	TargetStartTime    *time.Time    `gorm:"column:target_start_date;type:date" json:"-"`
+	TargetEndTime      *time.Time    `gorm:"column:target_end_date;type:date" json:"-"`
+	TargetStartDate    string        `gorm:"-" json:"target_start_date,omitempty"`
+	TargetEndDate      string        `gorm:"-" json:"target_end_date,omitempty"`
+	ClientReordered    bool          `gorm:"column:client_reordered;not null;default:false" json:"client_reordered"`
 	ConfirmedAt        *time.Time    `gorm:"column:confirmed_at" json:"confirmed_at"`
 	ConfirmedByName    string        `gorm:"column:confirmed_by_name;not null;default:''" json:"confirmed_by_name"`
 	RoadmapJSON        string        `gorm:"column:roadmap_items;type:jsonb;not null;default:'[]'" json:"-"`
@@ -173,6 +182,16 @@ type Request struct {
 
 // SyncRoadmapJSON serializes RoadmapItems into RoadmapJSON for persistence.
 func (r *Request) SyncRoadmapJSON() {
+	if r.TargetStartTime != nil {
+		r.TargetStartDate = r.TargetStartTime.UTC().Format("2006-01-02")
+	} else {
+		r.TargetStartDate = ""
+	}
+	if r.TargetEndTime != nil {
+		r.TargetEndDate = r.TargetEndTime.UTC().Format("2006-01-02")
+	} else {
+		r.TargetEndDate = ""
+	}
 	if r.RoadmapItems == nil {
 		r.RoadmapItems = []RoadmapItem{}
 	}
@@ -193,6 +212,16 @@ func (r *Request) AfterFind(tx *gorm.DB) error {
 	}
 	if r.ColorTheme == "" {
 		r.ColorTheme = ColorThemeObsidian
+	}
+	if r.TargetStartTime != nil {
+		r.TargetStartDate = r.TargetStartTime.UTC().Format("2006-01-02")
+	} else {
+		r.TargetStartDate = ""
+	}
+	if r.TargetEndTime != nil {
+		r.TargetEndDate = r.TargetEndTime.UTC().Format("2006-01-02")
+	} else {
+		r.TargetEndDate = ""
 	}
 	if r.RoadmapItems == nil {
 		if r.RoadmapJSON != "" {
@@ -267,20 +296,27 @@ type CreateRequestInput struct {
 
 // UpdateRequestInput defines payload for updating a request.
 type UpdateRequestInput struct {
-	Title              *string  `json:"title"`
-	Description        *string  `json:"description"`
-	AcceptanceCriteria *string  `json:"acceptance_criteria"`
-	Kind               *string  `json:"kind"`
-	Priority           *string  `json:"priority"`
-	UIStyle            *string  `json:"ui_style"`
-	ColorTheme         *string  `json:"color_theme"`
-	Position           *float64 `json:"position"`
+	Title                *string  `json:"title"`
+	Description          *string  `json:"description"`
+	AcceptanceCriteria   *string  `json:"acceptance_criteria"`
+	Kind                 *string  `json:"kind"`
+	Priority             *string  `json:"priority"`
+	UIStyle              *string  `json:"ui_style"`
+	ColorTheme           *string  `json:"color_theme"`
+	Position             *float64 `json:"position"`
+	TargetStartDate      *string  `json:"target_start_date"`
+	TargetEndDate        *string  `json:"target_end_date"`
+	EstimatedDuration    *string  `json:"estimated_duration"`
+	DeveloperNote        *string  `json:"developer_note"`
+	ClearClientReordered *bool    `json:"clear_client_reordered"`
 }
 
 // ConfirmEstimateInput defines staff payload for confirming timeline estimate and feature roadmap.
 type ConfirmEstimateInput struct {
-	EstimatedDuration string        `json:"estimated_duration" binding:"required,min=2,max=160"`
+	EstimatedDuration string        `json:"estimated_duration"`
 	DeveloperNote     string        `json:"developer_note"`
+	TargetStartDate   string        `json:"target_start_date"`
+	TargetEndDate     string        `json:"target_end_date"`
 	RoadmapItems      []RoadmapItem `json:"roadmap_items"`
 	AutoPlan          bool          `json:"auto_plan"`
 }
@@ -314,14 +350,18 @@ type CreateCommentInput struct {
 
 // ListRequestsFilter defines filtering, search, and pagination parameters.
 type ListRequestsFilter struct {
-	OrgID           string
-	Status          string
-	Kind            string
-	Priority        string
-	Query           string
-	Sort            string
-	RealOrgsOnly    bool
-	UnconfirmedOnly bool
-	Offset          int
-	Limit           int
+	OrgID            string
+	Status           string
+	Kind             string
+	Priority         string
+	Query            string
+	Sort             string
+	RealOrgsOnly     bool
+	UnconfirmedOnly  bool
+	ExcludeCancelled bool
+	ScheduledOnly    bool
+	FromDate         string
+	ToDate           string
+	Offset           int
+	Limit            int
 }

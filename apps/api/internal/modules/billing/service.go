@@ -1081,23 +1081,36 @@ func (s *Service) SyncPendingXenditInvoices(ctx context.Context, orgID string) {
 
 // StaffListClientOverviews lists client orgs with subscription progress for the staff dashboard.
 func (s *Service) StaffListClientOverviews(ctx context.Context) ([]StaffClientOverview, error) {
-	items, err := s.repo.ListStaffClientOverviews(ctx, time.Now().UTC())
-	if err != nil {
-		return nil, err
+	items, _, err := s.StaffListClientOverviewsPaginated(ctx, "", "", 1, 100)
+	return items, err
+}
+
+// StaffListClientOverviewsPaginated lists client orgs with server-side pagination and status/query filtering.
+func (s *Service) StaffListClientOverviewsPaginated(
+	ctx context.Context,
+	statusFilter, query string,
+	page, perPage int,
+) ([]StaffClientOverview, int64, error) {
+	if page <= 0 {
+		page = 1
 	}
+	if perPage <= 0 || perPage > 100 {
+		perPage = 20
+	}
+	offset := (page - 1) * perPage
+
 	if s.xendit != nil && s.xendit.IsConfigured() {
-		syncedAny := false
-		for _, item := range items {
-			if item.SubscriptionStatus == SubscriptionStatusPending {
-				s.SyncPendingXenditInvoices(ctx, item.OrgID)
-				syncedAny = true
+		pendingItems, _, err := s.repo.ListStaffClientOverviewsPaginated(ctx, time.Now().UTC(), "inactive", "", 0, 100)
+		if err == nil {
+			for _, item := range pendingItems {
+				if item.SubscriptionStatus == SubscriptionStatusPending {
+					s.SyncPendingXenditInvoices(ctx, item.OrgID)
+				}
 			}
 		}
-		if syncedAny {
-			return s.repo.ListStaffClientOverviews(ctx, time.Now().UTC())
-		}
 	}
-	return items, nil
+
+	return s.repo.ListStaffClientOverviewsPaginated(ctx, time.Now().UTC(), statusFilter, query, offset, perPage)
 }
 
 // ApproveOrgSubscription confirms a pending payment, or activates a pending subscription directly.

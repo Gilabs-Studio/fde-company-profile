@@ -48,7 +48,13 @@ export const createRequestSchema = z.object({
 
 export type CreateRequestFormValues = z.infer<typeof createRequestSchema>;
 
-export const updateRequestSchema = createRequestSchema.partial();
+export const updateRequestSchema = createRequestSchema.partial().extend({
+  target_start_date: z.string().optional(),
+  target_end_date: z.string().optional(),
+  estimated_duration: z.string().optional(),
+  developer_note: z.string().optional(),
+  clear_client_reordered: z.boolean().optional(),
+});
 export type UpdateRequestFormValues = z.infer<typeof updateRequestSchema>;
 
 export const roadmapItemSchema = z.object({
@@ -56,18 +62,30 @@ export const roadmapItemSchema = z.object({
   title: z.string().trim().min(2, 'Judul fitur minimal 2 karakter'),
   priority_order: z.number().int().min(1).default(1),
   done: z.boolean().default(false),
+  start_date: z.string().optional(),
+  end_date: z.string().optional(),
 });
 
-export const confirmEstimateSchema = z.object({
-  estimated_duration: z
-    .string({ required_error: 'Estimasi waktu wajib diisi' })
-    .trim()
-    .min(2, 'Estimasi waktu minimal 2 karakter')
-    .max(160, 'Estimasi waktu maksimal 160 karakter'),
-  developer_note: z.string().trim().optional().default(''),
-  roadmap_items: z.array(roadmapItemSchema).default([]),
-  auto_plan: z.boolean().default(true),
-});
+export const confirmEstimateSchema = z
+  .object({
+    estimated_duration: z.string().trim().max(160, 'Estimasi waktu maksimal 160 karakter').optional().default(''),
+    developer_note: z.string().trim().optional().default(''),
+    target_start_date: z.string().trim().optional().default(''),
+    target_end_date: z.string().trim().optional().default(''),
+    roadmap_items: z.array(roadmapItemSchema).default([]),
+    auto_plan: z.boolean().default(true),
+  })
+  .refine(
+    (data) =>
+      data.estimated_duration.trim().length >= 2 ||
+      (data.target_start_date.trim().length > 0 &&
+        data.target_end_date.trim().length > 0 &&
+        data.target_end_date >= data.target_start_date),
+    {
+      message: 'Isi rentang tanggal mulai–selesai atau estimasi waktu',
+      path: ['estimated_duration'],
+    }
+  );
 
 export type ConfirmEstimateFormValues = z.infer<typeof confirmEstimateSchema>;
 

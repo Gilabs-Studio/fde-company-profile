@@ -7,6 +7,7 @@ import { Link, useRouter } from "@/i18n/routing";
 import { AppShell } from "@/components/layout/AppShell";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/badge";
+import { PaginationBar } from "@/components/ui/pagination";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/shared/lib/cn";
 import { useSession } from "@/app/session";
@@ -44,14 +45,38 @@ function HomePageContent() {
   const { selectedStaffOrgId, setSelectedStaffOrgId, setActiveChannel } = useWorkspaceUIStore();
   const effectiveOrgId = isStaff ? orgParam : organization?.id || "";
 
-  const overview = useStaffClientOverviews({ enabled: isStaff });
-  const selectedClient = overview.clients.find((c) => c.org_id === orgParam);
+  const [pendingPage, setPendingPage] = React.useState(1);
+  const [activeClientPage, setActiveClientPage] = React.useState(1);
+  const [inactiveClientPage, setInactiveClientPage] = React.useState(1);
+  const [projectPage, setProjectPage] = React.useState(1);
+
+  const activeOverview = useStaffClientOverviews(
+    { status: "active", page: activeClientPage, per_page: 5 },
+    { enabled: isStaff }
+  );
+  const inactiveOverview = useStaffClientOverviews(
+    { status: "inactive", page: inactiveClientPage, per_page: 5 },
+    { enabled: isStaff }
+  );
+  const selectedClient = React.useMemo(
+    () =>
+      activeOverview.clients.find((c) => c.org_id === orgParam) ||
+      inactiveOverview.clients.find((c) => c.org_id === orgParam),
+    [activeOverview.clients, inactiveOverview.clients, orgParam]
+  );
 
   const {
     requests: pendingRequestsRaw,
+    meta: pendingMeta,
     isLoading: isPendingRequestsLoading,
   } = useRequests(
-    { unconfirmed: true, real_orgs: true, per_page: 100 },
+    {
+      unconfirmed: true,
+      real_orgs: true,
+      sort: "schedule_asc",
+      page: pendingPage,
+      per_page: 5,
+    },
     { staff: true, orgId: "" },
     { enabled: isStaff }
   );
@@ -64,11 +89,13 @@ function HomePageContent() {
   const pendingRequestEntries: StaffPendingRequestEntry[] = React.useMemo(() => {
     if (!isStaff || pendingRequestsRaw.length === 0) return [];
     const clientRank = new Map<string, number>();
-    const clientById = new Map(overview.clients.map((c, i) => {
-      clientRank.set(c.org_id, i);
-      return [c.org_id, c] as const;
-    }));
-    const orgNameFallback = new Map<string, string>();
+    const combinedClients = [...activeOverview.clients, ...inactiveOverview.clients];
+    const clientById = new Map(
+      combinedClients.map((c, i) => {
+        clientRank.set(c.org_id, i);
+        return [c.org_id, c] as const;
+      })
+    );
     return pendingRequestsRaw
       .filter((r) => !r.confirmed_at && r.status !== "cancelled" && r.status !== "done")
       .sort((a, b) => {
@@ -81,12 +108,12 @@ function HomePageContent() {
         const client = clientById.get(req.org_id);
         return {
           request: req,
-          clientName: client?.org_name || orgNameFallback.get(req.org_id) || "Klien",
+          clientName: req.org_name || client?.org_name || "Klien",
           planName: client?.plan_name,
           daysRemaining: client?.days_remaining,
         };
       });
-  }, [isStaff, overview.clients, pendingRequestsRaw]);
+  }, [activeOverview.clients, inactiveOverview.clients, isStaff, pendingRequestsRaw]);
 
   const handleConfirmPendingEstimate = async (
     requestId: string,
@@ -120,11 +147,17 @@ function HomePageContent() {
 
   const {
     requests,
+    meta: requestsMeta,
     isLoading,
     isError,
     refetch,
   } = useRequests(
-    { sort: "position_asc", per_page: 100 },
+    {
+      sort: "position_asc",
+      exclude_cancelled: true,
+      page: projectPage,
+      per_page: 10,
+    },
     requestScope,
     { enabled: Boolean(requestScope) }
   );
@@ -167,6 +200,11 @@ function HomePageContent() {
 
   const handleReorderIds = async (fromId: string, toId: string) => {
     if (fromId === toId) return;
+    const fromItem = projects.find((p) => p.id === fromId);
+    const toItem = projects.find((p) => p.id === toId);
+    if (!isStaff && (fromItem?.status === "active" || toItem?.status === "active")) {
+      return;
+    }
     const ids = projects.map((p: RequestItem) => p.id);
     const fromIdx = ids.indexOf(fromId);
     const toIdx = ids.indexOf(toId);
@@ -180,6 +218,9 @@ function HomePageContent() {
   const handleMoveDelta = async (index: number, delta: -1 | 1) => {
     const target = index + delta;
     if (target < 0 || target >= projects.length) return;
+    if (!isStaff && (projects[index]?.status === "active" || projects[target]?.status === "active")) {
+      return;
+    }
     const ids = projects.map((p: RequestItem) => p.id);
     const [moved] = ids.splice(index, 1);
     ids.splice(target, 0, moved);
@@ -192,12 +233,16 @@ function HomePageContent() {
         isStaff
         staffOverviewMode
         projects={[]}
-        pendingApprovalsCount={pendingRequestEntries.length}
+        pendingApprovalsCount={pendingMeta?.total ?? pendingRequestEntries.length}
       >
         <StaffClientOverviewList
           topSlot={
             <StaffPendingRequestsList
               items={pendingRequestEntries}
+              totalCount={pendingMeta?.total ?? pendingRequestEntries.length}
+              page={pendingPage}
+              perPage={5}
+              onPageChange={setPendingPage}
               isLoading={isPendingRequestsLoading}
               confirmingRequestId={confirmingRequestId}
               errorMessage={confirmEstimateError}
@@ -208,11 +253,22 @@ function HomePageContent() {
               }}
             />
           }
-          activeClients={overview.activeClients}
-          inactiveClients={overview.inactiveClients}
-          isLoading={overview.isLoading}
-          isError={overview.isError}
-          onRetry={() => void overview.refetch()}
+          activeClients={activeOverview.clients}
+          inactiveClients={inactiveOverview.clients}
+          activeTotal={activeOverview.meta?.total ?? activeOverview.clients.length}
+          activePage={activeClientPage}
+          activePerPage={5}
+          onActivePageChange={setActiveClientPage}
+          inactiveTotal={inactiveOverview.meta?.total ?? inactiveOverview.clients.length}
+          inactivePage={inactiveClientPage}
+          inactivePerPage={5}
+          onInactivePageChange={setInactiveClientPage}
+          isLoading={activeOverview.isLoading && inactiveOverview.isLoading}
+          isError={activeOverview.isError || inactiveOverview.isError}
+          onRetry={() => {
+            void activeOverview.refetch();
+            void inactiveOverview.refetch();
+          }}
           onSelectClient={(id) => {
             setSelectedStaffOrgId(id);
             setActiveChannel("general");
@@ -239,7 +295,7 @@ function HomePageContent() {
       isStaff={isStaff}
       selectedOrgId={effectiveOrgId}
       activeClientName={selectedClient?.org_name}
-      pendingApprovalsCount={isStaff ? pendingRequestEntries.length : 0}
+      pendingApprovalsCount={isStaff ? pendingMeta?.total ?? pendingRequestEntries.length : 0}
       projects={projects}
       selectedProjectId={null}
       onSelectProject={(id) => {
@@ -347,19 +403,25 @@ function HomePageContent() {
             </Button>
           </div>
         ) : (
+        <>
           <ol className="space-y-2.5" aria-label="Urutan Prioritas Project">
             {projects.map((proj: RequestItem, idx: number) => {
               const roadmapTotal = proj.roadmap_items?.length || 0;
               const roadmapDone =
                 proj.roadmap_items?.filter((item) => item.done).length || 0;
               const isDragTarget = dragOverId === proj.id && draggingId !== proj.id;
+              const isActiveLocked = !isStaff && proj.status === "active";
+              const displayIdx = (projectPage - 1) * 10 + idx + 1;
 
               return (
                 <li
                   key={proj.id}
-                  draggable
-                  onDragStart={() => setDraggingId(proj.id)}
+                  draggable={!isActiveLocked}
+                  onDragStart={() => {
+                    if (!isActiveLocked) setDraggingId(proj.id);
+                  }}
                   onDragOver={(e) => {
+                    if (isActiveLocked) return;
                     e.preventDefault();
                     if (dragOverId !== proj.id) setDragOverId(proj.id);
                   }}
@@ -368,7 +430,7 @@ function HomePageContent() {
                   }}
                   onDrop={(e) => {
                     e.preventDefault();
-                    if (draggingId) {
+                    if (!isActiveLocked && draggingId) {
                       void handleReorderIds(draggingId, proj.id);
                     }
                     setDraggingId(null);
@@ -384,15 +446,17 @@ function HomePageContent() {
                   )}
                 >
                   <div className="flex items-start gap-3 min-w-0">
-                    <span
-                      title="Geser urutan prioritas"
-                      className="text-muted-foreground/50 hover:text-foreground cursor-grab active:cursor-grabbing pt-1 shrink-0"
-                    >
-                      <GripVertical className="h-4 w-4" aria-hidden="true" />
-                    </span>
+                    {!isActiveLocked && (
+                      <span
+                        title="Geser urutan prioritas"
+                        className="text-muted-foreground/50 hover:text-foreground cursor-grab active:cursor-grabbing pt-1 shrink-0"
+                      >
+                        <GripVertical className="h-4 w-4" aria-hidden="true" />
+                      </span>
+                    )}
 
                     <span className="h-6 w-6 rounded-full bg-secondary text-foreground text-xs font-semibold flex items-center justify-center shrink-0 tabular-nums mt-0.5">
-                      {idx + 1}
+                      {displayIdx}
                     </span>
 
                     <div className="min-w-0 space-y-1">
@@ -405,6 +469,11 @@ function HomePageContent() {
                           {proj.title}
                         </Link>
                         <StatusBadge status={proj.status} />
+                        {isStaff && proj.client_reordered && (
+                          <span className="px-2 py-0.5 rounded-full bg-warning-subtle text-warning text-xs font-medium">
+                            Urutan diubah klien
+                          </span>
+                        )}
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
@@ -435,24 +504,32 @@ function HomePageContent() {
                   </div>
 
                   <div className="flex items-center justify-end gap-1.5 shrink-0 pl-9 sm:pl-0">
-                    <button
-                      type="button"
-                      aria-label={`Naikkan prioritas ${proj.title}`}
-                      disabled={idx === 0 || isReorderingRequests}
-                      onClick={() => void handleMoveDelta(idx, -1)}
-                      className="px-2 py-1 rounded-lg border border-border text-xs text-muted-foreground hover:text-foreground disabled:opacity-35 cursor-pointer min-h-[44px] sm:min-h-8"
-                    >
-                      Naik
-                    </button>
-                    <button
-                      type="button"
-                      aria-label={`Turunkan prioritas ${proj.title}`}
-                      disabled={idx === projects.length - 1 || isReorderingRequests}
-                      onClick={() => void handleMoveDelta(idx, 1)}
-                      className="px-2 py-1 rounded-lg border border-border text-xs text-muted-foreground hover:text-foreground disabled:opacity-35 cursor-pointer min-h-[44px] sm:min-h-8"
-                    >
-                      Turun
-                    </button>
+                    {!isActiveLocked && (
+                      <>
+                        <button
+                          type="button"
+                          aria-label={`Naikkan prioritas ${proj.title}`}
+                          disabled={
+                            idx === 0 ||
+                            (!isStaff && projects[idx - 1]?.status === "active") ||
+                            isReorderingRequests
+                          }
+                          onClick={() => void handleMoveDelta(idx, -1)}
+                          className="px-2 py-1 rounded-lg border border-border text-xs text-muted-foreground hover:text-foreground disabled:opacity-35 cursor-pointer min-h-[44px] sm:min-h-8"
+                        >
+                          Naik
+                        </button>
+                        <button
+                          type="button"
+                          aria-label={`Turunkan prioritas ${proj.title}`}
+                          disabled={idx === projects.length - 1 || isReorderingRequests}
+                          onClick={() => void handleMoveDelta(idx, 1)}
+                          className="px-2 py-1 rounded-lg border border-border text-xs text-muted-foreground hover:text-foreground disabled:opacity-35 cursor-pointer min-h-[44px] sm:min-h-8"
+                        >
+                          Turun
+                        </button>
+                      </>
+                    )}
                     <Link
                       href={`/workspace?request=${proj.id}`}
                       onClick={() => setActiveChannel(`req:${proj.id}`)}
@@ -466,6 +543,15 @@ function HomePageContent() {
               );
             })}
           </ol>
+          <PaginationBar
+            page={projectPage}
+            perPage={10}
+            total={requestsMeta?.total ?? projects.length}
+            onPageChange={setProjectPage}
+            ariaLabel="Halaman Prioritas Project"
+            itemLabel="project"
+          />
+        </>
         )}
       </div>
 

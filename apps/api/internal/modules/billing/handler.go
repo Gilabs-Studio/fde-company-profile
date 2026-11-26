@@ -636,15 +636,20 @@ func reviewerSnapshotFromContext(c *gin.Context) string {
 	return snapshot
 }
 
-// StaffListClientOverviews returns clients sorted by paid status and remaining subscription time.
+// StaffListClientOverviews returns clients sorted by paid status and remaining subscription time with pagination.
 func (h *Handler) StaffListClientOverviews(c *gin.Context) {
-	items, err := h.service.StaffListClientOverviews(c.Request.Context())
+	p := httpx.ParsePagination(c)
+	statusFilter := c.Query("status")
+	items, total, err := h.service.StaffListClientOverviewsPaginated(
+		c.Request.Context(), statusFilter, p.Query, p.Page, p.PerPage,
+	)
 	if err != nil {
 		httpx.Error(c, http.StatusInternalServerError, httpx.ErrCodeInternal,
 			"Gagal memuat daftar klien.", "Failed to load client overview.", nil)
 		return
 	}
-	httpx.Ok(c, items, nil)
+	meta := httpx.Meta{Page: p.Page, PerPage: p.PerPage, Total: total}
+	httpx.Ok(c, items, &meta)
 }
 
 // StaffApproveSubscription approves the pending payment or subscription of an org.

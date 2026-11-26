@@ -7,3 +7,4 @@ export * from "@/components/ui/avatar";
 export * from "@/components/ui/skeleton";
 export * from "@/components/ui/card";
 export * from "@/components/ui/modal";
+export * from "@/components/ui/pagination";

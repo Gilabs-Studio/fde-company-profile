@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"testing"
@@ -560,5 +561,60 @@ func TestApproveOrgSubscription_ActivatesPending(t *testing.T) {
 
 	if err := svc.RejectOrgSubscription(ctx, orgID, "  ", "Staff", "staff_admin", "127.0.0.1", "test"); !errors.Is(err, billing.ErrNoteRequired) {
 		t.Errorf("expected ErrNoteRequired, got %v", err)
+	}
+}
+
+func TestStaffListClientOverviewsPaginated(t *testing.T) {
+	gormDB, sqlDB := setupTestDB(t)
+	defer sqlDB.Close()
+	svc, _, _, _, _ := setupTestServices(t, gormDB)
+	ctx := context.Background()
+
+	runPrefix := "PagOrg-" + uuid.NewString()[:8]
+
+	// Create 3 orgs with membership so they appear as real client orgs, 2 active + 1 unsubscribed
+	for i := 0; i < 3; i++ {
+		orgID := "org_pag_" + uuid.NewString()[:8]
+		userID := "usr_pag_" + uuid.NewString()[:8]
+		if err := gormDB.Exec(`
+			INSERT INTO core_orgs (id, name, slug, status, active_slot_limit)
+			VALUES (?, ?, ?, 'active', 1)
+		`, orgID, fmt.Sprintf("%s %d", runPrefix, i+1), orgID).Error; err != nil {
+			t.Fatalf("insert org: %v", err)
+		}
+		if err := gormDB.Exec(`
+			INSERT INTO core_users (id, email, name, password_hash)
+			VALUES (?, ?, 'Owner', 'hash')
+		`, userID, userID+"@example.com").Error; err != nil {
+			t.Fatalf("insert user: %v", err)
+		}
+		if err := gormDB.Exec(`
+			INSERT INTO core_memberships (id, user_id, org_id, role)
+			VALUES (?, ?, ?, 'client_owner')
+		`, "mem_"+uuid.NewString()[:8], userID, orgID).Error; err != nil {
+			t.Fatalf("insert membership: %v", err)
+		}
+		if i < 2 {
+			_, err := svc.SubscribeAndCheckout(ctx, orgID, billing.PlanCodeStarter, "a@example.com", userID, "127.0.0.1", "test")
+			if err != nil {
+				t.Fatalf("subscribe: %v", err)
+			}
+			_, err = svc.ApproveOrgSubscription(ctx, orgID, "Staff", "staff_admin", "127.0.0.1", "test")
+			if err != nil {
+				t.Fatalf("approve: %v", err)
+			}
+		}
+	}
+
+	page1, totalActive, err := svc.StaffListClientOverviewsPaginated(ctx, "active", runPrefix, 1, 1)
+	if err != nil {
+		t.Fatalf("paginated active page 1: %v", err)
+	}
+	if totalActive != 2 || len(page1) != 1 {
+		t.Fatalf("expected totalActive=2 len=1, got total=%d len=%d", totalActive, len(page1))
+	}
+	page2, _, err := svc.StaffListClientOverviewsPaginated(ctx, "active", runPrefix, 2, 1)
+	if err != nil || len(page2) != 1 || page2[0].OrgID == page1[0].OrgID {
+		t.Fatalf("expected distinct page 2 client, got err=%v page2=%+v", err, page2)
 	}
 }

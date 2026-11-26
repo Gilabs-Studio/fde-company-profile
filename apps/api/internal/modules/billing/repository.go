@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"sort"
+	"strings"
 	"time"
 
 	"gilabs.id/portal/api/internal/platform/db"
@@ -500,6 +501,179 @@ func (r *Repository) ListStaffClientOverviews(ctx context.Context, now time.Time
 		out = out[:100]
 	}
 	return out, nil
+}
+
+// ListStaffClientOverviewsPaginated filters and slices client overviews using server-side pagination parameters.
+func (r *Repository) ListStaffClientOverviewsPaginated(
+	ctx context.Context,
+	now time.Time,
+	statusFilter, query string,
+	offset, limit int,
+) ([]StaffClientOverview, int64, error) {
+	var rows []orgOverviewRow
+	err := r.db.WithContext(ctx).
+		Table("core_orgs o").
+		Select("o.id AS id, o.name AS name, o.slug AS slug, o.created_at AS created_at, "+
+			"s.status AS sub_status, p.code AS plan_code, p.name AS plan_name, p.price_idr AS price_idr, "+
+			"s.current_period_start AS period_start, s.current_period_end AS period_end").
+		Joins("LEFT JOIN bill_subscriptions s ON s.org_id = o.id").
+		Joins("LEFT JOIN bill_plans p ON p.id = s.plan_id").
+		Where("o.deleted_at IS NULL AND o.status = ?", "active").
+		Where("EXISTS (SELECT 1 FROM core_memberships m WHERE m.org_id = o.id) OR EXISTS (SELECT 1 FROM core_invites inv WHERE inv.org_id = o.id)").
+		Scan(&rows).Error
+	if err != nil {
+		return nil, 0, err
+	}
+	if len(rows) == 0 {
+		return []StaffClientOverview{}, 0, nil
+	}
+
+	orgIDs := make([]string, len(rows))
+	for i, row := range rows {
+		orgIDs[i] = row.ID
+	}
+
+	var pendingPays []Payment
+	if err := r.db.WithContext(ctx).
+		Preload("Invoice").
+		Where("org_id IN ? AND status = ?", orgIDs, PaymentStatusPending).
+		Order("created_at DESC").
+		Find(&pendingPays).Error; err != nil {
+		return nil, 0, err
+	}
+	payByOrg := make(map[string]Payment, len(pendingPays))
+	for _, pay := range pendingPays {
+		if _, ok := payByOrg[pay.OrgID]; !ok {
+			payByOrg[pay.OrgID] = pay
+		}
+	}
+
+	var sentInvs []Invoice
+	if err := r.db.WithContext(ctx).
+		Where("org_id IN ? AND status = ?", orgIDs, InvoiceStatusSent).
+		Order("created_at DESC").
+		Find(&sentInvs).Error; err != nil {
+		return nil, 0, err
+	}
+	invByOrg := make(map[string]Invoice, len(sentInvs))
+	for _, inv := range sentInvs {
+		if _, ok := invByOrg[inv.OrgID]; !ok {
+			invByOrg[inv.OrgID] = inv
+		}
+	}
+
+	term := strings.ToLower(strings.TrimSpace(query))
+	all := make([]StaffClientOverview, 0, len(rows))
+	for _, row := range rows {
+		rawStatus := ""
+		if row.SubStatus != nil {
+			rawStatus = *row.SubStatus
+		}
+		var start, end time.Time
+		if row.PeriodStart != nil {
+			start = *row.PeriodStart
+		}
+		if row.PeriodEnd != nil {
+			end = *row.PeriodEnd
+		}
+		days, totalDays, segs, effective := ComputeSubscriptionProgress(start, end, now, rawStatus)
+
+		if statusFilter == "active" && effective != SubscriptionStatusActive {
+			continue
+		}
+		if statusFilter == "inactive" && effective == SubscriptionStatusActive {
+			continue
+		}
+		if term != "" && !strings.Contains(strings.ToLower(row.Name), term) && !strings.Contains(strings.ToLower(row.Slug), term) {
+			continue
+		}
+
+		item := StaffClientOverview{
+			OrgID:              row.ID,
+			OrgName:            row.Name,
+			OrgSlug:            row.Slug,
+			SubscriptionStatus: effective,
+			CurrentPeriodStart: row.PeriodStart,
+			CurrentPeriodEnd:   row.PeriodEnd,
+			DaysRemaining:      days,
+			TotalDays:          totalDays,
+			ProgressSegments:   segs,
+			CreatedAt:          row.CreatedAt,
+		}
+		if row.PlanCode != nil {
+			item.PlanCode = *row.PlanCode
+		}
+		if row.PlanName != nil {
+			item.PlanName = *row.PlanName
+		}
+		if row.PriceIDR != nil {
+			item.PriceIDR = *row.PriceIDR
+		}
+		if pay, ok := payByOrg[row.ID]; ok {
+			item.PendingPaymentID = pay.ID
+			item.HasPaymentProof = true
+			item.PendingAmountIDR = pay.Amount
+			if pay.Invoice != nil {
+				item.PendingInvoiceNum = pay.Invoice.Number
+			}
+		} else if effective == SubscriptionStatusPending {
+			item.PendingAmountIDR = item.PriceIDR
+			if inv, ok := invByOrg[row.ID]; ok {
+				item.PendingInvoiceNum = inv.Number
+				item.PendingAmountIDR = inv.Total
+			}
+		}
+		all = append(all, item)
+	}
+
+	sort.SliceStable(all, func(i, j int) bool {
+		a, b := all[i], all[j]
+		ba, bb := overviewBucket(a), overviewBucket(b)
+		if ba != bb {
+			return ba < bb
+		}
+		switch ba {
+		case 1:
+			if a.CurrentPeriodEnd != nil && b.CurrentPeriodEnd != nil && !a.CurrentPeriodEnd.Equal(*b.CurrentPeriodEnd) {
+				return a.CurrentPeriodEnd.Before(*b.CurrentPeriodEnd)
+			}
+			if a.PriceIDR != b.PriceIDR {
+				return a.PriceIDR > b.PriceIDR
+			}
+			return a.OrgName < b.OrgName
+		case 2:
+			if a.HasPaymentProof != b.HasPaymentProof {
+				return a.HasPaymentProof
+			}
+			if a.PendingAmountIDR != b.PendingAmountIDR {
+				return a.PendingAmountIDR > b.PendingAmountIDR
+			}
+			return a.CreatedAt.Before(b.CreatedAt)
+		case 3:
+			if a.CurrentPeriodEnd != nil && b.CurrentPeriodEnd != nil && !a.CurrentPeriodEnd.Equal(*b.CurrentPeriodEnd) {
+				return a.CurrentPeriodEnd.After(*b.CurrentPeriodEnd)
+			}
+			return a.OrgName < b.OrgName
+		default:
+			return a.CreatedAt.After(b.CreatedAt)
+		}
+	})
+
+	total := int64(len(all))
+	if offset < 0 {
+		offset = 0
+	}
+	if offset >= len(all) {
+		return []StaffClientOverview{}, total, nil
+	}
+	if limit <= 0 || limit > 100 {
+		limit = 20
+	}
+	endIdx := offset + limit
+	if endIdx > len(all) {
+		endIdx = len(all)
+	}
+	return all[offset:endIdx], total, nil
 }
 
 func (r *Repository) GetPaymentByID(ctx context.Context, paymentID string) (*Payment, error) {

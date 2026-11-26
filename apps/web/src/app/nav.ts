@@ -1,5 +1,6 @@
 import * as React from "react";
 import {
+  CalendarRange,
   LayoutDashboard,
   CreditCard,
   Users,
@@ -21,6 +22,13 @@ export const clientNavigationConfig: NavItem[] = [
     title: "Project",
     href: "/dashboard",
     icon: LayoutDashboard,
+    section: "main",
+  },
+  {
+    id: "schedule",
+    title: "Timeline",
+    href: "/schedule",
+    icon: CalendarRange,
     section: "main",
   },
   {

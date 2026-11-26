@@ -101,6 +101,15 @@ func (h *Handler) handleError(c *gin.Context, err error) {
 		return
 	}
 
+	if errors.Is(err, ErrInvalidScheduleDates) {
+		httpx.BadRequest(c, httpx.ErrCodeValidationFailed,
+			"Rentang tanggal jadwal tidak valid. Tanggal selesai tidak boleh sebelum tanggal mulai.",
+			"Invalid schedule date range.",
+			map[string]string{"target_end_date": "Rentang tanggal tidak valid"},
+		)
+		return
+	}
+
 	httpx.InternalServerError(c, "Terjadi kesalahan internal pada layanan backlog.", "Internal backlog service error.")
 }
 
@@ -147,16 +156,20 @@ func (h *Handler) ListRequests(c *gin.Context) {
 	p := httpx.ParsePagination(c)
 
 	filter := ListRequestsFilter{
-		OrgID:           orgID,
-		Status:          c.Query("status"),
-		Kind:            c.Query("kind"),
-		Priority:        c.Query("priority"),
-		Query:           c.Query("q"),
-		Sort:            c.Query("sort"),
-		RealOrgsOnly:    c.Query("real_orgs") == "true",
-		UnconfirmedOnly: c.Query("unconfirmed") == "true",
-		Offset:          p.Offset(),
-		Limit:           p.PerPage,
+		OrgID:            orgID,
+		Status:           c.Query("status"),
+		Kind:             c.Query("kind"),
+		Priority:         c.Query("priority"),
+		Query:            c.Query("q"),
+		Sort:             c.Query("sort"),
+		RealOrgsOnly:     c.Query("real_orgs") == "true",
+		UnconfirmedOnly:  c.Query("unconfirmed") == "true",
+		ExcludeCancelled: c.Query("exclude_cancelled") == "true",
+		ScheduledOnly:    c.Query("scheduled") == "true",
+		FromDate:         c.Query("from"),
+		ToDate:           c.Query("to"),
+		Offset:           p.Offset(),
+		Limit:            p.PerPage,
 	}
 
 	items, total, err := h.svc.ListRequests(c.Request.Context(), filter)
@@ -287,16 +300,20 @@ func (h *Handler) StaffListRequests(c *gin.Context) {
 	orgID := c.Query("org_id")
 
 	filter := ListRequestsFilter{
-		OrgID:           orgID,
-		Status:          c.Query("status"),
-		Kind:            c.Query("kind"),
-		Priority:        c.Query("priority"),
-		Query:           c.Query("q"),
-		Sort:            c.Query("sort"),
-		RealOrgsOnly:    c.Query("real_orgs") == "true",
-		UnconfirmedOnly: c.Query("unconfirmed") == "true",
-		Offset:          p.Offset(),
-		Limit:           p.PerPage,
+		OrgID:            orgID,
+		Status:           c.Query("status"),
+		Kind:             c.Query("kind"),
+		Priority:         c.Query("priority"),
+		Query:            c.Query("q"),
+		Sort:             c.Query("sort"),
+		RealOrgsOnly:     c.Query("real_orgs") == "true",
+		UnconfirmedOnly:  c.Query("unconfirmed") == "true",
+		ExcludeCancelled: c.Query("exclude_cancelled") == "true",
+		ScheduledOnly:    c.Query("scheduled") == "true",
+		FromDate:         c.Query("from"),
+		ToDate:           c.Query("to"),
+		Offset:           p.Offset(),
+		Limit:            p.PerPage,
 	}
 
 	items, total, err := h.svc.ListRequests(c.Request.Context(), filter)
@@ -324,16 +341,20 @@ func (h *Handler) StaffListOrgRequests(c *gin.Context) {
 	p := httpx.ParsePagination(c)
 
 	filter := ListRequestsFilter{
-		OrgID:           orgID,
-		Status:          c.Query("status"),
-		Kind:            c.Query("kind"),
-		Priority:        c.Query("priority"),
-		Query:           c.Query("q"),
-		Sort:            c.Query("sort"),
-		RealOrgsOnly:    c.Query("real_orgs") == "true",
-		UnconfirmedOnly: c.Query("unconfirmed") == "true",
-		Offset:          p.Offset(),
-		Limit:           p.PerPage,
+		OrgID:            orgID,
+		Status:           c.Query("status"),
+		Kind:             c.Query("kind"),
+		Priority:         c.Query("priority"),
+		Query:            c.Query("q"),
+		Sort:             c.Query("sort"),
+		RealOrgsOnly:     c.Query("real_orgs") == "true",
+		UnconfirmedOnly:  c.Query("unconfirmed") == "true",
+		ExcludeCancelled: c.Query("exclude_cancelled") == "true",
+		ScheduledOnly:    c.Query("scheduled") == "true",
+		FromDate:         c.Query("from"),
+		ToDate:           c.Query("to"),
+		Offset:           p.Offset(),
+		Limit:            p.PerPage,
 	}
 
 	items, total, err := h.svc.ListRequests(c.Request.Context(), filter)
@@ -531,7 +552,7 @@ func (h *Handler) ReorderRequests(c *gin.Context) {
 		return
 	}
 
-	items, err := h.svc.ReorderRequests(c.Request.Context(), orgID, input.OrderedIDs)
+	items, err := h.svc.ReorderRequests(c.Request.Context(), orgID, input.OrderedIDs, false)
 	if err != nil {
 		h.handleError(c, err)
 		return
@@ -555,7 +576,7 @@ func (h *Handler) StaffReorderRequests(c *gin.Context) {
 		return
 	}
 
-	items, err := h.svc.ReorderRequests(c.Request.Context(), orgID, input.OrderedIDs)
+	items, err := h.svc.ReorderRequests(c.Request.Context(), orgID, input.OrderedIDs, true)
 	if err != nil {
 		h.handleError(c, err)
 		return

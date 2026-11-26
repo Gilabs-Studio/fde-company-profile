@@ -127,6 +127,13 @@ export interface PaymentFilterParams {
   per_page?: number;
 }
 
+export interface StaffClientOverviewParams {
+  status?: 'all' | 'active' | 'inactive';
+  q?: string;
+  page?: number;
+  per_page?: number;
+}
+
 export interface StaffClientOverview {
   org_id: string;
   org_name: string;
