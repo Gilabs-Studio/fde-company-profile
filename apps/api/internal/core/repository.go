@@ -113,7 +113,7 @@ func (r *Repository) UpdateOrg(ctx context.Context, org *Organization) error {
 	return r.db.WithContext(ctx).Save(org).Error
 }
 
-func (r *Repository) ListOrgs(ctx context.Context, page, perPage int, q, status string) ([]Organization, int64, error) {
+func (r *Repository) ListOrgs(ctx context.Context, page, perPage int, q, status string, realOrgsOnly bool) ([]Organization, int64, error) {
 	var orgs []Organization
 	var total int64
 
@@ -124,6 +124,9 @@ func (r *Repository) ListOrgs(ctx context.Context, page, perPage int, q, status 
 	}
 	if status != "" && status != "all" {
 		query = query.Where("status = ?", status)
+	}
+	if realOrgsOnly {
+		query = query.Where("EXISTS (SELECT 1 FROM core_memberships m WHERE m.org_id = core_orgs.id) OR EXISTS (SELECT 1 FROM core_invites inv WHERE inv.org_id = core_orgs.id)")
 	}
 
 	if err := query.Count(&total).Error; err != nil {

@@ -10,11 +10,14 @@ import {
   RequestDetailModal,
   useRequests,
   useCreateRequest,
+  useUpdateRequest,
   useComments,
   type BillingRequirementReason,
   type CreateRequestPageSubmitValues,
+  type ReferenceMediaItem,
   type RequestItem,
 } from "@/features/requests";
+import { assetsService } from "@/features/assets";
 import { useSession } from "@/app/session";
 import { AppShell } from "@/components/layout/AppShell";
 import {
@@ -141,7 +144,9 @@ export function CreateRequestPage() {
   );
 
   const { createRequest, isCreating, errorMessage: createError } = useCreateRequest(requestScope);
+  const { updateRequest } = useUpdateRequest(requestScope);
   const [isBillingModalOpen, setIsBillingModalOpen] = React.useState(false);
+  const [isUploadingRefs, setIsUploadingRefs] = React.useState(false);
 
   const hasActiveBilling = isStaff || subscription?.status === "active";
   const billingReason: BillingRequirementReason = !subscription
@@ -204,7 +209,46 @@ export function CreateRequestPage() {
         start_date: item.start_date,
         end_date: item.end_date,
       })),
+      reference_media: [],
     });
+
+    if (values.reference_files && values.reference_files.length > 0) {
+      setIsUploadingRefs(true);
+      try {
+        const uploadedItems: ReferenceMediaItem[] = [];
+        for (const file of values.reference_files) {
+          const asset = await assetsService.uploadAsset(
+            {
+              file,
+              category: "client_reference",
+              request_ref: created.id,
+              request_title_snapshot: created.title,
+              note: "Referensi awal project",
+            },
+            false
+          );
+          uploadedItems.push({
+            asset_id: asset.id,
+            original_name: asset.original_name,
+            mime_type: asset.mime_type,
+            size_bytes: asset.size_bytes,
+            expires_at: asset.expires_at,
+            db_purge_at: asset.db_purge_at,
+            created_at: asset.created_at,
+          });
+        }
+        if (uploadedItems.length > 0) {
+          await updateRequest({
+            id: created.id,
+            data: { reference_media: uploadedItems },
+          });
+        }
+      } catch {
+        // Project already created; best-effort reference attachment
+      } finally {
+        setIsUploadingRefs(false);
+      }
+    }
 
     setActiveChannel(`req:${created.id}`);
     router.push(`/workspace?request=${created.id}`);
@@ -215,7 +259,7 @@ export function CreateRequestPage() {
       <CreateRequestPageView
         onSubmit={handleCreate}
         onCancel={() => router.push("/dashboard")}
-        isLoading={isCreating}
+        isLoading={isCreating || isUploadingRefs}
         errorMessage={createError}
       />
 

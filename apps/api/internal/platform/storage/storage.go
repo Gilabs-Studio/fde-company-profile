@@ -10,21 +10,31 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"gilabs.id/portal/api/internal/platform/config"
 )
 
 const (
-	// MaxFileSize is 5 MB in bytes.
+	// MaxFileSize is 5 MB in bytes (used for payment proofs).
 	MaxFileSize int64 = 5 * 1024 * 1024
+
+	// MaxMediaUploadSize is 10 MB raw upload cap for images before HD compression.
+	MaxMediaUploadSize int64 = 10 * 1024 * 1024
+
+	// MaxArchiveUploadSize is 50 MB cap for source code deliverable archives.
+	MaxArchiveUploadSize int64 = 50 * 1024 * 1024
 
 	// SniffBufferSize is the buffer size for magic bytes detection.
 	SniffBufferSize = 512
 )
 
 var (
-	ErrFileTooLarge    = errors.New("FILE_TOO_LARGE")
-	ErrInvalidFileType = errors.New("INVALID_FILE_TYPE")
-	ErrFileNotFound    = errors.New("FILE_NOT_FOUND")
-	ErrInvalidKey      = errors.New("INVALID_STORAGE_KEY")
+	ErrFileTooLarge        = errors.New("FILE_TOO_LARGE")
+	ErrInvalidFileType     = errors.New("INVALID_FILE_TYPE")
+	ErrFileNotFound        = errors.New("FILE_NOT_FOUND")
+	ErrInvalidKey          = errors.New("INVALID_STORAGE_KEY")
+	ErrUnsafeArchive       = errors.New("UNSAFE_ARCHIVE")
+	ErrImageDimensionsHigh = errors.New("IMAGE_DIMENSIONS_TOO_LARGE")
 )
 
 // AllowedContentTypes defines supported MIME types for proof documents.
@@ -34,12 +44,43 @@ var AllowedContentTypes = map[string]string{
 	"application/pdf": ".pdf",
 }
 
-// Storage defines the contract for document and payment proof storage.
+// Storage defines the contract for document, media, and source code storage.
 type Storage interface {
 	Save(ctx context.Context, key string, r io.Reader) (string, error)
+	SaveRaw(ctx context.Context, key string, data []byte, contentType string) error
 	Open(ctx context.Context, key string) (io.ReadCloser, string, error)
 	Delete(ctx context.Context, key string) error
 	Exists(ctx context.Context, key string) (bool, error)
+}
+
+// BucketUsage reports live storage metrics fetched from cloud object storage (e.g. Cloudflare R2).
+type BucketUsage struct {
+	Provider    string `json:"provider"`
+	ObjectCount int64  `json:"object_count"`
+	TotalBytes  int64  `json:"total_bytes"`
+}
+
+// BucketUsageProvider is optionally implemented by cloud storage drivers to expose live bucket usage.
+type BucketUsageProvider interface {
+	BucketUsage(ctx context.Context) (BucketUsage, error)
+}
+
+// NewStorageFromConfig initializes the configured storage backend (local or Cloudflare R2).
+func NewStorageFromConfig(cfg *config.Config) (Storage, error) {
+	if cfg != nil && cfg.StorageDriver == "r2" {
+		return NewR2Storage(R2Config{
+			AccountID:       cfg.R2AccountID,
+			AccessKeyID:     cfg.R2AccessKeyID,
+			SecretAccessKey: cfg.R2SecretAccessKey,
+			BucketName:      cfg.R2BucketName,
+			Endpoint:        cfg.R2Endpoint,
+		})
+	}
+	baseDir := ""
+	if cfg != nil {
+		baseDir = cfg.StorageDir
+	}
+	return NewLocalStorage(baseDir)
 }
 
 // LocalStorage implements Storage using the local filesystem outside public paths.
@@ -85,12 +126,17 @@ func ValidateMagicBytes(header []byte) (string, error) {
 		return "image/jpeg", nil
 	}
 
-	// 3. Check PDF signature: %PDF- (25 50 44 46 2D)
+	// 3. Check WebP signature: RIFF....WEBP
+	if len(header) >= 12 && bytes.Equal(header[:4], []byte("RIFF")) && bytes.Equal(header[8:12], []byte("WEBP")) {
+		return "image/webp", nil
+	}
+
+	// 4. Check PDF signature: %PDF- (25 50 44 46 2D)
 	if len(header) >= 5 && bytes.Equal(header[:5], []byte("%PDF-")) {
 		return "application/pdf", nil
 	}
 
-	// 4. Fallback to http.DetectContentType
+	// 5. Fallback to http.DetectContentType for proof documents
 	detected := http.DetectContentType(header)
 	for allowed := range AllowedContentTypes {
 		if strings.HasPrefix(detected, allowed) {
@@ -101,9 +147,23 @@ func ValidateMagicBytes(header []byte) (string, error) {
 	return "", ErrInvalidFileType
 }
 
+// DetectAssetMagicBytes detects allowed MIME types for portal assets (images, PDF, ZIP, GZIP).
+func DetectAssetMagicBytes(header []byte) (string, error) {
+	if mime, err := ValidateMagicBytes(header); err == nil {
+		return mime, nil
+	}
+	if len(header) >= 4 && bytes.Equal(header[:4], []byte{0x50, 0x4B, 0x03, 0x04}) {
+		return "application/zip", nil
+	}
+	if len(header) >= 2 && header[0] == 0x1F && header[1] == 0x8B {
+		return "application/gzip", nil
+	}
+	return "", ErrInvalidFileType
+}
+
 func (s *LocalStorage) sanitizeKey(key string) (string, error) {
 	cleaned := filepath.Clean(key)
-	if strings.Contains(cleaned, "..") || strings.HasPrefix(cleaned, "/") || strings.HasPrefix(cleaned, "\\") {
+	if strings.Contains(cleaned, "..") || strings.HasPrefix(cleaned, "/") || strings.HasPrefix(cleaned, "\\") || cleaned == "." {
 		return "", ErrInvalidKey
 	}
 	return filepath.Join(s.baseDir, cleaned), nil
@@ -140,13 +200,11 @@ func (s *LocalStorage) Save(ctx context.Context, key string, r io.Reader) (strin
 	}
 	defer file.Close()
 
-	// Write header buffer first
 	if _, err := file.Write(headerBuf); err != nil {
 		_ = os.Remove(targetPath)
 		return "", fmt.Errorf("writing header: %w", err)
 	}
 
-	// Stream remaining content with size limit enforcement
 	remainingLimit := MaxFileSize - int64(n)
 	if remainingLimit < 0 {
 		_ = os.Remove(targetPath)
@@ -168,6 +226,21 @@ func (s *LocalStorage) Save(ctx context.Context, key string, r io.Reader) (strin
 	return mimeType, nil
 }
 
+// SaveRaw writes pre-validated and sanitized asset bytes directly to local storage.
+func (s *LocalStorage) SaveRaw(ctx context.Context, key string, data []byte, _ string) error {
+	targetPath, err := s.sanitizeKey(key)
+	if err != nil {
+		return err
+	}
+	if err := os.MkdirAll(filepath.Dir(targetPath), 0700); err != nil {
+		return fmt.Errorf("creating parent directory: %w", err)
+	}
+	if err := os.WriteFile(targetPath, data, 0600); err != nil {
+		return fmt.Errorf("writing storage file: %w", err)
+	}
+	return nil
+}
+
 // Open opens a stored file and returns its content stream and detected MIME type.
 func (s *LocalStorage) Open(ctx context.Context, key string) (io.ReadCloser, string, error) {
 	targetPath, err := s.sanitizeKey(key)
@@ -183,12 +256,11 @@ func (s *LocalStorage) Open(ctx context.Context, key string) (io.ReadCloser, str
 		return nil, "", fmt.Errorf("opening storage file: %w", err)
 	}
 
-	// Read small header to detect content type
 	header := make([]byte, SniffBufferSize)
 	n, _ := file.Read(header)
 	_, _ = file.Seek(0, io.SeekStart)
 
-	mimeType, _ := ValidateMagicBytes(header[:n])
+	mimeType, _ := DetectAssetMagicBytes(header[:n])
 	if mimeType == "" {
 		mimeType = "application/octet-stream"
 	}

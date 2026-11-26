@@ -41,8 +41,11 @@ func (s *service) SendMessage(ctx context.Context, orgID, senderID, senderName, 
 	}
 
 	body := strings.TrimSpace(input.Body)
-	if body == "" {
+	if body == "" && len(input.Attachments) == 0 {
 		return nil, ErrBodyRequired
+	}
+	if len(body) > 4000 {
+		body = body[:4000]
 	}
 
 	msgID, err := uuid.NewV7()
@@ -55,6 +58,23 @@ func (s *service) SendMessage(ctx context.Context, orgID, senderID, senderName, 
 		role = SenderRoleStaff
 	}
 
+	attachments := make([]MessageAttachment, 0, len(input.Attachments))
+	for _, att := range input.Attachments {
+		if strings.TrimSpace(att.AssetID) == "" {
+			continue
+		}
+		attachments = append(attachments, MessageAttachment{
+			AssetID:      strings.TrimSpace(att.AssetID),
+			OriginalName: strings.TrimSpace(att.OriginalName),
+			MimeType:     strings.TrimSpace(att.MimeType),
+			SizeBytes:    att.SizeBytes,
+			Category:     strings.TrimSpace(att.Category),
+			VersionLabel: strings.TrimSpace(att.VersionLabel),
+			ExpiresAt:    strings.TrimSpace(att.ExpiresAt),
+			DBPurgeAt:    strings.TrimSpace(att.DBPurgeAt),
+		})
+	}
+
 	msg := &Message{
 		ID:                   msgID.String(),
 		OrgID:                orgID,
@@ -65,12 +85,15 @@ func (s *service) SendMessage(ctx context.Context, orgID, senderID, senderName, 
 		SenderName:           strings.TrimSpace(senderName),
 		SenderRole:           role,
 		Body:                 body,
+		Attachments:          attachments,
 		CreatedAt:            time.Now().UTC(),
 	}
+	msg.SyncAttachmentsJSON()
 
 	if err := s.repo.CreateMessage(ctx, msg); err != nil {
 		return nil, fmt.Errorf("saving workspace message: %w", err)
 	}
+	_ = msg.AfterFind(nil)
 
 	if s.hub != nil {
 		s.hub.Publish(*msg)

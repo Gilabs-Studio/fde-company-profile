@@ -6,10 +6,10 @@ import {
   Check,
   ChevronDown,
   CreditCard,
+  FolderArchive,
   GripVertical,
   LayoutGrid,
   LogOut,
-  MessageSquare,
   Moon,
   Package,
   Plus,
@@ -45,6 +45,7 @@ export interface NavItem {
 export const navItems: NavItem[] = [
   { id: "dashboard", label: "Dashboard", href: "/dashboard", icon: LayoutGrid },
   { id: "schedule", label: "Timeline", href: "/schedule", icon: CalendarRange },
+  { id: "assets", label: "Asset", href: "/assets", icon: FolderArchive },
   { id: "billing", label: "Billing", href: "/billing", icon: CreditCard },
   { id: "team", label: "Team", href: "/team", icon: Users },
   { id: "account", label: "Pengaturan", href: "/account", icon: Settings },
@@ -53,12 +54,14 @@ export const navItems: NavItem[] = [
 export const staffPrimaryNavItems: NavItem[] = [
   { id: "dashboard", label: "Dashboard", href: "/dashboard", icon: LayoutGrid },
   { id: "schedule", label: "Scheduler", href: "/schedule", icon: CalendarRange },
-  { id: "workspace", label: "Workspace", href: "/workspace", icon: MessageSquare },
+  { id: "clients", label: "Klien", href: "/clients", icon: Users },
+  { id: "assets", label: "Master Asset", href: "/assets", icon: FolderArchive },
 ];
 
 export const clientPrimaryNavItems: NavItem[] = [
   { id: "dashboard", label: "Dashboard", href: "/dashboard", icon: LayoutGrid },
   { id: "schedule", label: "Timeline", href: "/schedule", icon: CalendarRange },
+  { id: "assets", label: "Asset", href: "/assets", icon: FolderArchive },
 ];
 
 export interface SidebarProps {
@@ -192,6 +195,10 @@ export function Sidebar({
             const isActive =
               item.href === "/dashboard"
                 ? isDashboardActive
+                : item.id === "clients"
+                ? pathname === "/clients" ||
+                  pathname.startsWith("/clients/") ||
+                  (isStaff && pathname === "/workspace")
                 : pathname === item.href || pathname.startsWith(item.href + "/");
             const showBadge = item.id === "dashboard" && isStaff && pendingApprovalsCount > 0;
 
@@ -223,14 +230,14 @@ export function Sidebar({
 
           {showProjectsList && (
           <div className="pt-3 space-y-1">
-            {isStaff && activeClientName && (
+            {isStaff && activeClientName && selectedOrgId && (
               <div className="px-2.5 pb-2 flex items-center justify-between gap-2 text-xs">
                 <span className="truncate font-medium text-foreground">{activeClientName}</span>
                 <Link
-                  href="/dashboard"
+                  href={`/clients/${selectedOrgId}`}
                   className="text-muted-foreground hover:text-foreground shrink-0 cursor-pointer"
                 >
-                  Semua
+                  Detail
                 </Link>
               </div>
             )}
@@ -297,6 +304,8 @@ export function Sidebar({
                         onClick={() => {
                           if (onSelectProject) {
                             onSelectProject(proj.id);
+                          } else if (isStaff && selectedOrgId) {
+                            router.push(`/workspace?request=${proj.id}&org=${selectedOrgId}`);
                           } else {
                             router.push(`/workspace?request=${proj.id}`);
                           }

@@ -34,12 +34,7 @@ export interface GanttTimelineProps {
   isError: boolean;
   onRetry: () => void;
   onCreateProject?: () => void;
-  onSaveSchedule?: (
-    requestId: string,
-    payload: { target_start_date: string; target_end_date: string; developer_note?: string }
-  ) => Promise<unknown> | void;
   onToggleMilestoneDone?: (request: RequestItem, items: RoadmapItem[]) => Promise<unknown> | void;
-  onTransitionStatus?: (requestId: string, toStatus: string) => Promise<unknown> | void;
   isMutating?: boolean;
 }
 
@@ -170,129 +165,6 @@ function clampRangeToWindow(
   };
 }
 
-interface InlineScheduleEditorProps {
-  request: RequestItem;
-  isMutating: boolean;
-  onSave: (payload: { target_start_date: string; target_end_date: string; developer_note?: string }) => Promise<unknown> | void;
-  onTransitionStatus?: (requestId: string, toStatus: string) => Promise<unknown> | void;
-  onClose: () => void;
-}
-
-function InlineScheduleEditor({
-  request,
-  isMutating,
-  onSave,
-  onTransitionStatus,
-  onClose,
-}: InlineScheduleEditorProps) {
-  const todayStr = toUTCDateISO(new Date());
-  const [start, setStart] = React.useState(request.target_start_date || todayStr);
-  const [end, setEnd] = React.useState(
-    request.target_end_date || toUTCDateISO(addDays(new Date(`${(request.target_start_date || todayStr)}T00:00:00Z`), 7))
-  );
-  const [note, setNote] = React.useState(request.developer_note || "");
-  const [err, setErr] = React.useState<string | null>(null);
-
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!start || !end) {
-      setErr("Tanggal mulai dan selesai wajib diisi.");
-      return;
-    }
-    if (end < start) {
-      setErr("Target selesai tidak boleh sebelum tanggal mulai.");
-      return;
-    }
-    setErr(null);
-    await onSave({ target_start_date: start, target_end_date: end, developer_note: note.trim() });
-    onClose();
-  };
-
-  return (
-    <form
-      onSubmit={handleSubmit}
-      className="flex flex-wrap items-end gap-2.5 p-3 rounded-xl border border-border/70 bg-surface-raised/60"
-    >
-      <div className="space-y-1">
-        <label htmlFor={`sch-start-${request.id}`} className="block text-xs text-muted-foreground">
-          Mulai
-        </label>
-        <Input
-          id={`sch-start-${request.id}`}
-          type="date"
-          value={start}
-          onChange={(e) => {
-            setStart(e.target.value);
-            if (err) setErr(null);
-          }}
-        />
-      </div>
-      <div className="space-y-1">
-        <label htmlFor={`sch-end-${request.id}`} className="block text-xs text-muted-foreground">
-          Target Selesai
-        </label>
-        <Input
-          id={`sch-end-${request.id}`}
-          type="date"
-          value={end}
-          min={start || undefined}
-          onChange={(e) => {
-            setEnd(e.target.value);
-            if (err) setErr(null);
-          }}
-        />
-      </div>
-      <div className="space-y-1 flex-1 min-w-44">
-        <label htmlFor={`sch-note-${request.id}`} className="block text-xs text-muted-foreground">
-          Catatan FDE
-        </label>
-        <Input
-          id={`sch-note-${request.id}`}
-          value={note}
-          placeholder="Catatan jadwal / prioritas..."
-          onChange={(e) => setNote(e.target.value)}
-        />
-      </div>
-
-      <div className="flex items-center gap-1.5">
-        {onTransitionStatus && request.status === "planned" && (
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            disabled={isMutating}
-            onClick={() => void onTransitionStatus(request.id, "active")}
-          >
-            Mulai
-          </Button>
-        )}
-        {onTransitionStatus && request.status === "active" && (
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            disabled={isMutating}
-            onClick={() => void onTransitionStatus(request.id, "in_review")}
-          >
-            Kirim Review
-          </Button>
-        )}
-        <Button type="submit" size="sm" isLoading={isMutating}>
-          Simpan Jadwal
-        </Button>
-        <Button type="button" variant="ghost" size="sm" onClick={onClose}>
-          Batal
-        </Button>
-      </div>
-      {err && (
-        <p role="alert" className="w-full text-xs text-destructive">
-          {err}
-        </p>
-      )}
-    </form>
-  );
-}
-
 export function GanttTimeline({
   isStaff,
   requests,
@@ -313,10 +185,7 @@ export function GanttTimeline({
   isError,
   onRetry,
   onCreateProject,
-  onSaveSchedule,
   onToggleMilestoneDone,
-  onTransitionStatus,
-  isMutating = false,
 }: GanttTimelineProps) {
   const captionId = React.useId();
   const statusSelectId = React.useId();
@@ -332,7 +201,6 @@ export function GanttTimeline({
   const [scale, setScale] = React.useState<DayScale>(14);
   const [windowStart, setWindowStart] = React.useState<Date>(() => addDays(todayDate, -2));
   const [expandedIds, setExpandedIds] = React.useState<Record<string, boolean>>({});
-  const [editingId, setEditingId] = React.useState<string | null>(null);
 
   const days = React.useMemo(
     () => Array.from({ length: scale }, (_, i) => addDays(windowStart, i)),
@@ -742,11 +610,6 @@ export function GanttTimeline({
                               >
                                 {req.title}
                               </Link>
-                              {req.client_reordered && isStaff && (
-                                <span className="px-1.5 py-0.5 rounded bg-warning-subtle text-warning shrink-0">
-                                  Urutan diubah
-                                </span>
-                              )}
                             </div>
                             <div className="flex flex-wrap items-center gap-2 text-muted-foreground">
                               <span className="tabular-nums">
@@ -755,15 +618,6 @@ export function GanttTimeline({
                               {isStaff && req.org_name && <span className="truncate">• {req.org_name}</span>}
                               {isOverSubscriptionCycle && (
                                 <span className="text-warning">• Lanjut siklus depan</span>
-                              )}
-                              {isStaff && onSaveSchedule && (
-                                <button
-                                  type="button"
-                                  onClick={() => setEditingId(editingId === req.id ? null : req.id)}
-                                  className="text-info hover:underline cursor-pointer"
-                                >
-                                  {editingId === req.id ? "Tutup" : "Atur Jadwal"}
-                                </button>
                               )}
                             </div>
                           </div>
@@ -793,26 +647,6 @@ export function GanttTimeline({
                         progressPct,
                       })}
                     </tr>
-
-                    {/* Staff Inline Schedule Editor */}
-                    {isStaff && editingId === req.id && onSaveSchedule && (
-                      <tr>
-                        <td
-                          colSpan={totalCols}
-                          className="p-0 border-b border-border/60 bg-surface-raised/30"
-                        >
-                          <div className="gantt-inline-panel p-2.5">
-                            <InlineScheduleEditor
-                              request={req}
-                              isMutating={isMutating}
-                              onSave={(payload) => onSaveSchedule(req.id, payload)}
-                              onTransitionStatus={onTransitionStatus}
-                              onClose={() => setEditingId(null)}
-                            />
-                          </div>
-                        </td>
-                      </tr>
-                    )}
 
                     {/* Child Milestone Rows */}
                     {isExpanded &&

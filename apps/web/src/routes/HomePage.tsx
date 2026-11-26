@@ -421,10 +421,10 @@ function HomePageContent() {
           {isStaff ? (
             <div className="space-y-1.5 min-w-0">
               <Link
-                href="/dashboard"
+                href={orgParam ? `/clients/${orgParam}` : "/clients"}
                 className="text-xs text-muted-foreground hover:text-foreground cursor-pointer"
               >
-                ← Semua Klien
+                ← Detail Klien
               </Link>
               <div className="flex flex-wrap items-center gap-2.5">
                 <h1 className="text-xl font-bold tracking-tight text-foreground truncate">

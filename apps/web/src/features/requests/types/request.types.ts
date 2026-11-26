@@ -44,6 +44,21 @@ export interface RoadmapItem {
   done: boolean;
   start_date?: string;
   end_date?: string;
+  completion_note?: string;
+  completed_at?: string;
+  proof_asset_id?: string;
+  proof_asset_name?: string;
+  proof_expires_at?: string;
+}
+
+export interface ReferenceMediaItem {
+  asset_id: string;
+  original_name: string;
+  mime_type: string;
+  size_bytes: number;
+  expires_at: string;
+  db_purge_at: string;
+  created_at?: string;
 }
 
 export interface RequestItem {
@@ -70,6 +85,7 @@ export interface RequestItem {
   confirmed_at?: string | null;
   confirmed_by_name?: string;
   roadmap_items?: RoadmapItem[];
+  reference_media?: ReferenceMediaItem[];
   status: RequestStatus;
   position: number;
   requested_by: string;

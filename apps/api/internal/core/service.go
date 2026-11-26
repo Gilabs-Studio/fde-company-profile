@@ -814,9 +814,9 @@ func (s *Service) DeleteMember(ctx context.Context, orgID, userID, membershipID,
 
 // --- Staff Services ---
 
-// ListOrgs lists organizations with optional search query, status filter, and pagination.
-func (s *Service) ListOrgs(ctx context.Context, page, perPage int, q, status string) ([]Organization, int64, error) {
-	return s.repo.ListOrgs(ctx, page, perPage, q, status)
+// ListOrgs lists organizations with optional search query, status filter, real-orgs flag, and pagination.
+func (s *Service) ListOrgs(ctx context.Context, page, perPage int, q, status string, realOrgsOnly bool) ([]Organization, int64, error) {
+	return s.repo.ListOrgs(ctx, page, perPage, q, status, realOrgsOnly)
 }
 
 // CreateOrg creates a new client organization.

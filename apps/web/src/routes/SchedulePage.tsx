@@ -8,10 +8,7 @@ import { useStaffClientOverviews, useSubscription } from "@/features/billing";
 import {
   BillingRequiredModal,
   GanttTimeline,
-  useConfirmEstimate,
   useRequests,
-  useTransitionRequest,
-  useUpdateRequest,
   useUpdateRoadmap,
   type BillingRequirementReason,
   type GanttClientOption,
@@ -81,18 +78,7 @@ function SchedulePageContent() {
     { enabled: Boolean(requestScope) }
   );
 
-  const updateMutation = useUpdateRequest(
-    isStaff
-      ? ({ staff: true, orgId: effectiveOrgId || selectedStaffOrgId || "" } as const)
-      : ({ client: true } as const)
-  );
-  const confirmMutation = useConfirmEstimate();
   const roadmapMutation = useUpdateRoadmap(
-    isStaff
-      ? ({ staff: true, orgId: effectiveOrgId || selectedStaffOrgId || "" } as const)
-      : ({ client: true } as const)
-  );
-  const transitionMutation = useTransitionRequest(
     isStaff
       ? ({ staff: true, orgId: effectiveOrgId || selectedStaffOrgId || "" } as const)
       : ({ client: true } as const)
@@ -119,46 +105,10 @@ function SchedulePageContent() {
     router.push("/requests/new");
   };
 
-  const handleSaveSchedule = async (
-    requestId: string,
-    payload: { target_start_date: string; target_end_date: string; developer_note?: string }
-  ) => {
-    const targetReq = requests.find((r) => r.id === requestId);
-    if (targetReq && !targetReq.confirmed_at) {
-      await confirmMutation.confirmEstimate({
-        id: requestId,
-        payload: {
-          target_start_date: payload.target_start_date,
-          target_end_date: payload.target_end_date,
-          developer_note: payload.developer_note,
-          roadmap_items: targetReq.roadmap_items || [],
-          auto_plan: targetReq.status === "inbox",
-        },
-      });
-      return;
-    }
-    await updateMutation.updateRequest({
-      id: requestId,
-      data: {
-        target_start_date: payload.target_start_date,
-        target_end_date: payload.target_end_date,
-        developer_note: payload.developer_note,
-        clear_client_reordered: true,
-      },
-    });
-  };
-
   const handleToggleMilestoneDone = async (req: RequestItem, items: RoadmapItem[]) => {
     await roadmapMutation.updateRoadmap({
       id: req.id,
       roadmapItems: items,
-    });
-  };
-
-  const handleTransitionStatus = async (requestId: string, toStatus: string) => {
-    await transitionMutation.transitionStatus({
-      id: requestId,
-      toStatus,
     });
   };
 
@@ -205,15 +155,8 @@ function SchedulePageContent() {
         isError={isError}
         onRetry={() => void refetch()}
         onCreateProject={isStaff ? undefined : () => void handleCreateProject()}
-        onSaveSchedule={isStaff ? handleSaveSchedule : undefined}
         onToggleMilestoneDone={isStaff ? handleToggleMilestoneDone : undefined}
-        onTransitionStatus={isStaff ? handleTransitionStatus : undefined}
-        isMutating={
-          updateMutation.isUpdating ||
-          confirmMutation.isConfirming ||
-          roadmapMutation.isUpdatingRoadmap ||
-          transitionMutation.isTransitioning
-        }
+        isMutating={roadmapMutation.isUpdatingRoadmap}
       />
 
       <BillingRequiredModal

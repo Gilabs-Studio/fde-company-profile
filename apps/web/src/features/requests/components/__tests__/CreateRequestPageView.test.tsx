@@ -29,7 +29,6 @@ describe('CreateRequestPageView', () => {
       />
     );
 
-    // Pilih "Lainnya" lalu ketik nama project kustom
     fireEvent.change(screen.getByLabelText('Nama Project'), {
       target: { value: '__other__' },
     });
@@ -37,12 +36,10 @@ describe('CreateRequestPageView', () => {
       target: { value: 'Portal Reservasi Klinik' },
     });
 
-    // Isi deskripsi project
-    fireEvent.change(screen.getByLabelText('Deskripsi Project'), {
+    fireEvent.change(screen.getByLabelText('Deskripsi Project (Mendukung Markdown)'), {
       target: { value: 'Portal pemesanan jadwal dokter dengan pengingat otomatis.' },
     });
 
-    // Tambah fitur awal berkategori lewat tombol dialog minimalis
     fireEvent.click(screen.getByRole('button', { name: /Tambah Fitur/i }));
     fireEvent.change(screen.getByLabelText('Nama fitur awal'), {
       target: { value: 'Sinkron Kalender Dokter' },
@@ -57,18 +54,15 @@ describe('CreateRequestPageView', () => {
 
     expect(screen.getByText('1. Sinkron Kalender Dokter')).toBeTruthy();
 
-    // Pilih gaya UI Custom dan isi catatan
     fireEvent.click(screen.getByRole('button', { name: 'Custom / Kustom' }));
     fireEvent.change(screen.getByLabelText('Catatan gaya UI kustom'), {
       target: { value: 'Gaya editorial minimalis clean' },
     });
     expect(screen.getByText('Gaya UI Kustom')).toBeTruthy();
 
-    // Uji interaksi tab pada pratinjau
     fireEvent.click(screen.getByRole('button', { name: 'Modul Fitur' }));
     expect(screen.getByText('Semua Fitur Terpilih')).toBeTruthy();
 
-    // Submit form
     fireEvent.click(screen.getByRole('button', { name: 'Kirim Project' }));
 
     expect(onSubmit).toHaveBeenCalledTimes(1);
@@ -83,6 +77,42 @@ describe('CreateRequestPageView', () => {
     expect(payload.accent_color.startsWith('#')).toBe(true);
   });
 
+  it('membedakan UI preview Clean (borderless), Normal, Modern (spotlight + trend bar), dan Glassmorphic (glass panels)', () => {
+    const { container } = render(
+      <CreateRequestPageView
+        onSubmit={vi.fn()}
+        onCancel={vi.fn()}
+        isLoading={false}
+      />
+    );
+
+    const previewRoot = () => container.querySelector('[data-preview-style]');
+
+    // Default clean: tanpa border sidebar, pakai preview-clean-card
+    expect(previewRoot()?.getAttribute('data-preview-style')).toBe('clean');
+    expect(container.querySelector('.preview-clean-card')).toBeTruthy();
+    expect(container.querySelector('.preview-modern-spotlight')).toBeNull();
+
+    // Switch ke Normal
+    fireEvent.click(screen.getByRole('button', { name: 'Normal' }));
+    expect(previewRoot()?.getAttribute('data-preview-style')).toBe('normal');
+    expect(container.querySelector('.preview-clean-card')).toBeNull();
+    expect(container.querySelector('.preview-modern-card')).toBeNull();
+
+    // Switch ke Modern
+    fireEvent.click(screen.getByRole('button', { name: 'Modern' }));
+    expect(previewRoot()?.getAttribute('data-preview-style')).toBe('modern');
+    expect(container.querySelector('.preview-modern-spotlight')).toBeTruthy();
+    expect(container.querySelector('.preview-modern-card')).toBeTruthy();
+    expect(screen.getByText('Live Trend')).toBeTruthy();
+
+    // Switch ke Glassmorphic
+    fireEvent.click(screen.getByRole('button', { name: 'Glassmorphic' }));
+    expect(previewRoot()?.getAttribute('data-preview-style')).toBe('glassmorphic');
+    expect(container.querySelector('.preview-glass-backdrop')).toBeTruthy();
+    expect(container.querySelectorAll('.preview-glass-panel').length).toBeGreaterThanOrEqual(4);
+  });
+
   it('tidak menampilkan tombol Naikkan/Turunkan dan mendukung drag/keyboard reorder pada handle fitur awal', () => {
     const onSubmit = vi.fn();
     render(
@@ -93,7 +123,6 @@ describe('CreateRequestPageView', () => {
       />
     );
 
-    // Tambah 2 fitur awal
     fireEvent.click(screen.getByRole('button', { name: /Tambah Fitur/i }));
     fireEvent.change(screen.getByLabelText('Nama fitur awal'), { target: { value: 'Fitur Pertama' } });
     fireEvent.click(screen.getByRole('button', { name: 'Simpan Fitur' }));
@@ -105,7 +134,6 @@ describe('CreateRequestPageView', () => {
     expect(screen.queryByRole('button', { name: /Naikkan/i })).toBeNull();
     expect(screen.queryByRole('button', { name: /Turunkan/i })).toBeNull();
 
-    // Reorder lewat keyboard ArrowUp pada handle Fitur Kedua
     const handleSecond = screen.getByRole('button', {
       name: /Seret atau tekan panah atas\/bawah untuk mengurutkan Fitur Kedua/i,
     });

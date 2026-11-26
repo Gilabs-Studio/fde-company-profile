@@ -60,7 +60,7 @@ const sampleRequest: RequestItem = {
 };
 
 describe('GanttTimeline', () => {
-  it('merender parent project beserta progress % dan child milestone', () => {
+  it('merender parent project tanpa indikator Urutan diubah maupun tombol Atur Jadwal / Mulai', () => {
     render(
       <GanttTimeline
         isStaff
@@ -81,7 +81,9 @@ describe('GanttTimeline', () => {
     );
 
     expect(screen.getByText('Landing Page Company')).toBeTruthy();
-    expect(screen.getByText('Urutan diubah')).toBeTruthy();
+    expect(screen.queryByText('Urutan diubah')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Atur Jadwal' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Mulai' })).toBeNull();
     expect(screen.getByText('50%')).toBeTruthy();
     expect(screen.getAllByText('1. Hero Section').length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText('2. Integrasi Lead Form').length).toBeGreaterThanOrEqual(1);
@@ -118,43 +120,5 @@ describe('GanttTimeline', () => {
     const page2Btn = screen.getByRole('button', { name: '2' });
     fireEvent.click(page2Btn);
     expect(onPageChange).toHaveBeenCalledWith(2);
-  });
-
-  it('mengizinkan Staff membuka editor Atur Jadwal berlebar dinamis dan menyimpan target tanggal', () => {
-    const onSaveSchedule = vi.fn();
-    const { container } = render(
-      <GanttTimeline
-        isStaff
-        requests={[sampleRequest]}
-        total={1}
-        page={1}
-        perPage={10}
-        onPageChange={vi.fn()}
-        statusFilter="all"
-        onStatusFilterChange={vi.fn()}
-        searchQuery=""
-        onSearchQueryChange={vi.fn()}
-        isLoading={false}
-        isError={false}
-        onRetry={vi.fn()}
-        onSaveSchedule={onSaveSchedule}
-      />
-    );
-
-    expect(container.querySelector('.gantt-scroll-container')).toBeTruthy();
-
-    fireEvent.click(screen.getByRole('button', { name: 'Atur Jadwal' }));
-    expect(container.querySelector('.gantt-inline-panel')).toBeTruthy();
-    const startInput = screen.getByLabelText('Mulai') as HTMLInputElement;
-    const endInput = screen.getByLabelText('Target Selesai') as HTMLInputElement;
-    fireEvent.change(startInput, { target: { value: '2026-12-01' } });
-    fireEvent.change(endInput, { target: { value: '2026-12-08' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Simpan Jadwal' }));
-
-    expect(onSaveSchedule).toHaveBeenCalledWith('req-1', {
-      target_start_date: '2026-12-01',
-      target_end_date: '2026-12-08',
-      developer_note: '',
-    });
   });
 });

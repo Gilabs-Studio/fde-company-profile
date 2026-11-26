@@ -159,55 +159,73 @@ func IsValidColorTheme(theme string) bool {
 
 // RoadmapItem represents a single prioritized feature item confirmed by developer.
 type RoadmapItem struct {
-	ID            string `json:"id"`
-	Title         string `json:"title"`
-	Description   string `json:"description,omitempty"`
-	Kind          string `json:"kind,omitempty"`
-	PriorityOrder int    `json:"priority_order"`
-	Done          bool   `json:"done"`
-	StartDate     string `json:"start_date,omitempty"`
-	EndDate       string `json:"end_date,omitempty"`
+	ID             string `json:"id"`
+	Title          string `json:"title"`
+	Description    string `json:"description,omitempty"`
+	Kind           string `json:"kind,omitempty"`
+	PriorityOrder  int    `json:"priority_order"`
+	Done           bool   `json:"done"`
+	StartDate      string `json:"start_date,omitempty"`
+	EndDate        string `json:"end_date,omitempty"`
+	CompletionNote string `json:"completion_note,omitempty"`
+	CompletedAt    string `json:"completed_at,omitempty"`
+	ProofAssetID   string `json:"proof_asset_id,omitempty"`
+	ProofAssetName string `json:"proof_asset_name,omitempty"`
+	ProofExpiresAt string `json:"proof_expires_at,omitempty"`
+}
+
+// ReferenceMediaItem represents a client visual reference uploaded with a request.
+type ReferenceMediaItem struct {
+	AssetID      string `json:"asset_id"`
+	OriginalName string `json:"original_name"`
+	MimeType     string `json:"mime_type"`
+	SizeBytes    int64  `json:"size_bytes"`
+	ExpiresAt    string `json:"expires_at"`
+	DBPurgeAt    string `json:"db_purge_at"`
+	CreatedAt    string `json:"created_at,omitempty"`
 }
 
 // Request represents a backlog request item.
 type Request struct {
-	ID                 string        `gorm:"primaryKey" json:"id"`
-	OrgID              string        `gorm:"index;not null" json:"org_id"`
-	OrgName            string        `gorm:"-" json:"org_name,omitempty"`
-	RequestNumber      int64         `gorm:"not null" json:"request_number"`
-	FormattedNumber    string        `gorm:"-" json:"formatted_number"`
-	Title              string        `gorm:"not null" json:"title"`
-	Description        string        `gorm:"not null" json:"description"`
-	AcceptanceCriteria string        `gorm:"not null;default:''" json:"acceptance_criteria"`
-	Kind               string        `gorm:"not null" json:"kind"`
-	Priority           string        `gorm:"default:'normal'" json:"priority"`
-	UIStyle            string        `gorm:"column:ui_style;not null;default:'modern'" json:"ui_style"`
-	UIStyleNote        string        `gorm:"column:ui_style_note;not null;default:''" json:"ui_style_note,omitempty"`
-	ColorTheme         string        `gorm:"column:color_theme;not null;default:'obsidian'" json:"color_theme"`
-	SecondaryColor     string        `gorm:"column:secondary_color;not null;default:''" json:"secondary_color,omitempty"`
-	AccentColor        string        `gorm:"column:accent_color;not null;default:''" json:"accent_color,omitempty"`
-	EstimatedDuration  string        `gorm:"column:estimated_duration;not null;default:''" json:"estimated_duration"`
-	DeveloperNote      string        `gorm:"column:developer_note;not null;default:''" json:"developer_note"`
-	TargetStartTime    *time.Time    `gorm:"column:target_start_date;type:date" json:"-"`
-	TargetEndTime      *time.Time    `gorm:"column:target_end_date;type:date" json:"-"`
-	TargetStartDate    string        `gorm:"-" json:"target_start_date,omitempty"`
-	TargetEndDate      string        `gorm:"-" json:"target_end_date,omitempty"`
-	ClientReordered    bool          `gorm:"column:client_reordered;not null;default:false" json:"client_reordered"`
-	ConfirmedAt        *time.Time    `gorm:"column:confirmed_at" json:"confirmed_at"`
-	ConfirmedByName    string        `gorm:"column:confirmed_by_name;not null;default:''" json:"confirmed_by_name"`
-	RoadmapJSON        string        `gorm:"column:roadmap_items;type:jsonb;not null;default:'[]'" json:"-"`
-	RoadmapItems       []RoadmapItem `gorm:"-" json:"roadmap_items"`
-	Status             string        `gorm:"default:'inbox'" json:"status"`
-	Position           float64       `gorm:"default:0" json:"position"`
-	RequestedBy        string        `gorm:"not null" json:"requested_by"`
-	RequestedByName    string        `gorm:"not null" json:"requested_by_name"`
-	StartedAt          *time.Time    `json:"started_at"`
-	DoneAt             *time.Time    `json:"done_at"`
-	CreatedAt          time.Time     `json:"created_at"`
-	UpdatedAt          time.Time     `json:"updated_at"`
+	ID                 string               `gorm:"primaryKey" json:"id"`
+	OrgID              string               `gorm:"index;not null" json:"org_id"`
+	OrgName            string               `gorm:"-" json:"org_name,omitempty"`
+	RequestNumber      int64                `gorm:"not null" json:"request_number"`
+	FormattedNumber    string               `gorm:"-" json:"formatted_number"`
+	Title              string               `gorm:"not null" json:"title"`
+	Description        string               `gorm:"not null" json:"description"`
+	AcceptanceCriteria string               `gorm:"not null;default:''" json:"acceptance_criteria"`
+	Kind               string               `gorm:"not null" json:"kind"`
+	Priority           string               `gorm:"default:'normal'" json:"priority"`
+	UIStyle            string               `gorm:"column:ui_style;not null;default:'modern'" json:"ui_style"`
+	UIStyleNote        string               `gorm:"column:ui_style_note;not null;default:''" json:"ui_style_note,omitempty"`
+	ColorTheme         string               `gorm:"column:color_theme;not null;default:'obsidian'" json:"color_theme"`
+	SecondaryColor     string               `gorm:"column:secondary_color;not null;default:''" json:"secondary_color,omitempty"`
+	AccentColor        string               `gorm:"column:accent_color;not null;default:''" json:"accent_color,omitempty"`
+	EstimatedDuration  string               `gorm:"column:estimated_duration;not null;default:''" json:"estimated_duration"`
+	DeveloperNote      string               `gorm:"column:developer_note;not null;default:''" json:"developer_note"`
+	TargetStartTime    *time.Time           `gorm:"column:target_start_date;type:date" json:"-"`
+	TargetEndTime      *time.Time           `gorm:"column:target_end_date;type:date" json:"-"`
+	TargetStartDate    string               `gorm:"-" json:"target_start_date,omitempty"`
+	TargetEndDate      string               `gorm:"-" json:"target_end_date,omitempty"`
+	ClientReordered    bool                 `gorm:"column:client_reordered;not null;default:false" json:"client_reordered"`
+	ConfirmedAt        *time.Time           `gorm:"column:confirmed_at" json:"confirmed_at"`
+	ConfirmedByName    string               `gorm:"column:confirmed_by_name;not null;default:''" json:"confirmed_by_name"`
+	RoadmapJSON        string               `gorm:"column:roadmap_items;type:jsonb;not null;default:'[]'" json:"-"`
+	RoadmapItems       []RoadmapItem        `gorm:"-" json:"roadmap_items"`
+	ReferenceMediaJSON string               `gorm:"column:reference_media;type:jsonb;not null;default:'[]'" json:"-"`
+	ReferenceMedia     []ReferenceMediaItem `gorm:"-" json:"reference_media,omitempty"`
+	Status             string               `gorm:"default:'inbox'" json:"status"`
+	Position           float64              `gorm:"default:0" json:"position"`
+	RequestedBy        string               `gorm:"not null" json:"requested_by"`
+	RequestedByName    string               `gorm:"not null" json:"requested_by_name"`
+	StartedAt          *time.Time           `json:"started_at"`
+	DoneAt             *time.Time           `json:"done_at"`
+	CreatedAt          time.Time            `json:"created_at"`
+	UpdatedAt          time.Time            `json:"updated_at"`
 }
 
-// SyncRoadmapJSON serializes RoadmapItems into RoadmapJSON for persistence.
+// SyncRoadmapJSON serializes RoadmapItems and ReferenceMedia for persistence.
 func (r *Request) SyncRoadmapJSON() {
 	if r.TargetStartTime != nil {
 		r.TargetStartDate = r.TargetStartTime.UTC().Format("2006-01-02")
@@ -225,9 +243,18 @@ func (r *Request) SyncRoadmapJSON() {
 	raw, err := json.Marshal(r.RoadmapItems)
 	if err != nil {
 		r.RoadmapJSON = "[]"
-		return
+	} else {
+		r.RoadmapJSON = string(raw)
 	}
-	r.RoadmapJSON = string(raw)
+	if r.ReferenceMedia == nil {
+		r.ReferenceMedia = []ReferenceMediaItem{}
+	}
+	rawMedia, err := json.Marshal(r.ReferenceMedia)
+	if err != nil {
+		r.ReferenceMediaJSON = "[]"
+	} else {
+		r.ReferenceMediaJSON = string(rawMedia)
+	}
 }
 
 func (r *Request) AfterFind(tx *gorm.DB) error {
@@ -260,6 +287,18 @@ func (r *Request) AfterFind(tx *gorm.DB) error {
 			}
 		} else {
 			r.RoadmapItems = []RoadmapItem{}
+		}
+	}
+	if r.ReferenceMedia == nil {
+		if r.ReferenceMediaJSON != "" {
+			var parsedMedia []ReferenceMediaItem
+			if err := json.Unmarshal([]byte(r.ReferenceMediaJSON), &parsedMedia); err == nil && parsedMedia != nil {
+				r.ReferenceMedia = parsedMedia
+			} else {
+				r.ReferenceMedia = []ReferenceMediaItem{}
+			}
+		} else {
+			r.ReferenceMedia = []ReferenceMediaItem{}
 		}
 	}
 	return nil
@@ -312,37 +351,39 @@ type CapacityInfo struct {
 
 // CreateRequestInput defines payload for creating a request.
 type CreateRequestInput struct {
-	Title              string        `json:"title" binding:"required,min=3,max=120"`
-	Description        string        `json:"description" binding:"required,min=10"`
-	AcceptanceCriteria string        `json:"acceptance_criteria"`
-	Kind               string        `json:"kind"`
-	Priority           string        `json:"priority"`
-	UIStyle            string        `json:"ui_style"`
-	UIStyleNote        string        `json:"ui_style_note"`
-	ColorTheme         string        `json:"color_theme"`
-	SecondaryColor     string        `json:"secondary_color"`
-	AccentColor        string        `json:"accent_color"`
-	RoadmapItems       []RoadmapItem `json:"roadmap_items"`
+	Title              string               `json:"title" binding:"required,min=3,max=120"`
+	Description        string               `json:"description" binding:"required,min=10"`
+	AcceptanceCriteria string               `json:"acceptance_criteria"`
+	Kind               string               `json:"kind"`
+	Priority           string               `json:"priority"`
+	UIStyle            string               `json:"ui_style"`
+	UIStyleNote        string               `json:"ui_style_note"`
+	ColorTheme         string               `json:"color_theme"`
+	SecondaryColor     string               `json:"secondary_color"`
+	AccentColor        string               `json:"accent_color"`
+	RoadmapItems       []RoadmapItem        `json:"roadmap_items"`
+	ReferenceMedia     []ReferenceMediaItem `json:"reference_media"`
 }
 
 // UpdateRequestInput defines payload for updating a request.
 type UpdateRequestInput struct {
-	Title                *string  `json:"title"`
-	Description          *string  `json:"description"`
-	AcceptanceCriteria   *string  `json:"acceptance_criteria"`
-	Kind                 *string  `json:"kind"`
-	Priority             *string  `json:"priority"`
-	UIStyle              *string  `json:"ui_style"`
-	UIStyleNote          *string  `json:"ui_style_note"`
-	ColorTheme           *string  `json:"color_theme"`
-	SecondaryColor       *string  `json:"secondary_color"`
-	AccentColor          *string  `json:"accent_color"`
-	Position             *float64 `json:"position"`
-	TargetStartDate      *string  `json:"target_start_date"`
-	TargetEndDate        *string  `json:"target_end_date"`
-	EstimatedDuration    *string  `json:"estimated_duration"`
-	DeveloperNote        *string  `json:"developer_note"`
-	ClearClientReordered *bool    `json:"clear_client_reordered"`
+	Title                *string               `json:"title"`
+	Description          *string               `json:"description"`
+	AcceptanceCriteria   *string               `json:"acceptance_criteria"`
+	Kind                 *string               `json:"kind"`
+	Priority             *string               `json:"priority"`
+	UIStyle              *string               `json:"ui_style"`
+	UIStyleNote          *string               `json:"ui_style_note"`
+	ColorTheme           *string               `json:"color_theme"`
+	SecondaryColor       *string               `json:"secondary_color"`
+	AccentColor          *string               `json:"accent_color"`
+	Position             *float64              `json:"position"`
+	TargetStartDate      *string               `json:"target_start_date"`
+	TargetEndDate        *string               `json:"target_end_date"`
+	EstimatedDuration    *string               `json:"estimated_duration"`
+	DeveloperNote        *string               `json:"developer_note"`
+	ClearClientReordered *bool                 `json:"clear_client_reordered"`
+	ReferenceMedia       *[]ReferenceMediaItem `json:"reference_media"`
 }
 
 // ConfirmEstimateInput defines staff payload for confirming timeline estimate and feature roadmap.

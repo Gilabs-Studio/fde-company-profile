@@ -1,5 +1,16 @@
 export type SenderRole = 'client' | 'staff';
 
+export interface WorkspaceMessageAttachment {
+  asset_id: string;
+  original_name: string;
+  mime_type: string;
+  size_bytes: number;
+  category: string;
+  version_label?: string;
+  expires_at: string;
+  db_purge_at: string;
+}
+
 export interface WorkspaceMessage {
   id: string;
   org_id: string;
@@ -10,6 +21,7 @@ export interface WorkspaceMessage {
   sender_name: string;
   sender_role: SenderRole;
   body: string;
+  attachments?: WorkspaceMessageAttachment[];
   created_at: string;
 }
 
@@ -48,10 +60,27 @@ export interface WorkspaceRoadmapItem {
   done: boolean;
   start_date?: string;
   end_date?: string;
+  completion_note?: string;
+  completed_at?: string;
+  proof_asset_id?: string;
+  proof_asset_name?: string;
+  proof_expires_at?: string;
+}
+
+export interface WorkspaceReferenceMediaItem {
+  asset_id: string;
+  original_name: string;
+  mime_type: string;
+  size_bytes: number;
+  expires_at: string;
+  db_purge_at: string;
+  created_at?: string;
 }
 
 export interface WorkspaceRequestSummary {
   id: string;
+  org_id?: string;
+  org_name?: string;
   request_number: number;
   formatted_number?: string;
   title: string;
@@ -71,6 +100,7 @@ export interface WorkspaceRequestSummary {
   confirmed_at?: string | null;
   confirmed_by_name?: string;
   roadmap_items?: WorkspaceRoadmapItem[];
+  reference_media?: WorkspaceReferenceMediaItem[];
   status: string;
   requested_by_name: string;
   created_at: string;

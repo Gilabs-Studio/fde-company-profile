@@ -132,6 +132,8 @@ func (s *service) CreateRequest(ctx context.Context, orgID, userID, userName str
 		AccentColor:        accentColor,
 		RoadmapJSON:        "[]",
 		RoadmapItems:       initialItems,
+		ReferenceMediaJSON: "[]",
+		ReferenceMedia:     input.ReferenceMedia,
 		Status:             StatusInbox,
 		Position:           float64(num * 1000),
 		RequestedBy:        userID,
@@ -255,6 +257,9 @@ func (s *service) UpdateRequest(ctx context.Context, orgID, id string, input Upd
 				return nil, ErrInvalidColorTheme
 			}
 			req.AccentColor = strings.TrimSpace(*input.AccentColor)
+		}
+		if input.ReferenceMedia != nil {
+			req.ReferenceMedia = *input.ReferenceMedia
 		}
 	} else {
 		// Staff can update title, description, criteria, kind, priority, visual brief, and position
@@ -423,14 +428,19 @@ func normalizeRoadmapItems(items []RoadmapItem) []RoadmapItem {
 			kind = KindFeature
 		}
 		normalized = append(normalized, RoadmapItem{
-			ID:            id,
-			Title:         title,
-			Description:   strings.TrimSpace(item.Description),
-			Kind:          kind,
-			PriorityOrder: len(normalized) + 1,
-			Done:          item.Done,
-			StartDate:     strings.TrimSpace(item.StartDate),
-			EndDate:       strings.TrimSpace(item.EndDate),
+			ID:             id,
+			Title:          title,
+			Description:    strings.TrimSpace(item.Description),
+			Kind:           kind,
+			PriorityOrder:  len(normalized) + 1,
+			Done:           item.Done,
+			StartDate:      strings.TrimSpace(item.StartDate),
+			EndDate:        strings.TrimSpace(item.EndDate),
+			CompletionNote: strings.TrimSpace(item.CompletionNote),
+			CompletedAt:    strings.TrimSpace(item.CompletedAt),
+			ProofAssetID:   strings.TrimSpace(item.ProofAssetID),
+			ProofAssetName: strings.TrimSpace(item.ProofAssetName),
+			ProofExpiresAt: strings.TrimSpace(item.ProofExpiresAt),
 		})
 	}
 	return normalized
@@ -649,6 +659,19 @@ func (s *service) UpdateRoadmap(ctx context.Context, orgID, id string, items []R
 			updated.Done = items[i].Done
 			updated.StartDate = strings.TrimSpace(items[i].StartDate)
 			updated.EndDate = strings.TrimSpace(items[i].EndDate)
+			if items[i].CompletionNote != "" || !items[i].Done {
+				updated.CompletionNote = strings.TrimSpace(items[i].CompletionNote)
+			}
+			if items[i].ProofAssetID != "" || !items[i].Done {
+				updated.ProofAssetID = strings.TrimSpace(items[i].ProofAssetID)
+				updated.ProofAssetName = strings.TrimSpace(items[i].ProofAssetName)
+				updated.ProofExpiresAt = strings.TrimSpace(items[i].ProofExpiresAt)
+			}
+			if updated.Done && updated.CompletedAt == "" {
+				updated.CompletedAt = time.Now().UTC().Format(time.RFC3339)
+			} else if !updated.Done {
+				updated.CompletedAt = ""
+			}
 			merged[i] = updated
 		}
 
@@ -657,6 +680,15 @@ func (s *service) UpdateRoadmap(ctx context.Context, orgID, id string, items []R
 			return nil, err
 		}
 		req.RoadmapItems = validated
+		if req.StartedAt == nil {
+			for _, it := range validated {
+				if it.Done {
+					now := time.Now().UTC()
+					req.StartedAt = &now
+					break
+				}
+			}
+		}
 		if mMinStart != nil && mMaxEnd != nil {
 			req.TargetStartTime = mMinStart
 			req.TargetEndTime = mMaxEnd
@@ -870,8 +902,8 @@ func validateTransition(fromStatus, toStatus, actorType, notes string) error {
 			return ErrInvalidTransition
 		}
 	case StatusPlanned:
-		// planned -> active, parked, cancelled
-		if toStatus != StatusActive && toStatus != StatusParked && toStatus != StatusCancelled {
+		// planned -> active, in_review, parked, cancelled
+		if toStatus != StatusActive && toStatus != StatusInReview && toStatus != StatusParked && toStatus != StatusCancelled {
 			return ErrInvalidTransition
 		}
 	case StatusActive:

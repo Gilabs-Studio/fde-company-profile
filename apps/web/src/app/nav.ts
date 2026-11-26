@@ -1,6 +1,7 @@
 import * as React from "react";
 import {
   CalendarRange,
+  FolderArchive,
   LayoutDashboard,
   CreditCard,
   Users,
@@ -29,6 +30,13 @@ export const clientNavigationConfig: NavItem[] = [
     title: "Timeline",
     href: "/schedule",
     icon: CalendarRange,
+    section: "main",
+  },
+  {
+    id: "assets",
+    title: "Asset",
+    href: "/assets",
+    icon: FolderArchive,
     section: "main",
   },
   {

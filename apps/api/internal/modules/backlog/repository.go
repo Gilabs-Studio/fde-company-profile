@@ -220,6 +220,7 @@ func (r *repository) UpdateRequest(ctx context.Context, tx *gorm.DB, req *Reques
 			"confirmed_at":        req.ConfirmedAt,
 			"confirmed_by_name":   req.ConfirmedByName,
 			"roadmap_items":       req.RoadmapJSON,
+			"reference_media":     req.ReferenceMediaJSON,
 			"status":              req.Status,
 			"position":            req.Position,
 			"started_at":          req.StartedAt,

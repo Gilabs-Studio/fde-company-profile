@@ -6,6 +6,7 @@ import { useRouter } from "@/i18n/routing";
 import { AppShell } from "@/components/layout/AppShell";
 import { useSession } from "@/app/session";
 import { useSubscription } from "@/features/billing";
+import { assetsService, useUploadAsset } from "@/features/assets";
 import {
   BillingRequiredModal,
   useAddRoadmapItem,
@@ -22,7 +23,10 @@ import {
   useWorkspaceChat,
   useWorkspaceOrgs,
   useWorkspaceUIStore,
+  type CompleteMilestonePayload,
+  type DeliverSourceCodePayload,
   type WorkspaceConfirmEstimateInput,
+  type WorkspaceMessageAttachment,
   type WorkspaceRequestSummary,
   type WorkspaceRoadmapItem,
 } from "@/features/workspace";
@@ -31,6 +35,7 @@ function WorkspacePageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const requestParam = searchParams.get("request");
+  const orgParam = searchParams.get("org");
 
   const { user, organization } = useSession();
   const isStaff = Boolean(user?.staff_role);
@@ -47,7 +52,7 @@ function WorkspacePageContent() {
 
   const { orgs } = useWorkspaceOrgs(isStaff);
   const effectiveOrgId = isStaff
-    ? selectedStaffOrgId || orgs[0]?.org_id || ""
+    ? orgParam || selectedStaffOrgId || orgs[0]?.org_id || ""
     : organization?.id || "";
 
   const { requests: staffLookupRequests } = useRequests(
@@ -57,6 +62,10 @@ function WorkspacePageContent() {
   );
 
   React.useEffect(() => {
+    if (isStaff && orgParam && orgParam !== selectedStaffOrgId) {
+      setSelectedStaffOrgId(orgParam);
+      return;
+    }
     if (isStaff && requestParam && staffLookupRequests.length > 0) {
       const matched = staffLookupRequests.find((r) => r.id === requestParam);
       if (matched && matched.org_id && matched.org_id !== selectedStaffOrgId) {
@@ -67,7 +76,7 @@ function WorkspacePageContent() {
     if (isStaff && !selectedStaffOrgId && orgs.length > 0) {
       setSelectedStaffOrgId(orgs[0].org_id);
     }
-  }, [isStaff, orgs, requestParam, selectedStaffOrgId, setSelectedStaffOrgId, staffLookupRequests]);
+  }, [isStaff, orgParam, orgs, requestParam, selectedStaffOrgId, setSelectedStaffOrgId, staffLookupRequests]);
 
   const requestScope = React.useMemo(
     () =>
@@ -93,6 +102,8 @@ function WorkspacePageContent() {
         .filter((r: RequestItem) => r.status !== "cancelled")
         .map((r: RequestItem) => ({
           id: r.id,
+          org_id: r.org_id,
+          org_name: r.org_name,
           request_number: r.request_number ?? 0,
           formatted_number: r.formatted_number,
           title: r.title || "",
@@ -111,6 +122,7 @@ function WorkspacePageContent() {
           confirmed_at: r.confirmed_at,
           confirmed_by_name: r.confirmed_by_name,
           roadmap_items: r.roadmap_items || [],
+          reference_media: r.reference_media || [],
           status: r.status,
           requested_by_name: r.requested_by_name || "",
           created_at: r.created_at || "",
@@ -154,6 +166,8 @@ function WorkspacePageContent() {
     isStaff,
     orgId: effectiveOrgId || undefined,
   });
+
+  const { uploadAsset } = useUploadAsset(isStaff);
 
   const {
     addRoadmapItem,
@@ -201,12 +215,131 @@ function WorkspacePageContent() {
     router.push("/requests/new");
   };
 
-  const handleSendMessage = async (body: string) => {
+  const handleSendMessage = async (
+    body: string,
+    attachments?: WorkspaceMessageAttachment[]
+  ) => {
     await sendMessage({
       channel: projectChannel,
       request_ref: selectedRequest?.id || "",
       request_title_snapshot: selectedRequest?.title || "",
       body,
+      attachments,
+    });
+  };
+
+  const handleUploadChatMedia = async (file: File): Promise<WorkspaceMessageAttachment> => {
+    const uploaded = await uploadAsset({
+      file,
+      category: isStaff ? "feature_proof" : "client_reference",
+      org_id: isStaff ? effectiveOrgId : undefined,
+      request_ref: selectedRequest?.id,
+      request_title_snapshot: selectedRequest?.title,
+    });
+    return {
+      asset_id: uploaded.id,
+      original_name: uploaded.original_name,
+      mime_type: uploaded.mime_type,
+      size_bytes: uploaded.size_bytes,
+      category: uploaded.category,
+      version_label: uploaded.version_label,
+      expires_at: uploaded.expires_at,
+      db_purge_at: uploaded.db_purge_at,
+    };
+  };
+
+  const handleCompleteMilestone = async (
+    requestId: string,
+    payload: CompleteMilestonePayload
+  ) => {
+    const targetReq = allRequests.find((r) => r.id === requestId);
+    if (!targetReq) return;
+
+    let proofAttachment: WorkspaceMessageAttachment | null = null;
+    if (payload.proofFile) {
+      const uploaded = await uploadAsset({
+        file: payload.proofFile,
+        category: "feature_proof",
+        org_id: isStaff ? effectiveOrgId : undefined,
+        request_ref: targetReq.id,
+        request_title_snapshot: targetReq.title,
+        roadmap_item_ref: payload.item.id,
+        roadmap_item_title_snapshot: payload.item.title,
+        note: payload.note,
+      });
+      proofAttachment = {
+        asset_id: uploaded.id,
+        original_name: uploaded.original_name,
+        mime_type: uploaded.mime_type,
+        size_bytes: uploaded.size_bytes,
+        category: uploaded.category,
+        expires_at: uploaded.expires_at,
+        db_purge_at: uploaded.db_purge_at,
+      };
+    }
+
+    const updatedItems = (targetReq.roadmap_items || []).map((item, idx) =>
+      item.id === payload.item.id
+        ? {
+            ...item,
+            priority_order: idx + 1,
+            done: true,
+            completion_note: payload.note || item.completion_note,
+            completed_at: new Date().toISOString(),
+            proof_asset_id: proofAttachment?.asset_id || item.proof_asset_id,
+            proof_asset_name: proofAttachment?.original_name || item.proof_asset_name,
+            proof_expires_at: proofAttachment?.expires_at || item.proof_expires_at,
+          }
+        : { ...item, priority_order: idx + 1 }
+    );
+
+    await updateRoadmap({
+      id: requestId,
+      roadmapItems: updatedItems,
+    });
+
+    if (payload.postToChat) {
+      await sendMessage({
+        channel: `req:${requestId}`,
+        request_ref: targetReq.id,
+        request_title_snapshot: targetReq.title,
+        body: `Fitur Selesai: ${payload.item.title}${payload.note ? `\n${payload.note}` : ""}`,
+        attachments: proofAttachment ? [proofAttachment] : undefined,
+      });
+    }
+  };
+
+  const handleDeliverSourceCode = async (payload: DeliverSourceCodePayload) => {
+    const targetReq = allRequests.find((r) => r.id === payload.requestId);
+    if (!targetReq) return;
+
+    const uploaded = await uploadAsset({
+      file: payload.file,
+      category: "source_code",
+      org_id: effectiveOrgId,
+      request_ref: targetReq.id,
+      request_title_snapshot: targetReq.title,
+      version_label: payload.versionLabel,
+      note: payload.note,
+    });
+
+    await sendMessage({
+      channel: `req:${targetReq.id}`,
+      request_ref: targetReq.id,
+      request_title_snapshot: targetReq.title,
+      body: `Source Code Delivered${uploaded.version_label ? ` (${uploaded.version_label})` : ""}\n${payload.note ? `${payload.note}\n` : ""}Tersedia di menu Asset.`,
+      attachments: [
+        {
+          asset_id: uploaded.id,
+          original_name: uploaded.original_name,
+          mime_type: uploaded.mime_type,
+          size_bytes: uploaded.size_bytes,
+          category: uploaded.category,
+          version_label: uploaded.version_label,
+          expires_at: uploaded.expires_at,
+          db_purge_at: uploaded.db_purge_at,
+        },
+      ],
     });
   };
 
@@ -273,11 +406,20 @@ function WorkspacePageContent() {
       onSelectProject={(projectId) => {
         if (projectId) {
           setActiveChannel(`req:${projectId}`);
-          router.push(`/workspace?request=${projectId}`);
+          if (isStaff && effectiveOrgId) {
+            router.push(`/workspace?request=${projectId}&org=${effectiveOrgId}`);
+          } else {
+            router.push(`/workspace?request=${projectId}`);
+          }
         } else {
-          router.push("/dashboard");
+          router.push(isStaff && effectiveOrgId ? `/clients/${effectiveOrgId}` : "/dashboard");
         }
       }}
+      activeClientName={
+        isStaff
+          ? orgs.find((o) => o.org_id === effectiveOrgId)?.name || selectedRequest?.org_name
+          : undefined
+      }
       onReorderProjects={isStaff ? undefined : (ids) => void reorderRequests(ids)}
       onCreateProject={isStaff ? undefined : handleCreateRequest}
     >
@@ -285,6 +427,20 @@ function WorkspacePageContent() {
         isStaff={isStaff}
         orgs={orgs}
         selectedOrgId={effectiveOrgId}
+        backHref={
+          isStaff
+            ? effectiveOrgId
+              ? `/clients/${effectiveOrgId}`
+              : "/clients"
+            : "/dashboard"
+        }
+        backLabel={
+          isStaff
+            ? orgs.find((o) => o.org_id === effectiveOrgId)?.name ||
+              selectedRequest?.org_name ||
+              "Klien"
+            : "Dashboard"
+        }
         onSelectOrg={(orgId: string) => {
           setSelectedStaffOrgId(orgId);
           setActiveChannel("general");
@@ -303,6 +459,10 @@ function WorkspacePageContent() {
         isMessagesError={isMessagesError}
         onRetryMessages={() => refetchMessages()}
         onSendMessage={handleSendMessage}
+        onUploadChatMedia={handleUploadChatMedia}
+        onCompleteMilestone={isStaff ? handleCompleteMilestone : undefined}
+        onDeliverSourceCode={isStaff ? handleDeliverSourceCode : undefined}
+        getAssetContentUrl={(assetId) => assetsService.getContentUrl(assetId, isStaff)}
         isSending={isSending}
         sendError={sendError}
         streamStatus={streamStatus}

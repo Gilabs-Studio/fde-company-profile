@@ -20,6 +20,7 @@ import (
 	"gilabs.id/portal/api/internal/platform/httpx"
 	"gilabs.id/portal/api/internal/platform/logger"
 	"gilabs.id/portal/api/internal/platform/migrator"
+	"gilabs.id/portal/api/internal/platform/storage"
 	"gorm.io/gorm"
 )
 
@@ -195,14 +196,30 @@ func runServe(args []string) {
 		os.Exit(1)
 	}
 
-	router := setupRouter(l, gormDB, sqlDB, coreSvc)
+	store, err := storage.NewStorageFromConfig(cfg)
+	if err != nil {
+		l.Error("Storage initialization failed", slog.Any("error", err))
+		os.Exit(1)
+	}
+
+	assetSvc := core.NewAssetService(gormDB, store, core.AssetRetentionPolicy{
+		MediaRetentionDays:  cfg.MediaRetentionDays,
+		SourceRetentionDays: cfg.SourceRetentionDays,
+		DBRetentionDays:     cfg.DBRetentionDays,
+	}, l)
+
+	sweeperCtx, cancelSweeper := context.WithCancel(context.Background())
+	defer cancelSweeper()
+	assetSvc.StartSweeper(sweeperCtx, time.Duration(cfg.CleanupIntervalMins)*time.Minute)
+
+	router := setupRouter(l, gormDB, sqlDB, coreSvc, assetSvc)
 
 	addr := fmt.Sprintf(":%d", cfg.Port)
 	srv := &http.Server{
 		Addr:         addr,
 		Handler:      router,
-		ReadTimeout:  15 * time.Second,
-		WriteTimeout: 15 * time.Second,
+		ReadTimeout:  60 * time.Second,
+		WriteTimeout: 60 * time.Second,
 		IdleTimeout:  60 * time.Second,
 	}
 
@@ -212,7 +229,7 @@ func runServe(args []string) {
 	}
 }
 
-func setupRouter(l *slog.Logger, gormDB *gorm.DB, sqlDB *sql.DB, coreSvc *core.Service) *gin.Engine {
+func setupRouter(l *slog.Logger, gormDB *gorm.DB, sqlDB *sql.DB, coreSvc *core.Service, assetSvc *core.AssetService) *gin.Engine {
 	r := gin.New()
 
 	// Global middlewares
@@ -259,6 +276,7 @@ func setupRouter(l *slog.Logger, gormDB *gorm.DB, sqlDB *sql.DB, coreSvc *core.S
 
 		// Register core API routes
 		core.RegisterRoutes(v1, coreSvc)
+		core.RegisterAssetRoutes(v1, coreSvc, assetSvc)
 
 		// Register routes for all active modules
 		for _, m := range modules.GetAll() {

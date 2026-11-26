@@ -547,15 +547,56 @@ details[open] .faq-plus {
 
 .preview-glass-backdrop {
   background-image:
-    radial-gradient(circle at 18% 15%, var(--preview-glass-glow), transparent 52%),
-    radial-gradient(circle at 82% 85%, var(--preview-accent-soft), transparent 48%);
+    radial-gradient(circle at 14% 18%, color-mix(in oklab, var(--preview-accent) 42%, transparent), transparent 46%),
+    radial-gradient(circle at 86% 78%, color-mix(in oklab, var(--preview-secondary) 75%, var(--preview-accent) 25%), transparent 52%),
+    radial-gradient(circle at 52% 45%, color-mix(in oklab, var(--preview-accent) 18%, transparent), transparent 58%);
 }
 
 .preview-glass-panel {
-  background-color: var(--preview-glass-bg);
-  border-color: var(--preview-glass-border);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  background-color: color-mix(in oklab, var(--preview-secondary) 52%, transparent);
+  color: var(--preview-dominant-fg);
+  border: 1px solid color-mix(in oklab, var(--preview-dominant-fg) 20%, transparent);
+  box-shadow:
+    0 10px 30px color-mix(in oklab, #000000 22%, transparent),
+    inset 0 1px 0 color-mix(in oklab, #ffffff 22%, transparent);
+  backdrop-filter: blur(20px) saturate(165%);
+  -webkit-backdrop-filter: blur(20px) saturate(165%);
+}
+
+.preview-glass-pill {
+  background-color: color-mix(in oklab, var(--preview-dominant-fg) 8%, transparent);
+  border: 1px solid color-mix(in oklab, var(--preview-dominant-fg) 16%, transparent);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+.preview-clean-card {
+  background-color: color-mix(in oklab, var(--preview-dominant-fg) 4%, var(--preview-dominant));
+  color: var(--preview-dominant-fg);
+  border: none;
+}
+
+.preview-clean-row {
+  background-color: color-mix(in oklab, var(--preview-dominant-fg) 3%, transparent);
+  border: none;
+}
+
+.preview-modern-spotlight {
+  background-image:
+    radial-gradient(ellipse 75% 45% at 55% 0%, color-mix(in oklab, var(--preview-accent) 18%, transparent), transparent 68%);
+}
+
+.preview-modern-card {
+  background: linear-gradient(
+    180deg,
+    color-mix(in oklab, var(--preview-secondary) 94%, var(--preview-dominant-fg) 6%) 0%,
+    var(--preview-secondary) 100%
+  );
+  color: var(--preview-secondary-fg);
+  border: 1px solid color-mix(in oklab, var(--preview-dominant-fg) 14%, transparent);
+  box-shadow:
+    0 8px 24px color-mix(in oklab, #000000 18%, transparent),
+    inset 0 1px 0 color-mix(in oklab, #ffffff 10%, transparent);
 }
 
 .preview-clay-card {
@@ -632,4 +673,27 @@ details[open] .faq-plus {
   inset-inline-start: 0;
   inline-size: 100cqi;
   max-inline-size: 100%;
+}
+
+/* Semantic Breadcrumbs with CSS-only decorative divider (MWG breadcrumbs) */
+.breadcrumb-trail > ol {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.375rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.breadcrumb-trail > ol > li {
+  display: inline-flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.breadcrumb-trail > ol > li + li::before {
+  content: "/" / "";
+  margin-inline-end: 0.375rem;
+  color: var(--color-muted-foreground);
 }

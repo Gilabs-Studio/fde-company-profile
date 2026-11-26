@@ -41,6 +41,18 @@ func loadDotEnv() {
 	}
 }
 
+func envIntOrDefault(key string, fallback int) int {
+	raw := strings.TrimSpace(os.Getenv(key))
+	if raw == "" {
+		return fallback
+	}
+	v, err := strconv.Atoi(raw)
+	if err != nil || v <= 0 {
+		return fallback
+	}
+	return v
+}
+
 // Config represents runtime application configuration.
 type Config struct {
 	Port                          int
@@ -54,6 +66,20 @@ type Config struct {
 	XenditWebhookToken            string
 	XenditBaseURL                 string
 	XenditCredentialEncryptionKey string
+
+	// Storage & Cloudflare R2
+	StorageDriver       string
+	StorageDir          string
+	R2AccountID         string
+	R2AccessKeyID       string
+	R2SecretAccessKey   string
+	R2BucketName        string
+	R2Endpoint          string
+	R2PublicBaseURL     string
+	MediaRetentionDays  int
+	SourceRetentionDays int
+	DBRetentionDays     int
+	CleanupIntervalMins int
 }
 
 // Load parses configuration from environment variables and CLI flags.
@@ -113,6 +139,22 @@ func Load(args []string) (*Config, error) {
 		}
 	}
 
+	storageDriver := strings.ToLower(strings.TrimSpace(os.Getenv("STORAGE_DRIVER")))
+	if storageDriver == "" {
+		storageDriver = "local"
+	}
+
+	storageDir := strings.TrimSpace(os.Getenv("STORAGE_DIR"))
+	if storageDir == "" {
+		storageDir = "./data/storage"
+	}
+
+	r2AccountID := strings.TrimSpace(os.Getenv("CLOUDFLARE_R2_ACCOUNT_ID"))
+	r2Endpoint := strings.TrimRight(strings.TrimSpace(os.Getenv("CLOUDFLARE_R2_ENDPOINT")), "/")
+	if r2Endpoint == "" && r2AccountID != "" {
+		r2Endpoint = fmt.Sprintf("https://%s.r2.cloudflarestorage.com", r2AccountID)
+	}
+
 	cfg := &Config{
 		Port:                          port,
 		DatabaseURL:                   dbURL,
@@ -125,6 +167,19 @@ func Load(args []string) (*Config, error) {
 		XenditWebhookToken:            strings.TrimSpace(os.Getenv("XENDIT_BILLING_WEBHOOK_TOKEN")),
 		XenditBaseURL:                 xenditBaseURL,
 		XenditCredentialEncryptionKey: strings.TrimSpace(os.Getenv("XENDIT_CREDENTIAL_ENCRYPTION_KEY")),
+
+		StorageDriver:       storageDriver,
+		StorageDir:          storageDir,
+		R2AccountID:         r2AccountID,
+		R2AccessKeyID:       strings.TrimSpace(os.Getenv("CLOUDFLARE_R2_ACCESS_KEY_ID")),
+		R2SecretAccessKey:   strings.TrimSpace(os.Getenv("CLOUDFLARE_R2_SECRET_ACCESS_KEY")),
+		R2BucketName:        strings.TrimSpace(os.Getenv("CLOUDFLARE_R2_BUCKET_NAME")),
+		R2Endpoint:          r2Endpoint,
+		R2PublicBaseURL:     strings.TrimRight(strings.TrimSpace(os.Getenv("CLOUDFLARE_R2_PUBLIC_BASE_URL")), "/"),
+		MediaRetentionDays:  envIntOrDefault("ASSET_MEDIA_RETENTION_DAYS", 30),
+		SourceRetentionDays: envIntOrDefault("ASSET_SOURCE_RETENTION_DAYS", 90),
+		DBRetentionDays:     envIntOrDefault("ASSET_DB_RETENTION_DAYS", 180),
+		CleanupIntervalMins: envIntOrDefault("ASSET_CLEANUP_INTERVAL_MINUTES", 60),
 	}
 
 	if err := cfg.Validate(); err != nil {
@@ -151,6 +206,17 @@ func (c *Config) Validate() error {
 	}
 	if c.DBResetAndReseed && c.Env == "production" {
 		return errors.New("DB_RESET_AND_RESEED cannot be enabled when ENV=production")
+	}
+	if c.StorageDriver != "local" && c.StorageDriver != "r2" {
+		return fmt.Errorf("invalid STORAGE_DRIVER '%s': must be local or r2", c.StorageDriver)
+	}
+	if c.StorageDriver == "r2" {
+		if c.R2Endpoint == "" {
+			return errors.New("CLOUDFLARE_R2_ACCOUNT_ID or CLOUDFLARE_R2_ENDPOINT is required when STORAGE_DRIVER=r2")
+		}
+		if c.R2AccessKeyID == "" || c.R2SecretAccessKey == "" || c.R2BucketName == "" {
+			return errors.New("CLOUDFLARE_R2_ACCESS_KEY_ID, CLOUDFLARE_R2_SECRET_ACCESS_KEY, and CLOUDFLARE_R2_BUCKET_NAME are required when STORAGE_DRIVER=r2")
+		}
 	}
 	return nil
 }

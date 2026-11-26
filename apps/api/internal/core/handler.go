@@ -605,6 +605,7 @@ func (h *Handler) StaffListOrgs(c *gin.Context) {
 	perPage, _ := strconv.Atoi(c.DefaultQuery("per_page", "20"))
 	q := c.Query("q")
 	status := c.Query("status")
+	realOrgsOnly := c.Query("real_orgs") == "true"
 
 	if page < 1 {
 		page = 1
@@ -613,7 +614,7 @@ func (h *Handler) StaffListOrgs(c *gin.Context) {
 		perPage = 20
 	}
 
-	orgs, total, err := h.service.ListOrgs(c.Request.Context(), page, perPage, q, status)
+	orgs, total, err := h.service.ListOrgs(c.Request.Context(), page, perPage, q, status, realOrgsOnly)
 	if err != nil {
 		httpx.Error(c, http.StatusInternalServerError, httpx.ErrCodeInternal, "Gagal memuat daftar organisasi.", "Failed to load organizations.", nil)
 		return

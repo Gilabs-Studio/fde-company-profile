@@ -100,8 +100,13 @@ export function useWorkspaceChat(channel: string, scope: WorkspaceScope) {
   }, [channel, enabled, orgKey, queryClient, scope.isStaff, scope.orgId]);
 
   const sendMutation = useMutation({
-    mutationFn: (payload: WorkspaceMessageFormValues) =>
-      workspaceService.sendMessage(payload, scope),
+    mutationFn: (payload: WorkspaceMessageFormValues & { orgIdOverride?: string }) => {
+      const { orgIdOverride, ...rest } = payload;
+      return workspaceService.sendMessage(rest, {
+        ...scope,
+        orgId: orgIdOverride || scope.orgId,
+      });
+    },
     onSuccess: (created) => {
       queryClient.setQueryData<WorkspaceMessage[]>(
         ['workspace-messages', orgKey, created.channel],

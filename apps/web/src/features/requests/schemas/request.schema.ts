@@ -48,6 +48,21 @@ export const roadmapItemSchema = z.object({
   done: z.boolean().default(false),
   start_date: z.string().optional(),
   end_date: z.string().optional(),
+  completion_note: z.string().optional(),
+  completed_at: z.string().optional(),
+  proof_asset_id: z.string().optional(),
+  proof_asset_name: z.string().optional(),
+  proof_expires_at: z.string().optional(),
+});
+
+export const referenceMediaItemSchema = z.object({
+  asset_id: z.string().min(1),
+  original_name: z.string().min(1),
+  mime_type: z.string().min(1),
+  size_bytes: z.number().nonnegative(),
+  expires_at: z.string(),
+  db_purge_at: z.string(),
+  created_at: z.string().optional(),
 });
 
 export const createRequestSchema = z.object({
@@ -78,6 +93,7 @@ export const createRequestSchema = z.object({
   secondary_color: optionalPaletteColorSchema,
   accent_color: optionalPaletteColorSchema,
   roadmap_items: z.array(roadmapItemSchema).optional().default([]),
+  reference_media: z.array(referenceMediaItemSchema).optional().default([]),
 });
 
 export type CreateRequestFormValues = z.infer<typeof createRequestSchema>;

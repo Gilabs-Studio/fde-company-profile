@@ -2,6 +2,7 @@ import * as React from "react";
 import {
   Bell,
   CheckCircle2,
+  Command,
   Layers,
   LayoutDashboard,
   LineChart,
@@ -164,7 +165,9 @@ export function UIStylePreview({
           },
         ];
 
+  const isNormal = uiStyle === "normal";
   const isClean = uiStyle === "clean";
+  const isModern = uiStyle === "modern";
   const isMaximal = uiStyle === "maximal";
   const isGlass = uiStyle === "glassmorphic";
   const isClay = uiStyle === "clay";
@@ -172,15 +175,23 @@ export function UIStylePreview({
 
   const surfaceCardClass = cn(
     "p-3.5 transition-all",
-    isGlass && "preview-glass-panel border rounded-xl",
+    isClean && "preview-clean-card rounded-xl border-0",
+    isNormal && "preview-secondary-surface rounded-sm border preview-hairline",
+    isModern && "preview-modern-card rounded-2xl",
+    isMaximal && "preview-secondary-surface rounded-2xl border preview-hairline shadow-lg",
+    isGlass && "preview-glass-panel rounded-2xl",
     isClay && "preview-clay-card border-0",
-    !isGlass && !isClay && "preview-secondary-surface",
-    isClean && "border-0 rounded-lg",
-    !isGlass && !isClay && !isClean && "border preview-hairline",
-    isMaximal && "rounded-2xl shadow-md",
-    uiStyle === "normal" && "rounded",
-    uiStyle === "modern" && "rounded-xl shadow-xs",
-    uiStyle === "custom" && "rounded-xl border preview-hairline"
+    isCustom && "preview-secondary-surface rounded-xl border preview-hairline"
+  );
+
+  const listRowClass = cn(
+    "w-full flex items-center justify-between gap-2 px-2.5 py-2 text-left text-xs cursor-pointer transition-all",
+    isClean && "preview-clean-row rounded-lg border-0 hover:opacity-85",
+    isNormal && "rounded-sm border preview-hairline hover:opacity-90",
+    isModern && "rounded-xl border preview-hairline bg-background/10 hover:opacity-90",
+    isGlass && "preview-glass-pill rounded-xl hover:opacity-95",
+    isClay && "rounded-xl border-0 preview-dominant-surface",
+    (isMaximal || isCustom) && "rounded-lg border preview-hairline"
   );
 
   const toggleFeatureDone = (id: string) => {
@@ -194,23 +205,26 @@ export function UIStylePreview({
       data-preview-color={colorTheme}
       className={cn(
         "relative flex flex-col overflow-hidden min-h-128 preview-dominant-surface transition-all duration-200",
-        isGlass && "preview-glass-backdrop",
-        isClean && "rounded-xl",
-        !isClean && "border preview-hairline",
-        isMaximal && "rounded-2xl shadow-xl",
-        uiStyle === "normal" && "rounded-sm",
-        uiStyle === "modern" && "rounded-xl shadow-sm",
-        isGlass && "rounded-2xl shadow-lg",
-        isClay && "rounded-2xl shadow-md",
-        isCustom && "rounded-xl"
+        isClean && "rounded-xl border-0",
+        isNormal && "rounded-sm border preview-hairline",
+        isModern && "preview-modern-spotlight rounded-2xl border preview-hairline shadow-md",
+        isMaximal && "rounded-2xl border preview-hairline shadow-xl",
+        isGlass && "preview-glass-backdrop rounded-2xl border preview-hairline shadow-xl p-2.5 gap-2.5",
+        isClay && "rounded-2xl border preview-hairline shadow-md",
+        isCustom && "rounded-xl border preview-hairline"
       )}
     >
       {/* Top Preview Window Chrome */}
       <div
         className={cn(
           "flex flex-wrap items-center justify-between gap-2 px-4 py-3 text-xs",
-          !isClean && "border-b preview-hairline",
-          isGlass && "preview-glass-panel"
+          isClean && "preview-dominant-surface border-0",
+          isNormal && "preview-secondary-surface border-b preview-hairline",
+          isModern && "border-b preview-hairline backdrop-blur-sm",
+          isMaximal && "preview-secondary-surface border-b preview-hairline",
+          isGlass && "preview-glass-panel rounded-2xl",
+          isClay && "preview-secondary-surface border-b preview-hairline",
+          isCustom && "border-b preview-hairline"
         )}
       >
         <div className="flex items-center gap-2 min-w-0">
@@ -220,18 +234,41 @@ export function UIStylePreview({
             <span className="h-2.5 w-2.5 rounded-full preview-color-swatch preview-swatch-accent" />
           </div>
           <span className="font-semibold truncate">{previewTitle}</span>
-          <span className="text-xs preview-muted-text px-2 py-0.5 border preview-hairline rounded">
+          <span
+            className={cn(
+              "text-xs preview-muted-text px-2 py-0.5",
+              isClean
+                ? "preview-clean-row rounded-full"
+                : isModern || isGlass
+                ? "rounded-full border preview-hairline"
+                : "border preview-hairline rounded-sm"
+            )}
+          >
             {styleName}
           </span>
         </div>
 
         <div className="flex items-center gap-2">
+          {isModern && (
+            <span className="hidden sm:inline-flex items-center gap-1 px-2 py-1 rounded-full border preview-hairline text-xs preview-muted-text">
+              <Command className="h-3 w-3" aria-hidden="true" />
+              <span>K</span>
+            </span>
+          )}
           <button
             type="button"
             onClick={() => setActionCount((c) => c + 1)}
             className={cn(
-              "inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium cursor-pointer transition-transform active:scale-95 preview-accent-bg",
-              isClay ? "preview-clay-btn" : "rounded-md"
+              "inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-medium cursor-pointer transition-transform active:scale-95",
+              isGlass
+                ? "preview-glass-pill preview-accent-text rounded-full font-semibold"
+                : isModern
+                ? "preview-accent-bg rounded-full shadow-sm"
+                : isClay
+                ? "preview-accent-bg preview-clay-btn"
+                : isNormal
+                ? "preview-accent-bg rounded-sm"
+                : "preview-accent-bg rounded-lg"
             )}
           >
             <Plus className="h-3.5 w-3.5" aria-hidden="true" />
@@ -241,13 +278,24 @@ export function UIStylePreview({
       </div>
 
       {/* Interactive Workspace Canvas */}
-      <div className={cn("relative flex-1 grid grid-cols-1 sm:grid-cols-12", isCustom && "select-none")}>
+      <div
+        className={cn(
+          "relative flex-1 grid grid-cols-1 sm:grid-cols-12",
+          isGlass && "gap-2.5",
+          isCustom && "select-none"
+        )}
+      >
         {/* Mini Preview Sidebar */}
         <aside
           className={cn(
             "sm:col-span-4 p-3 flex flex-col justify-between gap-4",
-            !isClean && "border-b sm:border-b-0 sm:border-r preview-hairline",
-            isGlass ? "preview-glass-panel" : "preview-secondary-surface"
+            isClean && "preview-dominant-surface border-0",
+            isNormal && "preview-secondary-surface border-b sm:border-b-0 sm:border-r preview-hairline",
+            isModern && "border-b sm:border-b-0 sm:border-r preview-hairline",
+            isMaximal && "preview-secondary-surface border-b sm:border-b-0 sm:border-r preview-hairline",
+            isGlass && "preview-glass-panel rounded-2xl",
+            isClay && "preview-secondary-surface border-b sm:border-b-0 sm:border-r preview-hairline",
+            isCustom && "preview-secondary-surface border-b sm:border-b-0 sm:border-r preview-hairline"
           )}
         >
           <div className="space-y-3">
@@ -269,9 +317,17 @@ export function UIStylePreview({
                     onClick={() => setActiveTab(tab.id)}
                     className={cn(
                       "flex items-center gap-2 px-2.5 py-2 text-xs font-medium text-left whitespace-nowrap cursor-pointer transition-all min-h-9",
-                      isClay ? "rounded-xl" : "rounded-md",
+                      isModern && "rounded-full",
+                      isGlass && "rounded-xl",
+                      isClay && "rounded-xl",
+                      isNormal && "rounded-sm",
+                      (isClean || isMaximal || isCustom) && "rounded-lg",
                       active
-                        ? "preview-accent-bg shadow-xs"
+                        ? isClean
+                          ? "preview-clean-card font-semibold"
+                          : isGlass
+                          ? "preview-glass-pill font-semibold preview-accent-text"
+                          : "preview-accent-bg shadow-xs"
                         : "preview-muted-text hover:opacity-90"
                     )}
                   >
@@ -283,7 +339,16 @@ export function UIStylePreview({
             </nav>
           </div>
 
-          <div className="hidden sm:block rounded-lg border preview-hairline p-2.5 space-y-1">
+          <div
+            className={cn(
+              "hidden sm:block p-2.5 space-y-1",
+              isClean
+                ? "preview-clean-card rounded-xl border-0"
+                : isGlass
+                ? "preview-glass-pill rounded-xl"
+                : "rounded-lg border preview-hairline"
+            )}
+          >
             <p className="text-xs font-medium">Palet Aktif</p>
             <div className="flex items-center gap-1.5 text-xs preview-muted-text">
               <span className="inline-block h-2.5 w-2.5 rounded-sm preview-color-swatch preview-swatch-dominant border preview-hairline" />
@@ -297,22 +362,47 @@ export function UIStylePreview({
         </aside>
 
         {/* Main Interactive Content */}
-        <div className={cn("sm:col-span-8 p-4 flex flex-col gap-4", compactDensity && "gap-2.5 p-3")}>
+        <div
+          className={cn(
+            "sm:col-span-8 p-4 flex flex-col gap-4",
+            isGlass && "preview-glass-panel rounded-2xl",
+            compactDensity && "gap-2.5 p-3"
+          )}
+        >
           {activeTab === "overview" && (
             <>
               <div className="flex items-center justify-between gap-2">
                 <div>
-                  <p className="text-xs font-semibold">{previewTitle}</p>
+                  <div className="flex items-center gap-2">
+                    <p className="text-xs font-semibold">{previewTitle}</p>
+                    {isModern && (
+                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full preview-accent-soft border text-xs">
+                        Live Trend
+                      </span>
+                    )}
+                  </div>
                   <p className="text-xs preview-muted-text">
                     Klik tab, switch periode, atau simulasi tombol untuk merasakan interaksinya.
                   </p>
                 </div>
-                <div className="inline-flex rounded-md border preview-hairline p-0.5 text-xs">
+                <div
+                  className={cn(
+                    "inline-flex p-0.5 text-xs",
+                    isClean
+                      ? "preview-clean-row rounded-lg"
+                      : isGlass
+                      ? "preview-glass-pill rounded-full"
+                      : isModern
+                      ? "rounded-full border preview-hairline"
+                      : "rounded-sm border preview-hairline"
+                  )}
+                >
                   <button
                     type="button"
                     onClick={() => setPeriod("weekly")}
                     className={cn(
-                      "px-2 py-1 rounded cursor-pointer transition-colors",
+                      "px-2 py-1 cursor-pointer transition-colors",
+                      isModern || isGlass ? "rounded-full" : "rounded",
                       period === "weekly" ? "preview-accent-bg font-medium" : "preview-muted-text"
                     )}
                   >
@@ -322,7 +412,8 @@ export function UIStylePreview({
                     type="button"
                     onClick={() => setPeriod("monthly")}
                     className={cn(
-                      "px-2 py-1 rounded cursor-pointer transition-colors",
+                      "px-2 py-1 cursor-pointer transition-colors",
+                      isModern || isGlass ? "rounded-full" : "rounded",
                       period === "monthly" ? "preview-accent-bg font-medium" : "preview-muted-text"
                     )}
                   >
@@ -334,27 +425,45 @@ export function UIStylePreview({
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-2.5">
                 <div className={surfaceCardClass}>
                   <p className="text-xs preview-muted-text">Pengguna Aktif</p>
-                  <p className="text-lg font-semibold mt-0.5">
+                  <p className="text-lg font-semibold mt-0.5 tabular-nums">
                     {period === "weekly" ? `${128 + actionCount}` : `${540 + actionCount}`}
                   </p>
-                  <span className="text-xs preview-accent-text">+14% periode ini</span>
+                  {isModern ? (
+                    <div className="mt-2 h-1.5 w-full rounded-full overflow-hidden preview-clean-row">
+                      <div className="h-full w-4/5 preview-accent-bg rounded-full" />
+                    </div>
+                  ) : (
+                    <span className="text-xs preview-accent-text">+14% periode ini</span>
+                  )}
                 </div>
                 <div className={surfaceCardClass}>
                   <p className="text-xs preview-muted-text">Fitur Terdaftar</p>
-                  <p className="text-lg font-semibold mt-0.5">{displayedFeatures.length}</p>
-                  <span className="text-xs preview-muted-text">Siap diprioritaskan</span>
+                  <p className="text-lg font-semibold mt-0.5 tabular-nums">{displayedFeatures.length}</p>
+                  {isModern ? (
+                    <div className="mt-2 h-1.5 w-full rounded-full overflow-hidden preview-clean-row">
+                      <div className="h-full w-3/5 preview-accent-bg rounded-full" />
+                    </div>
+                  ) : (
+                    <span className="text-xs preview-muted-text">Siap diprioritaskan</span>
+                  )}
                 </div>
                 <div className={cn(surfaceCardClass, "col-span-2 sm:col-span-1")}>
                   <p className="text-xs preview-muted-text">Simulasi Klik</p>
-                  <p className="text-lg font-semibold mt-0.5">{actionCount}</p>
-                  <span className="text-xs preview-accent-text">Respons langsung</span>
+                  <p className="text-lg font-semibold mt-0.5 tabular-nums">{actionCount}</p>
+                  {isModern ? (
+                    <div className="mt-2 h-1.5 w-full rounded-full overflow-hidden preview-clean-row">
+                      <div className="h-full w-2/3 preview-accent-bg rounded-full" />
+                    </div>
+                  ) : (
+                    <span className="text-xs preview-accent-text">Respons langsung</span>
+                  )}
                 </div>
               </div>
 
               <div className={surfaceCardClass}>
                 <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-semibold">Modul & Fitur Project</span>
-                  <span className="text-xs preview-muted-text">
+                  <span className="text-xs font-semibold">Modul &amp; Fitur Project</span>
+                  <span className="text-xs preview-muted-text tabular-nums">
                     {displayedFeatures.length} item
                   </span>
                 </div>
@@ -366,7 +475,7 @@ export function UIStylePreview({
                         <button
                           type="button"
                           onClick={() => toggleFeatureDone(item.id)}
-                          className="w-full flex items-center justify-between gap-2 px-2.5 py-2 rounded-md border preview-hairline text-left text-xs cursor-pointer hover:opacity-90"
+                          className={listRowClass}
                         >
                           <span className="flex items-center gap-2 min-w-0">
                             <CheckCircle2
@@ -380,7 +489,18 @@ export function UIStylePreview({
                               {item.title}
                             </span>
                           </span>
-                          <span className="text-xs px-1.5 py-0.5 rounded border preview-accent-soft shrink-0">
+                          <span
+                            className={cn(
+                              "text-xs px-1.5 py-0.5 shrink-0",
+                              isClean
+                                ? "preview-clean-card rounded-full"
+                                : isGlass
+                                ? "preview-glass-pill rounded-full preview-accent-text"
+                                : isModern
+                                ? "rounded-full border preview-accent-soft"
+                                : "rounded border preview-accent-soft"
+                            )}
+                          >
                             {KIND_LABELS[item.kind ?? "feature"]}
                           </span>
                         </button>
@@ -434,7 +554,7 @@ export function UIStylePreview({
                       key={item.id}
                       type="button"
                       onClick={() => toggleFeatureDone(item.id)}
-                      className="w-full text-left p-2.5 rounded-lg border preview-hairline cursor-pointer space-y-1 hover:opacity-90"
+                      className={cn(listRowClass, "flex-col items-stretch space-y-1")}
                     >
                       <div className="flex items-center justify-between gap-2 text-xs">
                         <span className="font-medium">
@@ -464,7 +584,7 @@ export function UIStylePreview({
                 <button
                   type="button"
                   onClick={() => setCompactDensity((v) => !v)}
-                  className="w-full flex items-center justify-between p-2.5 rounded-lg border preview-hairline cursor-pointer"
+                  className={listRowClass}
                 >
                   <span>Kerapatan Layout Rapat</span>
                   <span className="px-2 py-0.5 rounded preview-accent-bg text-xs">
@@ -474,7 +594,7 @@ export function UIStylePreview({
                 <button
                   type="button"
                   onClick={() => setLiveNotif((v) => !v)}
-                  className="w-full flex items-center justify-between p-2.5 rounded-lg border preview-hairline cursor-pointer"
+                  className={listRowClass}
                 >
                   <span>Notifikasi Real-Time</span>
                   <span className="px-2 py-0.5 rounded preview-accent-bg text-xs">

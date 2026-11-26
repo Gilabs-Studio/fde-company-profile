@@ -107,7 +107,7 @@ export function StaffClientOverviewList({
                 {activeClients.map((client, idx) => (
                   <li key={client.org_id}>
                     <Link
-                      href={`/dashboard?org=${client.org_id}`}
+                      href={`/clients/${client.org_id}`}
                       onClick={() => onSelectClient?.(client.org_id)}
                       className="min-h-[44px] px-4 py-3.5 flex items-center justify-between gap-3 hover:bg-muted/40 transition-colors cursor-pointer"
                     >
@@ -170,7 +170,7 @@ export function StaffClientOverviewList({
                 {inactiveClients.map((client, idx) => (
                   <li key={client.org_id}>
                     <Link
-                      href={`/dashboard?org=${client.org_id}`}
+                      href={`/clients/${client.org_id}`}
                       onClick={() => onSelectClient?.(client.org_id)}
                       className="min-h-[44px] px-4 py-3 flex items-center justify-between gap-3 hover:bg-muted/40 transition-colors cursor-pointer"
                     >

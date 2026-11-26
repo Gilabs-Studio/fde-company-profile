@@ -1,10 +1,12 @@
 import * as React from "react";
-import { ArrowLeft, GripVertical, Palette, Plus, Shuffle, Trash2 } from "lucide-react";
+import { ArrowLeft, GripVertical, ImagePlus, Palette, Plus, Shuffle, Trash2, X } from "lucide-react";
 import { Link } from "@/i18n/routing";
 import { FieldGroup, Field, FieldLabel, FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
+import { compressImageToHDWebP } from "@/shared/lib/mediaCompression";
+import { formatBytes } from "@/shared/lib/format";
 import { UIStylePreview } from "./UIStylePreview";
 import type {
   ColorTheme,
@@ -25,6 +27,7 @@ export interface CreateRequestPageSubmitValues {
   secondary_color: ColorTheme;
   accent_color: ColorTheme;
   roadmap_items: RoadmapItem[];
+  reference_files?: File[];
 }
 
 export interface CreateRequestPageViewProps {
@@ -32,6 +35,14 @@ export interface CreateRequestPageViewProps {
   onCancel: () => void;
   isLoading: boolean;
   errorMessage?: string | null;
+}
+
+interface PendingReferenceMedia {
+  id: string;
+  file: File;
+  previewUrl: string;
+  originalBytes: number;
+  compressedBytes: number;
 }
 
 const PROJECT_PRESET_OPTIONS = [
@@ -99,6 +110,10 @@ export function CreateRequestPageView({
   const [secondaryColor, setSecondaryColor] = React.useState<string>(PALETTE_PRESETS[0].secondary);
   const [accentColor, setAccentColor] = React.useState<string>(PALETTE_PRESETS[0].accent);
 
+  const [referenceMedia, setReferenceMedia] = React.useState<PendingReferenceMedia[]>([]);
+  const [mediaError, setMediaError] = React.useState<string | null>(null);
+  const referenceInputRef = React.useRef<HTMLInputElement>(null);
+
   const [roadmapItems, setRoadmapItems] = React.useState<RoadmapItem[]>([]);
   const [isFeatureModalOpen, setIsFeatureModalOpen] = React.useState(false);
   const [draftFeatureTitle, setDraftFeatureTitle] = React.useState("");
@@ -117,8 +132,64 @@ export function CreateRequestPageView({
   const customTitleRef = React.useRef<HTMLInputElement>(null);
   const descriptionRef = React.useRef<HTMLTextAreaElement>(null);
 
+  React.useEffect(() => {
+    return () => {
+      for (const item of referenceMedia) {
+        if (item.previewUrl) {
+          URL.revokeObjectURL(item.previewUrl);
+        }
+      }
+    };
+  }, [referenceMedia]);
+
   const resolvedTitle =
     projectChoice === OTHER_PROJECT_VALUE ? customProjectTitle.trim() : projectChoice;
+
+  const handleAddReferenceFiles = async (files: File[]) => {
+    if (files.length === 0) return;
+    setMediaError(null);
+    const remainingSlots = Math.max(0, 5 - referenceMedia.length);
+    if (remainingSlots === 0) {
+      setMediaError("Maksimal 5 media referensi per project.");
+      return;
+    }
+
+    const nextItems: PendingReferenceMedia[] = [];
+    for (const rawFile of files.slice(0, remainingSlots)) {
+      try {
+        const prepared = await compressImageToHDWebP(rawFile);
+        const previewUrl =
+          typeof URL !== "undefined" && typeof URL.createObjectURL === "function"
+            ? URL.createObjectURL(prepared.file)
+            : "";
+        nextItems.push({
+          id: `ref-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+          file: prepared.file,
+          previewUrl,
+          originalBytes: prepared.originalBytes,
+          compressedBytes: prepared.compressedBytes,
+        });
+      } catch (err) {
+        setMediaError(
+          err instanceof Error ? err.message : "File referensi tidak valid."
+        );
+      }
+    }
+
+    if (nextItems.length > 0) {
+      setReferenceMedia((prev) => [...prev, ...nextItems]);
+    }
+  };
+
+  const handleRemoveReference = (id: string) => {
+    setReferenceMedia((prev) => {
+      const target = prev.find((m) => m.id === id);
+      if (target?.previewUrl) {
+        URL.revokeObjectURL(target.previewUrl);
+      }
+      return prev.filter((m) => m.id !== id);
+    });
+  };
 
   const handleRandomColors = () => {
     const pick = PALETTE_PRESETS[Math.floor(Math.random() * PALETTE_PRESETS.length)];
@@ -225,6 +296,7 @@ export function CreateRequestPageView({
       secondary_color: secondaryColor,
       accent_color: accentColor,
       roadmap_items: roadmapItems,
+      reference_files: referenceMedia.map((m) => m.file),
     });
   };
 
@@ -246,7 +318,7 @@ export function CreateRequestPageView({
           <span className="text-border" aria-hidden="true">/</span>
           <div>
             <h1 className="text-lg font-semibold text-text leading-tight">Project Baru</h1>
-            <p className="text-xs text-text-muted">Atur detail, fitur awal, gaya UI & 3 warna langsung.</p>
+            <p className="text-xs text-text-muted">Atur detail, fitur awal, media referensi, gaya UI &amp; 3 warna langsung.</p>
           </div>
         </div>
 
@@ -326,14 +398,14 @@ export function CreateRequestPageView({
             </Field>
 
             <Field>
-              <FieldLabel htmlFor="req-desc">Deskripsi Project</FieldLabel>
+              <FieldLabel htmlFor="req-desc">Deskripsi Project (Mendukung Markdown)</FieldLabel>
               <textarea
                 ref={descriptionRef}
                 id="req-desc"
-                rows={3}
+                rows={4}
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="Ringkas tujuan project, target pengguna, dan alur utamanya..."
+                placeholder="Ringkas tujuan project, target pengguna, dan alur utamanya (bisa pakai Enter/baris baru & format .md)..."
                 disabled={isLoading}
                 className="flex w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-text focus:outline-none focus:ring-2 focus:ring-focus-ring resize-y"
               />
@@ -341,11 +413,103 @@ export function CreateRequestPageView({
             </Field>
           </FieldGroup>
 
+          {/* Reference Media Upload (HD WebP Compression + Auto-Cleanup Info) */}
+          <div
+            onPaste={(e) => {
+              const pastedImages: File[] = [];
+              for (const item of Array.from(e.clipboardData.items)) {
+                if (item.type.startsWith("image/")) {
+                  const f = item.getAsFile();
+                  if (f) pastedImages.push(f);
+                }
+              }
+              if (pastedImages.length > 0) {
+                e.preventDefault();
+                void handleAddReferenceFiles(pastedImages);
+              }
+            }}
+            className="rounded-lg border border-border bg-surface p-4 space-y-3"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <span className="text-xs font-semibold text-text block">
+                  Media Referensi Visual ({referenceMedia.length}/5)
+                </span>
+                <span className="text-xs text-text-muted">
+                  dihapus otomatis tiap 30 hari.
+                </span>
+              </div>
+              <input
+                ref={referenceInputRef}
+                type="file"
+                accept="image/png,image/jpeg,image/webp"
+                multiple
+                onChange={(e) => {
+                  const files = Array.from(e.target.files ?? []);
+                  e.target.value = "";
+                  void handleAddReferenceFiles(files);
+                }}
+                className="sr-only"
+              />
+              <Button
+                type="button"
+                variant="secondary"
+                size="sm"
+                disabled={isLoading || referenceMedia.length >= 5}
+                onClick={() => referenceInputRef.current?.click()}
+                className="cursor-pointer min-h-9 shrink-0"
+              >
+                <ImagePlus className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
+                <span>Tambah Foto</span>
+              </Button>
+            </div>
+
+            {mediaError && (
+              <p role="alert" className="text-xs text-destructive">
+                {mediaError}
+              </p>
+            )}
+
+            {referenceMedia.length > 0 && (
+              <ul className="grid grid-cols-2 sm:grid-cols-3 gap-2" aria-label="Media referensi terpilih">
+                {referenceMedia.map((media) => (
+                  <li
+                    key={media.id}
+                    className="relative rounded-lg border border-border bg-surface-raised overflow-hidden text-xs"
+                  >
+                    {media.previewUrl ? (
+                      <img
+                        src={media.previewUrl}
+                        alt={media.file.name}
+                        className="h-20 w-full object-cover"
+                      />
+                    ) : (
+                      <div className="h-20 w-full flex items-center justify-center bg-surface-sunken text-muted-foreground">
+                        <ImagePlus className="h-5 w-5" aria-hidden="true" />
+                      </div>
+                    )}
+                    <button
+                      type="button"
+                      aria-label={`Hapus foto ${media.file.name}`}
+                      onClick={() => handleRemoveReference(media.id)}
+                      className="absolute top-1 right-1 h-6 w-6 rounded-full bg-surface/90 text-foreground hover:text-destructive flex items-center justify-center cursor-pointer border border-border"
+                    >
+                      <X className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                    <div className="px-2 py-1 truncate text-text-muted tabular-nums">
+                      {formatBytes(media.compressedBytes)}
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+
           {/* Initial Request & Milestone Builder */}
           <div className="rounded-lg border border-border bg-surface p-4 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold text-text">
-                Request & Milestone Awal ({roadmapItems.length})
+                Request &amp; Milestone Awal ({roadmapItems.length})
               </span>
               <Button
                 type="button"
@@ -665,7 +829,7 @@ export function CreateRequestPageView({
               onChange={(e) => setDraftFeatureDesc(e.target.value)}
               placeholder="Catatan ruang lingkup atau detail yang diinginkan..."
               aria-label="Deskripsi fitur awal"
-              className="flex w-full rounded-md border border-border bg-surface px-3 py-2 text-xs text-text focus:outline-none focus:ring-2 focus:ring-focus-ring resize-y"
+              className="w-full rounded-md border border-border bg-surface px-3 py-2 text-xs text-text focus:outline-none focus:ring-2 focus:ring-focus-ring resize-y"
             />
           </div>
 

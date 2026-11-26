@@ -177,7 +177,14 @@ export function AppShell({
     }
     if (projectId) {
       setActiveChannel(`req:${projectId}`);
-      router.push(`/workspace?request=${projectId}`);
+      if (isStaff && effectiveOrgId) {
+        router.push(`/workspace?request=${projectId}&org=${effectiveOrgId}`);
+      } else {
+        router.push(`/workspace?request=${projectId}`);
+      }
+    } else if (isStaff && effectiveOrgId) {
+      setActiveChannel("general");
+      router.push(`/clients/${effectiveOrgId}`);
     } else {
       setActiveChannel("general");
       router.push("/dashboard");
@@ -369,8 +376,8 @@ export function AppShell({
       >
         <div
           className={cn(
-            "w-full mx-auto flex-1 flex flex-col",
-            fullHeight ? "max-w-7xl min-h-0" : "max-w-6xl"
+            "w-full mx-auto flex-1 flex flex-col max-w-7xl",
+            fullHeight && "min-h-0"
           )}
         >
           {children}
