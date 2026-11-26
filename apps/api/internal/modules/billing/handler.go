@@ -652,6 +652,17 @@ func (h *Handler) StaffListClientOverviews(c *gin.Context) {
 	httpx.Ok(c, items, &meta)
 }
 
+// StaffGetBillingAnalytics returns admin-only billing metrics, purchase trend, and recent buyers.
+func (h *Handler) StaffGetBillingAnalytics(c *gin.Context) {
+	data, err := h.service.GetStaffBillingAnalytics(c.Request.Context())
+	if err != nil {
+		httpx.Error(c, http.StatusInternalServerError, httpx.ErrCodeInternal,
+			"Gagal memuat analitik pembelian.", "Failed to load billing analytics.", nil)
+		return
+	}
+	httpx.Ok(c, data, nil)
+}
+
 // StaffApproveSubscription approves the pending payment or subscription of an org.
 func (h *Handler) StaffApproveSubscription(c *gin.Context) {
 	orgID := c.Param("id")

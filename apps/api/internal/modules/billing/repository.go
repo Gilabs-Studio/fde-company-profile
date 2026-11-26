@@ -330,16 +330,16 @@ func (r *Repository) GetLatestPendingPaymentByOrgID(ctx context.Context, orgID s
 }
 
 type orgOverviewRow struct {
-	ID          string
-	Name        string
-	Slug        string
-	CreatedAt   time.Time
-	SubStatus   *string
-	PlanCode    *string
-	PlanName    *string
-	PriceIDR    *int64
-	PeriodStart *time.Time
-	PeriodEnd   *time.Time
+	ID          string     `gorm:"column:id"`
+	Name        string     `gorm:"column:name"`
+	Slug        string     `gorm:"column:slug"`
+	CreatedAt   time.Time  `gorm:"column:created_at"`
+	SubStatus   *string    `gorm:"column:sub_status"`
+	PlanCode    *string    `gorm:"column:plan_code"`
+	PlanName    *string    `gorm:"column:plan_name"`
+	PriceIDR    *int64     `gorm:"column:price_idr"`
+	PeriodStart *time.Time `gorm:"column:period_start"`
+	PeriodEnd   *time.Time `gorm:"column:period_end"`
 }
 
 func overviewBucket(o StaffClientOverview) int {
@@ -787,4 +787,126 @@ func (r *Repository) ListUnpaidXenditInvoicesByOrg(ctx context.Context, orgID st
 		Order("created_at DESC").
 		Find(&invoices).Error
 	return invoices, err
+}
+
+var idShortMonths = [...]string{
+	"", "Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agu", "Sep", "Okt", "Nov", "Des",
+}
+
+type paidBuyerRow struct {
+	OrgID         string    `gorm:"column:org_id"`
+	OrgName       string    `gorm:"column:org_name"`
+	PlanName      string    `gorm:"column:plan_name"`
+	AmountIDR     int64     `gorm:"column:amount_idr"`
+	PurchasedAt   time.Time `gorm:"column:purchased_at"`
+	InvoiceNumber string    `gorm:"column:invoice_number"`
+}
+
+// GetStaffBillingAnalytics menghitung ringkasan KPI, tren 6 bulan, dan daftar pembeli terbaru untuk admin.
+func (r *Repository) GetStaffBillingAnalytics(ctx context.Context, now time.Time) (*StaffBillingAnalytics, error) {
+	overviews, err := r.ListStaffClientOverviews(ctx, now)
+	if err != nil {
+		return nil, err
+	}
+
+	var summary BillingAnalyticsSummary
+	activeFallbackBuyers := make([]BillingRecentBuyer, 0)
+	for _, ov := range overviews {
+		if ov.SubscriptionStatus == SubscriptionStatusActive {
+			summary.ActiveClients++
+			summary.ActiveMRRIDR += ov.PriceIDR
+			if ov.DaysRemaining > 0 && ov.DaysRemaining <= 7 {
+				summary.ExpiringSoonCount++
+			}
+			purchasedAt := ov.CreatedAt
+			if ov.CurrentPeriodStart != nil {
+				purchasedAt = *ov.CurrentPeriodStart
+			}
+			activeFallbackBuyers = append(activeFallbackBuyers, BillingRecentBuyer{
+				OrgID:       ov.OrgID,
+				OrgName:     ov.OrgName,
+				PlanName:    ov.PlanName,
+				AmountIDR:   ov.PriceIDR,
+				PurchasedAt: purchasedAt,
+				Status:      SubscriptionStatusActive,
+			})
+		}
+	}
+
+	loc, err := time.LoadLocation("Asia/Jakarta")
+	if err != nil {
+		loc = time.FixedZone("WIB", 7*3600)
+	}
+	nowLoc := now.In(loc)
+	firstOfCurrMonth := time.Date(nowLoc.Year(), nowLoc.Month(), 1, 0, 0, 0, 0, loc)
+
+	trend := make([]BillingMonthlyTrendPoint, 0, 6)
+	trendIdxByKey := make(map[string]int, 6)
+	for i := 5; i >= 0; i-- {
+		m := firstOfCurrMonth.AddDate(0, -i, 0)
+		key := m.Format("2006-01")
+		trendIdxByKey[key] = len(trend)
+		trend = append(trend, BillingMonthlyTrendPoint{
+			MonthKey: key,
+			Label:    idShortMonths[int(m.Month())],
+		})
+	}
+
+	var paidRows []paidBuyerRow
+	if err := r.db.WithContext(ctx).
+		Table("bill_invoices i").
+		Select("i.org_id AS org_id, o.name AS org_name, COALESCE(p.name, '') AS plan_name, "+
+			"i.total AS amount_idr, COALESCE(i.paid_at, i.updated_at, i.created_at) AS purchased_at, "+
+			"i.number AS invoice_number").
+		Joins("INNER JOIN core_orgs o ON o.id = i.org_id").
+		Joins("LEFT JOIN bill_subscriptions s ON s.org_id = o.id").
+		Joins("LEFT JOIN bill_plans p ON p.id = s.plan_id").
+		Where("i.status = ? AND o.deleted_at IS NULL", InvoiceStatusPaid).
+		Where("EXISTS (SELECT 1 FROM core_memberships m WHERE m.org_id = o.id) OR EXISTS (SELECT 1 FROM core_invites inv WHERE inv.org_id = o.id)").
+		Order("COALESCE(i.paid_at, i.updated_at, i.created_at) DESC").
+		Limit(200).
+		Scan(&paidRows).Error; err != nil {
+		return nil, err
+	}
+
+	cutoff30d := now.AddDate(0, 0, -30)
+	recentBuyers := make([]BillingRecentBuyer, 0, 10)
+	for _, row := range paidRows {
+		if !row.PurchasedAt.Before(cutoff30d) {
+			summary.Purchases30d++
+			summary.Revenue30dIDR += row.AmountIDR
+		}
+		key := row.PurchasedAt.In(loc).Format("2006-01")
+		if idx, ok := trendIdxByKey[key]; ok {
+			trend[idx].PurchaseCount++
+			trend[idx].RevenueIDR += row.AmountIDR
+		}
+		if len(recentBuyers) < 10 {
+			recentBuyers = append(recentBuyers, BillingRecentBuyer{
+				OrgID:         row.OrgID,
+				OrgName:       row.OrgName,
+				PlanName:      row.PlanName,
+				AmountIDR:     row.AmountIDR,
+				PurchasedAt:   row.PurchasedAt,
+				Status:        InvoiceStatusPaid,
+				InvoiceNumber: row.InvoiceNumber,
+			})
+		}
+	}
+
+	if len(recentBuyers) == 0 && len(activeFallbackBuyers) > 0 {
+		sort.SliceStable(activeFallbackBuyers, func(i, j int) bool {
+			return activeFallbackBuyers[i].PurchasedAt.After(activeFallbackBuyers[j].PurchasedAt)
+		})
+		if len(activeFallbackBuyers) > 10 {
+			activeFallbackBuyers = activeFallbackBuyers[:10]
+		}
+		recentBuyers = activeFallbackBuyers
+	}
+
+	return &StaffBillingAnalytics{
+		Summary:      summary,
+		MonthlyTrend: trend,
+		RecentBuyers: recentBuyers,
+	}, nil
 }

@@ -4,9 +4,12 @@ import (
 	"bytes"
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"testing"
 	"time"
@@ -16,6 +19,7 @@ import (
 	"gilabs.id/portal/api/internal/platform/db"
 	"gilabs.id/portal/api/internal/platform/migrator"
 	"gilabs.id/portal/api/internal/platform/storage"
+	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
@@ -65,7 +69,7 @@ func setupTestServices(t *testing.T, gormDB *gorm.DB) (*billing.Service, *billin
 	mailer := core.NewLogMailer(slog.Default())
 	notifier := core.NewNotifier(mailer, slog.Default())
 
-	coreSvc := core.NewService(coreRepo, coreAudit, coreNumbering, coreOrgs, notifier, nil)
+	coreSvc := core.NewService(coreRepo, coreAudit, coreNumbering, coreOrgs, notifier, core.NewRateLimiter(10, time.Minute, time.Minute))
 	billingSvc := billing.NewService(repo, store, coreOrgs, coreNumbering, coreAudit, coreRepo, notifier)
 
 	return billingSvc, repo, store, coreOrgs, coreSvc
@@ -616,5 +620,110 @@ func TestStaffListClientOverviewsPaginated(t *testing.T) {
 	page2, _, err := svc.StaffListClientOverviewsPaginated(ctx, "active", runPrefix, 2, 1)
 	if err != nil || len(page2) != 1 || page2[0].OrgID == page1[0].OrgID {
 		t.Fatalf("expected distinct page 2 client, got err=%v page2=%+v", err, page2)
+	}
+}
+
+func TestStaffGetBillingAnalytics_RoleAndData(t *testing.T) {
+	gormDB, sqlDB := setupTestDB(t)
+	defer sqlDB.Close()
+	svc, _, _, _, coreSvc := setupTestServices(t, gormDB)
+	ctx := context.Background()
+
+	// Seed paid invoice on an active client org so analytics has concrete data
+	orgID := "org_ana_" + uuid.NewString()[:8]
+	userID := "usr_ana_" + uuid.NewString()[:8]
+	orgName := "Analytics Co " + uuid.NewString()[:6]
+	if err := gormDB.Exec(`
+		INSERT INTO core_orgs (id, name, slug, status, active_slot_limit)
+		VALUES (?, ?, ?, 'active', 1)
+	`, orgID, orgName, orgID).Error; err != nil {
+		t.Fatalf("insert org: %v", err)
+	}
+	if err := gormDB.Exec(`
+		INSERT INTO core_users (id, email, name, password_hash)
+		VALUES (?, ?, 'Owner', 'hash')
+	`, userID, userID+"@example.com").Error; err != nil {
+		t.Fatalf("insert owner user: %v", err)
+	}
+	if err := gormDB.Exec(`
+		INSERT INTO core_memberships (id, user_id, org_id, role)
+		VALUES (?, ?, ?, 'client_owner')
+	`, "mem_"+uuid.NewString()[:8], userID, orgID).Error; err != nil {
+		t.Fatalf("insert membership: %v", err)
+	}
+
+	if _, err := svc.SubscribeAndCheckout(ctx, orgID, billing.PlanCodeGrowth, "owner@example.com", userID, "127.0.0.1", "test"); err != nil {
+		t.Fatalf("subscribe: %v", err)
+	}
+	if _, err := svc.ApproveOrgSubscription(ctx, orgID, "Admin", "staff_admin", "127.0.0.1", "test"); err != nil {
+		t.Fatalf("approve: %v", err)
+	}
+
+	// Create distinct staff_admin & staff_engineer accounts to verify RBAC enforcement
+	adminEmail := "ana-admin-" + uuid.NewString()[:6] + "@example.com"
+	engEmail := "ana-eng-" + uuid.NewString()[:6] + "@example.com"
+	if _, err := coreSvc.CreateStaff(ctx, adminEmail, "Admin Test", "AdminPassword123!", core.StaffRoleAdmin); err != nil {
+		t.Fatalf("create admin: %v", err)
+	}
+	if _, err := coreSvc.CreateStaff(ctx, engEmail, "Engineer Test", "EngineerPassword123!", core.StaffRoleEngineer); err != nil {
+		t.Fatalf("create engineer: %v", err)
+	}
+	_, _, _, adminToken, err := coreSvc.Login(ctx, adminEmail, "AdminPassword123!", "127.0.0.1", "test")
+	if err != nil {
+		t.Fatalf("admin login: %v", err)
+	}
+	_, _, _, engToken, err := coreSvc.Login(ctx, engEmail, "EngineerPassword123!", "127.0.0.1", "test")
+	if err != nil {
+		t.Fatalf("engineer login: %v", err)
+	}
+
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	v1 := r.Group("/api/v1")
+	billing.New().RegisterRoutes(v1, gormDB)
+
+	// 1. staff_engineer MUST receive 403 Forbidden
+	engReq := httptest.NewRequest(http.MethodGet, "/api/v1/staff/billing/analytics", nil)
+	engReq.Header.Set("Authorization", "Bearer "+engToken)
+	engRec := httptest.NewRecorder()
+	r.ServeHTTP(engRec, engReq)
+	if engRec.Code != http.StatusForbidden {
+		t.Fatalf("expected 403 for staff_engineer, got %d body=%s", engRec.Code, engRec.Body.String())
+	}
+
+	// 2. staff_admin MUST receive 200 OK with 6-month trend and recent buyers
+	adminReq := httptest.NewRequest(http.MethodGet, "/api/v1/staff/billing/analytics", nil)
+	adminReq.Header.Set("Authorization", "Bearer "+adminToken)
+	adminRec := httptest.NewRecorder()
+	r.ServeHTTP(adminRec, adminReq)
+	if adminRec.Code != http.StatusOK {
+		t.Fatalf("expected 200 for staff_admin, got %d body=%s", adminRec.Code, adminRec.Body.String())
+	}
+
+	var envelope struct {
+		Success bool                          `json:"success"`
+		Data    billing.StaffBillingAnalytics `json:"data"`
+	}
+	if err := json.Unmarshal(adminRec.Body.Bytes(), &envelope); err != nil {
+		t.Fatalf("decode response: %v", err)
+	}
+	if !envelope.Success {
+		t.Fatalf("expected success=true")
+	}
+	if len(envelope.Data.MonthlyTrend) != 6 {
+		t.Fatalf("expected 6 monthly trend buckets, got %d", len(envelope.Data.MonthlyTrend))
+	}
+	if envelope.Data.Summary.ActiveClients < 1 || envelope.Data.Summary.ActiveMRRIDR < billing.HypotheticalPriceGrowth || envelope.Data.Summary.Purchases30d < 1 {
+		t.Fatalf("expected active_clients >= 1, active_mrr_idr >= %d, and purchases_30d >= 1, got %+v", billing.HypotheticalPriceGrowth, envelope.Data.Summary)
+	}
+	foundBuyer := false
+	for _, b := range envelope.Data.RecentBuyers {
+		if b.OrgID == orgID && b.OrgName == orgName && b.AmountIDR == billing.HypotheticalPriceGrowth {
+			foundBuyer = true
+			break
+		}
+	}
+	if !foundBuyer {
+		t.Fatalf("expected buyer %s in recent_buyers, got %+v", orgName, envelope.Data.RecentBuyers)
 	}
 }

@@ -267,3 +267,38 @@ type SubscribeCheckoutResult struct {
 	PaymentURL       string        `json:"payment_url,omitempty"`
 	XenditConfigured bool          `json:"xendit_configured"`
 }
+
+// BillingAnalyticsSummary merangkum metrik komersial langganan dan pembelian untuk dashboard admin.
+type BillingAnalyticsSummary struct {
+	ActiveClients     int   `json:"active_clients"`
+	ActiveMRRIDR      int64 `json:"active_mrr_idr"`
+	Purchases30d      int   `json:"purchases_30d"`
+	Revenue30dIDR     int64 `json:"revenue_30d_idr"`
+	ExpiringSoonCount int   `json:"expiring_soon_count"`
+}
+
+// BillingMonthlyTrendPoint merepresentasikan satu titik tren pembelian bulanan.
+type BillingMonthlyTrendPoint struct {
+	MonthKey      string `json:"month_key"`
+	Label         string `json:"label"`
+	PurchaseCount int    `json:"purchase_count"`
+	RevenueIDR    int64  `json:"revenue_idr"`
+}
+
+// BillingRecentBuyer merepresentasikan transaksi/aktivasi pembelian klien terbaru.
+type BillingRecentBuyer struct {
+	OrgID         string    `json:"org_id"`
+	OrgName       string    `json:"org_name"`
+	PlanName      string    `json:"plan_name,omitempty"`
+	AmountIDR     int64     `json:"amount_idr"`
+	PurchasedAt   time.Time `json:"purchased_at"`
+	Status        string    `json:"status"`
+	InvoiceNumber string    `json:"invoice_number,omitempty"`
+}
+
+// StaffBillingAnalytics adalah payload analitik komersial untuk admin.
+type StaffBillingAnalytics struct {
+	Summary      BillingAnalyticsSummary    `json:"summary"`
+	MonthlyTrend []BillingMonthlyTrendPoint `json:"monthly_trend"`
+	RecentBuyers []BillingRecentBuyer       `json:"recent_buyers"`
+}

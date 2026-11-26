@@ -9,6 +9,8 @@ export * from "./components/InvoiceList";
 export * from "./components/InvoiceDetailModal";
 export * from "./components/BillingOverview";
 export * from "./hooks/useStaffClientOverviews";
+export * from "./hooks/useStaffBillingAnalytics";
 export * from "./utils/subscriptionProgress";
 export * from "./components/SegmentedProgress";
 export * from "./components/StaffClientOverviewList";
+export * from "./components/AdminBillingDashboard";

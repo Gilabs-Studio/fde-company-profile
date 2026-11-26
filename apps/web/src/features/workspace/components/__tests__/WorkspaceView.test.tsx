@@ -142,4 +142,45 @@ describe('WorkspaceView Permissions & Minimalist Feature Dialog', () => {
       description: 'Ekspor CSV otomatis setiap akhir bulan.',
     });
   });
+
+  it('tidak menampilkan tombol Naik/Turun untuk Klien dan mendukung reorder lewat drag handle', () => {
+    const onUpdateRoadmap = vi.fn();
+
+    render(
+      <WorkspaceView
+        isStaff={false}
+        activeChannel="req:req-1"
+        onSelectChannel={vi.fn()}
+        mobilePane="roadmap"
+        onSelectMobilePane={vi.fn()}
+        threads={[]}
+        requests={[baseRequest]}
+        isRequestsLoading={false}
+        selectedRequest={baseRequest}
+        messages={[]}
+        isLoadingMessages={false}
+        isMessagesError={false}
+        onRetryMessages={vi.fn()}
+        onSendMessage={vi.fn()}
+        isSending={false}
+        streamStatus="connected"
+        onCreateRequest={vi.fn()}
+        onAddRoadmapItem={vi.fn()}
+        onUpdateRoadmap={onUpdateRoadmap}
+      />
+    );
+
+    expect(screen.queryByRole('button', { name: 'Naik' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Turun' })).toBeNull();
+
+    const handleSecond = screen.getByRole('button', {
+      name: /Seret atau tekan panah atas\/bawah untuk mengurutkan Integrasi Payment/i,
+    });
+    fireEvent.keyDown(handleSecond, { key: 'ArrowUp' });
+
+    expect(onUpdateRoadmap).toHaveBeenCalledTimes(1);
+    expect(onUpdateRoadmap.mock.calls[0][0]).toBe('req-1');
+    expect(onUpdateRoadmap.mock.calls[0][1][0].title).toBe('Integrasi Payment');
+    expect(onUpdateRoadmap.mock.calls[0][1][1].title).toBe('Katalog Produk');
+  });
 });

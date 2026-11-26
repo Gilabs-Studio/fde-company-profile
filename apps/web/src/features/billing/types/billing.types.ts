@@ -153,3 +153,34 @@ export interface StaffClientOverview {
   has_payment_proof: boolean;
   created_at: string;
 }
+
+export interface BillingAnalyticsSummary {
+  active_clients: number;
+  active_mrr_idr: number;
+  purchases_30d: number;
+  revenue_30d_idr: number;
+  expiring_soon_count: number;
+}
+
+export interface BillingMonthlyTrendPoint {
+  month_key: string;
+  label: string;
+  purchase_count: number;
+  revenue_idr: number;
+}
+
+export interface BillingRecentBuyer {
+  org_id: string;
+  org_name: string;
+  plan_name?: string;
+  amount_idr: number;
+  purchased_at: string;
+  status: string;
+  invoice_number?: string;
+}
+
+export interface StaffBillingAnalytics {
+  summary: BillingAnalyticsSummary;
+  monthly_trend: BillingMonthlyTrendPoint[];
+  recent_buyers: BillingRecentBuyer[];
+}

@@ -82,4 +82,37 @@ describe('CreateRequestPageView', () => {
     expect(payload.secondary_color.startsWith('#')).toBe(true);
     expect(payload.accent_color.startsWith('#')).toBe(true);
   });
+
+  it('tidak menampilkan tombol Naikkan/Turunkan dan mendukung drag/keyboard reorder pada handle fitur awal', () => {
+    const onSubmit = vi.fn();
+    render(
+      <CreateRequestPageView
+        onSubmit={onSubmit}
+        onCancel={vi.fn()}
+        isLoading={false}
+      />
+    );
+
+    // Tambah 2 fitur awal
+    fireEvent.click(screen.getByRole('button', { name: /Tambah Fitur/i }));
+    fireEvent.change(screen.getByLabelText('Nama fitur awal'), { target: { value: 'Fitur Pertama' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Simpan Fitur' }));
+
+    fireEvent.click(screen.getByRole('button', { name: /Tambah Fitur/i }));
+    fireEvent.change(screen.getByLabelText('Nama fitur awal'), { target: { value: 'Fitur Kedua' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Simpan Fitur' }));
+
+    expect(screen.queryByRole('button', { name: /Naikkan/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /Turunkan/i })).toBeNull();
+
+    // Reorder lewat keyboard ArrowUp pada handle Fitur Kedua
+    const handleSecond = screen.getByRole('button', {
+      name: /Seret atau tekan panah atas\/bawah untuk mengurutkan Fitur Kedua/i,
+    });
+    fireEvent.keyDown(handleSecond, { key: 'ArrowUp' });
+
+    const listItems = screen.getByRole('list', { name: 'Daftar fitur awal dapat diurutkan' }).querySelectorAll('li');
+    expect(listItems[0].textContent).toContain('1. Fitur Kedua');
+    expect(listItems[1].textContent).toContain('2. Fitur Pertama');
+  });
 });

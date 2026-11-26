@@ -143,6 +143,7 @@ export function WorkspaceView({
   const [newItemDesc, setNewItemDesc] = React.useState("");
   const [newItemError, setNewItemError] = React.useState<string | null>(null);
   const [draggingIdx, setDraggingIdx] = React.useState<number | null>(null);
+  const [dragOverIdx, setDragOverIdx] = React.useState<number | null>(null);
   const [expandedItemKey, setExpandedItemKey] = React.useState<string | null>(null);
   const [roadmapViewMode, setRoadmapViewMode] = React.useState<"list" | "gantt">("list");
   const [scheduleSavedMsg, setScheduleSavedMsg] = React.useState<string | null>(null);
@@ -588,9 +589,9 @@ export function WorkspaceView({
                 )}
               </div>
               <div className="flex items-center gap-2">
-                {canClientReorder && draftRoadmap.length > 1 && roadmapViewMode === "list" && (
+                {/* {canClientReorder && draftRoadmap.length > 1 && roadmapViewMode === "list" && (
                   <span className="text-muted-foreground">Geser untuk atur prioritas</span>
-                )}
+                )} */}
                 {(isStaff || draftRoadmap.some((it) => Boolean(it.start_date && it.end_date))) && (
                   <div className="inline-flex rounded-md border border-border p-0.5 bg-surface">
                     <button
@@ -654,13 +655,22 @@ export function WorkspaceView({
                   const itemKey = item.id || `${item.title}-${idx}`;
                   const isExpanded = expandedItemKey === itemKey;
                   const hasSchedule = Boolean(item.start_date && item.end_date);
+                  const isDragging = draggingIdx === idx;
+                  const isDragTarget = dragOverIdx === idx && draggingIdx !== idx;
                   return (
                     <li
                       key={itemKey}
                       draggable={canClientItemDrag && !isExpanded}
-                      onDragStart={() => setDraggingIdx(idx)}
+                      onDragStart={() => {
+                        if (canClientItemDrag) setDraggingIdx(idx);
+                      }}
                       onDragOver={(e) => {
-                        if (canClientItemDrag) e.preventDefault();
+                        if (!canClientItemDrag) return;
+                        e.preventDefault();
+                        if (dragOverIdx !== idx) setDragOverIdx(idx);
+                      }}
+                      onDragLeave={() => {
+                        if (dragOverIdx === idx) setDragOverIdx(null);
                       }}
                       onDrop={(e) => {
                         e.preventDefault();
@@ -668,17 +678,42 @@ export function WorkspaceView({
                           void handleReorderRoadmap(draggingIdx, idx, true);
                         }
                         setDraggingIdx(null);
+                        setDragOverIdx(null);
                       }}
-                      onDragEnd={() => setDraggingIdx(null)}
-                      className="rounded-xl border border-border/60 bg-surface-raised text-xs overflow-hidden"
+                      onDragEnd={() => {
+                        setDraggingIdx(null);
+                        setDragOverIdx(null);
+                      }}
+                      className={cn(
+                        "rounded-xl border text-xs overflow-hidden transition-colors",
+                        isDragging
+                          ? "opacity-50 border-dashed border-primary bg-surface-raised"
+                          : isDragTarget
+                          ? "border-primary bg-primary/5 ring-2 ring-focus-ring"
+                          : "border-border/60 bg-surface-raised"
+                      )}
                     >
                       <div className="p-2.5 flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2 min-w-0">
                           {canClientItemDrag && (
-                            <GripVertical
-                              className="h-3.5 w-3.5 text-muted-foreground/60 cursor-grab shrink-0"
-                              aria-hidden="true"
-                            />
+                            <button
+                              type="button"
+                              disabled={isUpdatingRoadmap}
+                              onKeyDown={(e) => {
+                                if (e.key === "ArrowUp") {
+                                  e.preventDefault();
+                                  void handleReorderRoadmap(idx, idx - 1, true);
+                                } else if (e.key === "ArrowDown") {
+                                  e.preventDefault();
+                                  void handleReorderRoadmap(idx, idx + 1, true);
+                                }
+                              }}
+                              aria-label={`Seret atau tekan panah atas/bawah untuk mengurutkan ${item.title}`}
+                              aria-roledescription="item dapat diurutkan"
+                              className="drag-handle-touch p-1 -ml-1 text-muted-foreground/60 hover:text-foreground cursor-grab active:cursor-grabbing rounded shrink-0"
+                            >
+                              <GripVertical className="h-3.5 w-3.5" aria-hidden="true" />
+                            </button>
                           )}
                           {isStaff && (
                             <input
@@ -743,25 +778,6 @@ export function WorkspaceView({
                                   : "Belum Dijadwalkan"}
                               </span>
                             </span>
-                          ) : canClientItemDrag ? (
-                            <>
-                              <button
-                                type="button"
-                                disabled={idx === 0 || isUpdatingRoadmap}
-                                onClick={() => void handleReorderRoadmap(idx, idx - 1, true)}
-                                className="px-2 py-0.5 rounded border border-border text-xs text-muted-foreground hover:text-foreground disabled:opacity-40 cursor-pointer"
-                              >
-                                Naik
-                              </button>
-                              <button
-                                type="button"
-                                disabled={idx === draftRoadmap.length - 1 || isUpdatingRoadmap}
-                                onClick={() => void handleReorderRoadmap(idx, idx + 1, true)}
-                                className="px-2 py-0.5 rounded border border-border text-xs text-muted-foreground hover:text-foreground disabled:opacity-40 cursor-pointer"
-                              >
-                                Turun
-                              </button>
-                            </>
                           ) : null}
                         </div>
                       </div>

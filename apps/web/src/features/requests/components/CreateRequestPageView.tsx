@@ -1,5 +1,5 @@
 import * as React from "react";
-import { ArrowDown, ArrowLeft, ArrowUp, Palette, Plus, Shuffle, Trash2 } from "lucide-react";
+import { ArrowLeft, GripVertical, Palette, Plus, Shuffle, Trash2 } from "lucide-react";
 import { Link } from "@/i18n/routing";
 import { FieldGroup, Field, FieldLabel, FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -105,6 +105,8 @@ export function CreateRequestPageView({
   const [draftFeatureKind, setDraftFeatureKind] = React.useState<RequestKind>("feature");
   const [draftFeatureDesc, setDraftFeatureDesc] = React.useState("");
   const [draftFeatureErr, setDraftFeatureErr] = React.useState<string | null>(null);
+  const [draggingFeatureIdx, setDraggingFeatureIdx] = React.useState<number | null>(null);
+  const [dragOverFeatureIdx, setDragOverFeatureIdx] = React.useState<number | null>(null);
 
   const [fieldErrors, setFieldErrors] = React.useState<{
     title?: string;
@@ -159,15 +161,26 @@ export function CreateRequestPageView({
     setIsFeatureModalOpen(false);
   };
 
-  const handleMoveFeature = (index: number, delta: -1 | 1) => {
-    const nextIdx = index + delta;
-    if (nextIdx < 0 || nextIdx >= roadmapItems.length) return;
+  const handleReorderFeature = (fromIndex: number, toIndex: number) => {
+    if (
+      fromIndex === toIndex ||
+      fromIndex < 0 ||
+      toIndex < 0 ||
+      fromIndex >= roadmapItems.length ||
+      toIndex >= roadmapItems.length
+    ) {
+      return;
+    }
     setRoadmapItems((prev) => {
       const copy = [...prev];
-      const [moved] = copy.splice(index, 1);
-      copy.splice(nextIdx, 0, moved);
+      const [moved] = copy.splice(fromIndex, 1);
+      copy.splice(toIndex, 0, moved);
       return copy.map((item, idx) => ({ ...item, priority_order: idx + 1 }));
     });
+  };
+
+  const handleMoveFeature = (index: number, delta: -1 | 1) => {
+    handleReorderFeature(index, index + delta);
   };
 
   const handleRemoveFeature = (index: number) => {
@@ -221,7 +234,7 @@ export function CreateRequestPageView({
   return (
     <form onSubmit={handleSubmit} className="max-w-7xl mx-auto space-y-5" noValidate>
       {/* Studio Top Bar (No Sidebar Layout) */}
-      <header className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-border">
+      <header className="flex flex-wrap items-center justify-between gap-3 pb-4">
         <div className="flex items-center gap-3">
           <Link
             href="/dashboard"
@@ -355,56 +368,102 @@ export function CreateRequestPageView({
                 Belum ada fitur awal ditambahkan (opsional).
               </p>
             ) : (
-              <ol className="space-y-1.5 pt-1">
-                {roadmapItems.map((item, idx) => (
-                  <li
-                    key={item.id}
-                    className="flex items-start justify-between gap-2 rounded-md border border-border bg-surface-raised px-3 py-2 text-xs"
-                  >
-                    <div className="min-w-0 space-y-0.5">
-                      <div className="flex items-center gap-1.5 flex-wrap">
-                        <span className="font-medium text-text">
-                          {idx + 1}. {item.title}
-                        </span>
-                        <span className="text-xs px-1.5 py-0.5 rounded bg-surface border border-border text-text-muted">
-                          {KIND_OPTIONS.find((k) => k.value === item.kind)?.label ?? "Fitur Baru"}
-                        </span>
-                      </div>
-                      {item.description ? (
-                        <p className="text-xs text-text-muted">{item.description}</p>
-                      ) : null}
-                    </div>
-                    <div className="flex items-center gap-1 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => handleMoveFeature(idx, -1)}
-                        disabled={idx === 0}
-                        aria-label={`Naikkan ${item.title}`}
-                        className="p-1 text-text-muted hover:text-text disabled:opacity-30 cursor-pointer"
+              <>
+                {roadmapItems.length > 1 && (
+                  <p className="text-xs text-text-muted">
+                    Seret ikon grip untuk mengubah urutan prioritas fitur.
+                  </p>
+                )}
+                <ol className="space-y-1.5 pt-1" aria-label="Daftar fitur awal dapat diurutkan">
+                  {roadmapItems.map((item, idx) => {
+                    const isDragging = draggingFeatureIdx === idx;
+                    const isDragTarget =
+                      dragOverFeatureIdx === idx && draggingFeatureIdx !== idx;
+                    return (
+                      <li
+                        key={item.id}
+                        draggable={!isLoading}
+                        onDragStart={() => setDraggingFeatureIdx(idx)}
+                        onDragOver={(e) => {
+                          if (isLoading) return;
+                          e.preventDefault();
+                          if (dragOverFeatureIdx !== idx) {
+                            setDragOverFeatureIdx(idx);
+                          }
+                        }}
+                        onDragLeave={() => {
+                          if (dragOverFeatureIdx === idx) {
+                            setDragOverFeatureIdx(null);
+                          }
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          if (draggingFeatureIdx !== null) {
+                            handleReorderFeature(draggingFeatureIdx, idx);
+                          }
+                          setDraggingFeatureIdx(null);
+                          setDragOverFeatureIdx(null);
+                        }}
+                        onDragEnd={() => {
+                          setDraggingFeatureIdx(null);
+                          setDragOverFeatureIdx(null);
+                        }}
+                        className={`flex items-start justify-between gap-2 rounded-md border px-3 py-2 text-xs transition-colors ${
+                          isDragging
+                            ? "opacity-50 border-dashed border-primary bg-surface-raised"
+                            : isDragTarget
+                            ? "border-primary bg-primary/5 ring-2 ring-focus-ring"
+                            : "border-border bg-surface-raised"
+                        }`}
                       >
-                        <ArrowUp className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleMoveFeature(idx, 1)}
-                        disabled={idx === roadmapItems.length - 1}
-                        aria-label={`Turunkan ${item.title}`}
-                        className="p-1 text-text-muted hover:text-text disabled:opacity-30 cursor-pointer"
-                      >
-                        <ArrowDown className="h-3.5 w-3.5" />
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleRemoveFeature(idx)}
-                        aria-label={`Hapus ${item.title}`}
-                        className="p-1 text-text-muted hover:text-danger cursor-pointer"
-                      >
-                        <Trash2 className="h-3.5 w-3.5" />
-                      </button>
-                    </div>
-                  </li>
-                ))}
-              </ol>
+                        <div className="flex items-start gap-2 min-w-0">
+                          <button
+                            type="button"
+                            disabled={isLoading}
+                            onKeyDown={(e) => {
+                              if (e.key === "ArrowUp") {
+                                e.preventDefault();
+                                handleMoveFeature(idx, -1);
+                              } else if (e.key === "ArrowDown") {
+                                e.preventDefault();
+                                handleMoveFeature(idx, 1);
+                              }
+                            }}
+                            aria-label={`Seret atau tekan panah atas/bawah untuk mengurutkan ${item.title}`}
+                            aria-roledescription="item dapat diurutkan"
+                            className="drag-handle-touch p-1 -ml-1 text-text-muted hover:text-text cursor-grab active:cursor-grabbing rounded shrink-0"
+                          >
+                            <GripVertical className="h-3.5 w-3.5" aria-hidden="true" />
+                          </button>
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="flex items-center gap-1.5 flex-wrap">
+                              <span className="font-medium text-text">
+                                {idx + 1}. {item.title}
+                              </span>
+                              <span className="text-xs px-1.5 py-0.5 rounded bg-surface border border-border text-text-muted">
+                                {KIND_OPTIONS.find((k) => k.value === item.kind)?.label ?? "Fitur Baru"}
+                              </span>
+                            </div>
+                            {item.description ? (
+                              <p className="text-xs text-text-muted">{item.description}</p>
+                            ) : null}
+                          </div>
+                        </div>
+                        <div className="flex items-center gap-1 shrink-0">
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveFeature(idx)}
+                            aria-label={`Hapus ${item.title}`}
+                            className="p-1 text-text-muted hover:text-danger cursor-pointer"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </>
             )}
           </div>
 
@@ -443,7 +502,7 @@ export function CreateRequestPageView({
               )}
             </div>
 
-            <div className="space-y-2.5 pt-2 border-t border-border">
+            <div className="space-y-2.5 pt-2">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-text flex items-center gap-1.5">
                   <Palette className="h-3.5 w-3.5 text-primary" aria-hidden="true" />

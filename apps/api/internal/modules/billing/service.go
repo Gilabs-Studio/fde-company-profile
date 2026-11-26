@@ -1085,6 +1085,11 @@ func (s *Service) StaffListClientOverviews(ctx context.Context) ([]StaffClientOv
 	return items, err
 }
 
+// GetStaffBillingAnalytics returns commercial subscription metrics, 6-month purchase trend, and recent buyers for admins.
+func (s *Service) GetStaffBillingAnalytics(ctx context.Context) (*StaffBillingAnalytics, error) {
+	return s.repo.GetStaffBillingAnalytics(ctx, time.Now().UTC())
+}
+
 // StaffListClientOverviewsPaginated lists client orgs with server-side pagination and status/query filtering.
 func (s *Service) StaffListClientOverviewsPaginated(
 	ctx context.Context,

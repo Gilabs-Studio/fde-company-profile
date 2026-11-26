@@ -62,6 +62,7 @@ func (m *Module) RegisterRoutes(rg *gin.RouterGroup, db *gorm.DB) {
 		// Manajemen langganan per organisasi
 		staffBilling.PUT("/orgs/:id/subscription", h.StaffAssignSubscription)
 		staffBilling.GET("/billing/clients", h.StaffListClientOverviews)
+		staffBilling.GET("/billing/analytics", billingPermMW, h.StaffGetBillingAnalytics)
 		staffBilling.POST("/orgs/:id/subscription/approve", h.StaffApproveSubscription)
 		staffBilling.POST("/orgs/:id/subscription/reject", h.StaffRejectSubscription)
 

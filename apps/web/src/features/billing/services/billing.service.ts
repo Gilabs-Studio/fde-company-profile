@@ -18,6 +18,7 @@ import type {
   RejectPaymentRequest,
   InvoiceFilterParams,
   PaymentFilterParams,
+  StaffBillingAnalytics,
   StaffClientOverview,
   StaffClientOverviewParams,
 } from '../types/billing.types';
@@ -237,6 +238,13 @@ export const billingService = {
         per_page: params?.per_page,
       },
     });
+  },
+
+  /**
+   * Mengambil analitik pembelian, tren 6 bulan, dan daftar pembeli terbaru (khusus admin)
+   */
+  async getStaffBillingAnalytics(): Promise<{ data: StaffBillingAnalytics }> {
+    return apiClient<StaffBillingAnalytics>('/api/v1/staff/billing/analytics');
   },
 
   /**

@@ -303,6 +303,36 @@ export interface StaffPendingRequestsListProps {
 }
 export const StaffPendingRequestsList = (_props: StaffPendingRequestsListProps) => null;
 
+export type EngineerTodoTab = 'all' | 'focused' | 'urgent';
+export interface EngineerTodoDashboardProps {
+  requests?: RequestItem[];
+  isLoading?: boolean;
+  isError?: boolean;
+  onRetry?: () => void;
+  focusedFeatureIds?: string[];
+  onToggleFocus?: (featureKey: string) => void;
+  activeTab?: EngineerTodoTab;
+  onTabChange?: (tab: EngineerTodoTab) => void;
+  searchQuery?: string;
+  onSearchChange?: (q: string) => void;
+  onToggleFeatureDone?: (request: RequestItem, itemId: string) => Promise<void> | void;
+  updatingRequestId?: string | null;
+  onOpenWorkspace?: (request: RequestItem) => void;
+  pendingSlot?: any;
+  pendingCount?: number;
+}
+export const EngineerTodoDashboard = (_props: EngineerTodoDashboardProps) => null;
+export const useEngineerTodoStore = () => ({
+  focusedFeatureIds: [] as string[],
+  activeTab: 'all' as EngineerTodoTab,
+  searchQuery: '',
+  hasHydrated: true,
+  hydrate: () => {},
+  toggleFocusFeature: (_key: string) => {},
+  setActiveTab: (_tab: EngineerTodoTab) => {},
+  setSearchQuery: (_q: string) => {},
+});
+
 export interface GanttClientOption {
   org_id: string;
   org_name: string;
@@ -597,6 +627,7 @@ export interface StaffClientOverview {
 export const SegmentedProgress = (_props: Record<string, any>) => null;
 export interface StaffClientOverviewListProps {
   topSlot?: any;
+  embedded?: boolean;
   activeClients?: StaffClientOverview[];
   inactiveClients?: StaffClientOverview[];
   activeTotal?: number;
@@ -614,6 +645,47 @@ export interface StaffClientOverviewListProps {
   [key: string]: any;
 }
 export const StaffClientOverviewList = (_props: StaffClientOverviewListProps) => null;
+export interface BillingAnalyticsSummary {
+  active_clients: number;
+  active_mrr_idr: number;
+  purchases_30d: number;
+  revenue_30d_idr: number;
+  expiring_soon_count: number;
+}
+export interface BillingMonthlyTrendPoint {
+  month_key: string;
+  label: string;
+  purchase_count: number;
+  revenue_idr: number;
+}
+export interface BillingRecentBuyer {
+  org_id: string;
+  org_name: string;
+  plan_name?: string;
+  amount_idr: number;
+  purchased_at: string;
+  status: string;
+  invoice_number?: string;
+}
+export interface StaffBillingAnalytics {
+  summary: BillingAnalyticsSummary;
+  monthly_trend: BillingMonthlyTrendPoint[];
+  recent_buyers: BillingRecentBuyer[];
+}
+export interface AdminBillingDashboardProps {
+  analytics?: StaffBillingAnalytics | null;
+  isLoading?: boolean;
+  isError?: boolean;
+  onRetry?: () => void;
+  onSelectClient?: (orgId: string) => void;
+}
+export const AdminBillingDashboard = (_props: AdminBillingDashboardProps) => null;
+export const useStaffBillingAnalytics = (..._args: any[]) => ({
+  analytics: null as StaffBillingAnalytics | null,
+  isLoading: false,
+  isError: false,
+  refetch: () => {},
+});
 export const computeSubscriptionProgress = (..._args: any[]) => ({
   segments: 0,
   daysRemaining: 0,

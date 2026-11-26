@@ -12,18 +12,23 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/shared/lib/cn";
 import { useSession } from "@/app/session";
 import {
+  AdminBillingDashboard,
   SegmentedProgress,
   StaffClientOverviewList,
   computeSubscriptionProgress,
+  useStaffBillingAnalytics,
   useStaffClientOverviews,
   useSubscription,
 } from "@/features/billing";
 import {
   BillingRequiredModal,
+  EngineerTodoDashboard,
   StaffPendingRequestsList,
   useConfirmEstimate,
+  useEngineerTodoStore,
   useReorderRequests,
   useRequests,
+  useUpdateRoadmap,
   type BillingRequirementReason,
   type ConfirmEstimatePayload,
   type RequestItem,
@@ -37,12 +42,30 @@ function HomePageContent() {
   const orgParam = searchParams.get("org") || "";
   const { user, organization } = useSession();
   const isStaff = Boolean(user?.staff_role);
+  const isAdmin = user?.staff_role === "staff_admin";
+  const isEngineer = isStaff && !isAdmin;
   const {
     subscription,
     refetch: refetchSub,
   } = useSubscription({ enabled: !isStaff });
 
   const { selectedStaffOrgId, setSelectedStaffOrgId, setActiveChannel } = useWorkspaceUIStore();
+  const {
+    focusedFeatureIds,
+    activeTab: engineerTodoTab,
+    searchQuery: engineerSearchQuery,
+    hydrate: hydrateEngineerTodos,
+    toggleFocusFeature,
+    setActiveTab: setEngineerTodoTab,
+    setSearchQuery: setEngineerSearchQuery,
+  } = useEngineerTodoStore();
+
+  React.useEffect(() => {
+    if (isEngineer) {
+      hydrateEngineerTodos();
+    }
+  }, [hydrateEngineerTodos, isEngineer]);
+
   const effectiveOrgId = isStaff ? orgParam : organization?.id || "";
 
   const [pendingPage, setPendingPage] = React.useState(1);
@@ -50,20 +73,40 @@ function HomePageContent() {
   const [inactiveClientPage, setInactiveClientPage] = React.useState(1);
   const [projectPage, setProjectPage] = React.useState(1);
 
+  const adminAnalytics = useStaffBillingAnalytics({
+    enabled: isAdmin && !orgParam,
+  });
+
   const activeOverview = useStaffClientOverviews(
     { status: "active", page: activeClientPage, per_page: 5 },
-    { enabled: isStaff }
+    { enabled: isAdmin }
   );
   const inactiveOverview = useStaffClientOverviews(
     { status: "inactive", page: inactiveClientPage, per_page: 5 },
-    { enabled: isStaff }
+    { enabled: isAdmin }
   );
   const selectedClient = React.useMemo(
     () =>
-      activeOverview.clients.find((c) => c.org_id === orgParam) ||
-      inactiveOverview.clients.find((c) => c.org_id === orgParam),
-    [activeOverview.clients, inactiveOverview.clients, orgParam]
+      isAdmin
+        ? activeOverview.clients.find((c) => c.org_id === orgParam) ||
+          inactiveOverview.clients.find((c) => c.org_id === orgParam)
+        : undefined,
+    [activeOverview.clients, inactiveOverview.clients, isAdmin, orgParam]
   );
+
+  const engineerRequestsQuery = useRequests(
+    {
+      real_orgs: true,
+      exclude_cancelled: true,
+      sort: "schedule_asc",
+      page: 1,
+      per_page: 50,
+    },
+    { staff: true, orgId: "" },
+    { enabled: isEngineer && !orgParam }
+  );
+  const { updateRoadmap: updateStaffRoadmap } = useUpdateRoadmap({ staff: true, orgId: "" });
+  const [updatingTodoReqId, setUpdatingTodoReqId] = React.useState<string | null>(null);
 
   const {
     requests: pendingRequestsRaw,
@@ -78,7 +121,7 @@ function HomePageContent() {
       per_page: 5,
     },
     { staff: true, orgId: "" },
-    { enabled: isStaff }
+    { enabled: isEngineer || (isAdmin && Boolean(orgParam)) }
   );
   const {
     confirmEstimate,
@@ -89,7 +132,9 @@ function HomePageContent() {
   const pendingRequestEntries: StaffPendingRequestEntry[] = React.useMemo(() => {
     if (!isStaff || pendingRequestsRaw.length === 0) return [];
     const clientRank = new Map<string, number>();
-    const combinedClients = [...activeOverview.clients, ...inactiveOverview.clients];
+    const combinedClients = isAdmin
+      ? [...activeOverview.clients, ...inactiveOverview.clients]
+      : [];
     const clientById = new Map(
       combinedClients.map((c, i) => {
         clientRank.set(c.org_id, i);
@@ -109,11 +154,11 @@ function HomePageContent() {
         return {
           request: req,
           clientName: req.org_name || client?.org_name || "Klien",
-          planName: client?.plan_name,
-          daysRemaining: client?.days_remaining,
+          planName: isAdmin ? client?.plan_name : undefined,
+          daysRemaining: isAdmin ? client?.days_remaining : undefined,
         };
       });
-  }, [activeOverview.clients, inactiveOverview.clients, isStaff, pendingRequestsRaw]);
+  }, [activeOverview.clients, inactiveOverview.clients, isAdmin, isStaff, pendingRequestsRaw]);
 
   const handleConfirmPendingEstimate = async (
     requestId: string,
@@ -227,52 +272,112 @@ function HomePageContent() {
     await reorderRequests(ids);
   };
 
+  const handleToggleEngineerTodoDone = async (req: RequestItem, itemId: string) => {
+    if (!req.roadmap_items) return;
+    setUpdatingTodoReqId(req.id);
+    try {
+      const nextItems = req.roadmap_items.map((it, idx) =>
+        it.id === itemId
+          ? { ...it, done: !it.done, priority_order: idx + 1 }
+          : { ...it, priority_order: idx + 1 }
+      );
+      await updateStaffRoadmap({ id: req.id, roadmapItems: nextItems });
+    } finally {
+      setUpdatingTodoReqId(null);
+    }
+  };
+
   if (isStaff && !orgParam) {
+    if (isAdmin) {
+      return (
+        <AppShell
+          isStaff
+          staffOverviewMode
+          projects={[]}
+          pendingApprovalsCount={0}
+        >
+          <AdminBillingDashboard
+            analytics={adminAnalytics.analytics}
+            isLoading={adminAnalytics.isLoading}
+            isError={adminAnalytics.isError}
+            onRetry={() => void adminAnalytics.refetch()}
+            onSelectClient={(id) => {
+              setSelectedStaffOrgId(id);
+              setActiveChannel("general");
+            }}
+          />
+          <StaffClientOverviewList
+            embedded
+            activeClients={activeOverview.clients}
+            inactiveClients={inactiveOverview.clients}
+            activeTotal={activeOverview.meta?.total ?? activeOverview.clients.length}
+            activePage={activeClientPage}
+            activePerPage={5}
+            onActivePageChange={setActiveClientPage}
+            inactiveTotal={inactiveOverview.meta?.total ?? inactiveOverview.clients.length}
+            inactivePage={inactiveClientPage}
+            inactivePerPage={5}
+            onInactivePageChange={setInactiveClientPage}
+            isLoading={activeOverview.isLoading && inactiveOverview.isLoading}
+            isError={activeOverview.isError || inactiveOverview.isError}
+            onRetry={() => {
+              void activeOverview.refetch();
+              void inactiveOverview.refetch();
+            }}
+            onSelectClient={(id) => {
+              setSelectedStaffOrgId(id);
+              setActiveChannel("general");
+            }}
+          />
+        </AppShell>
+      );
+    }
+
+    const pendingTotal = pendingMeta?.total ?? pendingRequestEntries.length;
     return (
       <AppShell
         isStaff
         staffOverviewMode
         projects={[]}
-        pendingApprovalsCount={pendingMeta?.total ?? pendingRequestEntries.length}
+        pendingApprovalsCount={pendingTotal}
       >
-        <StaffClientOverviewList
-          topSlot={
-            <StaffPendingRequestsList
-              items={pendingRequestEntries}
-              totalCount={pendingMeta?.total ?? pendingRequestEntries.length}
-              page={pendingPage}
-              perPage={5}
-              onPageChange={setPendingPage}
-              isLoading={isPendingRequestsLoading}
-              confirmingRequestId={confirmingRequestId}
-              errorMessage={confirmEstimateError}
-              onConfirmEstimate={handleConfirmPendingEstimate}
-              onOpenWorkspace={(req) => {
-                setSelectedStaffOrgId(req.org_id);
-                setActiveChannel(`req:${req.id}`);
-              }}
-            />
+        <EngineerTodoDashboard
+          requests={engineerRequestsQuery.requests}
+          isLoading={engineerRequestsQuery.isLoading}
+          isError={engineerRequestsQuery.isError}
+          onRetry={() => void engineerRequestsQuery.refetch()}
+          focusedFeatureIds={focusedFeatureIds}
+          onToggleFocus={toggleFocusFeature}
+          activeTab={engineerTodoTab}
+          onTabChange={setEngineerTodoTab}
+          searchQuery={engineerSearchQuery}
+          onSearchChange={setEngineerSearchQuery}
+          onToggleFeatureDone={handleToggleEngineerTodoDone}
+          updatingRequestId={updatingTodoReqId}
+          pendingCount={pendingTotal}
+          onOpenWorkspace={(req) => {
+            setSelectedStaffOrgId(req.org_id);
+            setActiveChannel(`req:${req.id}`);
+          }}
+          pendingSlot={
+            pendingRequestEntries.length > 0 ? (
+              <StaffPendingRequestsList
+                items={pendingRequestEntries}
+                totalCount={pendingTotal}
+                page={pendingPage}
+                perPage={5}
+                onPageChange={setPendingPage}
+                isLoading={isPendingRequestsLoading}
+                confirmingRequestId={confirmingRequestId}
+                errorMessage={confirmEstimateError}
+                onConfirmEstimate={handleConfirmPendingEstimate}
+                onOpenWorkspace={(req) => {
+                  setSelectedStaffOrgId(req.org_id);
+                  setActiveChannel(`req:${req.id}`);
+                }}
+              />
+            ) : undefined
           }
-          activeClients={activeOverview.clients}
-          inactiveClients={inactiveOverview.clients}
-          activeTotal={activeOverview.meta?.total ?? activeOverview.clients.length}
-          activePage={activeClientPage}
-          activePerPage={5}
-          onActivePageChange={setActiveClientPage}
-          inactiveTotal={inactiveOverview.meta?.total ?? inactiveOverview.clients.length}
-          inactivePage={inactiveClientPage}
-          inactivePerPage={5}
-          onInactivePageChange={setInactiveClientPage}
-          isLoading={activeOverview.isLoading && inactiveOverview.isLoading}
-          isError={activeOverview.isError || inactiveOverview.isError}
-          onRetry={() => {
-            void activeOverview.refetch();
-            void inactiveOverview.refetch();
-          }}
-          onSelectClient={(id) => {
-            setSelectedStaffOrgId(id);
-            setActiveChannel("general");
-          }}
         />
       </AppShell>
     );
@@ -290,11 +395,14 @@ function HomePageContent() {
       })
     : null;
 
+  const staffOrgDisplayName =
+    selectedClient?.org_name || (isStaff && orgParam ? requests[0]?.org_name : undefined);
+
   return (
     <AppShell
       isStaff={isStaff}
       selectedOrgId={effectiveOrgId}
-      activeClientName={selectedClient?.org_name}
+      activeClientName={staffOrgDisplayName}
       pendingApprovalsCount={isStaff ? pendingMeta?.total ?? pendingRequestEntries.length : 0}
       projects={projects}
       selectedProjectId={null}
@@ -320,15 +428,15 @@ function HomePageContent() {
               </Link>
               <div className="flex flex-wrap items-center gap-2.5">
                 <h1 className="text-xl font-bold tracking-tight text-foreground truncate">
-                  {selectedClient?.org_name || "Klien"}
+                  {staffOrgDisplayName || "Klien"}
                 </h1>
-                {selectedClient?.plan_name && (
+                {isAdmin && selectedClient?.plan_name && (
                   <span className="px-2 py-0.5 rounded-full bg-secondary text-xs text-muted-foreground">
                     {selectedClient.plan_name}
                   </span>
                 )}
               </div>
-              {selectedClient && clientProgress && (
+              {isAdmin && selectedClient && clientProgress && (
                 <div className="flex items-center gap-3">
                   <SegmentedProgress
                     segments={clientProgress.segments}
@@ -449,12 +557,25 @@ function HomePageContent() {
                 >
                   <div className="flex items-start gap-3 min-w-0">
                     {!isActiveLocked && (
-                      <span
+                      <button
+                        type="button"
+                        disabled={isReorderingRequests}
+                        onKeyDown={(e) => {
+                          if (e.key === "ArrowUp") {
+                            e.preventDefault();
+                            void handleMoveDelta(idx, -1);
+                          } else if (e.key === "ArrowDown") {
+                            e.preventDefault();
+                            void handleMoveDelta(idx, 1);
+                          }
+                        }}
                         title="Geser urutan prioritas"
-                        className="text-muted-foreground/50 hover:text-foreground cursor-grab active:cursor-grabbing pt-1 shrink-0"
+                        aria-label={`Seret atau tekan panah atas/bawah untuk mengurutkan ${proj.title}`}
+                        aria-roledescription="item dapat diurutkan"
+                        className="drag-handle-touch p-1 -ml-1 text-muted-foreground/50 hover:text-foreground cursor-grab active:cursor-grabbing rounded shrink-0"
                       >
                         <GripVertical className="h-4 w-4" aria-hidden="true" />
-                      </span>
+                      </button>
                     )}
 
                     <span className="h-6 w-6 rounded-full bg-secondary text-foreground text-xs font-semibold flex items-center justify-center shrink-0 tabular-nums mt-0.5">
@@ -506,32 +627,6 @@ function HomePageContent() {
                   </div>
 
                   <div className="flex items-center justify-end gap-1.5 shrink-0 pl-9 sm:pl-0">
-                    {!isActiveLocked && (
-                      <>
-                        <button
-                          type="button"
-                          aria-label={`Naikkan prioritas ${proj.title}`}
-                          disabled={
-                            idx === 0 ||
-                            (!isStaff && projects[idx - 1]?.status === "active") ||
-                            isReorderingRequests
-                          }
-                          onClick={() => void handleMoveDelta(idx, -1)}
-                          className="px-2 py-1 rounded-lg border border-border text-xs text-muted-foreground hover:text-foreground disabled:opacity-35 cursor-pointer min-h-[44px] sm:min-h-8"
-                        >
-                          Naik
-                        </button>
-                        <button
-                          type="button"
-                          aria-label={`Turunkan prioritas ${proj.title}`}
-                          disabled={idx === projects.length - 1 || isReorderingRequests}
-                          onClick={() => void handleMoveDelta(idx, 1)}
-                          className="px-2 py-1 rounded-lg border border-border text-xs text-muted-foreground hover:text-foreground disabled:opacity-35 cursor-pointer min-h-[44px] sm:min-h-8"
-                        >
-                          Turun
-                        </button>
-                      </>
-                    )}
                     <Link
                       href={`/workspace?request=${proj.id}`}
                       onClick={() => setActiveChannel(`req:${proj.id}`)}

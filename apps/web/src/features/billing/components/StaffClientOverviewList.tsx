@@ -10,6 +10,7 @@ import type { StaffClientOverview } from "../types/billing.types";
 
 export interface StaffClientOverviewListProps {
   topSlot?: React.ReactNode;
+  embedded?: boolean;
   activeClients: StaffClientOverview[];
   inactiveClients: StaffClientOverview[];
   activeTotal?: number;
@@ -39,6 +40,7 @@ function inactiveLabel(status: string): string {
 
 export function StaffClientOverviewList({
   topSlot,
+  embedded = false,
   activeClients,
   inactiveClients,
   activeTotal,
@@ -58,9 +60,15 @@ export function StaffClientOverviewList({
   const displayInactiveTotal = inactiveTotal ?? inactiveClients.length;
 
   return (
-    <div className="w-full max-w-3xl mx-auto py-4 space-y-6">
+    <div className="w-full max-w-4xl mx-auto py-4 space-y-6">
       <div className="space-y-0.5">
-        <h1 className="text-xl font-bold tracking-tight text-foreground">Klien</h1>
+        {embedded ? (
+          <h2 className="text-base font-semibold tracking-tight text-foreground">
+            Langganan Klien
+          </h2>
+        ) : (
+          <h1 className="text-xl font-bold tracking-tight text-foreground">Klien</h1>
+        )}
         <p className="text-xs text-muted-foreground">
           {displayActiveTotal} langganan aktif, diurutkan dari sisa waktu tersingkat
         </p>
