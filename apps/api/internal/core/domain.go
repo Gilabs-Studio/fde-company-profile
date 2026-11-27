@@ -104,6 +104,7 @@ type User struct {
 	ID           string         `gorm:"primaryKey" json:"id"`
 	Email        string         `gorm:"uniqueIndex;not null" json:"email"`
 	Name         string         `gorm:"not null" json:"name"`
+	Whatsapp     string         `gorm:"column:whatsapp;not null;default:''" json:"whatsapp"`
 	PasswordHash string         `gorm:"not null" json:"-"`
 	StaffRole    string         `gorm:"default:''" json:"staff_role"`
 	CreatedAt    time.Time      `json:"created_at"`

@@ -9,6 +9,7 @@ import {
   Hash,
   Image as ImageIcon,
   Layers,
+  Phone,
   Shield,
   Upload,
   Users,
@@ -119,6 +120,13 @@ export function StaffClientDetailView({
     client.period_start && client.period_end
       ? `${formatDateID(client.period_start)} s/d ${formatDateID(client.period_end)}`
       : '-';
+  const primaryWhatsapp =
+    members.find((m) => m.role === 'client_owner' && m.user?.whatsapp)?.user?.whatsapp ||
+    members.find((m) => m.user?.whatsapp)?.user?.whatsapp ||
+    '';
+  const primaryWaHref = primaryWhatsapp
+    ? `https://wa.me/${primaryWhatsapp.replace(/[^\d]/g, '')}`
+    : '';
 
   return (
     <div className="w-full max-w-7xl mx-auto py-3 space-y-5">
@@ -329,6 +337,25 @@ export function StaffClientDetailView({
               </div>
 
               <div className="px-4 py-3 flex items-center justify-between gap-3">
+                <dt className="text-muted-foreground">WhatsApp Klien</dt>
+                <dd className="font-medium text-foreground inline-flex items-center gap-1.5 tabular-nums">
+                  <Phone className="h-3.5 w-3.5 text-muted-foreground shrink-0" aria-hidden="true" />
+                  {primaryWhatsapp ? (
+                    <a
+                      href={primaryWaHref}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-success hover:underline cursor-pointer"
+                    >
+                      {primaryWhatsapp}
+                    </a>
+                  ) : (
+                    <span className="text-muted-foreground">Belum diisi</span>
+                  )}
+                </dd>
+              </div>
+
+              <div className="px-4 py-3 flex items-center justify-between gap-3">
                 <dt className="text-muted-foreground">Paket</dt>
                 <dd className="font-medium text-foreground inline-flex items-center gap-1.5 text-right">
                   <Layers className="h-3.5 w-3.5 text-muted-foreground shrink-0" aria-hidden="true" />
@@ -413,6 +440,11 @@ export function StaffClientDetailView({
                               {m.user?.email && (
                                 <div className="text-muted-foreground truncate">
                                   {m.user.email}
+                                </div>
+                              )}
+                              {m.user?.whatsapp && (
+                                <div className="text-muted-foreground truncate tabular-nums">
+                                  WA: {m.user.whatsapp}
                                 </div>
                               )}
                             </div>

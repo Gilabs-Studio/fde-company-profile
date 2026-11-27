@@ -16,7 +16,7 @@ const PLAN_LABELS: Record<PlanCode, string> = {
 
 export interface SignUpFormProps {
   selectedPlan?: PlanCode;
-  onSubmit: (values: { email: string; password: string }) => Promise<unknown> | void;
+  onSubmit: (values: { email: string; whatsapp: string; password: string }) => Promise<unknown> | void;
   isLoading: boolean;
   error?: string | null;
 }
@@ -28,13 +28,15 @@ export function SignUpForm({
   error,
 }: SignUpFormProps) {
   const [email, setEmail] = React.useState("");
+  const [whatsapp, setWhatsapp] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [fieldErrors, setFieldErrors] = React.useState<Record<string, string | undefined>>({});
 
   const emailRef = React.useRef<HTMLInputElement>(null);
+  const whatsappRef = React.useRef<HTMLInputElement>(null);
   const passwordRef = React.useRef<HTMLInputElement>(null);
 
-  const validateSingleField = (field: "email" | "password", value: string) => {
+  const validateSingleField = (field: "email" | "whatsapp" | "password", value: string) => {
     if (!value) return;
     const single = registerSchema.shape[field].safeParse(value);
     setFieldErrors((prev) => ({
@@ -45,7 +47,7 @@ export function SignUpForm({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const parsed = registerSchema.safeParse({ email, password });
+    const parsed = registerSchema.safeParse({ email, whatsapp, password });
     if (!parsed.success) {
       const nextErrors: Record<string, string> = {};
       for (const issue of parsed.error.issues) {
@@ -54,6 +56,7 @@ export function SignUpForm({
       }
       setFieldErrors(nextErrors);
       if (nextErrors.email) emailRef.current?.focus();
+      else if (nextErrors.whatsapp) whatsappRef.current?.focus();
       else if (nextErrors.password) passwordRef.current?.focus();
       return;
     }
@@ -76,7 +79,7 @@ export function SignUpForm({
       subtitle={
         selectedPlan
           ? `Buat akun untuk melanjutkan paket ${PLAN_LABELS[selectedPlan]}.`
-          : "Buat akun baru dengan email dan kata sandi."
+          : "Buat akun baru dengan email, nomor WhatsApp, dan kata sandi."
       }
     >
       {selectedPlan && (
@@ -134,6 +137,41 @@ export function SignUpForm({
             />
             {fieldErrors.email && (
               <FieldError id="signup-email-error">{fieldErrors.email}</FieldError>
+            )}
+          </Field>
+
+          <Field>
+            <FieldLabel htmlFor="signup-whatsapp" required>
+              Nomor WhatsApp
+            </FieldLabel>
+            <Input
+              ref={whatsappRef}
+              id="signup-whatsapp"
+              name="whatsapp"
+              type="tel"
+              inputMode="tel"
+              autoComplete="tel"
+              autoCorrect="off"
+              spellCheck={false}
+              enterKeyHint="next"
+              placeholder="081234567890"
+              value={whatsapp}
+              onChange={(e) => {
+                setWhatsapp(e.target.value);
+                if (fieldErrors.whatsapp) setFieldErrors((p) => ({ ...p, whatsapp: undefined }));
+              }}
+              onBlur={() => validateSingleField("whatsapp", whatsapp)}
+              aria-invalid={Boolean(fieldErrors.whatsapp)}
+              aria-describedby={
+                fieldErrors.whatsapp ? "signup-whatsapp-hint signup-whatsapp-error" : "signup-whatsapp-hint"
+              }
+              required
+            />
+            <FieldDescription id="signup-whatsapp-hint">
+              Nomor aktif untuk dihubungi tim GiLabs terkait project Anda.
+            </FieldDescription>
+            {fieldErrors.whatsapp && (
+              <FieldError id="signup-whatsapp-error">{fieldErrors.whatsapp}</FieldError>
             )}
           </Field>
 

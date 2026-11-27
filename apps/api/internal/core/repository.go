@@ -75,6 +75,32 @@ func (r *Repository) UpdateUserName(ctx context.Context, userID, name string) er
 	return r.db.WithContext(ctx).Model(&User{}).Where("id = ?", userID).Update("name", strings.TrimSpace(name)).Error
 }
 
+func (r *Repository) UpdateUserWhatsapp(ctx context.Context, tx *gorm.DB, userID, whatsapp string) error {
+	target := r.db
+	if tx != nil {
+		target = tx
+	}
+	return target.WithContext(ctx).
+		Model(&User{}).
+		Where("id = ?", userID).
+		Updates(map[string]any{
+			"whatsapp":   strings.TrimSpace(whatsapp),
+			"updated_at": time.Now().UTC(),
+		}).Error
+}
+
+func (r *Repository) UpdateUserProfile(ctx context.Context, userID, name, whatsapp string) (*User, error) {
+	updates := map[string]any{
+		"name":       strings.TrimSpace(name),
+		"whatsapp":   strings.TrimSpace(whatsapp),
+		"updated_at": time.Now().UTC(),
+	}
+	if err := r.db.WithContext(ctx).Model(&User{}).Where("id = ?", userID).Updates(updates).Error; err != nil {
+		return nil, err
+	}
+	return r.FindUserByID(ctx, userID)
+}
+
 // --- Organizations ---
 
 func (r *Repository) FindOrgByID(ctx context.Context, id string) (*Organization, error) {

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import * as React from 'react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, fireEvent, cleanup } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup, act } from '@testing-library/react';
 import { CreateRequestPageView } from '../CreateRequestPageView';
 
 vi.mock('@/i18n/routing', () => ({
@@ -142,5 +142,56 @@ describe('CreateRequestPageView', () => {
     const listItems = screen.getByRole('list', { name: 'Daftar fitur awal dapat diurutkan' }).querySelectorAll('li');
     expect(listItems[0].textContent).toContain('1. Fitur Kedua');
     expect(listItems[1].textContent).toContain('2. Fitur Pertama');
+  });
+
+  it('menampilkan animasi ketik placeholder deskripsi landing page katalog produk dan contoh judul fitur sederhana (Buku Besar, Kasir)', () => {
+    vi.useFakeTimers();
+    try {
+      render(
+        <CreateRequestPageView
+          onSubmit={vi.fn()}
+          onCancel={vi.fn()}
+          isLoading={false}
+        />
+      );
+
+      const descOverlay = screen.getByTestId('typing-placeholder-textarea');
+      expect(descOverlay.textContent).toContain('Contoh:');
+
+      for (let step = 0; step < 75; step += 1) {
+        act(() => {
+          vi.advanceTimersByTime(30);
+        });
+      }
+      expect(descOverlay.textContent).toContain('landing page dengan isi katalog produk');
+
+      // Tombol Jeda contoh menghentikan animasi tanpa aria-pressed (WCAG 2.2.2)
+      const pauseBtn = screen.getByRole('button', { name: 'Jeda contoh' });
+      expect(pauseBtn.getAttribute('aria-pressed')).toBeNull();
+      fireEvent.click(pauseBtn);
+      expect(screen.getByRole('button', { name: 'Putar contoh' })).toBeTruthy();
+
+      // Saat user mengetik deskripsi, overlay langsung hilang
+      fireEvent.change(screen.getByLabelText('Deskripsi Project (Mendukung Markdown)'), {
+        target: { value: 'Landing page toko kue kering' },
+      });
+      expect(screen.queryByTestId('typing-placeholder-textarea')).toBeNull();
+
+      // Buka modal Tambah Fitur dan pastikan contoh sederhana (Buku Besar, Kasir, Katalog Produk) tampil & beranimasi
+      fireEvent.click(screen.getByRole('button', { name: /Tambah Fitur/i }));
+      fireEvent.click(screen.getByRole('button', { name: 'Putar contoh' }));
+      for (let step = 0; step < 20; step += 1) {
+        act(() => {
+          vi.advanceTimersByTime(30);
+        });
+      }
+      const featureOverlay = screen.getByTestId('typing-placeholder-input');
+      expect(featureOverlay.textContent).toContain('Buku Besar');
+      expect(
+        screen.getByText(/Tulis nama menu atau bagian fitur secara singkat — misal: Buku Besar, Kasir, Katalog Produk/i)
+      ).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

@@ -23,6 +23,7 @@ func RegisterRoutes(rg *gin.RouterGroup, svc *Service) {
 		// Authenticated auth routes
 		authGroup.POST("/logout", authMW, h.Logout)
 		authGroup.GET("/me", authMW, h.Me)
+		authGroup.PATCH("/profile", authMW, h.UpdateProfile)
 		authGroup.POST("/password/change", authMW, h.ChangePassword)
 	}
 

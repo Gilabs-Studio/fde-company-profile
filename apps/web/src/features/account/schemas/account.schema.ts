@@ -1,10 +1,19 @@
 import { z } from 'zod';
 
+const WHATSAPP_CLEAN_REGEX = /^(?:\+[1-9]\d{8,14}|0\d{8,13}|62\d{8,13}|8\d{7,12})$/;
+
 export const profileSchema = z.object({
   name: z
     .string()
     .trim()
     .min(2, 'Nama lengkap wajib diisi (minimal 2 karakter).'),
+  whatsapp: z
+    .string()
+    .trim()
+    .optional()
+    .refine((val) => !val || WHATSAPP_CLEAN_REGEX.test(val.replace(/[\s().-]/g, '')), {
+      message: 'Format nomor WhatsApp tidak valid (contoh: 081234567890).',
+    }),
 });
 
 export type ProfileSchema = z.infer<typeof profileSchema>;

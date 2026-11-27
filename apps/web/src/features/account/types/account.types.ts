@@ -1,5 +1,6 @@
 export interface UpdateProfileRequest {
   name: string;
+  whatsapp?: string;
 }
 
 export interface ChangePasswordRequest {

@@ -24,7 +24,7 @@ export function useProfile() {
       // Sinkronkan ke session context
       if (session.user) {
         session.loginStub(
-          { ...session.user, name: data.name },
+          { ...session.user, name: data.name, whatsapp: data.whatsapp ?? session.user.whatsapp },
           session.organization!,
           session.permissions
         );

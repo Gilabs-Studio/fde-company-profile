@@ -23,6 +23,7 @@ export function useCheckout(options: UseCheckoutOptions = {}) {
     mutationFn: async (payload: CheckoutGuestRequest) => {
       await landingService.registerAccount({
         email: payload.email,
+        whatsapp: payload.whatsapp,
         password: payload.password,
       });
       return landingService.subscribePlan(payload.plan_code);

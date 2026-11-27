@@ -65,7 +65,7 @@ export function CreateRequestModal({
             <Input
               ref={titleRef}
               id="req-title"
-              placeholder="Contoh: Integrasi payment gateway"
+              placeholder="Contoh: Buku Besar, Kasir, Katalog Produk"
               value={title}
               onChange={(e) => {
                 setTitle(e.target.value);

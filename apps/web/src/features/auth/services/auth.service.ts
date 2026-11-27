@@ -62,6 +62,7 @@ export const authService = {
         method: "POST",
         body: JSON.stringify({
           name: req.name,
+          whatsapp: req.whatsapp,
           password: req.password,
         }),
       }

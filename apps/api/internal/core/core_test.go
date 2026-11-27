@@ -519,12 +519,15 @@ func TestRegisterCreatesOrgAndSession(t *testing.T) {
 	ctx := context.Background()
 	email := fmt.Sprintf("signup_%s@example.com", uuid.New().String()[:6])
 
-	user, org, role, rawToken, err := svc.Register(ctx, "", "", email, "StrongPass123!", "127.0.0.1", "agent")
+	user, org, role, rawToken, err := svc.Register(ctx, "", "", email, "StrongPass123!", "0812-3456-7890", "127.0.0.1", "agent")
 	if err != nil {
 		t.Fatalf("Register failed: %v", err)
 	}
 	if user.Email != email || role != core.RoleClientOwner {
 		t.Errorf("unexpected user/role: %+v / %s", user, role)
+	}
+	if user.Whatsapp != "+6281234567890" {
+		t.Errorf("expected normalized whatsapp +6281234567890, got %q", user.Whatsapp)
 	}
 	if user.Name == "" || org == nil || org.Name == "" {
 		t.Errorf("expected derived user and org names, got user=%+v org=%+v", user, org)
@@ -538,9 +541,35 @@ func TestRegisterCreatesOrgAndSession(t *testing.T) {
 	if authUser.ID != user.ID || authOrg.ID != org.ID || authRole != core.RoleClientOwner {
 		t.Errorf("authenticated context mismatch")
 	}
+	if authUser.Whatsapp != "+6281234567890" {
+		t.Errorf("expected persisted whatsapp +6281234567890, got %q", authUser.Whatsapp)
+	}
+
+	// LoginWithContact updates WhatsApp when provided
+	loggedUser, _, _, _, loginErr := svc.LoginWithContact(ctx, email, "StrongPass123!", "0813 9988 7766", "127.0.0.1", "agent")
+	if loginErr != nil {
+		t.Fatalf("LoginWithContact failed: %v", loginErr)
+	}
+	if loggedUser.Whatsapp != "+6281399887766" {
+		t.Errorf("expected updated whatsapp +6281399887766, got %q", loggedUser.Whatsapp)
+	}
+
+	// UpdateProfile updates name & WhatsApp
+	updatedUser, profErr := svc.UpdateProfile(ctx, user.ID, "Budi Santoso", "+6281122334455", "127.0.0.1", "agent")
+	if profErr != nil {
+		t.Fatalf("UpdateProfile failed: %v", profErr)
+	}
+	if updatedUser.Name != "Budi Santoso" || updatedUser.Whatsapp != "+6281122334455" {
+		t.Errorf("unexpected updated profile: %+v", updatedUser)
+	}
+
+	// Invalid WhatsApp rejected
+	if _, normErr := core.NormalizeWhatsApp("abc-123"); normErr != core.ErrInvalidWhatsApp {
+		t.Errorf("expected ErrInvalidWhatsApp, got %v", normErr)
+	}
 
 	// Duplicate email -> ErrUserAlreadyExists
-	_, _, _, _, dupErr := svc.Register(ctx, "Budi 2", "PT Lain", email, "StrongPass123!", "127.0.0.1", "agent")
+	_, _, _, _, dupErr := svc.Register(ctx, "Budi 2", "PT Lain", email, "StrongPass123!", "081234567890", "127.0.0.1", "agent")
 	if dupErr != core.ErrUserAlreadyExists {
 		t.Errorf("expected ErrUserAlreadyExists, got %v", dupErr)
 	}

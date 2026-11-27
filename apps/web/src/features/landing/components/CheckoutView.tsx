@@ -20,7 +20,7 @@ export interface CheckoutViewProps {
   selectedPlanCode: LandingPlanCode;
   onSelectPlan: (code: LandingPlanCode) => void;
   isAuthenticated: boolean;
-  user?: { name: string; email: string } | null;
+  user?: { name: string; email: string; whatsapp?: string } | null;
   organization?: { name: string } | null;
   onLogout?: () => Promise<void> | void;
   onGuestCheckout: (payload: CheckoutGuestRequest) => Promise<unknown> | void;
@@ -57,12 +57,14 @@ export function CheckoutView({
   const selectedPlan = plans.find((p) => p.code === selectedPlanCode) || plans[0];
 
   const [email, setEmail] = React.useState("");
+  const [whatsapp, setWhatsapp] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [termsAccepted, setTermsAccepted] = React.useState(true);
   const [fieldErrors, setFieldErrors] = React.useState<Record<string, string | undefined>>({});
   const [selectedProofFile, setSelectedProofFile] = React.useState<File | null>(null);
 
   const emailRef = React.useRef<HTMLInputElement>(null);
+  const whatsappRef = React.useRef<HTMLInputElement>(null);
   const passwordRef = React.useRef<HTMLInputElement>(null);
 
   const handleCheckoutSubmit = async (e: React.FormEvent) => {
@@ -84,6 +86,7 @@ export function CheckoutView({
 
     const parsed = checkoutGuestSchema.safeParse({
       email,
+      whatsapp,
       password,
       terms_accepted: termsAccepted,
     });
@@ -96,6 +99,7 @@ export function CheckoutView({
       }
       setFieldErrors(nextErrors);
       if (nextErrors.email) emailRef.current?.focus();
+      else if (nextErrors.whatsapp) whatsappRef.current?.focus();
       else if (nextErrors.password) passwordRef.current?.focus();
       return;
     }
@@ -104,6 +108,7 @@ export function CheckoutView({
     try {
       await onGuestCheckout({
         email: parsed.data.email,
+        whatsapp: parsed.data.whatsapp,
         password: parsed.data.password,
         plan_code: selectedPlan.code,
       });
@@ -419,6 +424,12 @@ export function CheckoutView({
                         <span className="text-muted-foreground">Email</span>
                         <span className="text-foreground">{user.email}</span>
                       </div>
+                      {user.whatsapp && (
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="text-muted-foreground">WhatsApp</span>
+                          <span className="text-foreground tabular-nums">{user.whatsapp}</span>
+                        </div>
+                      )}
                       {organization && (
                         <div className="flex items-center justify-between gap-2">
                           <span className="text-muted-foreground">Perusahaan</span>
@@ -458,6 +469,36 @@ export function CheckoutView({
                           Tagihan dan akses portal akan dikirim ke email ini.
                         </FieldDescription>
                         {fieldErrors.email && <FieldError>{fieldErrors.email}</FieldError>}
+                      </Field>
+
+                      <Field>
+                        <FieldLabel htmlFor="checkout-whatsapp" required>
+                          Nomor WhatsApp
+                        </FieldLabel>
+                        <Input
+                          ref={whatsappRef}
+                          id="checkout-whatsapp"
+                          name="whatsapp"
+                          type="tel"
+                          inputMode="tel"
+                          autoComplete="tel"
+                          autoCorrect="off"
+                          spellCheck={false}
+                          enterKeyHint="next"
+                          placeholder="081234567890"
+                          value={whatsapp}
+                          onChange={(e) => {
+                            setWhatsapp(e.target.value);
+                            if (fieldErrors.whatsapp)
+                              setFieldErrors((p) => ({ ...p, whatsapp: undefined }));
+                          }}
+                          aria-invalid={Boolean(fieldErrors.whatsapp)}
+                          required
+                        />
+                        <FieldDescription>
+                          Digunakan tim GiLabs untuk koordinasi &amp; pembaruan project Anda.
+                        </FieldDescription>
+                        {fieldErrors.whatsapp && <FieldError>{fieldErrors.whatsapp}</FieldError>}
                       </Field>
 
                       <Field>

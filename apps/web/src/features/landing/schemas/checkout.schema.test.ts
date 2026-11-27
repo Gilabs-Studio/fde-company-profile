@@ -4,6 +4,7 @@ import { checkoutGuestSchema } from "./checkout.schema";
 describe("checkoutGuestSchema", () => {
   const validPayload = {
     email: "budi@majubersama.id",
+    whatsapp: "081234567890",
     password: "RahasiaSuper123!",
     terms_accepted: true as const,
   };

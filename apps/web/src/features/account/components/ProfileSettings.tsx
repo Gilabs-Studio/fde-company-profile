@@ -1,12 +1,12 @@
 import * as React from "react";
-import { FieldGroup, Field, FieldLabel, FieldError } from "@/components/ui/field";
+import { FieldGroup, Field, FieldLabel, FieldDescription, FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { profileSchema } from "../schemas/account.schema";
 
 export interface ProfileSettingsProps {
-  user?: { name: string; email: string } | null;
-  onUpdateProfile: (values: { name: string }) => void;
+  user?: { name: string; email: string; whatsapp?: string } | null;
+  onUpdateProfile: (values: { name: string; whatsapp?: string }) => void;
   isLoading: boolean;
   successMessage?: string | null;
   errorMessage?: string | null;
@@ -20,24 +20,35 @@ export function ProfileSettings({
   errorMessage,
 }: ProfileSettingsProps) {
   const [name, setName] = React.useState(user?.name || "");
-  const [nameError, setNameError] = React.useState<string | undefined>();
+  const [whatsapp, setWhatsapp] = React.useState(user?.whatsapp || "");
+  const [fieldErrors, setFieldErrors] = React.useState<{ name?: string; whatsapp?: string }>({});
   const nameRef = React.useRef<HTMLInputElement>(null);
+  const whatsappRef = React.useRef<HTMLInputElement>(null);
 
   React.useEffect(() => {
-    if (user?.name) {
+    if (user?.name !== undefined) {
       setName(user.name);
+    }
+    if (user?.whatsapp !== undefined) {
+      setWhatsapp(user.whatsapp || "");
     }
   }, [user]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    const parsed = profileSchema.safeParse({ name });
+    const parsed = profileSchema.safeParse({ name, whatsapp });
     if (!parsed.success) {
-      setNameError(parsed.error.issues[0]?.message);
-      nameRef.current?.focus();
+      const next: { name?: string; whatsapp?: string } = {};
+      for (const issue of parsed.error.issues) {
+        const key = issue.path[0] as "name" | "whatsapp";
+        if (!next[key]) next[key] = issue.message;
+      }
+      setFieldErrors(next);
+      if (next.name) nameRef.current?.focus();
+      else if (next.whatsapp) whatsappRef.current?.focus();
       return;
     }
-    setNameError(undefined);
+    setFieldErrors({});
     onUpdateProfile(parsed.data);
   };
 
@@ -57,16 +68,40 @@ export function ProfileSettings({
           <Input
             ref={nameRef}
             id="profile-name"
+            name="name"
             autoComplete="name"
             value={name}
             onChange={(e) => {
               setName(e.target.value);
-              if (nameError) setNameError(undefined);
+              if (fieldErrors.name) setFieldErrors((p) => ({ ...p, name: undefined }));
             }}
-            aria-invalid={Boolean(nameError)}
+            aria-invalid={Boolean(fieldErrors.name)}
             required
           />
-          {nameError && <FieldError>{nameError}</FieldError>}
+          {fieldErrors.name && <FieldError>{fieldErrors.name}</FieldError>}
+        </Field>
+
+        <Field>
+          <FieldLabel htmlFor="profile-whatsapp">Nomor WhatsApp</FieldLabel>
+          <Input
+            ref={whatsappRef}
+            id="profile-whatsapp"
+            name="whatsapp"
+            type="tel"
+            inputMode="tel"
+            autoComplete="tel"
+            placeholder="081234567890"
+            value={whatsapp}
+            onChange={(e) => {
+              setWhatsapp(e.target.value);
+              if (fieldErrors.whatsapp) setFieldErrors((p) => ({ ...p, whatsapp: undefined }));
+            }}
+            aria-invalid={Boolean(fieldErrors.whatsapp)}
+          />
+          <FieldDescription>
+            Nomor WhatsApp aktif untuk koordinasi project bersama tim GiLabs.
+          </FieldDescription>
+          {fieldErrors.whatsapp && <FieldError>{fieldErrors.whatsapp}</FieldError>}
         </Field>
 
         <Field>

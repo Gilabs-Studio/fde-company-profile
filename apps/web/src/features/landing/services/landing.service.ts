@@ -225,7 +225,7 @@ export const landingService = {
     });
   },
 
-  async registerAccount(payload: { email: string; password: string }) {
+  async registerAccount(payload: { email: string; whatsapp: string; password: string }) {
     const res = await apiClient<unknown>("/api/v1/auth/register", {
       method: "POST",
       body: JSON.stringify(payload),

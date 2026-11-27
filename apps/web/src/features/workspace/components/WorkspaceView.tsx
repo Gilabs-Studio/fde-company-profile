@@ -1365,7 +1365,7 @@ export function WorkspaceView({
                 id="ws-modal-feature-title"
                 autoFocus
                 aria-label="Tambah request di project ini"
-                placeholder={`Contoh: Notifikasi ${selectedRequest.title}`}
+                placeholder="Contoh: Buku Besar, Kasir, Katalog Produk"
                 value={newItemTitle}
                 onChange={(e) => {
                   setNewItemTitle(e.target.value);
@@ -1401,7 +1401,7 @@ export function WorkspaceView({
                 id="ws-modal-feature-desc"
                 rows={3}
                 aria-label="Deskripsi fitur baru"
-                placeholder="Detail ruang lingkup..."
+                placeholder="Contoh: Bisa catat pemasukan & pengeluaran harian lalu unduh Excel..."
                 value={newItemDesc}
                 onChange={(e) => setNewItemDesc(e.target.value)}
                 className="w-full rounded-md border border-border bg-surface px-2.5 py-1.5 text-xs text-text focus:outline-none focus:ring-2 focus:ring-focus-ring resize-y"

@@ -6,6 +6,7 @@ export interface User {
   id: string;
   email: string;
   name: string;
+  whatsapp?: string;
   staff_role?: StaffRole | null;
   avatar_url?: string;
 }
@@ -21,10 +22,12 @@ export interface Organization {
 export interface LoginCredentials {
   email: string;
   password: string;
+  whatsapp?: string;
 }
 
 export interface RegisterRequest {
   email: string;
+  whatsapp: string;
   password: string;
 }
 
@@ -55,5 +58,6 @@ export interface InvitePreview {
 export interface AcceptInviteRequest {
   token: string;
   name: string;
+  whatsapp: string;
   password: string;
 }

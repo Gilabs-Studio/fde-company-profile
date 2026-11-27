@@ -46,4 +46,8 @@ Kami memisahkan fitur live chat organisasi dan diskusi per request ke dalam modu
 ## ADR-014: Konfirmasi Estimasi Developer, Roadmap Prioritas Fitur, dan Brief Visual pada Backlog
 Untuk menangani permintaan berlingkup besar lintas paket langganan tanpa memblokir pengiriman request klien secara kaku, tabel `bl_requests` diperluas lewat migrasi `00002` dengan kolom brief visual (`ui_style`, `color_theme`), konfirmasi developer (`estimated_duration`, `developer_note`, `confirmed_at`, `confirmed_by_name`), dan daftar prioritas fitur bertahap (`roadmap_items` JSONB) yang memungkinkan developer menetapkan estimasi waktu sesuai kapasitas slot paket sementara klien dapat mengatur urutan prioritas fitur sebelum dikerjakan.
 
+## ADR-015: Kolom Kontak WhatsApp pada Form Sign Up (Wajib) dan Sign In (Opsional Pembaruan)
+Untuk memenuhi kebutuhan nomor WhatsApp yang dapat dihubungi pada alur autentikasi tanpa merusak sesi login akun lama atau akun staf, kolom `whatsapp` ditambahkan ke `core_users` (migrasi `00004`) dengan aturan wajib diisi saat pendaftaran baru (`/signup`, `/checkout` tamu, dan `/auth/invite`) serta ditampilkan secara opsional pada `/login` sehingga pengguna lama yang belum memiliki nomor WhatsApp dapat langsung menyimpannya saat masuk sementara kredensial `{email, password}` biasa tetap berjalan mulus.
+
+
 

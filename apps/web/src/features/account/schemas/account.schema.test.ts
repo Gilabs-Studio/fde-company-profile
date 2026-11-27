@@ -7,9 +7,14 @@ import {
 
 describe('Account Validation Schemas', () => {
   describe('profileSchema', () => {
-    it('should validate non-empty name', () => {
-      const res = profileSchema.safeParse({ name: 'Ahmad Dahlan' });
+    it('should validate non-empty name and valid whatsapp', () => {
+      const res = profileSchema.safeParse({ name: 'Ahmad Dahlan', whatsapp: '081234567890' });
       expect(res.success).toBe(true);
+    });
+
+    it('should reject invalid whatsapp format', () => {
+      const res = profileSchema.safeParse({ name: 'Ahmad Dahlan', whatsapp: 'abc123' });
+      expect(res.success).toBe(false);
     });
 
     it('should reject empty or whitespace name', () => {

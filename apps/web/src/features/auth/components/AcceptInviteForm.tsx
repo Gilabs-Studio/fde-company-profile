@@ -13,7 +13,7 @@ export interface AcceptInviteFormProps {
   preview?: InvitePreview;
   isPreviewLoading: boolean;
   isPreviewError: boolean;
-  onSubmit: (values: { token: string; name: string; password: string }) => Promise<unknown> | void;
+  onSubmit: (values: { token: string; name: string; whatsapp: string; password: string }) => Promise<unknown> | void;
   isSubmitting: boolean;
   error?: string | null;
 }
@@ -28,15 +28,18 @@ export function AcceptInviteForm({
   error,
 }: AcceptInviteFormProps) {
   const [name, setName] = React.useState("");
+  const [whatsapp, setWhatsapp] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [confirmPassword, setConfirmPassword] = React.useState("");
   const [fieldErrors, setFieldErrors] = React.useState<{
     name?: string;
+    whatsapp?: string;
     password?: string;
     confirm_password?: string;
   }>({});
 
   const nameRef = React.useRef<HTMLInputElement>(null);
+  const whatsappRef = React.useRef<HTMLInputElement>(null);
   const passwordRef = React.useRef<HTMLInputElement>(null);
   const confirmRef = React.useRef<HTMLInputElement>(null);
 
@@ -44,24 +47,36 @@ export function AcceptInviteForm({
     e.preventDefault();
     const parsed = acceptInviteSchema.safeParse({
       name,
+      whatsapp,
       password,
       confirm_password: confirmPassword,
     });
     if (!parsed.success) {
-      const nextErrors: { name?: string; password?: string; confirm_password?: string } = {};
+      const nextErrors: {
+        name?: string;
+        whatsapp?: string;
+        password?: string;
+        confirm_password?: string;
+      } = {};
       for (const issue of parsed.error.issues) {
-        const key = issue.path[0] as "name" | "password" | "confirm_password";
+        const key = issue.path[0] as "name" | "whatsapp" | "password" | "confirm_password";
         if (!nextErrors[key]) nextErrors[key] = issue.message;
       }
       setFieldErrors(nextErrors);
       if (nextErrors.name) nameRef.current?.focus();
+      else if (nextErrors.whatsapp) whatsappRef.current?.focus();
       else if (nextErrors.password) passwordRef.current?.focus();
       else if (nextErrors.confirm_password) confirmRef.current?.focus();
       return;
     }
     setFieldErrors({});
     try {
-      await onSubmit({ token, name: parsed.data.name, password: parsed.data.password });
+      await onSubmit({
+        token,
+        name: parsed.data.name,
+        whatsapp: parsed.data.whatsapp,
+        password: parsed.data.password,
+      });
     } catch {
       // Error surfaced via error prop
     }
@@ -137,6 +152,34 @@ export function AcceptInviteForm({
               required
             />
             {fieldErrors.name && <FieldError>{fieldErrors.name}</FieldError>}
+          </Field>
+
+          <Field>
+            <FieldLabel htmlFor="invite-whatsapp" required>
+              Nomor WhatsApp
+            </FieldLabel>
+            <Input
+              ref={whatsappRef}
+              id="invite-whatsapp"
+              name="whatsapp"
+              type="tel"
+              inputMode="tel"
+              autoComplete="tel"
+              autoCorrect="off"
+              spellCheck={false}
+              enterKeyHint="next"
+              placeholder="081234567890"
+              value={whatsapp}
+              onChange={(e) => {
+                setWhatsapp(e.target.value);
+                if (fieldErrors.whatsapp)
+                  setFieldErrors((prev) => ({ ...prev, whatsapp: undefined }));
+              }}
+              aria-invalid={Boolean(fieldErrors.whatsapp)}
+              required
+            />
+            <FieldDescription>Nomor aktif untuk dihubungi tim GiLabs.</FieldDescription>
+            {fieldErrors.whatsapp && <FieldError>{fieldErrors.whatsapp}</FieldError>}
           </Field>
 
           <Field>

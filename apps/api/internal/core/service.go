@@ -24,6 +24,7 @@ var (
 	ErrInvalidResetToken       = errors.New("INVALID_RESET_TOKEN")
 	ErrInviteNotFound                       = errors.New("INVITE_NOT_FOUND")
 	ErrUserAlreadyExists                    = errors.New("USER_ALREADY_EXISTS")
+	ErrInvalidWhatsApp                      = errors.New("INVALID_WHATSAPP")
 	ErrSecurityNotificationCannotBeDisabled = errors.New("SECURITY_NOTIFICATION_CANNOT_BE_DISABLED")
 	ErrInvalidNotificationKey               = errors.New("INVALID_NOTIFICATION_KEY")
 )
@@ -140,8 +141,57 @@ func defaultNameFromEmail(email string) string {
 	return strings.Join(parts, " ")
 }
 
+// NormalizeWhatsApp validates and normalizes an Indonesian or international WhatsApp phone number to E.164-like +digits format.
+func NormalizeWhatsApp(raw string) (string, error) {
+	cleaned := strings.TrimSpace(raw)
+	replacer := strings.NewReplacer(" ", "", "-", "", ".", "", "(", "", ")", "")
+	cleaned = replacer.Replace(cleaned)
+	if cleaned == "" {
+		return "", ErrInvalidWhatsApp
+	}
+
+	hasPlus := strings.HasPrefix(cleaned, "+")
+	digits := strings.TrimPrefix(cleaned, "+")
+	for _, r := range digits {
+		if r < '0' || r > '9' {
+			return "", ErrInvalidWhatsApp
+		}
+	}
+
+	if hasPlus {
+		if strings.HasPrefix(digits, "0") || len(digits) < 9 || len(digits) > 15 {
+			return "", ErrInvalidWhatsApp
+		}
+		return "+" + digits, nil
+	}
+
+	if strings.HasPrefix(digits, "0") {
+		rest := strings.TrimPrefix(digits, "0")
+		if len(rest) < 8 || len(rest) > 13 {
+			return "", ErrInvalidWhatsApp
+		}
+		return "+62" + rest, nil
+	}
+
+	if strings.HasPrefix(digits, "62") {
+		if len(digits) < 10 || len(digits) > 15 {
+			return "", ErrInvalidWhatsApp
+		}
+		return "+" + digits, nil
+	}
+
+	if strings.HasPrefix(digits, "8") {
+		if len(digits) < 8 || len(digits) > 13 {
+			return "", ErrInvalidWhatsApp
+		}
+		return "+62" + digits, nil
+	}
+
+	return "", ErrInvalidWhatsApp
+}
+
 // Register creates a new client owner account, organization, membership, and active session.
-func (s *Service) Register(ctx context.Context, name, orgName, email, password, ip, ua string) (*User, *Organization, string, string, error) {
+func (s *Service) Register(ctx context.Context, name, orgName, email, password, whatsapp, ip, ua string) (*User, *Organization, string, string, error) {
 	email = strings.ToLower(strings.TrimSpace(email))
 	name = strings.TrimSpace(name)
 	orgName = strings.TrimSpace(orgName)
@@ -150,6 +200,15 @@ func (s *Service) Register(ctx context.Context, name, orgName, email, password, 
 	}
 	if orgName == "" {
 		orgName = name + " Workspace"
+	}
+
+	normalizedWA := ""
+	if strings.TrimSpace(whatsapp) != "" {
+		var err error
+		normalizedWA, err = NormalizeWhatsApp(whatsapp)
+		if err != nil {
+			return nil, nil, "", "", ErrInvalidWhatsApp
+		}
 	}
 
 	if s.rateLimiter != nil {
@@ -190,6 +249,7 @@ func (s *Service) Register(ctx context.Context, name, orgName, email, password, 
 		ID:           userID.String(),
 		Email:        email,
 		Name:         name,
+		Whatsapp:     normalizedWA,
 		PasswordHash: hash,
 		StaffRole:    "",
 		CreatedAt:    now,
@@ -248,7 +308,20 @@ func (s *Service) Register(ctx context.Context, name, orgName, email, password, 
 
 // Login authenticates a user and returns a new session.
 func (s *Service) Login(ctx context.Context, email, password, ip, ua string) (*User, *Organization, string, string, error) {
+	return s.LoginWithContact(ctx, email, password, "", ip, ua)
+}
+
+// LoginWithContact authenticates a user and optionally updates their WhatsApp contact number if provided.
+func (s *Service) LoginWithContact(ctx context.Context, email, password, whatsapp, ip, ua string) (*User, *Organization, string, string, error) {
 	email = strings.ToLower(strings.TrimSpace(email))
+	normalizedWA := ""
+	if strings.TrimSpace(whatsapp) != "" {
+		var err error
+		normalizedWA, err = NormalizeWhatsApp(whatsapp)
+		if err != nil {
+			return nil, nil, "", "", ErrInvalidWhatsApp
+		}
+	}
 
 	// Check rate limiter by IP and by Email
 	if locked, _ := s.rateLimiter.IsLocked("ip:" + ip); locked {
@@ -279,6 +352,12 @@ func (s *Service) Login(ctx context.Context, email, password, ip, ua string) (*U
 	// Login successful: reset rate limiter
 	s.rateLimiter.RecordSuccess("ip:" + ip)
 	s.rateLimiter.RecordSuccess("email:" + email)
+
+	if normalizedWA != "" && user.Whatsapp != normalizedWA {
+		if err := s.repo.UpdateUserWhatsapp(ctx, nil, user.ID, normalizedWA); err == nil {
+			user.Whatsapp = normalizedWA
+		}
+	}
 
 	// Determine organization and membership
 	var primaryOrg *Organization
@@ -557,6 +636,34 @@ func (s *Service) ChangePassword(ctx context.Context, userID, currentSessionID, 
 	return nil
 }
 
+// UpdateProfile updates the authenticated user's display name and WhatsApp contact number.
+func (s *Service) UpdateProfile(ctx context.Context, userID, name, whatsapp, ip, ua string) (*User, error) {
+	cleanName := strings.TrimSpace(name)
+	if len(cleanName) < 2 {
+		return nil, fmt.Errorf("name too short")
+	}
+
+	normalizedWA := ""
+	if strings.TrimSpace(whatsapp) != "" {
+		var err error
+		normalizedWA, err = NormalizeWhatsApp(whatsapp)
+		if err != nil {
+			return nil, ErrInvalidWhatsApp
+		}
+	}
+
+	updated, err := s.repo.UpdateUserProfile(ctx, userID, cleanName, normalizedWA)
+	if err != nil {
+		return nil, err
+	}
+	if updated == nil {
+		return nil, gorm.ErrRecordNotFound
+	}
+
+	_ = s.audit.Log(ctx, nil, nil, &userID, "USER_PROFILE_UPDATE", "user", userID, map[string]string{"name": cleanName, "whatsapp": normalizedWA}, ip, ua)
+	return updated, nil
+}
+
 // --- Invites ---
 
 // PreviewInvite returns preview information for an invitation token.
@@ -576,6 +683,20 @@ func (s *Service) PreviewInvite(ctx context.Context, rawToken string) (*Invite, 
 
 // AcceptInvite accepts an invitation, creating a new user or linking an existing user, and creates a session.
 func (s *Service) AcceptInvite(ctx context.Context, rawToken, name, password, ip, ua string) (*User, *Organization, string, string, error) {
+	return s.AcceptInviteWithContact(ctx, rawToken, name, password, "", ip, ua)
+}
+
+// AcceptInviteWithContact accepts an invitation and stores an optional or required WhatsApp contact number.
+func (s *Service) AcceptInviteWithContact(ctx context.Context, rawToken, name, password, whatsapp, ip, ua string) (*User, *Organization, string, string, error) {
+	normalizedWA := ""
+	if strings.TrimSpace(whatsapp) != "" {
+		var err error
+		normalizedWA, err = NormalizeWhatsApp(whatsapp)
+		if err != nil {
+			return nil, nil, "", "", ErrInvalidWhatsApp
+		}
+	}
+
 	invite, err := s.PreviewInvite(ctx, rawToken)
 	if err != nil {
 		return nil, nil, "", "", err
@@ -604,6 +725,7 @@ func (s *Service) AcceptInvite(ctx context.Context, rawToken, name, password, ip
 			ID:           userID.String(),
 			Email:        invite.Email,
 			Name:         strings.TrimSpace(name),
+			Whatsapp:     normalizedWA,
 			PasswordHash: hash,
 			StaffRole:    "",
 			CreatedAt:    now,
@@ -612,6 +734,11 @@ func (s *Service) AcceptInvite(ctx context.Context, rawToken, name, password, ip
 		if err := s.repo.CreateUser(ctx, tx, user); err != nil {
 			return nil, nil, "", "", err
 		}
+	} else if normalizedWA != "" && user.Whatsapp != normalizedWA {
+		if err := s.repo.UpdateUserWhatsapp(ctx, tx, user.ID, normalizedWA); err != nil {
+			return nil, nil, "", "", err
+		}
+		user.Whatsapp = normalizedWA
 	}
 
 	// Create membership if not already existing

@@ -37,6 +37,7 @@ func NewHandler(service *Service) *Handler {
 type registerRequest struct {
 	Email    string `json:"email" binding:"required,email"`
 	Password string `json:"password" binding:"required,min=10"`
+	Whatsapp string `json:"whatsapp" binding:"required"`
 	Name     string `json:"name"`
 	OrgName  string `json:"org_name"`
 }
@@ -45,8 +46,8 @@ func (h *Handler) Register(c *gin.Context) {
 	var req registerRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		httpx.Error(c, http.StatusBadRequest, httpx.ErrCodeValidationFailed,
-			"Email valid dan kata sandi minimal 10 karakter wajib diisi.",
-			"Valid email and password (min 10 chars) are required.",
+			"Email valid, nomor WhatsApp aktif, dan kata sandi minimal 10 karakter wajib diisi.",
+			"Valid email, active WhatsApp number, and password (min 10 chars) are required.",
 			nil,
 		)
 		return
@@ -55,13 +56,21 @@ func (h *Handler) Register(c *gin.Context) {
 	ip := c.ClientIP()
 	ua := c.Request.UserAgent()
 
-	user, org, role, token, err := h.service.Register(c.Request.Context(), req.Name, req.OrgName, req.Email, req.Password, ip, ua)
+	user, org, role, token, err := h.service.Register(c.Request.Context(), req.Name, req.OrgName, req.Email, req.Password, req.Whatsapp, ip, ua)
 	if err != nil {
 		if errors.Is(err, ErrRateLimited) {
 			httpx.Error(c, http.StatusTooManyRequests, httpx.ErrCodeRateLimited,
 				"Terlalu banyak percobaan pendaftaran. Silakan coba lagi nanti.",
 				"Too many registration attempts. Please try again later.",
 				nil,
+			)
+			return
+		}
+		if errors.Is(err, ErrInvalidWhatsApp) {
+			httpx.Error(c, http.StatusBadRequest, httpx.ErrCodeValidationFailed,
+				"Nomor WhatsApp tidak valid (contoh: 081234567890).",
+				"Invalid WhatsApp phone number.",
+				map[string]string{"whatsapp": "format nomor WhatsApp tidak valid"},
 			)
 			return
 		}
@@ -103,6 +112,7 @@ func (h *Handler) Register(c *gin.Context) {
 type loginRequest struct {
 	Email    string `json:"email" binding:"required,email"`
 	Password string `json:"password" binding:"required"`
+	Whatsapp string `json:"whatsapp"`
 }
 
 func (h *Handler) Login(c *gin.Context) {
@@ -119,8 +129,16 @@ func (h *Handler) Login(c *gin.Context) {
 	ip := c.ClientIP()
 	ua := c.Request.UserAgent()
 
-	user, org, role, token, err := h.service.Login(c.Request.Context(), req.Email, req.Password, ip, ua)
+	user, org, role, token, err := h.service.LoginWithContact(c.Request.Context(), req.Email, req.Password, req.Whatsapp, ip, ua)
 	if err != nil {
+		if errors.Is(err, ErrInvalidWhatsApp) {
+			httpx.Error(c, http.StatusBadRequest, httpx.ErrCodeValidationFailed,
+				"Nomor WhatsApp tidak valid (contoh: 081234567890).",
+				"Invalid WhatsApp phone number.",
+				map[string]string{"whatsapp": "format nomor WhatsApp tidak valid"},
+			)
+			return
+		}
 		if errors.Is(err, ErrRateLimited) {
 			httpx.Error(c, http.StatusTooManyRequests, httpx.ErrCodeRateLimited,
 				"Terlalu banyak percobaan masuk yang gagal. Silakan coba lagi dalam 15 menit.",
@@ -340,6 +358,51 @@ func (h *Handler) ChangePassword(c *gin.Context) {
 	}, nil)
 }
 
+type updateProfileRequest struct {
+	Name     string `json:"name" binding:"required"`
+	Whatsapp string `json:"whatsapp"`
+}
+
+func (h *Handler) UpdateProfile(c *gin.Context) {
+	var req updateProfileRequest
+	if err := c.ShouldBindJSON(&req); err != nil || len(strings.TrimSpace(req.Name)) < 2 {
+		httpx.Error(c, http.StatusBadRequest, httpx.ErrCodeValidationFailed,
+			"Nama lengkap minimal 2 karakter wajib diisi.",
+			"Full name (min 2 chars) is required.",
+			map[string]string{"name": "minimal 2 karakter"},
+		)
+		return
+	}
+
+	userID := c.GetString(ContextKeyUserID)
+	ip := c.ClientIP()
+	ua := c.Request.UserAgent()
+
+	updated, err := h.service.UpdateProfile(c.Request.Context(), userID, req.Name, req.Whatsapp, ip, ua)
+	if err != nil {
+		if errors.Is(err, ErrInvalidWhatsApp) {
+			httpx.Error(c, http.StatusBadRequest, httpx.ErrCodeValidationFailed,
+				"Nomor WhatsApp tidak valid (contoh: 081234567890).",
+				"Invalid WhatsApp phone number.",
+				map[string]string{"whatsapp": "format nomor WhatsApp tidak valid"},
+			)
+			return
+		}
+		httpx.Error(c, http.StatusInternalServerError, httpx.ErrCodeInternal,
+			"Gagal memperbarui profil.",
+			"Failed to update profile.",
+			nil,
+		)
+		return
+	}
+
+	httpx.Ok(c, gin.H{
+		"name":     updated.Name,
+		"whatsapp": updated.Whatsapp,
+		"user":     updated,
+	}, nil)
+}
+
 // --- Invites ---
 
 func (h *Handler) PreviewInvite(c *gin.Context) {
@@ -375,6 +438,7 @@ func (h *Handler) PreviewInvite(c *gin.Context) {
 type acceptInviteRequest struct {
 	Name     string `json:"name" binding:"required"`
 	Password string `json:"password"`
+	Whatsapp string `json:"whatsapp"`
 }
 
 func (h *Handler) AcceptInvite(c *gin.Context) {
@@ -388,8 +452,16 @@ func (h *Handler) AcceptInvite(c *gin.Context) {
 	ip := c.ClientIP()
 	ua := c.Request.UserAgent()
 
-	user, org, role, sessionToken, err := h.service.AcceptInvite(c.Request.Context(), token, req.Name, req.Password, ip, ua)
+	user, org, role, sessionToken, err := h.service.AcceptInviteWithContact(c.Request.Context(), token, req.Name, req.Password, req.Whatsapp, ip, ua)
 	if err != nil {
+		if errors.Is(err, ErrInvalidWhatsApp) {
+			httpx.Error(c, http.StatusBadRequest, httpx.ErrCodeValidationFailed,
+				"Nomor WhatsApp tidak valid (contoh: 081234567890).",
+				"Invalid WhatsApp phone number.",
+				map[string]string{"whatsapp": "format nomor WhatsApp tidak valid"},
+			)
+			return
+		}
 		if errors.Is(err, ErrInviteNotFound) {
 			httpx.Error(c, http.StatusNotFound, httpx.ErrCodeNotFound,
 				"Undangan tidak ditemukan atau telah kedaluwarsa.",

@@ -23,7 +23,7 @@ const CATEGORIES: SettingsCategoryItem[] = [
   {
     id: "profile",
     label: "Profil",
-    sublabel: "Nama lengkap dan email akun",
+    sublabel: "Nama lengkap, nomor WhatsApp, dan email akun",
   },
   {
     id: "security",

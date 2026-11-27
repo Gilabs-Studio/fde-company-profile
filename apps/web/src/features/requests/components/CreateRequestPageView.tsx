@@ -5,6 +5,9 @@ import { FieldGroup, Field, FieldLabel, FieldError } from "@/components/ui/field
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { Modal } from "@/components/ui/modal";
+import {
+  TypingPlaceholderOverlay,
+} from "@/shared/ui/typing-placeholder";
 import { compressImageToHDWebP } from "@/shared/lib/mediaCompression";
 import { formatBytes } from "@/shared/lib/format";
 import { UIStylePreview } from "./UIStylePreview";
@@ -52,6 +55,20 @@ const PROJECT_PRESET_OPTIONS = [
   "Marketplace / E-Commerce",
   "Dashboard Internal / Admin",
   "Sistem ERP / Operasional",
+] as const;
+
+const PROJECT_DESCRIPTION_EXAMPLES = [
+  "Contoh: Saya ingin membuat landing page dengan isi katalog produk, daftar harga, testimoni pelanggan, dan tombol pesan langsung ke WhatsApp...",
+  "Contoh: Saya ingin membuat aplikasi kasir toko untuk mencatat transaksi harian, cetak struk, stok barang otomatis berkurang, dan laporan omzet...",
+  "Contoh: Saya ingin membuat sistem pembukuan usaha berisi buku besar, catatan pemasukan & pengeluaran, serta rekap laba rugi bulanan...",
+] as const;
+
+const FEATURE_TITLE_EXAMPLES = [
+  "Contoh: Buku Besar",
+  "Contoh: Kasir",
+  "Contoh: Katalog Produk",
+  "Contoh: Stok Barang",
+  "Contoh: Laporan Harian",
 ] as const;
 
 const OTHER_PROJECT_VALUE = "__other__";
@@ -103,6 +120,8 @@ export function CreateRequestPageView({
   const [customProjectTitle, setCustomProjectTitle] = React.useState("");
   const [priority, setPriority] = React.useState<RequestPriority>("normal");
   const [description, setDescription] = React.useState("");
+  const [isDescFocused, setIsDescFocused] = React.useState(false);
+  const [isTypingPaused, setIsTypingPaused] = React.useState(false);
 
   const [uiStyle, setUiStyle] = React.useState<UIStyle>("clean");
   const [uiStyleNote, setUiStyleNote] = React.useState("");
@@ -372,7 +391,7 @@ export function CreateRequestPageView({
                     id="req-title-custom"
                     value={customProjectTitle}
                     onChange={(e) => setCustomProjectTitle(e.target.value)}
-                    placeholder="Contoh: Portal Booking Klinik"
+                    placeholder="Contoh: Website Katalog Produk, Aplikasi Kasir Toko"
                     disabled={isLoading}
                     aria-label="Nama project kustom"
                   />
@@ -398,17 +417,32 @@ export function CreateRequestPageView({
             </Field>
 
             <Field>
-              <FieldLabel htmlFor="req-desc">Deskripsi Project (Mendukung Markdown)</FieldLabel>
-              <textarea
-                ref={descriptionRef}
-                id="req-desc"
-                rows={4}
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder="Ringkas tujuan project, target pengguna, dan alur utamanya (bisa pakai Enter/baris baru & format .md)..."
-                disabled={isLoading}
-                className="flex w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-text focus:outline-none focus:ring-2 focus:ring-focus-ring resize-y"
-              />
+              <div className="flex items-center justify-between gap-2">
+                <FieldLabel htmlFor="req-desc">Deskripsi Project </FieldLabel>
+              </div>
+              <div className="relative">
+                <textarea
+                  ref={descriptionRef}
+                  id="req-desc"
+                  rows={4}
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  onFocus={() => setIsDescFocused(true)}
+                  onBlur={() => setIsDescFocused(false)}
+                  aria-describedby="req-desc-hint"
+                  disabled={isLoading}
+                  className="flex w-full rounded-md border border-border bg-surface px-3 py-2 text-sm text-text focus:outline-none focus:ring-2 focus:ring-focus-ring resize-y"
+                />
+                <TypingPlaceholderOverlay
+                  examples={PROJECT_DESCRIPTION_EXAMPLES}
+                  isHidden={description.length > 0}
+                  isPaused={isTypingPaused || isDescFocused}
+                  variant="textarea"
+                />
+              </div>
+              <p id="req-desc-hint" className="text-xs text-text-muted mt-1.5">
+                Ceritakan tujuan aplikasi, isi halaman (misal katalog produk, kasir, laporan), dan siapa penggunanya.
+              </p>
               {fieldErrors.description && <FieldError>{fieldErrors.description}</FieldError>}
             </Field>
           </FieldGroup>
@@ -528,8 +562,8 @@ export function CreateRequestPageView({
             </div>
 
             {roadmapItems.length === 0 ? (
-              <p className="text-xs text-text-muted">
-                Belum ada fitur awal ditambahkan (opsional).
+              <p className="text-xs text-text-muted leading-relaxed">
+                Pecah aplikasi ke menu atau fitur sederhana agar dikerjakan bertahap - contoh: Buku Besar, Kasir, Katalog Produk, Laporan Harian (opsional).
               </p>
             ) : (
               <>
@@ -777,26 +811,40 @@ export function CreateRequestPageView({
             </p>
           )}
           <div className="space-y-1">
-            <label htmlFor="studio-feature-title" className="block text-xs font-medium text-text">
-              Nama Fitur
-            </label>
-            <Input
-              id="studio-feature-title"
-              autoFocus
-              value={draftFeatureTitle}
-              onChange={(e) => {
-                setDraftFeatureTitle(e.target.value);
-                if (draftFeatureErr) setDraftFeatureErr(null);
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") {
-                  e.preventDefault();
-                  handleAddFeature();
-                }
-              }}
-              placeholder="Contoh: Integrasi Kalender Dokter"
-              aria-label="Nama fitur awal"
-            />
+            <div className="flex items-center justify-between gap-2">
+              <label htmlFor="studio-feature-title" className="block text-xs font-medium text-text">
+                Nama Fitur
+              </label>
+              
+            </div>
+            <div className="relative">
+              <Input
+                id="studio-feature-title"
+                autoFocus
+                value={draftFeatureTitle}
+                onChange={(e) => {
+                  setDraftFeatureTitle(e.target.value);
+                  if (draftFeatureErr) setDraftFeatureErr(null);
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    handleAddFeature();
+                  }
+                }}
+                aria-label="Nama fitur awal"
+                aria-describedby="studio-feature-title-hint"
+              />
+              <TypingPlaceholderOverlay
+                examples={FEATURE_TITLE_EXAMPLES}
+                isHidden={draftFeatureTitle.length > 0}
+                isPaused={isTypingPaused}
+                variant="input"
+              />
+            </div>
+            <p id="studio-feature-title-hint" className="text-xs text-text-muted">
+              Tulis nama menu atau bagian fitur secara singkat — misal: Buku Besar, Kasir, Katalog Produk.
+            </p>
           </div>
 
           <div className="space-y-1">
@@ -827,7 +875,7 @@ export function CreateRequestPageView({
               rows={2}
               value={draftFeatureDesc}
               onChange={(e) => setDraftFeatureDesc(e.target.value)}
-              placeholder="Catatan ruang lingkup atau detail yang diinginkan..."
+              placeholder="Contoh: Mencatat pemasukan & pengeluaran harian lalu bisa unduh laporan..."
               aria-label="Deskripsi fitur awal"
               className="w-full rounded-md border border-border bg-surface px-3 py-2 text-xs text-text focus:outline-none focus:ring-2 focus:ring-focus-ring resize-y"
             />

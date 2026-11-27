@@ -33,6 +33,7 @@ export interface LandingPlan {
 
 export interface CheckoutGuestRequest {
   email: string;
+  whatsapp: string;
   password: string;
   plan_code: LandingPlanCode;
 }

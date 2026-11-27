@@ -67,7 +67,10 @@ export function TeamMemberList({
                       <Avatar name={userName} size="default" />
                       <div className="min-w-0">
                         <h3 className="text-xs font-semibold text-foreground truncate">{userName}</h3>
-                        <p className="text-xs text-muted-foreground truncate">{userEmail}</p>
+                        <p className="text-xs text-muted-foreground truncate">
+                          {userEmail}
+                          {m.user?.whatsapp ? ` • WA: ${m.user.whatsapp}` : ""}
+                        </p>
                       </div>
                     </div>
 

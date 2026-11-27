@@ -1,26 +1,32 @@
 import * as React from "react";
 import { Link } from "@/i18n/routing";
-import { FieldGroup, Field, FieldLabel, FieldError } from "@/components/ui/field";
+import { FieldGroup, Field, FieldLabel, FieldDescription, FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { loginSchema } from "../schemas/auth.schema";
 import { AuthShell } from "./AuthShell";
 
 export interface LoginFormProps {
-  onSubmit: (values: { email: string; password: string }) => Promise<unknown> | void;
+  onSubmit: (values: { email: string; password: string; whatsapp?: string }) => Promise<unknown> | void;
   isLoading: boolean;
   error?: string | null;
 }
 
 export function LoginForm({ onSubmit, isLoading, error }: LoginFormProps) {
   const [email, setEmail] = React.useState("");
+  const [whatsapp, setWhatsapp] = React.useState("");
   const [password, setPassword] = React.useState("");
-  const [fieldErrors, setFieldErrors] = React.useState<{ email?: string; password?: string }>({});
+  const [fieldErrors, setFieldErrors] = React.useState<{
+    email?: string;
+    whatsapp?: string;
+    password?: string;
+  }>({});
 
   const emailRef = React.useRef<HTMLInputElement>(null);
+  const whatsappRef = React.useRef<HTMLInputElement>(null);
   const passwordRef = React.useRef<HTMLInputElement>(null);
 
-  const validateField = (field: "email" | "password", val: string) => {
+  const validateField = (field: "email" | "whatsapp" | "password", val: string) => {
     const parsed = loginSchema.shape[field].safeParse(val);
     setFieldErrors((prev) => ({
       ...prev,
@@ -30,16 +36,22 @@ export function LoginForm({ onSubmit, isLoading, error }: LoginFormProps) {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const parsed = loginSchema.safeParse({ email, password });
+    const parsed = loginSchema.safeParse({
+      email,
+      whatsapp: whatsapp.trim() || undefined,
+      password,
+    });
     if (!parsed.success) {
-      const nextErrors: { email?: string; password?: string } = {};
+      const nextErrors: { email?: string; whatsapp?: string; password?: string } = {};
       for (const issue of parsed.error.issues) {
-        const key = issue.path[0] as "email" | "password";
+        const key = issue.path[0] as "email" | "whatsapp" | "password";
         if (!nextErrors[key]) nextErrors[key] = issue.message;
       }
       setFieldErrors(nextErrors);
       if (nextErrors.email) {
         emailRef.current?.focus();
+      } else if (nextErrors.whatsapp) {
+        whatsappRef.current?.focus();
       } else if (nextErrors.password) {
         passwordRef.current?.focus();
       }
@@ -47,7 +59,11 @@ export function LoginForm({ onSubmit, isLoading, error }: LoginFormProps) {
     }
     setFieldErrors({});
     try {
-      await onSubmit(parsed.data);
+      await onSubmit({
+        email: parsed.data.email,
+        password: parsed.data.password,
+        ...(parsed.data.whatsapp ? { whatsapp: parsed.data.whatsapp } : {}),
+      });
     } catch {
       // Error surfaced through error prop
     }
@@ -65,7 +81,7 @@ export function LoginForm({ onSubmit, isLoading, error }: LoginFormProps) {
         </div>
       )}
 
-      <form onSubmit={handleSubmit} noValidate className="space-y-5">
+      <form method="post" onSubmit={handleSubmit} noValidate className="space-y-5">
         <FieldGroup className="space-y-4">
           <Field>
             <FieldLabel htmlFor="email" required>
@@ -76,10 +92,11 @@ export function LoginForm({ onSubmit, isLoading, error }: LoginFormProps) {
               id="email"
               name="email"
               type="email"
-              autoComplete="email"
+              autoComplete="username"
               autoCorrect="off"
               autoCapitalize="none"
               spellCheck={false}
+              enterKeyHint="next"
               placeholder="nama@perusahaan.com"
               value={email}
               onChange={(e) => {
@@ -118,6 +135,7 @@ export function LoginForm({ onSubmit, isLoading, error }: LoginFormProps) {
               name="password"
               type="password"
               autoComplete="current-password"
+              enterKeyHint="done"
               placeholder="Masukkan kata sandi"
               value={password}
               onChange={(e) => {

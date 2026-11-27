@@ -12,6 +12,7 @@ export interface StaffOrgMemberUser {
   id: string;
   name: string;
   email: string;
+  whatsapp?: string;
 }
 
 export interface StaffOrgMember {

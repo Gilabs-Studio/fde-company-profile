@@ -8,17 +8,14 @@ import type {
 } from "../types/account.types";
 
 export const accountService = {
-  updateProfile: async (req: UpdateProfileRequest): Promise<{ name: string }> => {
-    try {
-      const res = await apiClient<{ name: string }>("/api/v1/auth/profile", {
-        method: "PATCH",
-        body: JSON.stringify(req),
-      });
-      return res.data;
-    } catch {
-      // Fallback sesuai REQ-01 jika backend belum membuka PATCH /auth/profile
-      return { name: req.name };
-    }
+  updateProfile: async (
+    req: UpdateProfileRequest
+  ): Promise<{ name: string; whatsapp?: string }> => {
+    const res = await apiClient<{ name: string; whatsapp?: string }>("/api/v1/auth/profile", {
+      method: "PATCH",
+      body: JSON.stringify(req),
+    });
+    return res.data;
   },
 
   changePassword: async (req: ChangePasswordRequest): Promise<{ message: string }> => {
