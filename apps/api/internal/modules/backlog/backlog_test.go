@@ -1031,17 +1031,29 @@ func TestRolePermissionsAndApprovalFlow(t *testing.T) {
 		t.Fatalf("create request: %v", err)
 	}
 
-	// Staff must NOT add features, reorder requests, or delete/reorder features
-	if _, err := env.svc.AddRoadmapItem(ctx, orgID, req.ID, backlog.AddRoadmapItemInput{Title: "Fitur Ilegal"}, true); err != backlog.ErrStaffScopeMutationForbidden {
-		t.Fatalf("expected ErrStaffScopeMutationForbidden for staff AddRoadmapItem, got %v", err)
+	// Staff CAN add agreed features (with optional schedule dates), while still forbidden from reordering/deleting client scope
+	withStaffFeature, err := env.svc.AddRoadmapItem(ctx, orgID, req.ID, backlog.AddRoadmapItemInput{
+		Title:       "Laporan Harian",
+		Kind:        backlog.KindFeature,
+		Description: "Rekap penjualan harian hasil diskusi klien.",
+		StartDate:   "2026-12-01",
+		EndDate:     "2026-12-04",
+	}, true)
+	if err != nil {
+		t.Fatalf("expected staff AddRoadmapItem to succeed, got %v", err)
 	}
+	if len(withStaffFeature.RoadmapItems) != 3 || withStaffFeature.RoadmapItems[2].Title != "Laporan Harian" || withStaffFeature.TargetStartDate != "2026-12-01" || withStaffFeature.TargetEndDate != "2026-12-04" {
+		t.Fatalf("unexpected staff-added roadmap item/rollup: %+v", withStaffFeature)
+	}
+
+	// Staff must NOT reorder requests, or delete/reorder features
 	if _, err := env.svc.ReorderRequests(ctx, orgID, []string{req.ID}, true); err != backlog.ErrStaffScopeMutationForbidden {
 		t.Fatalf("expected ErrStaffScopeMutationForbidden for staff ReorderRequests, got %v", err)
 	}
-	if _, err := env.svc.UpdateRoadmap(ctx, orgID, req.ID, []backlog.RoadmapItem{req.RoadmapItems[1], req.RoadmapItems[0]}, true); err != backlog.ErrStaffScopeMutationForbidden {
+	if _, err := env.svc.UpdateRoadmap(ctx, orgID, req.ID, []backlog.RoadmapItem{withStaffFeature.RoadmapItems[1], withStaffFeature.RoadmapItems[0], withStaffFeature.RoadmapItems[2]}, true); err != backlog.ErrStaffScopeMutationForbidden {
 		t.Fatalf("expected ErrStaffScopeMutationForbidden when staff reorders roadmap items, got %v", err)
 	}
-	if _, err := env.svc.UpdateRoadmap(ctx, orgID, req.ID, []backlog.RoadmapItem{req.RoadmapItems[0]}, true); err != backlog.ErrStaffScopeMutationForbidden {
+	if _, err := env.svc.UpdateRoadmap(ctx, orgID, req.ID, []backlog.RoadmapItem{withStaffFeature.RoadmapItems[0]}, true); err != backlog.ErrStaffScopeMutationForbidden {
 		t.Fatalf("expected ErrStaffScopeMutationForbidden when staff removes a roadmap item, got %v", err)
 	}
 

@@ -71,13 +71,26 @@ const FEATURE_TITLE_EXAMPLES = [
   "Contoh: Laporan Harian",
 ] as const;
 
+const DEFAULT_CONSULTATION_FEATURE_ID = "default-konsultasi-tim";
+
+function createDefaultConsultationFeature(): RoadmapItem {
+  return {
+    id: DEFAULT_CONSULTATION_FEATURE_ID,
+    title: "Diskusi Fitur Bareng Tim Developer",
+    kind: "question",
+    description: "Tim kami bantu rancang fitur yang paling pas dengan kebutuhan usaha Anda.",
+    priority_order: 1,
+    done: false,
+  };
+}
+
 const OTHER_PROJECT_VALUE = "__other__";
 
 const KIND_OPTIONS: Array<{ value: RequestKind; label: string }> = [
   { value: "feature", label: "Fitur Baru" },
   { value: "improvement", label: "Peningkatan" },
   { value: "integration", label: "Integrasi" },
-  { value: "bug", label: "Perbaikan Bug" },
+  { value: "bug", label: "Perbaikan Error" },
   { value: "question", label: "Konsultasi" },
 ];
 
@@ -121,7 +134,6 @@ export function CreateRequestPageView({
   const [priority, setPriority] = React.useState<RequestPriority>("normal");
   const [description, setDescription] = React.useState("");
   const [isDescFocused, setIsDescFocused] = React.useState(false);
-  const [isTypingPaused, setIsTypingPaused] = React.useState(false);
 
   const [uiStyle, setUiStyle] = React.useState<UIStyle>("clean");
   const [uiStyleNote, setUiStyleNote] = React.useState("");
@@ -133,7 +145,9 @@ export function CreateRequestPageView({
   const [mediaError, setMediaError] = React.useState<string | null>(null);
   const referenceInputRef = React.useRef<HTMLInputElement>(null);
 
-  const [roadmapItems, setRoadmapItems] = React.useState<RoadmapItem[]>([]);
+  const [roadmapItems, setRoadmapItems] = React.useState<RoadmapItem[]>(() => [
+    createDefaultConsultationFeature(),
+  ]);
   const [isFeatureModalOpen, setIsFeatureModalOpen] = React.useState(false);
   const [draftFeatureTitle, setDraftFeatureTitle] = React.useState("");
   const [draftFeatureKind, setDraftFeatureKind] = React.useState<RequestKind>("feature");
@@ -281,6 +295,15 @@ export function CreateRequestPageView({
     );
   };
 
+  const handleRestoreConsultationFeature = () => {
+    setRoadmapItems((prev) => {
+      if (prev.some((item) => item.id === DEFAULT_CONSULTATION_FEATURE_ID)) {
+        return prev;
+      }
+      return [...prev, { ...createDefaultConsultationFeature(), priority_order: prev.length + 1 }];
+    });
+  };
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     const errs: typeof fieldErrors = {};
@@ -337,7 +360,7 @@ export function CreateRequestPageView({
           <span className="text-border" aria-hidden="true">/</span>
           <div>
             <h1 className="text-lg font-semibold text-text leading-tight">Project Baru</h1>
-            <p className="text-xs text-text-muted">Atur detail, fitur awal, media referensi, gaya UI &amp; 3 warna langsung.</p>
+            <p className="text-xs text-text-muted">Tulis kebutuhan aplikasi, pilih tampilan, dan atur warna.</p>
           </div>
         </div>
 
@@ -417,9 +440,7 @@ export function CreateRequestPageView({
             </Field>
 
             <Field>
-              <div className="flex items-center justify-between gap-2">
-                <FieldLabel htmlFor="req-desc">Deskripsi Project </FieldLabel>
-              </div>
+              <FieldLabel htmlFor="req-desc">Deskripsi Project</FieldLabel>
               <div className="relative">
                 <textarea
                   ref={descriptionRef}
@@ -436,12 +457,12 @@ export function CreateRequestPageView({
                 <TypingPlaceholderOverlay
                   examples={PROJECT_DESCRIPTION_EXAMPLES}
                   isHidden={description.length > 0}
-                  isPaused={isTypingPaused || isDescFocused}
+                  isPaused={isDescFocused}
                   variant="textarea"
                 />
               </div>
               <p id="req-desc-hint" className="text-xs text-text-muted mt-1.5">
-                Ceritakan tujuan aplikasi, isi halaman (misal katalog produk, kasir, laporan), dan siapa penggunanya.
+                Ceritakan aplikasi apa yang ingin dibuat dan siapa yang akan memakainya.
               </p>
               {fieldErrors.description && <FieldError>{fieldErrors.description}</FieldError>}
             </Field>
@@ -467,10 +488,10 @@ export function CreateRequestPageView({
             <div className="flex items-center justify-between gap-2">
               <div>
                 <span className="text-xs font-semibold text-text block">
-                  Media Referensi Visual ({referenceMedia.length}/5)
+                  Contoh Gambar ({referenceMedia.length}/5)
                 </span>
                 <span className="text-xs text-text-muted">
-                  dihapus otomatis tiap 30 hari.
+                  Opsional. Foto otomatis dihapus setelah 30 hari.
                 </span>
               </div>
               <input
@@ -539,11 +560,11 @@ export function CreateRequestPageView({
             )}
           </div>
 
-          {/* Initial Request & Milestone Builder */}
+          {/* Daftar Fitur Awal */}
           <div className="rounded-lg border border-border bg-surface p-4 space-y-3">
             <div className="flex items-center justify-between gap-2">
               <span className="text-xs font-semibold text-text">
-                Request &amp; Milestone Awal ({roadmapItems.length})
+                Daftar Fitur ({roadmapItems.length})
               </span>
               <Button
                 type="button"
@@ -562,16 +583,33 @@ export function CreateRequestPageView({
             </div>
 
             {roadmapItems.length === 0 ? (
-              <p className="text-xs text-text-muted leading-relaxed">
-                Pecah aplikasi ke menu atau fitur sederhana agar dikerjakan bertahap - contoh: Buku Besar, Kasir, Katalog Produk, Laporan Harian (opsional).
-              </p>
+              <div className="space-y-2">
+                <p className="text-xs text-text-muted leading-relaxed">
+                  Belum ada fitur. Tambah sendiri (misal: Buku Besar, Kasir) atau diskusi dulu bareng tim kami.
+                </p>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleRestoreConsultationFeature}
+                  disabled={isLoading}
+                  className="cursor-pointer min-h-9"
+                >
+                  Pakai Diskusi Bareng Tim
+                </Button>
+              </div>
             ) : (
               <>
-                {roadmapItems.length > 1 && (
-                  <p className="text-xs text-text-muted">
-                    Seret ikon grip untuk mengubah urutan prioritas fitur.
+                {roadmapItems.length === 1 &&
+                roadmapItems[0].id === DEFAULT_CONSULTATION_FEATURE_ID ? (
+                  <p className="text-xs text-text-muted leading-relaxed">
+                    Belum tahu detail fiturnya? Biarkan pilihan ini agar tim kami bantu susun sesuai kondisi usaha Anda.
                   </p>
-                )}
+                ) : roadmapItems.length > 1 ? (
+                  <p className="text-xs text-text-muted">
+                    Geser ikon titik untuk mengatur fitur mana yang dikerjakan dulu.
+                  </p>
+                ) : null}
                 <ol className="space-y-1.5 pt-1" aria-label="Daftar fitur awal dapat diurutkan">
                   {roadmapItems.map((item, idx) => {
                     const isDragging = draggingFeatureIdx === idx;
@@ -668,8 +706,8 @@ export function CreateRequestPageView({
           {/* UI Style & 3-Color Palette */}
           <div className="rounded-lg border border-border bg-surface p-4 space-y-4">
             <div className="space-y-2">
-              <span className="text-xs font-semibold text-text">Gaya UI</span>
-              <div className="flex flex-wrap gap-1.5" role="group" aria-label="Pilih gaya UI">
+              <span className="text-xs font-semibold text-text">Gaya Tampilan</span>
+              <div className="flex flex-wrap gap-1.5" role="group" aria-label="Pilih gaya tampilan">
                 {UI_STYLE_OPTIONS.map((opt) => (
                   <button
                     key={opt.id}
@@ -692,7 +730,7 @@ export function CreateRequestPageView({
                     id="ui-style-note"
                     value={uiStyleNote}
                     onChange={(e) => setUiStyleNote(e.target.value)}
-                    placeholder="Jelaskan gaya UI pilihan Anda (mis. editorial bersih, retro terminal, dll)"
+                    placeholder="Contoh: simpel, bersih, banyak ruang putih"
                     disabled={isLoading}
                     aria-label="Catatan gaya UI kustom"
                   />
@@ -704,7 +742,7 @@ export function CreateRequestPageView({
               <div className="flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold text-text flex items-center gap-1.5">
                   <Palette className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                  <span>Palet 3 Warna</span>
+                  <span>3 Warna Utama</span>
                 </span>
                 <button
                   type="button"
@@ -712,13 +750,13 @@ export function CreateRequestPageView({
                   className="inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline cursor-pointer"
                 >
                   <Shuffle className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Acak Palet</span>
+                  <span>Acak Warna</span>
                 </button>
               </div>
 
               <div className="grid grid-cols-3 gap-2">
                 <label className="flex flex-col gap-1 text-xs text-text-muted cursor-pointer">
-                  <span>Dominan</span>
+                  <span>Dasar</span>
                   <div className="flex items-center gap-2 rounded-md border border-border bg-surface-raised px-2 py-1.5">
                     <input
                       type="color"
@@ -732,7 +770,7 @@ export function CreateRequestPageView({
                 </label>
 
                 <label className="flex flex-col gap-1 text-xs text-text-muted cursor-pointer">
-                  <span>Sekunder</span>
+                  <span>Kartu</span>
                   <div className="flex items-center gap-2 rounded-md border border-border bg-surface-raised px-2 py-1.5">
                     <input
                       type="color"
@@ -746,7 +784,7 @@ export function CreateRequestPageView({
                 </label>
 
                 <label className="flex flex-col gap-1 text-xs text-text-muted cursor-pointer">
-                  <span>Aksen</span>
+                  <span>Tombol</span>
                   <div className="flex items-center gap-2 rounded-md border border-border bg-surface-raised px-2 py-1.5">
                     <input
                       type="color"
@@ -783,8 +821,7 @@ export function CreateRequestPageView({
         {/* Right Large Interactive Studio Preview */}
         <div className="lg:col-span-7 lg:sticky lg:top-6 space-y-2">
           <div className="flex items-center justify-between text-xs text-text-muted px-1">
-            <span>Pratinjau Interaktif Langsung</span>
-            <span>Klik komponen preview untuk menguji alur</span>
+            <span>Contoh Tampilan</span>
           </div>
           <UIStylePreview
             uiStyle={uiStyle}
@@ -802,7 +839,7 @@ export function CreateRequestPageView({
       <Modal
         isOpen={isFeatureModalOpen}
         onClose={() => setIsFeatureModalOpen(false)}
-        title="Tambah Fitur Baru"
+        title="Tambah Fitur"
       >
         <div className="space-y-3">
           {draftFeatureErr && (
@@ -811,12 +848,9 @@ export function CreateRequestPageView({
             </p>
           )}
           <div className="space-y-1">
-            <div className="flex items-center justify-between gap-2">
-              <label htmlFor="studio-feature-title" className="block text-xs font-medium text-text">
-                Nama Fitur
-              </label>
-              
-            </div>
+            <label htmlFor="studio-feature-title" className="block text-xs font-medium text-text">
+              Nama Fitur
+            </label>
             <div className="relative">
               <Input
                 id="studio-feature-title"
@@ -829,6 +863,9 @@ export function CreateRequestPageView({
                 onKeyDown={(e) => {
                   if (e.key === "Enter") {
                     e.preventDefault();
+                    if (e.nativeEvent.isComposing || e.keyCode === 229) {
+                      return;
+                    }
                     handleAddFeature();
                   }
                 }}
@@ -838,12 +875,11 @@ export function CreateRequestPageView({
               <TypingPlaceholderOverlay
                 examples={FEATURE_TITLE_EXAMPLES}
                 isHidden={draftFeatureTitle.length > 0}
-                isPaused={isTypingPaused}
                 variant="input"
               />
             </div>
             <p id="studio-feature-title-hint" className="text-xs text-text-muted">
-              Tulis nama menu atau bagian fitur secara singkat — misal: Buku Besar, Kasir, Katalog Produk.
+              Contoh singkat: Buku Besar, Kasir, Katalog Produk.
             </p>
           </div>
 

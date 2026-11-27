@@ -813,16 +813,12 @@ func (s *service) ReorderRequests(ctx context.Context, orgID string, orderedIDs 
 }
 
 func (s *service) AddRoadmapItem(ctx context.Context, orgID, id string, input AddRoadmapItemInput, isStaff bool) (*Request, error) {
-	if isStaff {
-		return nil, ErrStaffScopeMutationForbidden
-	}
-
 	req, err := s.repo.GetRequestByID(ctx, orgID, id)
 	if err != nil {
 		return nil, err
 	}
 
-	if !isStaff && (req.Status == StatusDone || req.Status == StatusCancelled) {
+	if req.Status == StatusCancelled || (!isStaff && req.Status == StatusDone) {
 		return nil, ErrOnlyInboxEditable
 	}
 
@@ -870,6 +866,10 @@ func (s *service) AddRoadmapItem(ctx context.Context, orgID, id string, input Ad
 			req.TargetStartTime = mMinStart
 			req.TargetEndTime = mMaxEnd
 			req.EstimatedDuration = formatIndonesianRangeLabel(*mMinStart, *mMaxEnd)
+			if req.ConfirmedAt == nil {
+				now := time.Now().UTC()
+				req.ConfirmedAt = &now
+			}
 		}
 	}
 

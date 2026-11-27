@@ -597,5 +597,29 @@ func (h *Handler) AddRoadmapItem(c *gin.Context) {
 }
 
 func (h *Handler) StaffAddRoadmapItem(c *gin.Context) {
-	h.handleError(c, ErrStaffScopeMutationForbidden)
+	id := c.Param("id")
+
+	existing, err := h.svc.GetRequest(c.Request.Context(), "", id)
+	if err != nil {
+		h.handleError(c, err)
+		return
+	}
+
+	var input AddRoadmapItemInput
+	if err := c.ShouldBindJSON(&input); err != nil {
+		httpx.BadRequest(c, httpx.ErrCodeValidationFailed,
+			"Nama fitur minimal 2 karakter.",
+			"Feature title must be at least 2 characters.",
+			nil,
+		)
+		return
+	}
+
+	req, err := h.svc.AddRoadmapItem(c.Request.Context(), existing.OrgID, id, input, true)
+	if err != nil {
+		h.handleError(c, err)
+		return
+	}
+
+	httpx.Created(c, req)
 }

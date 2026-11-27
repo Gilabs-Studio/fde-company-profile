@@ -80,7 +80,7 @@ export function Modal({
         }
       }}
       className={cn(
-        "w-full max-w-lg rounded-2xl border border-border bg-popover p-6 text-popover-foreground shadow-2xl",
+        "m-auto w-full max-w-lg rounded-2xl border border-border bg-popover p-6 text-popover-foreground shadow-2xl",
         !isOpen && "hidden",
         className
       )}

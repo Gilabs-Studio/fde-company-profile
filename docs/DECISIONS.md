@@ -49,5 +49,9 @@ Untuk menangani permintaan berlingkup besar lintas paket langganan tanpa memblok
 ## ADR-015: Kolom Kontak WhatsApp pada Form Sign Up (Wajib) dan Sign In (Opsional Pembaruan)
 Untuk memenuhi kebutuhan nomor WhatsApp yang dapat dihubungi pada alur autentikasi tanpa merusak sesi login akun lama atau akun staf, kolom `whatsapp` ditambahkan ke `core_users` (migrasi `00004`) dengan aturan wajib diisi saat pendaftaran baru (`/signup`, `/checkout` tamu, dan `/auth/invite`) serta ditampilkan secara opsional pada `/login` sehingga pengguna lama yang belum memiliki nomor WhatsApp dapat langsung menyimpannya saat masuk sementara kredensial `{email, password}` biasa tetap berjalan mulus.
 
+## ADR-016: Fitur Default Diskusi Tim Developer & Penambahan Fitur Terjadwal oleh Engineer
+Agar klien non-teknis dapat langsung mengirim project tanpa bingung memecah fitur di awal, `/requests/new` menyertakan item fitur bawaan *"Diskusi Fitur Bareng Tim Developer"* (`kind: question`) yang dapat dibiarkan atau diganti. Sebagai pasangannya, endpoint `POST /api/v1/staff/requests/:id/roadmap` diaktifkan kembali menggunakan izin `PermBacklogSchedule` (yang memang dimiliki `staff_engineer`) agar engineer dapat menambahkan fitur hasil diskusi beserta tanggal mulai/selesai opsional langsung dari workspace, sementara hak membuat project baru dan mengubah urutan prioritas klien tetap eksklusif milik klien.
+
+
 
 

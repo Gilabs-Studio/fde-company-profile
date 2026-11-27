@@ -36,9 +36,12 @@ describe('CreateRequestPageView', () => {
       target: { value: 'Portal Reservasi Klinik' },
     });
 
-    fireEvent.change(screen.getByLabelText('Deskripsi Project (Mendukung Markdown)'), {
+    fireEvent.change(screen.getByLabelText('Deskripsi Project'), {
       target: { value: 'Portal pemesanan jadwal dokter dengan pengingat otomatis.' },
     });
+
+    // Secara default fitur konsultasi tim developer sudah terisi
+    expect(screen.getByText('1. Diskusi Fitur Bareng Tim Developer')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: /Tambah Fitur/i }));
     fireEvent.change(screen.getByLabelText('Nama fitur awal'), {
@@ -52,7 +55,7 @@ describe('CreateRequestPageView', () => {
     });
     fireEvent.click(screen.getByRole('button', { name: 'Simpan Fitur' }));
 
-    expect(screen.getByText('1. Sinkron Kalender Dokter')).toBeTruthy();
+    expect(screen.getByText('2. Sinkron Kalender Dokter')).toBeTruthy();
 
     fireEvent.click(screen.getByRole('button', { name: 'Custom / Kustom' }));
     fireEvent.change(screen.getByLabelText('Catatan gaya UI kustom'), {
@@ -70,8 +73,9 @@ describe('CreateRequestPageView', () => {
     expect(payload.title).toBe('Portal Reservasi Klinik');
     expect(payload.ui_style).toBe('custom');
     expect(payload.ui_style_note).toBe('Gaya editorial minimalis clean');
-    expect(payload.roadmap_items).toHaveLength(1);
-    expect(payload.roadmap_items[0].kind).toBe('integration');
+    expect(payload.roadmap_items).toHaveLength(2);
+    expect(payload.roadmap_items[0].kind).toBe('question');
+    expect(payload.roadmap_items[1].kind).toBe('integration');
     expect(payload.color_theme.startsWith('#')).toBe(true);
     expect(payload.secondary_color.startsWith('#')).toBe(true);
     expect(payload.accent_color.startsWith('#')).toBe(true);
@@ -123,6 +127,10 @@ describe('CreateRequestPageView', () => {
       />
     );
 
+    // Hapus fitur default terlebih dahulu untuk menguji urutan 2 fitur kustom
+    fireEvent.click(screen.getByRole('button', { name: /Hapus Diskusi Fitur Bareng Tim Developer/i }));
+    expect(screen.getByRole('button', { name: 'Pakai Diskusi Bareng Tim' })).toBeTruthy();
+
     fireEvent.click(screen.getByRole('button', { name: /Tambah Fitur/i }));
     fireEvent.change(screen.getByLabelText('Nama fitur awal'), { target: { value: 'Fitur Pertama' } });
     fireEvent.click(screen.getByRole('button', { name: 'Simpan Fitur' }));
@@ -144,7 +152,7 @@ describe('CreateRequestPageView', () => {
     expect(listItems[1].textContent).toContain('2. Fitur Pertama');
   });
 
-  it('menampilkan animasi ketik placeholder deskripsi landing page katalog produk dan contoh judul fitur sederhana (Buku Besar, Kasir)', () => {
+  it('menampilkan animasi ketik placeholder deskripsi landing page katalog produk, copywriting tanpa Markdown, dan contoh judul fitur sederhana (Buku Besar, Kasir)', () => {
     vi.useFakeTimers();
     try {
       render(
@@ -154,6 +162,9 @@ describe('CreateRequestPageView', () => {
           isLoading={false}
         />
       );
+
+      expect(screen.queryByText(/Markdown/i)).toBeNull();
+      expect(screen.getByText('1. Diskusi Fitur Bareng Tim Developer')).toBeTruthy();
 
       const descOverlay = screen.getByTestId('typing-placeholder-textarea');
       expect(descOverlay.textContent).toContain('Contoh:');
@@ -165,21 +176,14 @@ describe('CreateRequestPageView', () => {
       }
       expect(descOverlay.textContent).toContain('landing page dengan isi katalog produk');
 
-      // Tombol Jeda contoh menghentikan animasi tanpa aria-pressed (WCAG 2.2.2)
-      const pauseBtn = screen.getByRole('button', { name: 'Jeda contoh' });
-      expect(pauseBtn.getAttribute('aria-pressed')).toBeNull();
-      fireEvent.click(pauseBtn);
-      expect(screen.getByRole('button', { name: 'Putar contoh' })).toBeTruthy();
-
       // Saat user mengetik deskripsi, overlay langsung hilang
-      fireEvent.change(screen.getByLabelText('Deskripsi Project (Mendukung Markdown)'), {
+      fireEvent.change(screen.getByLabelText('Deskripsi Project'), {
         target: { value: 'Landing page toko kue kering' },
       });
       expect(screen.queryByTestId('typing-placeholder-textarea')).toBeNull();
 
       // Buka modal Tambah Fitur dan pastikan contoh sederhana (Buku Besar, Kasir, Katalog Produk) tampil & beranimasi
       fireEvent.click(screen.getByRole('button', { name: /Tambah Fitur/i }));
-      fireEvent.click(screen.getByRole('button', { name: 'Putar contoh' }));
       for (let step = 0; step < 20; step += 1) {
         act(() => {
           vi.advanceTimersByTime(30);
@@ -188,7 +192,7 @@ describe('CreateRequestPageView', () => {
       const featureOverlay = screen.getByTestId('typing-placeholder-input');
       expect(featureOverlay.textContent).toContain('Buku Besar');
       expect(
-        screen.getByText(/Tulis nama menu atau bagian fitur secara singkat — misal: Buku Besar, Kasir, Katalog Produk/i)
+        screen.getByText(/Contoh singkat: Buku Besar, Kasir, Katalog Produk/i)
       ).toBeTruthy();
     } finally {
       vi.useRealTimers();

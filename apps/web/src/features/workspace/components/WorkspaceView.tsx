@@ -112,14 +112,14 @@ const KIND_OPTIONS = [
   { value: "feature", label: "Fitur Baru" },
   { value: "improvement", label: "Peningkatan" },
   { value: "integration", label: "Integrasi" },
-  { value: "bug", label: "Perbaikan Bug" },
+  { value: "bug", label: "Perbaikan Error" },
   { value: "question", label: "Konsultasi" },
 ] as const;
 
 const STARTER_PROMPTS = [
-  "Prioritaskan fitur MVP",
-  "Breakdown milestone FDE",
-  "Cek estimasi rilis",
+  "Bantu tentukan fitur utama dulu",
+  "Diskusikan alur aplikasi",
+  "Kapan estimasi selesai?",
 ] as const;
 
 function getStreamMeta(status: StreamConnectionStatus): { label: string; dotClass: string } {
@@ -248,6 +248,8 @@ export function WorkspaceView({
   const [newItemTitle, setNewItemTitle] = React.useState("");
   const [newItemKind, setNewItemKind] = React.useState<WorkspaceRoadmapKind>("feature");
   const [newItemDesc, setNewItemDesc] = React.useState("");
+  const [newItemStartDate, setNewItemStartDate] = React.useState("");
+  const [newItemEndDate, setNewItemEndDate] = React.useState("");
   const [newItemError, setNewItemError] = React.useState<string | null>(null);
 
   const [completingItem, setCompletingItem] = React.useState<WorkspaceRoadmapItem | null>(null);
@@ -367,6 +369,9 @@ export function WorkspaceView({
   const handleComposerKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
+      if (e.nativeEvent.isComposing || e.keyCode === 229) {
+        return;
+      }
       void handleSend();
     }
   };
@@ -388,12 +393,24 @@ export function WorkspaceView({
 
   const handleAddProjectFeature = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!selectedRequest || isStaff) return;
+    if (!selectedRequest) return;
     const trimmed = newItemTitle.trim();
     if (trimmed.length < 2) {
       setNewItemError("Nama fitur minimal 2 karakter.");
       return;
     }
+
+    if (isStaff && (newItemStartDate || newItemEndDate)) {
+      if (!newItemStartDate || !newItemEndDate) {
+        setNewItemError("Isi tanggal mulai dan selesai, atau kosongkan keduanya.");
+        return;
+      }
+      if (newItemEndDate < newItemStartDate) {
+        setNewItemError("Tanggal selesai tidak boleh sebelum tanggal mulai.");
+        return;
+      }
+    }
+
     setNewItemError(null);
 
     if (onAddRoadmapItem) {
@@ -401,10 +418,15 @@ export function WorkspaceView({
         title: trimmed,
         description: newItemDesc.trim(),
         kind: newItemKind,
+        ...(isStaff && newItemStartDate && newItemEndDate
+          ? { start_date: newItemStartDate, end_date: newItemEndDate }
+          : {}),
       });
       setNewItemTitle("");
       setNewItemDesc("");
       setNewItemKind("feature");
+      setNewItemStartDate("");
+      setNewItemEndDate("");
       setIsAddFeatureModalOpen(false);
     }
   };
@@ -535,7 +557,7 @@ export function WorkspaceView({
         <div className="threads-container p-10 text-center max-w-md space-y-3">
           <div className="text-sm font-semibold text-foreground">Belum ada project dipilih</div>
           <p className="text-xs text-muted-foreground">
-            Pilih project di sidebar atau buat project baru untuk mulai mengirim request fitur dan berdiskusi dengan FDE.
+            Pilih project di sidebar atau buat project baru untuk mulai diskusi bersama tim developer.
           </p>
           {!isStaff && (
             <div className="flex items-center justify-center gap-2 pt-1">
@@ -560,7 +582,7 @@ export function WorkspaceView({
     !isStaff &&
     (selectedRequest.status === "inbox" || selectedRequest.status === "planned");
   const canAddFeature =
-    !isStaff && selectedRequest.status !== "done" && selectedRequest.status !== "cancelled";
+    selectedRequest.status !== "done" && selectedRequest.status !== "cancelled";
   const doneCount = draftRoadmap.filter((item) => item.done).length;
   const scheduledCount = draftRoadmap.filter(
     (item) => item.done || Boolean(item.start_date && item.end_date)
@@ -599,10 +621,10 @@ export function WorkspaceView({
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          {!isStaff && canAddFeature && onAddRoadmapItem && (
+          {canAddFeature && onAddRoadmapItem && (
             <Button
               type="button"
-              variant="default"
+              variant={isStaff ? "secondary" : "default"}
               size="sm"
               onClick={() => {
                 setNewItemError(null);
@@ -641,8 +663,8 @@ export function WorkspaceView({
       >
         {(
           [
-            { id: "roadmap", label: "Request & Milestone" },
-            { id: "chat", label: "Chat FDE" },
+            { id: "roadmap", label: "Daftar Fitur" },
+            { id: "chat", label: "Chat" },
           ] as const
         ).map((tab) => {
           const active = tab.id === "chat" ? mobilePane === "chat" : mobilePane !== "chat";
@@ -784,8 +806,8 @@ export function WorkspaceView({
               >
                 <div className="font-semibold text-foreground">
                   {selectedRequest.confirmed_at || selectedRequest.status !== "inbox"
-                    ? `Disetujui FDE${selectedRequest.estimated_duration ? `: ${selectedRequest.estimated_duration}` : ""}`
-                    : "Menunggu persetujuan FDE"}
+                    ? `Disetujui Tim Developer${selectedRequest.estimated_duration ? `: ${selectedRequest.estimated_duration}` : ""}`
+                    : "Menunggu konfirmasi tim developer"}
                 </div>
                 {selectedRequest.developer_note && (
                   <MarkdownText content={selectedRequest.developer_note} />
@@ -858,7 +880,7 @@ export function WorkspaceView({
           <div className="space-y-3 border-t border-border/50 pt-4">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <span className="font-semibold text-foreground">
-                Request &amp; Milestone ({doneCount}/{draftRoadmap.length})
+                Daftar Fitur ({doneCount}/{draftRoadmap.length})
               </span>
               <div className="flex items-center gap-2">
                 {(isStaff || draftRoadmap.some((it) => Boolean(it.start_date && it.end_date))) && (
@@ -915,7 +937,7 @@ export function WorkspaceView({
               />
             ) : draftRoadmap.length === 0 ? (
               <div className="p-4 rounded-xl border border-dashed border-border text-xs text-muted-foreground text-center">
-                Belum ada request fitur di project ini.
+                Belum ada fitur di project ini.
               </div>
             ) : (
               <ol className="space-y-1.5">
@@ -1344,8 +1366,8 @@ export function WorkspaceView({
         </section>
       </div>
 
-      {/* Client Add Feature Modal */}
-      {!isStaff && (
+      {/* Add Feature Modal (Client & Engineer) */}
+      {canAddFeature && onAddRoadmapItem && (
         <Modal
           isOpen={isAddFeatureModalOpen}
           onClose={() => setIsAddFeatureModalOpen(false)}
@@ -1393,9 +1415,43 @@ export function WorkspaceView({
               </select>
             </div>
 
+            {isStaff && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                <div className="space-y-1">
+                  <label htmlFor="ws-modal-feature-start" className="block text-xs font-medium text-foreground">
+                    Mulai (opsional)
+                  </label>
+                  <Input
+                    id="ws-modal-feature-start"
+                    type="date"
+                    value={newItemStartDate}
+                    onChange={(e) => {
+                      setNewItemStartDate(e.target.value);
+                      if (newItemError) setNewItemError(null);
+                    }}
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label htmlFor="ws-modal-feature-end" className="block text-xs font-medium text-foreground">
+                    Selesai (opsional)
+                  </label>
+                  <Input
+                    id="ws-modal-feature-end"
+                    type="date"
+                    min={newItemStartDate || undefined}
+                    value={newItemEndDate}
+                    onChange={(e) => {
+                      setNewItemEndDate(e.target.value);
+                      if (newItemError) setNewItemError(null);
+                    }}
+                  />
+                </div>
+              </div>
+            )}
+
             <div className="space-y-1">
               <label htmlFor="ws-modal-feature-desc" className="block text-xs font-medium text-foreground">
-                Deskripsi
+                Deskripsi Singkat (opsional)
               </label>
               <textarea
                 id="ws-modal-feature-desc"

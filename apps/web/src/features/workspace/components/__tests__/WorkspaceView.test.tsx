@@ -168,4 +168,58 @@ describe('WorkspaceView UX Cleanup, Markdown Collapsible & Completion Flow', () 
       description: '',
     });
   });
+
+  it('mengizinkan Engineer menambah fitur beserta jadwal opsional dari header workspace', () => {
+    const onAddRoadmapItem = vi.fn();
+
+    render(
+      <WorkspaceView
+        isStaff={true}
+        selectedOrgId="org-1"
+        backHref="/clients/org-1"
+        backLabel="PT Nusantara"
+        activeChannel="req:req-1"
+        onSelectChannel={vi.fn()}
+        mobilePane="roadmap"
+        onSelectMobilePane={vi.fn()}
+        threads={[]}
+        requests={[baseRequest]}
+        isRequestsLoading={false}
+        selectedRequest={baseRequest}
+        messages={[]}
+        isLoadingMessages={false}
+        isMessagesError={false}
+        onRetryMessages={vi.fn()}
+        onSendMessage={vi.fn()}
+        onDeliverSourceCode={vi.fn()}
+        isSending={false}
+        streamStatus="connected"
+        onCreateRequest={vi.fn()}
+        onAddRoadmapItem={onAddRoadmapItem}
+        onUpdateRoadmap={vi.fn()}
+      />
+    );
+
+    const addBtn = screen.getByRole('button', { name: /Tambah Fitur/i });
+    fireEvent.click(addBtn);
+
+    fireEvent.change(screen.getByLabelText('Tambah request di project ini'), {
+      target: { value: 'Buku Besar' },
+    });
+    fireEvent.change(screen.getByLabelText('Mulai (opsional)'), {
+      target: { value: '2026-12-01' },
+    });
+    fireEvent.change(screen.getByLabelText('Selesai (opsional)'), {
+      target: { value: '2026-12-03' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Simpan Fitur' }));
+
+    expect(onAddRoadmapItem).toHaveBeenCalledWith('req-1', {
+      title: 'Buku Besar',
+      kind: 'feature',
+      description: '',
+      start_date: '2026-12-01',
+      end_date: '2026-12-03',
+    });
+  });
 });

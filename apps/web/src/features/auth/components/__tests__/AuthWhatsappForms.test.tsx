@@ -102,18 +102,12 @@ describe('Auth WhatsApp Schemas & Forms', () => {
     });
   });
 
-  it('merender input Nomor WhatsApp pada LoginForm dan meneruskan nomor jika diisi', () => {
+  it('merender LoginForm dengan email dan kata sandi tanpa mewajibkan WhatsApp', () => {
     const onSubmit = vi.fn();
     render(<LoginForm onSubmit={onSubmit} isLoading={false} />);
 
-    const waInput = screen.getByLabelText(/Nomor WhatsApp/i) as HTMLInputElement;
-    expect(waInput.getAttribute('type')).toBe('tel');
-
     fireEvent.change(screen.getByLabelText(/^Email/i), {
       target: { value: 'owner@tokokopi.id' },
-    });
-    fireEvent.change(waInput, {
-      target: { value: '081399887766' },
     });
     fireEvent.change(screen.getByLabelText(/^Kata Sandi/i), {
       target: { value: 'KopiNusantara123!' },
@@ -124,7 +118,6 @@ describe('Auth WhatsApp Schemas & Forms', () => {
     expect(onSubmit).toHaveBeenCalledTimes(1);
     expect(onSubmit).toHaveBeenCalledWith({
       email: 'owner@tokokopi.id',
-      whatsapp: '081399887766',
       password: 'KopiNusantara123!',
     });
   });
