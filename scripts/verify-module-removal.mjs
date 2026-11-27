@@ -237,6 +237,7 @@ export interface RoadmapItem {
   kind?: RequestKind;
   priority_order: number;
   done: boolean;
+  client_read_at?: string;
   start_date?: string;
   end_date?: string;
 }
@@ -374,6 +375,10 @@ export const useAddRoadmapItem = (..._args: any[]) => ({
   isAddingRoadmapItem: false,
   errorMessage: null as string | null,
 });
+export const useMarkRoadmapRead = (..._args: any[]) => ({
+  markRoadmapRead: async (_args?: any) => ({ id: 'req-stub' }),
+  isMarkingRead: false,
+});
 export const useReorderRequests = (..._args: any[]) => ({
   reorderRequests: async (_ids?: string[]) => [],
   isReorderingRequests: false,
@@ -450,6 +455,7 @@ export const useRequests = (..._args: any[]) => ({
 export const requestService = {
   getRequests: async (..._args: any[]): Promise<{ data: RequestItem[] }> => ({ data: [] }),
   transitionStatus: async (..._args: any[]) => ({}),
+  markRoadmapRead: async (..._args: any[]) => ({ id: 'req-stub' }),
 };
 
 export interface RequestListViewProps {
@@ -734,6 +740,7 @@ export interface WorkspaceRoadmapItem {
   kind?: WorkspaceRoadmapKind;
   priority_order: number;
   done: boolean;
+  client_read_at?: string;
   start_date?: string;
   end_date?: string;
 }
@@ -790,11 +797,14 @@ export const useWorkspaceChat = (..._args: any[]) => ({
   threads: [] as any[],
   isLoadingMessages: false,
   isMessagesError: false,
+  hasMoreMessages: false,
+  isLoadingOlderMessages: false,
+  loadOlderMessages: async () => {},
   refetchMessages: () => {},
   sendMessage: async (_args?: any) => {},
   isSending: false,
   sendError: null as string | null,
-  streamStatus: 'connected' as 'connecting' | 'connected' | 'polling',
+  streamStatus: 'connected' as 'connecting' | 'connected' | 'reconnecting',
 });
 export const workspaceService = {
   listOrgs: async () => [] as any[],

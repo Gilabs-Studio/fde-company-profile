@@ -15,8 +15,28 @@ vi.mock('@/i18n/routing', () => ({
   ),
 }));
 
+const memoryStorage = new Map<string, string>();
+const mockLocalStorage = {
+  getItem: (key: string) => memoryStorage.get(key) ?? null,
+  setItem: (key: string, value: string) => {
+    memoryStorage.set(key, String(value));
+  },
+  removeItem: (key: string) => {
+    memoryStorage.delete(key);
+  },
+  clear: () => {
+    memoryStorage.clear();
+  },
+};
+
+Object.defineProperty(window, 'localStorage', {
+  value: mockLocalStorage,
+  configurable: true,
+});
+
 afterEach(() => {
   cleanup();
+  window.localStorage.clear();
 });
 
 const longMarkdownDesc = [
@@ -109,8 +129,8 @@ describe('WorkspaceView UX Cleanup, Markdown Collapsible & Completion Flow', () 
     expect(screen.queryByText('emerald')).toBeNull();
     expect(screen.queryByRole('button', { name: 'Mulai Kerjakan' })).toBeNull();
 
-    // Planned request masih bisa langsung Kirim Review & Deliver Source Code
-    expect(screen.getByRole('button', { name: 'Kirim Review' })).toBeTruthy();
+    // Fitur review project dihapus, namun Deliver Source Code tetap tersedia
+    expect(screen.queryByRole('button', { name: 'Kirim Review' })).toBeNull();
     expect(screen.getByRole('button', { name: /Deliver Source Code/i })).toBeTruthy();
 
     // Deskripsi pure markdown terformat & ada toggle Lihat selengkapnya
@@ -311,8 +331,38 @@ describe('WorkspaceView UX Cleanup, Markdown Collapsible & Completion Flow', () 
     expect(screen.getByText('FDE')).toBeTruthy();
   });
 
-  it('menampilkan banner Menunggu Review dan tombol Setujui Hasil / Revisi bagi klien saat status in_review', () => {
-    const onTransitionStatus = vi.fn();
+  it('menghapus alur review, menjaga project tetap aktif untuk Tambah Fitur, serta memisahkan fitur baru selesai dan arsip riwayat dibaca', () => {
+    const onMarkRoadmapItemsRead = vi.fn();
+    const recurringRequest: WorkspaceRequestSummary = {
+      ...baseRequest,
+      status: 'done',
+      roadmap_items: [
+        {
+          id: 'active-1',
+          title: 'Checkout QRIS',
+          kind: 'feature',
+          priority_order: 1,
+          done: false,
+        },
+        {
+          id: 'done-unread',
+          title: 'Export CSV Laporan',
+          kind: 'feature',
+          priority_order: 2,
+          done: true,
+        },
+        {
+          id: 'done-read',
+          title: 'Setup Domain Awal',
+          kind: 'feature',
+          priority_order: 3,
+          done: true,
+          completed_at: '2026-11-26T00:00:00Z',
+          client_read_at: '2026-11-26T05:00:00Z',
+        },
+      ],
+    };
+
     render(
       <WorkspaceView
         isStaff={false}
@@ -321,25 +371,35 @@ describe('WorkspaceView UX Cleanup, Markdown Collapsible & Completion Flow', () 
         mobilePane="roadmap"
         onSelectMobilePane={vi.fn()}
         threads={[]}
-        requests={[{ ...baseRequest, status: 'in_review' }]}
+        requests={[recurringRequest]}
         isRequestsLoading={false}
-        selectedRequest={{ ...baseRequest, status: 'in_review' }}
+        selectedRequest={recurringRequest}
         messages={[]}
         isLoadingMessages={false}
         isMessagesError={false}
         onRetryMessages={vi.fn()}
         onSendMessage={vi.fn()}
+        onAddRoadmapItem={vi.fn()}
+        onMarkRoadmapItemsRead={onMarkRoadmapItemsRead}
         isSending={false}
         streamStatus="connected"
         onCreateRequest={vi.fn()}
-        onTransitionStatus={onTransitionStatus}
       />
     );
 
-    expect(screen.getByText('Hasil Pengerjaan Siap Direview')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Revisi' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: 'Setujui Hasil' }));
-    expect(onTransitionStatus).toHaveBeenCalledWith('req-1', 'done', 'Disetujui klien');
+    // Review flow dihapus dan Tambah Fitur tetap hidup
+    expect(screen.queryByText('Hasil Pengerjaan Siap Direview')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Setujui Hasil' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Revisi' })).toBeNull();
+    expect(screen.getByRole('button', { name: /Tambah Fitur/i })).toBeTruthy();
+
+    // Fitur selesai belum dibaca tampil di atas dengan badge Baru Selesai & tombol Tandai Dibaca
+    expect(screen.getByText('Baru Selesai')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Tandai Dibaca' }));
+    expect(onMarkRoadmapItemsRead).toHaveBeenCalledWith('req-1', ['done-unread']);
+
+    // Fitur selesai yang sudah dibaca masuk ke disclosure Riwayat Fitur Selesai (tertutup default)
+    expect(screen.getByText('Riwayat Fitur Selesai (1)')).toBeTruthy();
   });
 
   it('menampilkan pratinjau file pada modal Deliver Source Code dan menghapus polling di useWorkspaceChat', () => {
@@ -382,8 +442,24 @@ describe('WorkspaceView UX Cleanup, Markdown Collapsible & Completion Flow', () 
     expect(chatHookSource.includes('refetchInterval')).toBe(false);
   });
 
-  it('memfokuskan workspace pada Daftar Fitur dan menyediakan toggle collapse animasi pada panel Chat', () => {
-    render(
+  it('memfokuskan workspace pada Daftar Fitur, menyediakan rail collapse Chat, serta infinite scroll & info retensi chat', () => {
+    const onLoadOlderMessages = vi.fn();
+    const sampleMsgs: WorkspaceMessage[] = [
+      {
+        id: 'm1',
+        org_id: 'org-1',
+        channel: 'req:req-1',
+        request_ref: 'req-1',
+        request_title_snapshot: 'Marketplace / E-Commerce',
+        sender_id: 'u-client',
+        sender_name: 'Budi Klien',
+        sender_role: 'client',
+        body: 'Pesan terbaru',
+        created_at: '2026-11-27T01:00:00Z',
+      },
+    ];
+
+    const { rerender } = render(
       <WorkspaceView
         isStaff={false}
         activeChannel="req:req-1"
@@ -394,7 +470,9 @@ describe('WorkspaceView UX Cleanup, Markdown Collapsible & Completion Flow', () 
         requests={[baseRequest]}
         isRequestsLoading={false}
         selectedRequest={baseRequest}
-        messages={[]}
+        messages={sampleMsgs}
+        hasMoreMessages={true}
+        onLoadOlderMessages={onLoadOlderMessages}
         isLoadingMessages={false}
         isMessagesError={false}
         onRetryMessages={vi.fn()}
@@ -408,14 +486,43 @@ describe('WorkspaceView UX Cleanup, Markdown Collapsible & Completion Flow', () 
     const grid = screen.getByTestId('workspace-split-grid');
     expect(grid.getAttribute('data-chat-collapsed')).toBe('false');
 
-    const toggleBtn = screen.getByRole('button', { name: /Tutup Chat/i });
+    const loadOlderBtn = screen.getByRole('button', { name: /Muat pesan terdahulu/i });
+    fireEvent.click(loadOlderBtn);
+    expect(onLoadOlderMessages).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <WorkspaceView
+        isStaff={false}
+        activeChannel="req:req-1"
+        onSelectChannel={vi.fn()}
+        mobilePane="roadmap"
+        onSelectMobilePane={vi.fn()}
+        threads={[]}
+        requests={[baseRequest]}
+        isRequestsLoading={false}
+        selectedRequest={baseRequest}
+        messages={sampleMsgs}
+        hasMoreMessages={false}
+        onLoadOlderMessages={onLoadOlderMessages}
+        isLoadingMessages={false}
+        isMessagesError={false}
+        onRetryMessages={vi.fn()}
+        onSendMessage={vi.fn()}
+        isSending={false}
+        streamStatus="connected"
+        onCreateRequest={vi.fn()}
+      />
+    );
+    expect(screen.getByText(/maksimal 90 hari atau 500 pesan terbaru/i)).toBeTruthy();
+
+    const toggleBtn = screen.getByRole('button', { name: 'Tutup Chat' });
     expect(toggleBtn.getAttribute('aria-expanded')).toBe('true');
     expect(toggleBtn.getAttribute('aria-controls')).toBe('ws-chat-panel');
 
     fireEvent.click(toggleBtn);
     expect(grid.getAttribute('data-chat-collapsed')).toBe('true');
 
-    const reopenBtn = screen.getByRole('button', { name: /Buka Chat/i });
+    const reopenBtn = screen.getByRole('button', { name: 'Buka Chat' });
     expect(reopenBtn.getAttribute('aria-expanded')).toBe('false');
 
     const chatPane = document.getElementById('ws-chat-panel');
@@ -425,5 +532,96 @@ describe('WorkspaceView UX Cleanup, Markdown Collapsible & Completion Flow', () 
     fireEvent.click(reopenBtn);
     expect(grid.getAttribute('data-chat-collapsed')).toBe('false');
     expect(chatPane?.getAttribute('aria-hidden')).toBeNull();
+  });
+
+  it('menyimpan preferensi collapse chat di localStorage dan otomatis expand saat ada pesan baru masuk', () => {
+    window.localStorage.setItem('gilabs.workspace.chatCollapsed', 'true');
+    const initialMsgs: WorkspaceMessage[] = [
+      {
+        id: 'm1',
+        org_id: 'org-1',
+        channel: 'req:req-1',
+        request_ref: 'req-1',
+        request_title_snapshot: 'Marketplace / E-Commerce',
+        sender_id: 'u-client',
+        sender_name: 'Budi Klien',
+        sender_role: 'client',
+        body: 'Pesan awal',
+        created_at: '2026-11-27T01:00:00Z',
+      },
+    ];
+
+    const { rerender } = render(
+      <WorkspaceView
+        isStaff={false}
+        activeChannel="req:req-1"
+        onSelectChannel={vi.fn()}
+        mobilePane="roadmap"
+        onSelectMobilePane={vi.fn()}
+        threads={[]}
+        requests={[baseRequest]}
+        isRequestsLoading={false}
+        selectedRequest={baseRequest}
+        messages={initialMsgs}
+        isLoadingMessages={false}
+        isMessagesError={false}
+        onRetryMessages={vi.fn()}
+        onSendMessage={vi.fn()}
+        isSending={false}
+        streamStatus="connected"
+        onCreateRequest={vi.fn()}
+      />
+    );
+
+    // Memuat preferensi collapsed=true dari localStorage tanpa auto-expand pada load awal
+    const grid = screen.getByTestId('workspace-split-grid');
+    expect(grid.getAttribute('data-chat-collapsed')).toBe('true');
+
+    // Saat pesan baru masuk, chat otomatis expand dan localStorage ikut terbarui ke "false"
+    const updatedMsgs: WorkspaceMessage[] = [
+      ...initialMsgs,
+      {
+        id: 'm2',
+        org_id: 'org-1',
+        channel: 'req:req-1',
+        request_ref: 'req-1',
+        request_title_snapshot: 'Marketplace / E-Commerce',
+        sender_id: 'u-staff',
+        sender_name: 'Rina FDE',
+        sender_role: 'staff',
+        body: 'Update progres baru dari developer',
+        created_at: '2026-11-27T01:05:00Z',
+      },
+    ];
+
+    rerender(
+      <WorkspaceView
+        isStaff={false}
+        activeChannel="req:req-1"
+        onSelectChannel={vi.fn()}
+        mobilePane="roadmap"
+        onSelectMobilePane={vi.fn()}
+        threads={[]}
+        requests={[baseRequest]}
+        isRequestsLoading={false}
+        selectedRequest={baseRequest}
+        messages={updatedMsgs}
+        isLoadingMessages={false}
+        isMessagesError={false}
+        onRetryMessages={vi.fn()}
+        onSendMessage={vi.fn()}
+        isSending={false}
+        streamStatus="connected"
+        onCreateRequest={vi.fn()}
+      />
+    );
+
+    expect(grid.getAttribute('data-chat-collapsed')).toBe('false');
+    expect(window.localStorage.getItem('gilabs.workspace.chatCollapsed')).toBe('false');
+
+    // Klik Tutup Chat menyimpan boolean "true" ke localStorage
+    fireEvent.click(screen.getByRole('button', { name: 'Tutup Chat' }));
+    expect(grid.getAttribute('data-chat-collapsed')).toBe('true');
+    expect(window.localStorage.getItem('gilabs.workspace.chatCollapsed')).toBe('true');
   });
 });

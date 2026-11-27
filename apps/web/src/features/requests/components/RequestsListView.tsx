@@ -41,7 +41,6 @@ export function RequestsListView({
   const filterTabs = [
     { id: "all", label: "Semua" },
     { id: "active", label: "Aktif" },
-    { id: "in_review", label: "Review" },
     { id: "done", label: "Selesai" },
   ];
 

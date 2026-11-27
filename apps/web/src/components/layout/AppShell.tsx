@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useIsFetching, useQueryClient } from "@tanstack/react-query";
 import {
   CreditCard,
   LogOut,
@@ -9,6 +9,7 @@ import {
   Moon,
   Package,
   Plus,
+  RefreshCw,
   Settings,
   Sun,
   Users,
@@ -47,6 +48,10 @@ import {
   workspaceService,
 } from "@/features/workspace";
 
+type ProjectItemWithRoadmap = SidebarProjectItem & {
+  roadmap_items?: Array<{ done?: boolean; client_read_at?: string }>;
+};
+
 export interface AppShellProps {
   children: React.ReactNode;
   user?: {
@@ -59,7 +64,7 @@ export interface AppShellProps {
   orgs?: SidebarOrgItem[];
   selectedOrgId?: string;
   onSelectOrg?: (orgId: string) => void;
-  projects?: SidebarProjectItem[];
+  projects?: ProjectItemWithRoadmap[];
   selectedProjectId?: string | null;
   onSelectProject?: (id: string | null) => void;
   onReorderProjects?: (orderedIds: string[]) => void;
@@ -69,7 +74,198 @@ export interface AppShellProps {
   pendingApprovalsCount?: number;
 }
 
-export function AppShell({
+type ShellConfigProps = Omit<AppShellProps, "children">;
+
+type ShellCallbacks = {
+  onSelectOrg?: (orgId: string) => void;
+  onSelectProject?: (id: string | null) => void;
+  onReorderProjects?: (orderedIds: string[]) => void;
+  onCreateProject?: () => void;
+};
+
+type ShellDataState = Omit<
+  ShellConfigProps,
+  "onSelectOrg" | "onSelectProject" | "onReorderProjects" | "onCreateProject"
+>;
+
+const PORTAL_ROUTE_PREFIXES = [
+  "/dashboard",
+  "/workspace",
+  "/schedule",
+  "/assets",
+  "/clients",
+  "/billing",
+  "/team",
+  "/account",
+  "/releases",
+  "/requests",
+] as const;
+
+function isPortalPathname(pathname: string): boolean {
+  return PORTAL_ROUTE_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(prefix + "/")
+  );
+}
+
+function shallowEqualProjects(
+  a?: ProjectItemWithRoadmap[],
+  b?: ProjectItemWithRoadmap[]
+): boolean {
+  if (a === b) return true;
+  if (!a || !b || a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    if (
+      a[i].id !== b[i].id ||
+      a[i].status !== b[i].status ||
+      a[i].title !== b[i].title ||
+      a[i].unread_done_count !== b[i].unread_done_count ||
+      a[i].roadmap_items?.length !== b[i].roadmap_items?.length
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function shallowEqualShellState(a: ShellDataState, b: ShellDataState): boolean {
+  return (
+    a.fullHeight === b.fullHeight &&
+    a.isStaff === b.isStaff &&
+    a.selectedOrgId === b.selectedOrgId &&
+    a.selectedProjectId === b.selectedProjectId &&
+    a.staffOverviewMode === b.staffOverviewMode &&
+    a.activeClientName === b.activeClientName &&
+    a.pendingApprovalsCount === b.pendingApprovalsCount &&
+    a.orgs === b.orgs &&
+    a.user?.name === b.user?.name &&
+    a.user?.email === b.user?.email &&
+    a.user?.role === b.user?.role &&
+    shallowEqualProjects(a.projects, b.projects)
+  );
+}
+
+interface PortalShellContextValue {
+  syncOverrides: (data: ShellDataState, callbacks: ShellCallbacks) => void;
+}
+
+const PortalShellContext = React.createContext<PortalShellContextValue | null>(null);
+
+export function PortalShellProvider({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  const { status } = useSession();
+
+  const isPortal = status === "authenticated" && isPortalPathname(pathname);
+  const [dataOverrides, setDataOverrides] = React.useState<ShellDataState>({});
+  const callbacksRef = React.useRef<ShellCallbacks>({});
+  const hasSelectOrgRef = React.useRef(false);
+  const hasSelectProjectRef = React.useRef(false);
+  const hasReorderProjectsRef = React.useRef(false);
+  const hasCreateProjectRef = React.useRef(false);
+  const [callbackPresence, setCallbackPresence] = React.useState({
+    selectOrg: false,
+    selectProject: false,
+    reorderProjects: false,
+    createProject: false,
+  });
+
+  const syncOverrides = React.useCallback(
+    (data: ShellDataState, callbacks: ShellCallbacks) => {
+      callbacksRef.current = callbacks;
+      hasSelectOrgRef.current = Boolean(callbacks.onSelectOrg);
+      hasSelectProjectRef.current = Boolean(callbacks.onSelectProject);
+      hasReorderProjectsRef.current = Boolean(callbacks.onReorderProjects);
+      hasCreateProjectRef.current = Boolean(callbacks.onCreateProject);
+
+      setCallbackPresence((prev) =>
+        prev.selectOrg === hasSelectOrgRef.current &&
+        prev.selectProject === hasSelectProjectRef.current &&
+        prev.reorderProjects === hasReorderProjectsRef.current &&
+        prev.createProject === hasCreateProjectRef.current
+          ? prev
+          : {
+              selectOrg: hasSelectOrgRef.current,
+              selectProject: hasSelectProjectRef.current,
+              reorderProjects: hasReorderProjectsRef.current,
+              createProject: hasCreateProjectRef.current,
+            }
+      );
+
+      setDataOverrides((prev) => (shallowEqualShellState(prev, data) ? prev : data));
+    },
+    []
+  );
+
+  const stableOnSelectOrg = React.useCallback(
+    (orgId: string) => callbacksRef.current.onSelectOrg?.(orgId),
+    []
+  );
+  const stableOnSelectProject = React.useCallback(
+    (id: string | null) => callbacksRef.current.onSelectProject?.(id),
+    []
+  );
+  const stableOnReorderProjects = React.useCallback(
+    (ids: string[]) => callbacksRef.current.onReorderProjects?.(ids),
+    []
+  );
+  const stableOnCreateProject = React.useCallback(
+    () => callbacksRef.current.onCreateProject?.(),
+    []
+  );
+
+  const contextValue = React.useMemo(
+    () => ({ syncOverrides }),
+    [syncOverrides]
+  );
+
+  if (!isPortal) {
+    return <>{children}</>;
+  }
+
+  return (
+    <PortalShellContext.Provider value={contextValue}>
+      <AppShellFrame
+        {...dataOverrides}
+        fullHeight={dataOverrides.fullHeight ?? pathname === "/workspace"}
+        staffOverviewMode={dataOverrides.staffOverviewMode ?? pathname === "/clients"}
+        onSelectOrg={callbackPresence.selectOrg ? stableOnSelectOrg : undefined}
+        onSelectProject={callbackPresence.selectProject ? stableOnSelectProject : undefined}
+        onReorderProjects={callbackPresence.reorderProjects ? stableOnReorderProjects : undefined}
+        onCreateProject={callbackPresence.createProject ? stableOnCreateProject : undefined}
+      >
+        {children}
+      </AppShellFrame>
+    </PortalShellContext.Provider>
+  );
+}
+
+export function AppShell({ children, ...overrideProps }: AppShellProps) {
+  const portalShell = React.useContext(PortalShellContext);
+  const {
+    onSelectOrg,
+    onSelectProject,
+    onReorderProjects,
+    onCreateProject,
+    ...dataProps
+  } = overrideProps;
+
+  React.useLayoutEffect(() => {
+    if (!portalShell) return;
+    portalShell.syncOverrides(dataProps, {
+      onSelectOrg,
+      onSelectProject,
+      onReorderProjects,
+      onCreateProject,
+    });
+  });
+
+  if (portalShell) {
+    return <>{children}</>;
+  }
+
+  return <AppShellFrame {...overrideProps}>{children}</AppShellFrame>;
+}
+
+const AppShellFrame = React.memo(function AppShellFrame({
   children,
   user: userProp,
   fullHeight = false,
@@ -89,6 +285,7 @@ export function AppShell({
   const pathname = usePathname();
   const router = useRouter();
   const queryClient = useQueryClient();
+  const activeFetches = useIsFetching();
   const { user: sessionUser, organization, logoutStub } = useSession();
   const { theme, toggleTheme } = useTheme();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = React.useState(false);
@@ -148,7 +345,18 @@ export function AppShell({
   const { reorderRequests } = useReorderRequests(requestScope);
 
   const projects: SidebarProjectItem[] = React.useMemo(() => {
-    if (projectsProp) return projectsProp;
+    const countUnreadDone = (items?: Array<{ done?: boolean; client_read_at?: string }>) =>
+      isStaff ? 0 : (items || []).filter((it) => it.done && !it.client_read_at).length;
+
+    if (projectsProp) {
+      return projectsProp.map((p) => ({
+        id: p.id,
+        request_number: p.request_number,
+        title: p.title,
+        status: p.status,
+        unread_done_count: p.unread_done_count ?? countUnreadDone(p.roadmap_items),
+      }));
+    }
     return (fetchedRequests || [])
       .filter((r: RequestItem) => r.status !== "cancelled")
       .map((r: RequestItem) => ({
@@ -156,13 +364,13 @@ export function AppShell({
         request_number: r.request_number ?? 0,
         title: r.title || "",
         status: r.status,
+        unread_done_count: countUnreadDone(r.roadmap_items),
       }));
-  }, [fetchedRequests, projectsProp]);
+  }, [fetchedRequests, isStaff, projectsProp]);
 
-  const clientReviewCount = React.useMemo(
-    () => (isStaff ? 0 : projects.filter((p) => p.status === "in_review").length),
-    [isStaff, projects]
-  );
+  const handleRefreshData = React.useCallback(() => {
+    void queryClient.invalidateQueries();
+  }, [queryClient]);
 
   const handlePrefetchNav = React.useCallback(
     (navId: string, href: string) => {
@@ -279,7 +487,7 @@ export function AppShell({
 
       void queryClient.prefetchQuery({
         queryKey: ["workspace-messages", orgKey, channel],
-        queryFn: () => workspaceService.listMessages(channel, scope, 100),
+        queryFn: () => workspaceService.listMessages(channel, scope, 30),
       });
     },
     [effectiveOrgId, isStaff, queryClient, router, sessionUser]
@@ -295,51 +503,73 @@ export function AppShell({
       ? activeChannel.slice(4)
       : null;
 
-  const handleSelectOrg = (orgId: string) => {
-    if (onSelectOrgProp) {
-      onSelectOrgProp(orgId);
-      return;
-    }
-    setSelectedStaffOrgId(orgId);
-    setActiveChannel("general");
-  };
+  const handleSelectOrg = React.useCallback(
+    (orgId: string) => {
+      if (onSelectOrgProp) {
+        onSelectOrgProp(orgId);
+        return;
+      }
+      setSelectedStaffOrgId(orgId);
+      setActiveChannel("general");
+    },
+    [onSelectOrgProp, setActiveChannel, setSelectedStaffOrgId]
+  );
 
-  const handleSelectProject = (projectId: string | null) => {
-    if (onSelectProjectProp) {
-      onSelectProjectProp(projectId);
-      return;
-    }
-    if (projectId) {
-      setActiveChannel(`req:${projectId}`);
-      if (isStaff && effectiveOrgId) {
-        router.push(`/workspace?request=${projectId}&org=${effectiveOrgId}`);
+  const handleSelectProject = React.useCallback(
+    (projectId: string | null) => {
+      if (onSelectProjectProp) {
+        onSelectProjectProp(projectId);
+        return;
+      }
+      if (projectId) {
+        setActiveChannel(`req:${projectId}`);
+        if (isStaff && effectiveOrgId) {
+          router.push(`/workspace?request=${projectId}&org=${effectiveOrgId}`);
+        } else {
+          router.push(`/workspace?request=${projectId}`);
+        }
+      } else if (isStaff && effectiveOrgId) {
+        setActiveChannel("general");
+        router.push(`/clients/${effectiveOrgId}`);
       } else {
-        router.push(`/workspace?request=${projectId}`);
+        setActiveChannel("general");
+        router.push("/dashboard");
       }
-    } else if (isStaff && effectiveOrgId) {
-      setActiveChannel("general");
-      router.push(`/clients/${effectiveOrgId}`);
+    },
+    [effectiveOrgId, isStaff, onSelectProjectProp, router, setActiveChannel]
+  );
+
+  const handleReorderProjects = React.useCallback(
+    (orderedIds: string[]) => {
+      if (onReorderProjectsProp) {
+        onReorderProjectsProp(orderedIds);
+        return;
+      }
+      void reorderRequests(orderedIds);
+    },
+    [onReorderProjectsProp, reorderRequests]
+  );
+
+  const handleSidebarCreateProject = React.useCallback(() => {
+    if (onCreateProject) {
+      onCreateProject();
     } else {
-      setActiveChannel("general");
-      router.push("/dashboard");
+      router.push("/requests/new");
     }
-  };
+  }, [onCreateProject, router]);
 
-  const handleReorderProjects = (orderedIds: string[]) => {
-    if (onReorderProjectsProp) {
-      onReorderProjectsProp(orderedIds);
-      return;
-    }
-    void reorderRequests(orderedIds);
-  };
-
-  const resolvedUser = userProp ?? (sessionUser
-    ? {
-        name: sessionUser.name,
-        email: sessionUser.email,
-        role: sessionUser.staff_role ?? organization?.name,
-      }
-    : undefined);
+  const resolvedUser = React.useMemo(
+    () =>
+      userProp ??
+      (sessionUser
+        ? {
+            name: sessionUser.name,
+            email: sessionUser.email,
+            role: sessionUser.staff_role ?? organization?.name,
+          }
+        : undefined),
+    [organization?.name, sessionUser, userProp]
+  );
 
   const mobileBottomItems = isStaff
     ? [
@@ -363,12 +593,13 @@ export function AppShell({
         selectedProjectId={selectedProjectId}
         onSelectProject={handleSelectProject}
         onReorderProjects={handleReorderProjects}
-        onCreateProject={onCreateProject ?? (() => router.push("/requests/new"))}
+        onCreateProject={handleSidebarCreateProject}
         onLogout={logoutStub}
         staffOverviewMode={staffOverviewMode}
         activeClientName={activeClientName}
         pendingApprovalsCount={resolvedPendingCount}
-        clientReviewCount={clientReviewCount}
+        onRefreshData={handleRefreshData}
+        isRefreshingData={activeFetches > 0}
         onPrefetchNav={handlePrefetchNav}
         onPrefetchProject={handlePrefetchProject}
       />
@@ -382,16 +613,23 @@ export function AppShell({
           />
         </Link>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5">
           <button
             type="button"
-            onClick={() => {
-              if (onCreateProject) {
-                onCreateProject();
-              } else {
-                router.push("/requests/new");
-              }
-            }}
+            onClick={handleRefreshData}
+            disabled={activeFetches > 0}
+            aria-label="Segarkan data"
+            className="min-h-[44px] min-w-11 flex items-center justify-center rounded-xl text-muted-foreground hover:text-foreground hover:bg-muted cursor-pointer disabled:opacity-60"
+          >
+            <RefreshCw
+              className={cn("h-4 w-4", activeFetches > 0 && "animate-spin")}
+              aria-hidden="true"
+            />
+          </button>
+
+          <button
+            type="button"
+            onClick={handleSidebarCreateProject}
             aria-label="Project Baru"
             className="min-h-[44px] min-w-11 flex items-center justify-center rounded-xl text-foreground hover:bg-muted cursor-pointer"
           >
@@ -499,12 +737,6 @@ export function AppShell({
               )}
             >
               <Icon className={cn("h-4 w-4", isActive && "text-foreground")} aria-hidden="true" />
-              {item.id === "dashboard" && !isStaff && clientReviewCount > 0 && (
-                <span
-                  className="absolute top-1.5 right-2 h-2 w-2 rounded-full bg-warning"
-                  aria-label={`${clientReviewCount} project menunggu review`}
-                />
-              )}
               <span className="text-xs mt-0.5">{item.label}</span>
             </Link>
           );
@@ -528,4 +760,4 @@ export function AppShell({
       </main>
     </div>
   );
-}
+});

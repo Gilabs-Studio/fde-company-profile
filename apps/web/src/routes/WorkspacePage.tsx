@@ -12,6 +12,7 @@ import { assetsService, useUploadAsset } from "@/features/assets";
 import {
   useAddRoadmapItem,
   useConfirmEstimate,
+  useMarkRoadmapRead,
   useReorderRequests,
   useRequests,
   useTransitionRequest,
@@ -163,6 +164,9 @@ function WorkspacePageContent() {
     messages,
     isLoadingMessages,
     isMessagesError,
+    hasMoreMessages,
+    isLoadingOlderMessages,
+    loadOlderMessages,
     refetchMessages,
     sendMessage,
     isSending,
@@ -172,6 +176,8 @@ function WorkspacePageContent() {
     isStaff,
     orgId: effectiveOrgId || undefined,
   });
+
+  const { markRoadmapRead } = useMarkRoadmapRead();
 
   const { uploadAsset } = useUploadAsset(isStaff);
 
@@ -487,6 +493,9 @@ function WorkspacePageContent() {
         messages={messages}
         isLoadingMessages={isLoadingMessages}
         isMessagesError={isMessagesError}
+        hasMoreMessages={hasMoreMessages}
+        isLoadingOlderMessages={isLoadingOlderMessages}
+        onLoadOlderMessages={loadOlderMessages}
         onRetryMessages={() => refetchMessages()}
         onSendMessage={handleSendMessage}
         onUploadChatMedia={handleUploadChatMedia}
@@ -506,6 +515,11 @@ function WorkspacePageContent() {
         onUpdateRoadmap={handleUpdateRoadmap}
         isUpdatingRoadmap={isUpdatingRoadmap}
         roadmapError={roadmapError}
+        onMarkRoadmapItemsRead={
+          !isStaff
+            ? (requestId, itemIds) => markRoadmapRead({ id: requestId, itemIds })
+            : undefined
+        }
         onTransitionStatus={handleTransitionStatus}
         isTransitioning={isTransitioning}
         transitionError={transitionError}

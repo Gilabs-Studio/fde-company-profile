@@ -19,6 +19,7 @@ type Service interface {
 	ConfirmEstimate(ctx context.Context, orgID, id, staffID, staffName string, input ConfirmEstimateInput) (*Request, error)
 	UpdateRoadmap(ctx context.Context, orgID, id string, items []RoadmapItem, isStaff bool) (*Request, error)
 	AddRoadmapItem(ctx context.Context, orgID, id string, input AddRoadmapItemInput, isStaff bool) (*Request, error)
+	MarkRoadmapItemsRead(ctx context.Context, orgID, id string, itemIDs []string) (*Request, error)
 	ReorderRequests(ctx context.Context, orgID string, orderedIDs []string, isStaff bool) ([]Request, error)
 	TransitionStatus(ctx context.Context, orgID, id string, input TransitionInput, actorID, actorName, actorType string) (*Request, error)
 	GetCapacity(ctx context.Context, orgID string) (*CapacityInfo, error)
@@ -454,6 +455,7 @@ func normalizeRoadmapItems(items []RoadmapItem) []RoadmapItem {
 			EndDate:        strings.TrimSpace(item.EndDate),
 			CompletionNote: strings.TrimSpace(item.CompletionNote),
 			CompletedAt:    strings.TrimSpace(item.CompletedAt),
+			ClientReadAt:   strings.TrimSpace(item.ClientReadAt),
 			ProofAssetID:   strings.TrimSpace(item.ProofAssetID),
 			ProofAssetName: strings.TrimSpace(item.ProofAssetName),
 			ProofExpiresAt: strings.TrimSpace(item.ProofExpiresAt),
@@ -636,7 +638,7 @@ func (s *service) UpdateRoadmap(ctx context.Context, orgID, id string, items []R
 	}
 
 	if !isStaff {
-		if req.Status != StatusInbox && req.Status != StatusPlanned {
+		if req.Status == StatusCancelled {
 			return nil, ErrOnlyInboxEditable
 		}
 		existingByID := make(map[string]RoadmapItem, len(req.RoadmapItems))
@@ -688,6 +690,11 @@ func (s *service) UpdateRoadmap(ctx context.Context, orgID, id string, items []R
 				updated.CompletedAt = time.Now().UTC().Format(time.RFC3339)
 			} else if !updated.Done {
 				updated.CompletedAt = ""
+			}
+			if existing.Done && items[i].Done {
+				updated.ClientReadAt = existing.ClientReadAt
+			} else {
+				updated.ClientReadAt = ""
 			}
 			merged[i] = updated
 		}
@@ -840,8 +847,18 @@ func (s *service) AddRoadmapItem(ctx context.Context, orgID, id string, input Ad
 		return nil, err
 	}
 
-	if req.Status == StatusCancelled || (!isStaff && req.Status == StatusDone) {
+	if req.Status == StatusCancelled {
 		return nil, ErrOnlyInboxEditable
+	}
+	if req.Status == StatusDone || req.Status == StatusInReview {
+		if req.StartedAt != nil {
+			req.Status = StatusActive
+		} else if req.ConfirmedAt != nil {
+			req.Status = StatusPlanned
+		} else {
+			req.Status = StatusInbox
+		}
+		req.DoneAt = nil
 	}
 
 	trimmed := strings.TrimSpace(input.Title)
@@ -898,6 +915,48 @@ func (s *service) AddRoadmapItem(ctx context.Context, orgID, id string, input Ad
 	req.SyncRoadmapJSON()
 	req.UpdatedAt = time.Now().UTC()
 
+	if err := s.repo.UpdateRequest(ctx, nil, req); err != nil {
+		return nil, err
+	}
+
+	req.AfterFind(nil)
+	publishRequestUpdated(req)
+	return req, nil
+}
+
+func (s *service) MarkRoadmapItemsRead(ctx context.Context, orgID, id string, itemIDs []string) (*Request, error) {
+	req, err := s.repo.GetRequestByID(ctx, orgID, id)
+	if err != nil {
+		return nil, err
+	}
+
+	targetSet := make(map[string]bool, len(itemIDs))
+	for _, rawID := range itemIDs {
+		trimmed := strings.TrimSpace(rawID)
+		if trimmed != "" {
+			targetSet[trimmed] = true
+		}
+	}
+
+	nowStr := time.Now().UTC().Format(time.RFC3339)
+	changed := false
+	for i := range req.RoadmapItems {
+		item := &req.RoadmapItems[i]
+		if !item.Done || item.ClientReadAt != "" {
+			continue
+		}
+		if len(targetSet) == 0 || targetSet[item.ID] {
+			item.ClientReadAt = nowStr
+			changed = true
+		}
+	}
+
+	if !changed {
+		return req, nil
+	}
+
+	req.SyncRoadmapJSON()
+	req.UpdatedAt = time.Now().UTC()
 	if err := s.repo.UpdateRequest(ctx, nil, req); err != nil {
 		return nil, err
 	}

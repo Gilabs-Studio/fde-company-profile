@@ -2,7 +2,7 @@
 
 import * as React from "react";
 import dynamic from "next/dynamic";
-import { ArrowRight, Eye, GripVertical, Plus } from "lucide-react";
+import { ArrowRight, GripVertical, Plus } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { Link, useRouter } from "@/i18n/routing";
 import { AppShell } from "@/components/layout/AppShell";
@@ -225,11 +225,6 @@ function HomePageContent() {
   const projects = React.useMemo(
     () => (requests || []).filter((r: RequestItem) => r.status !== "cancelled"),
     [requests]
-  );
-
-  const reviewProjects = React.useMemo(
-    () => (isStaff ? [] : projects.filter((r: RequestItem) => r.status === "in_review")),
-    [isStaff, projects]
   );
 
   const hasActiveBilling = isStaff || subscription?.status === "active";
@@ -499,39 +494,6 @@ function HomePageContent() {
           />
         )}
 
-        {!isStaff && reviewProjects.length > 0 && (
-          <section
-            aria-label="Notifikasi Menunggu Review"
-            className="rounded-2xl border border-warning/40 bg-warning-subtle p-4 space-y-2.5"
-          >
-            <div className="flex items-start gap-2.5">
-              <Eye className="h-4 w-4 text-warning shrink-0 mt-0.5" aria-hidden="true" />
-              <div className="space-y-0.5 flex-1 min-w-0">
-                <h2 className="text-xs font-semibold text-foreground">
-                  {reviewProjects.length} project siap direview oleh Anda
-                </h2>
-                <p className="text-xs text-muted-foreground">
-                  Tim developer telah menyelesaikan pengerjaan. Tinjau hasil atau ajukan revisi.
-                </p>
-              </div>
-            </div>
-            <div className="flex flex-wrap gap-2 pl-6">
-              {reviewProjects.map((proj) => (
-                <Link
-                  key={proj.id}
-                  href={`/workspace?request=${proj.id}`}
-                  onClick={() => setActiveChannel(`req:${proj.id}`)}
-                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface-raised border border-warning/40 hover:bg-secondary text-xs font-medium text-foreground transition-colors cursor-pointer min-h-[44px] sm:min-h-8"
-                >
-                  <span className="h-2 w-2 rounded-full bg-warning shrink-0" aria-hidden="true" />
-                  <span className="truncate max-w-52">{proj.title}</span>
-                  <span className="text-warning font-semibold">Tinjau Hasil</span>
-                </Link>
-              ))}
-            </div>
-          </section>
-        )}
-
         {/* Super Simple Minimalist Priority Queue */}
         {isLoading ? (
           <div className="space-y-2.5" aria-busy="true" aria-label="Memuat daftar project">
@@ -581,6 +543,9 @@ function HomePageContent() {
               const roadmapTotal = proj.roadmap_items?.length || 0;
               const roadmapDone =
                 proj.roadmap_items?.filter((item) => item.done).length || 0;
+              const unreadDone = isStaff
+                ? 0
+                : proj.roadmap_items?.filter((item) => item.done && !item.client_read_at).length || 0;
               const isDragTarget = dragOverId === proj.id && draggingId !== proj.id;
               const isActiveLocked = isStaff || proj.status === "active";
               const displayIdx = (projectPage - 1) * 10 + idx + 1;
@@ -654,6 +619,11 @@ function HomePageContent() {
                           {proj.title}
                         </Link>
                         <StatusBadge status={proj.status} />
+                        {unreadDone > 0 && (
+                          <span className="px-2 py-0.5 rounded-full bg-success-subtle text-success text-xs font-semibold tabular-nums">
+                            {unreadDone} fitur baru selesai
+                          </span>
+                        )}
                         {isStaff && proj.client_reordered && (
                           <span className="px-2 py-0.5 rounded-full bg-warning-subtle text-warning text-xs font-medium">
                             Urutan diubah klien

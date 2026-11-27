@@ -29,32 +29,50 @@ export const workspaceService = {
     return res.data || [];
   },
 
-  async listMessages(
+  async listMessagesPage(
     channel: string,
     scope: WorkspaceScope,
-    limit = 100,
-    afterId?: string
-  ): Promise<WorkspaceMessage[]> {
+    opts?: { limit?: number; beforeId?: string; afterId?: string }
+  ): Promise<{ messages: WorkspaceMessage[]; hasMore: boolean }> {
+    const limit = opts?.limit ?? 30;
     if (scope.isStaff) {
-      if (!scope.orgId) return [];
+      if (!scope.orgId) return { messages: [], hasMore: false };
       const res = await apiClient<WorkspaceMessage[]>('/api/v1/staff/workspace/messages', {
         params: {
           org_id: scope.orgId,
           channel,
           limit,
-          ...(afterId ? { after_id: afterId } : {}),
+          ...(opts?.beforeId ? { before_id: opts.beforeId } : {}),
+          ...(opts?.afterId ? { after_id: opts.afterId } : {}),
         },
       });
-      return res.data || [];
+      return {
+        messages: res.data || [],
+        hasMore: Boolean(res.meta?.has_more),
+      };
     }
     const res = await apiClient<WorkspaceMessage[]>('/api/v1/workspace/messages', {
       params: {
         channel,
         limit,
-        ...(afterId ? { after_id: afterId } : {}),
+        ...(opts?.beforeId ? { before_id: opts.beforeId } : {}),
+        ...(opts?.afterId ? { after_id: opts.afterId } : {}),
       },
     });
-    return res.data || [];
+    return {
+      messages: res.data || [],
+      hasMore: Boolean(res.meta?.has_more),
+    };
+  },
+
+  async listMessages(
+    channel: string,
+    scope: WorkspaceScope,
+    limit = 30,
+    afterId?: string
+  ): Promise<WorkspaceMessage[]> {
+    const page = await workspaceService.listMessagesPage(channel, scope, { limit, afterId });
+    return page.messages;
   },
 
   async sendMessage(

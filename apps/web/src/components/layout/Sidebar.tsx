@@ -13,6 +13,7 @@ import {
   Moon,
   Package,
   Plus,
+  RefreshCw,
   Settings,
   Sun,
   Users,
@@ -27,6 +28,7 @@ export interface SidebarProjectItem {
   request_number: number;
   title: string;
   status: string;
+  unread_done_count?: number;
 }
 
 export interface SidebarOrgItem {
@@ -83,12 +85,13 @@ export interface SidebarProps {
   staffOverviewMode?: boolean;
   activeClientName?: string;
   pendingApprovalsCount?: number;
-  clientReviewCount?: number;
+  onRefreshData?: () => void;
+  isRefreshingData?: boolean;
   onPrefetchNav?: (navId: string, href: string) => void;
   onPrefetchProject?: (projectId: string) => void;
 }
 
-export function Sidebar({
+export const Sidebar = React.memo(function Sidebar({
   user,
   isStaff = false,
   orgs,
@@ -103,7 +106,8 @@ export function Sidebar({
   staffOverviewMode = false,
   activeClientName,
   pendingApprovalsCount = 0,
-  clientReviewCount = 0,
+  onRefreshData,
+  isRefreshingData = false,
   onPrefetchNav,
   onPrefetchProject,
 }: SidebarProps) {
@@ -176,23 +180,40 @@ export function Sidebar({
               className="brand-logo h-6 w-auto max-w-full object-contain"
             />
           </Link>
-          {!hideProjects && !isStaff && (
-            <button
-              type="button"
-              onClick={() => {
-                if (onCreateProject) {
-                  onCreateProject();
-                } else {
-                  router.push("/requests/new");
-                }
-              }}
-              title="Project Baru"
-              aria-label="Project Baru"
-              className="h-8 w-8 rounded-xl bg-secondary hover:bg-secondary-hover text-foreground flex items-center justify-center transition-colors cursor-pointer"
-            >
-              <Plus className="h-4 w-4" aria-hidden="true" />
-            </button>
-          )}
+          <div className="flex items-center gap-1">
+            {onRefreshData && (
+              <button
+                type="button"
+                onClick={onRefreshData}
+                disabled={isRefreshingData}
+                title="Segarkan data terbaru"
+                aria-label="Segarkan data"
+                className="h-8 w-8 rounded-xl text-muted-foreground hover:text-foreground hover:bg-muted/60 flex items-center justify-center transition-colors cursor-pointer disabled:opacity-60"
+              >
+                <RefreshCw
+                  className={cn("h-3.5 w-3.5", isRefreshingData && "animate-spin")}
+                  aria-hidden="true"
+                />
+              </button>
+            )}
+            {!hideProjects && !isStaff && (
+              <button
+                type="button"
+                onClick={() => {
+                  if (onCreateProject) {
+                    onCreateProject();
+                  } else {
+                    router.push("/requests/new");
+                  }
+                }}
+                title="Project Baru"
+                aria-label="Project Baru"
+                className="h-8 w-8 rounded-xl bg-secondary hover:bg-secondary-hover text-foreground flex items-center justify-center transition-colors cursor-pointer"
+              >
+                <Plus className="h-4 w-4" aria-hidden="true" />
+              </button>
+            )}
+          </div>
         </div>
 
         <div className="flex-1 min-h-0 flex flex-col space-y-1 overflow-y-auto pr-0.5">
@@ -207,7 +228,6 @@ export function Sidebar({
                   (isStaff && pathname === "/workspace")
                 : pathname === item.href || pathname.startsWith(item.href + "/");
             const showStaffBadge = item.id === "dashboard" && isStaff && pendingApprovalsCount > 0;
-            const showClientReviewBadge = item.id === "dashboard" && !isStaff && clientReviewCount > 0;
 
             return (
               <Link
@@ -231,15 +251,6 @@ export function Sidebar({
                     aria-label={`${pendingApprovalsCount} menunggu approve`}
                   >
                     {pendingApprovalsCount}
-                  </span>
-                )}
-                {showClientReviewBadge && (
-                  <span
-                    className="ml-auto px-1.5 py-0.5 rounded-full bg-warning-subtle text-warning text-xs font-semibold tabular-nums"
-                    aria-label={`${clientReviewCount} project menunggu review Anda`}
-                    title={`${clientReviewCount} project siap direview`}
-                  >
-                    {clientReviewCount}
                   </span>
                 )}
               </Link>
@@ -274,7 +285,8 @@ export function Sidebar({
                   const isSelected = pathname === "/workspace" && selectedProjectId === proj.id;
                   const isDragTarget = dragOverId === proj.id && draggingId !== proj.id;
                   const isDone = proj.status === "done";
-                  const isInReview = proj.status === "in_review";
+                  const unreadDoneCount = isStaff ? 0 : proj.unread_done_count ?? 0;
+                  const hasUnreadDone = unreadDoneCount > 0;
                   const isActiveWork = proj.status === "active";
                   const canDragItem = !isStaff && Boolean(onReorderProjects) && proj.status !== "active";
 
@@ -305,8 +317,6 @@ export function Sidebar({
                         "cv-auto-item group flex items-center gap-1.5 rounded-xl px-2 py-1.5 transition-colors",
                         isSelected
                           ? "bg-muted text-foreground font-semibold"
-                          : isInReview
-                          ? "bg-warning-subtle/50 text-foreground hover:bg-warning-subtle"
                           : "text-muted-foreground hover:text-foreground hover:bg-muted/40",
                         isDragTarget && "bg-secondary ring-1 ring-focus-ring"
                       )}
@@ -341,20 +351,19 @@ export function Sidebar({
                             "h-2 w-2 rounded-full shrink-0",
                             isDone
                               ? "bg-success"
-                              : isInReview
-                              ? "bg-warning ring-4 ring-warning/25"
+                              : hasUnreadDone
+                              ? "bg-success ring-4 ring-success/20"
                               : isActiveWork
                               ? "bg-info"
                               : "bg-muted-foreground/50"
                           )}
                         />
                         <span className="truncate">{proj.title}</span>
-                        {isInReview && (
-                          <span className="ml-auto px-1.5 py-0.5 rounded-full bg-warning-subtle text-warning text-xs font-semibold shrink-0">
-                            Review
+                        {hasUnreadDone ? (
+                          <span className="ml-auto px-1.5 py-0.5 rounded-full bg-success-subtle text-success text-xs font-semibold shrink-0 tabular-nums">
+                            {unreadDoneCount} Baru
                           </span>
-                        )}
-                        {!isInReview && (
+                        ) : (
                           <span className="ml-auto text-xs text-muted-foreground tabular-nums shrink-0">
                             {idx + 1}
                           </span>
@@ -508,4 +517,4 @@ export function Sidebar({
       </div>
     </aside>
   );
-}
+});

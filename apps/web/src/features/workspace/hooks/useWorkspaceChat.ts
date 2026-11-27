@@ -49,9 +49,12 @@ export function useWorkspaceChat(channel: string, scope: WorkspaceScope) {
 
   const [streamStatus, setStreamStatus] =
     React.useState<StreamConnectionStatus>('connecting');
+  const [hasMoreByChannel, setHasMoreByChannel] = React.useState<Record<string, boolean>>({});
+  const [isLoadingOlder, setIsLoadingOlder] = React.useState(false);
 
   const lastMessageIdRef = React.useRef<string>('');
   const hadConnectedRef = React.useRef<boolean>(false);
+  const channelCacheKey = `${orgKey}::${channel}`;
 
   const threadsQuery = useQuery({
     queryKey: ['workspace-threads', orgKey],
@@ -62,10 +65,44 @@ export function useWorkspaceChat(channel: string, scope: WorkspaceScope) {
 
   const messagesQuery = useQuery({
     queryKey: ['workspace-messages', orgKey, channel],
-    queryFn: () => workspaceService.listMessages(channel, scope, 100),
+    queryFn: async () => {
+      const page = await workspaceService.listMessagesPage(channel, scope, { limit: 30 });
+      setHasMoreByChannel((prev) => ({ ...prev, [channelCacheKey]: page.hasMore }));
+      return page.messages;
+    },
     enabled,
     staleTime: 1000 * 60 * 5,
   });
+
+  const hasMoreMessages = Boolean(hasMoreByChannel[channelCacheKey]);
+
+  const loadOlderMessages = React.useCallback(async () => {
+    const current =
+      queryClient.getQueryData<WorkspaceMessage[]>(['workspace-messages', orgKey, channel]) ?? [];
+    if (!hasMoreMessages || isLoadingOlder || current.length === 0) return;
+
+    setIsLoadingOlder(true);
+    try {
+      const page = await workspaceService.listMessagesPage(channel, scope, {
+        limit: 30,
+        beforeId: current[0].id,
+      });
+      setHasMoreByChannel((prev) => ({ ...prev, [channelCacheKey]: page.hasMore }));
+      if (page.messages.length > 0) {
+        queryClient.setQueryData<WorkspaceMessage[]>(
+          ['workspace-messages', orgKey, channel],
+          (prev = []) => {
+            const seen = new Set(prev.map((m) => m.id));
+            const olderUnique = page.messages.filter((m) => !seen.has(m.id));
+            if (olderUnique.length === 0) return prev;
+            return [...olderUnique, ...prev];
+          }
+        );
+      }
+    } finally {
+      setIsLoadingOlder(false);
+    }
+  }, [channel, channelCacheKey, hasMoreMessages, isLoadingOlder, orgKey, queryClient, scope]);
 
   React.useEffect(() => {
     const list = messagesQuery.data;
@@ -213,6 +250,9 @@ export function useWorkspaceChat(channel: string, scope: WorkspaceScope) {
     messages: messagesQuery.data || [],
     isLoadingMessages: messagesQuery.isLoading,
     isMessagesError: messagesQuery.isError,
+    hasMoreMessages,
+    isLoadingOlderMessages: isLoadingOlder,
+    loadOlderMessages,
     refetchMessages: messagesQuery.refetch,
     sendMessage: sendMutation.mutateAsync,
     isSending: sendMutation.isPending,

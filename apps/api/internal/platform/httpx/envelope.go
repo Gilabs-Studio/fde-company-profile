@@ -27,6 +27,7 @@ type Meta struct {
 	Page    int   `json:"page,omitempty"`
 	PerPage int   `json:"per_page,omitempty"`
 	Total   int64 `json:"total,omitempty"`
+	HasMore *bool `json:"has_more,omitempty"`
 }
 
 // Ok sends a successful JSON response with HTTP 200 OK.

@@ -5,11 +5,11 @@ import {
   ArrowUp,
   ChevronDown,
   Download,
-  Eye,
   FileArchive,
   GripVertical,
   ImagePlus,
   Loader2,
+  MessageSquare,
   PackageCheck,
   PanelRightClose,
   PanelRightOpen,
@@ -18,7 +18,6 @@ import {
 } from "lucide-react";
 import { Link } from "@/i18n/routing";
 import { Avatar } from "@/components/ui/avatar";
-import { StatusBadge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Modal } from "@/components/ui/modal";
@@ -83,6 +82,9 @@ export interface WorkspaceViewProps {
   messages: WorkspaceMessage[];
   isLoadingMessages: boolean;
   isMessagesError: boolean;
+  hasMoreMessages?: boolean;
+  isLoadingOlderMessages?: boolean;
+  onLoadOlderMessages?: () => Promise<unknown> | void;
   onRetryMessages: () => void;
   onSendMessage: (
     body: string,
@@ -119,6 +121,7 @@ export interface WorkspaceViewProps {
   onUpdateRoadmap?: (requestId: string, items: WorkspaceRoadmapItem[]) => Promise<unknown> | void;
   isUpdatingRoadmap?: boolean;
   roadmapError?: string | null;
+  onMarkRoadmapItemsRead?: (requestId: string, itemIds?: string[]) => Promise<unknown> | void;
   onTransitionStatus?: (requestId: string, toStatus: string, notes?: string) => Promise<unknown> | void;
   isTransitioning?: boolean;
   transitionError?: string | null;
@@ -131,6 +134,8 @@ const KIND_OPTIONS = [
   { value: "bug", label: "Perbaikan Error" },
   { value: "question", label: "Konsultasi" },
 ] as const;
+
+const CHAT_COLLAPSED_STORAGE_KEY = "gilabs.workspace.chatCollapsed";
 
 const STARTER_PROMPTS = [
   "Bantu tentukan fitur utama dulu",
@@ -268,6 +273,9 @@ export function WorkspaceView({
   messages,
   isLoadingMessages,
   isMessagesError,
+  hasMoreMessages = false,
+  isLoadingOlderMessages = false,
+  onLoadOlderMessages,
   onRetryMessages,
   onSendMessage,
   onUploadChatMedia,
@@ -284,6 +292,7 @@ export function WorkspaceView({
   onUpdateRoadmap,
   isUpdatingRoadmap = false,
   roadmapError,
+  onMarkRoadmapItemsRead,
   onTransitionStatus,
   isTransitioning = false,
   transitionError,
@@ -294,8 +303,35 @@ export function WorkspaceView({
   const [isUploadingMedia, setIsUploadingMedia] = React.useState(false);
   const [isComposerDragOver, setIsComposerDragOver] = React.useState(false);
 
-  const [isChatCollapsed, setIsChatCollapsed] = React.useState(false);
+  const [isChatCollapsed, setIsChatCollapsedState] = React.useState(false);
   const [showScrollToBottom, setShowScrollToBottom] = React.useState(false);
+
+  const setIsChatCollapsed = React.useCallback((next: boolean | ((prev: boolean) => boolean)) => {
+    setIsChatCollapsedState((prev) => {
+      const resolved = typeof next === "function" ? next(prev) : next;
+      try {
+        if (typeof window !== "undefined") {
+          window.localStorage.setItem(CHAT_COLLAPSED_STORAGE_KEY, String(resolved));
+        }
+      } catch {
+        // Ignore storage write errors
+      }
+      return resolved;
+    });
+  }, []);
+
+  React.useEffect(() => {
+    try {
+      const stored = window.localStorage.getItem(CHAT_COLLAPSED_STORAGE_KEY);
+      if (stored === "true") {
+        setIsChatCollapsedState(true);
+      } else if (stored === "false") {
+        setIsChatCollapsedState(false);
+      }
+    } catch {
+      // Ignore storage read errors
+    }
+  }, []);
 
   const [isAddFeatureModalOpen, setIsAddFeatureModalOpen] = React.useState(false);
   const [newItemTitle, setNewItemTitle] = React.useState("");
@@ -329,16 +365,26 @@ export function WorkspaceView({
   const [expandedItemKey, setExpandedItemKey] = React.useState<string | null>(null);
   const [roadmapViewMode, setRoadmapViewMode] = React.useState<"list" | "gantt">("list");
   const [scheduleSavedMsg, setScheduleSavedMsg] = React.useState<string | null>(null);
-
-  const [showRevisionBox, setShowRevisionBox] = React.useState(false);
-  const [revisionNote, setRevisionNote] = React.useState("");
-  const [revisionError, setRevisionError] = React.useState<string | null>(null);
+  const [locallyViewingReadIds, setLocallyViewingReadIds] = React.useState<Set<string>>(
+    () => new Set()
+  );
+  const [featureSearch, setFeatureSearch] = React.useState("");
+  const [activeVisibleLimit, setActiveVisibleLimit] = React.useState(20);
+  const [archiveVisibleLimit, setArchiveVisibleLimit] = React.useState(15);
 
   const [draftRoadmap, setDraftRoadmap] = React.useState<WorkspaceRoadmapItem[]>([]);
 
   const chatScrollRef = React.useRef<HTMLDivElement>(null);
   const chatBottomRef = React.useRef<HTMLDivElement>(null);
   const isNearBottomRef = React.useRef(true);
+  const prevNewestMsgIdRef = React.useRef<string>("");
+  const prevChannelRef = React.useRef<string>(activeChannel);
+  const hasInitializedChannelRef = React.useRef<boolean>(false);
+  const prependAnchorRef = React.useRef<{
+    prevScrollHeight: number;
+    prevScrollTop: number;
+    firstId: string;
+  } | null>(null);
   const textareaRef = React.useRef<HTMLTextAreaElement>(null);
   const chatFileInputRef = React.useRef<HTMLInputElement>(null);
   const completionFileInputRef = React.useRef<HTMLInputElement>(null);
@@ -346,9 +392,6 @@ export function WorkspaceView({
   const deliverProofInputRef = React.useRef<HTMLInputElement>(null);
 
   React.useEffect(() => {
-    setShowRevisionBox(false);
-    setRevisionNote("");
-    setRevisionError(null);
     setScheduleSavedMsg(null);
     setNewItemTitle("");
     setNewItemDesc("");
@@ -361,6 +404,11 @@ export function WorkspaceView({
     setDeliverFile(null);
     setDeliverProofFile(null);
     setFailedRefMediaIds({});
+    setLocallyViewingReadIds(new Set());
+    setFeatureSearch("");
+    setActiveVisibleLimit(20);
+    setArchiveVisibleLimit(15);
+    setExpandedItemKey(null);
     isNearBottomRef.current = true;
     setShowScrollToBottom(false);
 
@@ -378,11 +426,63 @@ export function WorkspaceView({
     selectedRequest?.target_end_date,
   ]);
 
-  React.useEffect(() => {
-    if (isNearBottomRef.current) {
-      chatBottomRef.current?.scrollIntoView?.({ behavior: "smooth", block: "end" });
+  React.useLayoutEffect(() => {
+    const anchor = prependAnchorRef.current;
+    const container = chatScrollRef.current;
+    if (!anchor || !container) return;
+    const currentFirstId = messages[0]?.id ?? "";
+    if (currentFirstId !== anchor.firstId) {
+      container.scrollTop =
+        container.scrollHeight - anchor.prevScrollHeight + anchor.prevScrollTop;
+      prependAnchorRef.current = null;
     }
-  }, [messages.length, activeChannel]);
+  }, [messages]);
+
+  const scrollChatToBottom = React.useCallback((behavior: ScrollBehavior = "smooth") => {
+    const container = chatScrollRef.current;
+    if (!container) return;
+    if (typeof container.scrollTo === "function") {
+      container.scrollTo({ top: container.scrollHeight, behavior });
+    } else {
+      container.scrollTop = container.scrollHeight;
+    }
+  }, []);
+
+  React.useEffect(() => {
+    const newestId = messages[messages.length - 1]?.id ?? "";
+    const channelChanged = prevChannelRef.current !== activeChannel;
+    if (channelChanged) {
+      prevChannelRef.current = activeChannel;
+      prevNewestMsgIdRef.current = newestId;
+      hasInitializedChannelRef.current = !isLoadingMessages;
+      isNearBottomRef.current = true;
+      if (!isChatCollapsed) {
+        scrollChatToBottom("auto");
+      }
+      return;
+    }
+
+    if (!hasInitializedChannelRef.current) {
+      if (!isLoadingMessages) {
+        hasInitializedChannelRef.current = true;
+        prevNewestMsgIdRef.current = newestId;
+        if (isNearBottomRef.current && !isChatCollapsed) {
+          scrollChatToBottom("auto");
+        }
+      }
+      return;
+    }
+
+    if (newestId && newestId !== prevNewestMsgIdRef.current) {
+      prevNewestMsgIdRef.current = newestId;
+      if (isChatCollapsed) {
+        setIsChatCollapsed(false);
+      }
+      if (isNearBottomRef.current) {
+        scrollChatToBottom("smooth");
+      }
+    }
+  }, [messages, activeChannel, isLoadingMessages, isChatCollapsed, setIsChatCollapsed, scrollChatToBottom]);
 
   React.useEffect(() => {
     const el = textareaRef.current;
@@ -394,6 +494,21 @@ export function WorkspaceView({
     el.style.height = `${Math.min(el.scrollHeight, 144)}px`;
   }, [composerText]);
 
+  const triggerLoadOlder = React.useCallback(() => {
+    if (!hasMoreMessages || isLoadingOlderMessages || !onLoadOlderMessages || messages.length === 0) {
+      return;
+    }
+    const container = chatScrollRef.current;
+    if (container) {
+      prependAnchorRef.current = {
+        prevScrollHeight: container.scrollHeight,
+        prevScrollTop: container.scrollTop,
+        firstId: messages[0]?.id ?? "",
+      };
+    }
+    void onLoadOlderMessages();
+  }, [hasMoreMessages, isLoadingOlderMessages, messages, onLoadOlderMessages]);
+
   const handleChatScroll = () => {
     const container = chatScrollRef.current;
     if (!container) return;
@@ -402,12 +517,16 @@ export function WorkspaceView({
     const nearBottom = distanceFromBottom < 120;
     isNearBottomRef.current = nearBottom;
     setShowScrollToBottom(!nearBottom);
+
+    if (container.scrollTop < 64) {
+      triggerLoadOlder();
+    }
   };
 
   const scrollToLatest = () => {
     isNearBottomRef.current = true;
     setShowScrollToBottom(false);
-    chatBottomRef.current?.scrollIntoView?.({ behavior: "smooth", block: "end" });
+    scrollChatToBottom("smooth");
   };
 
   const handleAttachFiles = async (files: File[]) => {
@@ -615,19 +734,6 @@ export function WorkspaceView({
     }
   };
 
-  const handleRequestRevisionSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!selectedRequest || !onTransitionStatus) return;
-    if (revisionNote.trim().length < 5) {
-      setRevisionError("Catatan revisi minimal 5 karakter.");
-      return;
-    }
-    setRevisionError(null);
-    await onTransitionStatus(selectedRequest.id, "active", revisionNote.trim());
-    setShowRevisionBox(false);
-    setRevisionNote("");
-  };
-
   if (isRequestsLoading) {
     return (
       <div className="flex flex-col flex-1 min-h-0 space-y-4 py-2" aria-busy="true" aria-label="Memuat workspace">
@@ -685,10 +791,9 @@ export function WorkspaceView({
 
   const streamMeta = getStreamMeta(streamStatus);
   const canClientReorder =
-    !isStaff &&
-    (selectedRequest.status === "inbox" || selectedRequest.status === "planned");
+    !isStaff && selectedRequest.status !== "cancelled";
   const canAddFeature =
-    selectedRequest.status !== "done" && selectedRequest.status !== "cancelled";
+    selectedRequest.status !== "cancelled";
   const doneCount = draftRoadmap.filter((item) => item.done).length;
   const scheduledCount = draftRoadmap.filter(
     (item) => item.done || Boolean(item.start_date && item.end_date)
@@ -697,6 +802,314 @@ export function WorkspaceView({
   const resolvedBackHref =
     backHref ?? (isStaff ? (selectedOrgId ? `/clients/${selectedOrgId}` : "/clients") : "/dashboard");
   const resolvedBackLabel = backLabel ?? (isStaff ? "Detail Klien" : "Dashboard");
+
+  const normalizedFeatureQuery = featureSearch.trim().toLowerCase();
+  const indexedDraft = draftRoadmap
+    .map((item, rawIdx) => ({ item, rawIdx }))
+    .filter(({ item }) =>
+      normalizedFeatureQuery
+        ? item.title.toLowerCase().includes(normalizedFeatureQuery) ||
+          (item.description || "").toLowerCase().includes(normalizedFeatureQuery)
+        : true
+    );
+
+  const mainEntries = indexedDraft.filter(({ item }) =>
+    isStaff
+      ? !item.done
+      : !item.done || !item.client_read_at || locallyViewingReadIds.has(item.id)
+  );
+
+  const archivedEntries = indexedDraft
+    .filter(({ item }) =>
+      isStaff
+        ? item.done
+        : item.done && Boolean(item.client_read_at) && !locallyViewingReadIds.has(item.id)
+    )
+    .sort((a, b) =>
+      (b.item.completed_at || "").localeCompare(a.item.completed_at || "")
+    );
+
+  const unreadOrViewingDoneIds = !isStaff
+    ? mainEntries.filter(({ item }) => item.done).map(({ item }) => item.id)
+    : [];
+
+  const handleToggleFeatureExpand = (item: WorkspaceRoadmapItem, itemKey: string) => {
+    const nextExpanded = expandedItemKey !== itemKey;
+    setExpandedItemKey(nextExpanded ? itemKey : null);
+    if (!isStaff && item.done) {
+      if (nextExpanded) {
+        if (!item.client_read_at) {
+          setLocallyViewingReadIds((prev) => {
+            const next = new Set(prev);
+            next.add(item.id);
+            return next;
+          });
+          void onMarkRoadmapItemsRead?.(selectedRequest.id, [item.id]);
+        }
+      } else {
+        setLocallyViewingReadIds((prev) => {
+          if (!prev.has(item.id)) return prev;
+          const next = new Set(prev);
+          next.delete(item.id);
+          return next;
+        });
+      }
+    }
+  };
+
+  const handleDismissReadDoneItem = (item: WorkspaceRoadmapItem, itemKey: string) => {
+    setLocallyViewingReadIds((prev) => {
+      if (!prev.has(item.id)) return prev;
+      const next = new Set(prev);
+      next.delete(item.id);
+      return next;
+    });
+    if (expandedItemKey === itemKey) {
+      setExpandedItemKey(null);
+    }
+    if (!item.client_read_at) {
+      void onMarkRoadmapItemsRead?.(selectedRequest.id, [item.id]);
+    }
+  };
+
+  const renderFeatureRow = (
+    item: WorkspaceRoadmapItem,
+    rawIdx: number,
+    options?: { isArchivedView?: boolean }
+  ) => {
+    const canClientItemDrag = !options?.isArchivedView && !isStaff && canClientReorder;
+    const itemKey = item.id || `${item.title}-${rawIdx}`;
+    const isExpanded = expandedItemKey === itemKey;
+    const hasSchedule = Boolean(item.start_date && item.end_date);
+    const isDragging = draggingIdx === rawIdx;
+    const isDragTarget = dragOverIdx === rawIdx && draggingIdx !== rawIdx;
+    const showClientNewDoneBadge = !options?.isArchivedView && !isStaff && item.done;
+
+    return (
+      <li
+        key={itemKey}
+        draggable={canClientItemDrag && !isExpanded}
+        onDragStart={() => {
+          if (canClientItemDrag) setDraggingIdx(rawIdx);
+        }}
+        onDragOver={(e) => {
+          if (!canClientItemDrag) return;
+          e.preventDefault();
+          if (dragOverIdx !== rawIdx) setDragOverIdx(rawIdx);
+        }}
+        onDragLeave={() => {
+          if (dragOverIdx === rawIdx) setDragOverIdx(null);
+        }}
+        onDrop={(e) => {
+          e.preventDefault();
+          if (draggingIdx !== null) {
+            void handleReorderRoadmap(draggingIdx, rawIdx, true);
+          }
+          setDraggingIdx(null);
+          setDragOverIdx(null);
+        }}
+        onDragEnd={() => {
+          setDraggingIdx(null);
+          setDragOverIdx(null);
+        }}
+        className={cn(
+          "cv-auto-item rounded-xl border text-xs overflow-hidden transition-colors",
+          isDragging
+            ? "opacity-50 border-dashed border-primary bg-surface-raised"
+            : isDragTarget
+            ? "border-primary bg-primary/5 ring-2 ring-focus-ring"
+            : showClientNewDoneBadge
+            ? "border-success/40 bg-success-subtle/30"
+            : "border-border/60 bg-surface-raised"
+        )}
+      >
+        <div className="p-2.5 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2 min-w-0">
+            {canClientItemDrag && (
+              <button
+                type="button"
+                disabled={isUpdatingRoadmap}
+                onKeyDown={(e) => {
+                  if (e.key === "ArrowUp") {
+                    e.preventDefault();
+                    void handleReorderRoadmap(rawIdx, rawIdx - 1, true);
+                  } else if (e.key === "ArrowDown") {
+                    e.preventDefault();
+                    void handleReorderRoadmap(rawIdx, rawIdx + 1, true);
+                  }
+                }}
+                aria-label={`Seret atau tekan panah atas/bawah untuk mengurutkan ${item.title}`}
+                aria-roledescription="item dapat diurutkan"
+                className="drag-handle-touch p-1 -ml-1 text-muted-foreground/60 hover:text-foreground cursor-grab active:cursor-grabbing rounded shrink-0"
+              >
+                <GripVertical className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            )}
+            {isStaff && (
+              <input
+                type="checkbox"
+                aria-label={`Selesai ${item.title}`}
+                checked={item.done}
+                onChange={() => void handleToggleRoadmapDone(rawIdx)}
+                className="cursor-pointer"
+              />
+            )}
+            <button
+              type="button"
+              aria-expanded={isExpanded}
+              onClick={() => handleToggleFeatureExpand(item, itemKey)}
+              className="flex items-center gap-1.5 min-w-0 text-left cursor-pointer"
+            >
+              <ChevronDown
+                className={cn(
+                  "h-3.5 w-3.5 text-muted-foreground transition-transform shrink-0",
+                  isExpanded && "rotate-180"
+                )}
+                aria-hidden="true"
+              />
+              <span
+                className={cn(
+                  "font-medium truncate",
+                  item.done && options?.isArchivedView
+                    ? "line-through text-muted-foreground"
+                    : "text-foreground"
+                )}
+              >
+                {rawIdx + 1}. {item.title}
+              </span>
+            </button>
+          </div>
+
+          <div className="flex items-center gap-2 shrink-0">
+            {showClientNewDoneBadge && (
+              <>
+                <span className="px-2 py-0.5 rounded-full bg-success-subtle text-success font-semibold">
+                  Baru Selesai
+                </span>
+                {onMarkRoadmapItemsRead && (
+                  <button
+                    type="button"
+                    onClick={() => handleDismissReadDoneItem(item, itemKey)}
+                    className="px-2 py-0.5 rounded-md border border-border bg-surface text-muted-foreground hover:text-foreground cursor-pointer transition-colors"
+                  >
+                    Tandai Dibaca
+                  </button>
+                )}
+              </>
+            )}
+
+            {isStaff && (
+              <span
+                className={cn(
+                  "text-xs tabular-nums shrink-0",
+                  item.done
+                    ? "text-success font-medium"
+                    : hasSchedule
+                    ? "text-muted-foreground"
+                    : "text-warning"
+                )}
+              >
+                {item.done
+                  ? "Selesai"
+                  : hasSchedule
+                  ? `${item.start_date!.slice(5)} s/d ${item.end_date!.slice(5)}`
+                  : "Belum dijadwalkan"}
+              </span>
+            )}
+          </div>
+        </div>
+
+        {isExpanded && (
+          <div className="px-3 pb-3 pt-2 border-t border-border/40 bg-surface/60 space-y-2.5">
+            <div className="space-y-1.5">
+              {item.description?.trim() ? (
+                <MarkdownText content={item.description} />
+              ) : (
+                <p className="text-xs text-text-muted leading-relaxed">
+                  Belum ada deskripsi detail untuk fitur ini.
+                </p>
+              )}
+
+              {item.completion_note && (
+                <div className="p-2.5 rounded-lg bg-success-subtle/60 border border-success/20 space-y-1">
+                  <div className="text-xs font-semibold text-success">
+                    Catatan Penyelesaian Developer
+                  </div>
+                  <MarkdownText content={item.completion_note} />
+                </div>
+              )}
+
+              {item.proof_asset_id && (
+                <div className="pt-1">
+                  <Link
+                    href="/assets"
+                    className="inline-flex items-center gap-1.5 text-xs text-info hover:underline cursor-pointer"
+                  >
+                    <span>Lihat Bukti: {item.proof_asset_name || "Media Bukti"}</span>
+                  </Link>
+                </div>
+              )}
+
+              {!isStaff && (
+                <div className="text-xs text-text-muted tabular-nums">
+                  Jadwal Fitur:{" "}
+                  {hasSchedule
+                    ? `${item.start_date} s/d ${item.end_date}`
+                    : "Mengikuti jadwal project"}
+                </div>
+              )}
+            </div>
+
+            {isStaff && (
+              <div className="space-y-2 pt-1 border-t border-border/30">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  <div className="space-y-1">
+                    <label className="block text-xs text-text-muted">Mulai Fitur</label>
+                    <Input
+                      type="date"
+                      value={item.start_date || ""}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setDraftRoadmap((prev) =>
+                          prev.map((m, i) => (i === rawIdx ? { ...m, start_date: val } : m))
+                        );
+                      }}
+                    />
+                  </div>
+                  <div className="space-y-1">
+                    <label className="block text-xs text-text-muted">Selesai Fitur</label>
+                    <Input
+                      type="date"
+                      value={item.end_date || ""}
+                      min={item.start_date || undefined}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setDraftRoadmap((prev) =>
+                          prev.map((m, i) => (i === rawIdx ? { ...m, end_date: val } : m))
+                        );
+                      }}
+                    />
+                  </div>
+                </div>
+
+                <div className="flex justify-end">
+                  <Button
+                    type="button"
+                    size="sm"
+                    isLoading={isUpdatingRoadmap}
+                    onClick={() => void handleSaveRoadmapList(draftRoadmap)}
+                    className="min-h-8 cursor-pointer"
+                  >
+                    Simpan Jadwal
+                  </Button>
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+      </li>
+    );
+  };
 
   return (
     <>
@@ -726,35 +1139,10 @@ export function WorkspaceView({
               <h1 className="text-xl font-bold tracking-tight text-foreground truncate">
                 {selectedRequest.title}
               </h1>
-              {selectedRequest.status === "in_review" && (
-                <StatusBadge status="in_review" />
-              )}
             </div>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => setIsChatCollapsed((prev) => !prev)}
-              aria-expanded={!isChatCollapsed}
-              aria-controls="ws-chat-panel"
-              className="hidden lg:inline-flex min-h-9"
-            >
-              {isChatCollapsed ? (
-                <>
-                  <PanelRightOpen className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
-                  <span>Buka Chat</span>
-                </>
-              ) : (
-                <>
-                  <PanelRightClose className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
-                  <span>Tutup Chat</span>
-                </>
-              )}
-            </Button>
-
             {canAddFeature && onAddRoadmapItem && (
               <Button
                 type="button"
@@ -804,8 +1192,8 @@ export function WorkspaceView({
             ] as const
           ).map((tab) => {
             const active = tab.id === "chat" ? mobilePane === "chat" : mobilePane !== "chat";
-            const showReviewDot =
-              tab.id === "roadmap" && !isStaff && selectedRequest.status === "in_review";
+            const showNewDoneDot =
+              tab.id === "roadmap" && !isStaff && unreadOrViewingDoneIds.length > 0;
             return (
               <button
                 key={tab.id}
@@ -824,25 +1212,25 @@ export function WorkspaceView({
                 )}
               >
                 <span>{tab.label}</span>
-                {showReviewDot && (
-                  <span className="h-2 w-2 rounded-full bg-warning shrink-0" aria-hidden="true" />
+                {showNewDoneDot && (
+                  <span className="h-2 w-2 rounded-full bg-success shrink-0" aria-hidden="true" />
                 )}
               </button>
             );
           })}
         </div>
 
-        {/* Split Workspace: Daftar Fitur (Primary) + Collapsible Chat Panel */}
+        {/* Split Workspace: Daftar Fitur (Primary) + Collapsible Chat Rail */}
         <div
           data-testid="workspace-split-grid"
           data-chat-collapsed={isChatCollapsed ? "true" : "false"}
           className="workspace-split-grid flex-1 min-h-0"
         >
-          {/* LEFT PANE (PRIMARY): Pure Markdown Brief, Reference Media, Review Callout, Milestones & Gantt */}
+          {/* LEFT PANE (PRIMARY): Pure Markdown Brief, Reference Media, Milestones & Gantt */}
           <section
             aria-label="Request dan Milestone Project"
             className={cn(
-              "min-w-0 threads-container p-5 flex flex-col min-h-0 overflow-y-auto space-y-5",
+              "workspace-features-pane threads-container p-5 flex flex-col min-h-0 overflow-y-auto space-y-5",
               mobilePane === "chat" && "hidden lg:flex"
             )}
           >
@@ -913,110 +1301,21 @@ export function WorkspaceView({
                       {scheduledCount}/{draftRoadmap.length} fitur terjadwal
                       {selectedRequest.estimated_duration ? ` · ${selectedRequest.estimated_duration}` : ""}
                     </div>
-                    {selectedRequest.status === "in_review" && (
-                      <div className="text-warning font-medium">
-                        Menunggu review klien
-                      </div>
-                    )}
                   </div>
 
-                  {onTransitionStatus && (
+                  {onTransitionStatus && selectedRequest.status === "inbox" && (
                     <div className="flex items-center gap-2 shrink-0">
-                      {selectedRequest.status === "inbox" && (
-                        <Button
-                          type="button"
-                          size="sm"
-                          isLoading={isTransitioning}
-                          onClick={() =>
-                            void onTransitionStatus(selectedRequest.id, "planned", "Request disetujui FDE")
-                          }
-                          className="min-h-9 cursor-pointer"
-                        >
-                          Approve Request
-                        </Button>
-                      )}
-                      {(selectedRequest.status === "planned" || selectedRequest.status === "active") && (
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          size="sm"
-                          isLoading={isTransitioning}
-                          onClick={() => void onTransitionStatus(selectedRequest.id, "in_review")}
-                          className="min-h-9 cursor-pointer"
-                        >
-                          Kirim Review
-                        </Button>
-                      )}
-                    </div>
-                  )}
-                </div>
-              ) : selectedRequest.status === "in_review" ? (
-                <div className="p-3.5 rounded-xl border border-warning/40 bg-warning-subtle text-xs space-y-2.5">
-                  <div className="flex items-start gap-2">
-                    <Eye className="h-4 w-4 text-warning shrink-0 mt-0.5" aria-hidden="true" />
-                    <div className="space-y-0.5">
-                      <div className="font-semibold text-foreground">
-                        Hasil Pengerjaan Siap Direview
-                      </div>
-                      <p className="text-muted-foreground">
-                        Tim developer telah mengirimkan hasil pengerjaan. Silakan periksa bukti fitur dan setujui atau ajukan revisi.
-                      </p>
-                    </div>
-                  </div>
-                  {selectedRequest.developer_note && (
-                    <MarkdownText content={selectedRequest.developer_note} />
-                  )}
-                  {onTransitionStatus && (
-                    <div className="space-y-2 pt-0.5">
-                      <div className="flex items-center gap-2">
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          size="sm"
-                          disabled={isTransitioning}
-                          onClick={() => setShowRevisionBox((prev) => !prev)}
-                        >
-                          Revisi
-                        </Button>
-                        <Button
-                          type="button"
-                          variant="default"
-                          size="sm"
-                          isLoading={isTransitioning}
-                          onClick={() =>
-                            onTransitionStatus(selectedRequest.id, "done", "Disetujui klien")
-                          }
-                        >
-                          Setujui Hasil
-                        </Button>
-                      </div>
-
-                      {showRevisionBox && (
-                        <form
-                          onSubmit={handleRequestRevisionSubmit}
-                          className="p-2.5 rounded-xl bg-surface-raised border border-border space-y-2"
-                        >
-                          <div className="flex items-center gap-2">
-                            <Input
-                              aria-label="Catatan revisi"
-                              placeholder="Bagian yang perlu diperbaiki..."
-                              value={revisionNote}
-                              onChange={(e) => {
-                                setRevisionNote(e.target.value);
-                                if (revisionError) setRevisionError(null);
-                              }}
-                            />
-                            <Button type="submit" size="sm" isLoading={isTransitioning}>
-                              Kirim
-                            </Button>
-                          </div>
-                          {revisionError && (
-                            <p role="alert" className="text-xs text-destructive">
-                              {revisionError}
-                            </p>
-                          )}
-                        </form>
-                      )}
+                      <Button
+                        type="button"
+                        size="sm"
+                        isLoading={isTransitioning}
+                        onClick={() =>
+                          void onTransitionStatus(selectedRequest.id, "planned", "Request disetujui FDE")
+                        }
+                        className="min-h-9 cursor-pointer"
+                      >
+                        Approve Request
+                      </Button>
                     </div>
                   )}
                 </div>
@@ -1053,7 +1352,24 @@ export function WorkspaceView({
                 <span className="font-semibold text-foreground">
                   Daftar Fitur ({doneCount}/{draftRoadmap.length})
                 </span>
-                <div className="flex items-center gap-2">
+                <div className="flex items-center gap-2 flex-wrap">
+                  {!isStaff && unreadOrViewingDoneIds.length > 0 && onMarkRoadmapItemsRead && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setLocallyViewingReadIds((prev) => {
+                          const next = new Set(prev);
+                          unreadOrViewingDoneIds.forEach((id) => next.delete(id));
+                          return next;
+                        });
+                        setExpandedItemKey(null);
+                        void onMarkRoadmapItemsRead(selectedRequest.id, unreadOrViewingDoneIds);
+                      }}
+                      className="px-2 py-1 rounded-md border border-border bg-surface-raised text-xs text-muted-foreground hover:text-foreground cursor-pointer transition-colors"
+                    >
+                      Sembunyikan Selesai ({unreadOrViewingDoneIds.length})
+                    </button>
+                  )}
                   {(isStaff || draftRoadmap.some((it) => Boolean(it.start_date && it.end_date))) && (
                     <div className="inline-flex rounded-md border border-border p-0.5 bg-surface">
                       <button
@@ -1085,6 +1401,22 @@ export function WorkspaceView({
                 </div>
               </div>
 
+              {draftRoadmap.length > 8 && roadmapViewMode === "list" && (
+                <div>
+                  <Input
+                    variant="search"
+                    aria-label="Cari fitur di project ini"
+                    placeholder="Cari nama fitur..."
+                    value={featureSearch}
+                    onChange={(e) => {
+                      setFeatureSearch(e.target.value);
+                      setActiveVisibleLimit(20);
+                      setArchiveVisibleLimit(15);
+                    }}
+                  />
+                </div>
+              )}
+
               {scheduleSavedMsg && (
                 <p role="status" className="text-xs text-success">
                   {scheduleSavedMsg}
@@ -1111,265 +1443,152 @@ export function WorkspaceView({
                   Belum ada fitur di project ini.
                 </div>
               ) : (
-                <ol className="space-y-1.5">
-                  {draftRoadmap.map((item, idx) => {
-                    const canClientItemDrag = !isStaff && canClientReorder;
-                    const itemKey = item.id || `${item.title}-${idx}`;
-                    const isExpanded = expandedItemKey === itemKey;
-                    const hasSchedule = Boolean(item.start_date && item.end_date);
-                    const isDragging = draggingIdx === idx;
-                    const isDragTarget = dragOverIdx === idx && draggingIdx !== idx;
-                    return (
-                      <li
-                        key={itemKey}
-                        draggable={canClientItemDrag && !isExpanded}
-                        onDragStart={() => {
-                          if (canClientItemDrag) setDraggingIdx(idx);
-                        }}
-                        onDragOver={(e) => {
-                          if (!canClientItemDrag) return;
-                          e.preventDefault();
-                          if (dragOverIdx !== idx) setDragOverIdx(idx);
-                        }}
-                        onDragLeave={() => {
-                          if (dragOverIdx === idx) setDragOverIdx(null);
-                        }}
-                        onDrop={(e) => {
-                          e.preventDefault();
-                          if (draggingIdx !== null) {
-                            void handleReorderRoadmap(draggingIdx, idx, true);
-                          }
-                          setDraggingIdx(null);
-                          setDragOverIdx(null);
-                        }}
-                        onDragEnd={() => {
-                          setDraggingIdx(null);
-                          setDragOverIdx(null);
-                        }}
-                        className={cn(
-                          "cv-auto-item rounded-xl border text-xs overflow-hidden transition-colors",
-                          isDragging
-                            ? "opacity-50 border-dashed border-primary bg-surface-raised"
-                            : isDragTarget
-                            ? "border-primary bg-primary/5 ring-2 ring-focus-ring"
-                            : "border-border/60 bg-surface-raised"
-                        )}
-                      >
-                        <div className="p-2.5 flex items-center justify-between gap-2">
-                          <div className="flex items-center gap-2 min-w-0">
-                            {canClientItemDrag && (
-                              <button
-                                type="button"
-                                disabled={isUpdatingRoadmap}
-                                onKeyDown={(e) => {
-                                  if (e.key === "ArrowUp") {
-                                    e.preventDefault();
-                                    void handleReorderRoadmap(idx, idx - 1, true);
-                                  } else if (e.key === "ArrowDown") {
-                                    e.preventDefault();
-                                    void handleReorderRoadmap(idx, idx + 1, true);
-                                  }
-                                }}
-                                aria-label={`Seret atau tekan panah atas/bawah untuk mengurutkan ${item.title}`}
-                                aria-roledescription="item dapat diurutkan"
-                                className="drag-handle-touch p-1 -ml-1 text-muted-foreground/60 hover:text-foreground cursor-grab active:cursor-grabbing rounded shrink-0"
-                              >
-                                <GripVertical className="h-3.5 w-3.5" aria-hidden="true" />
-                              </button>
-                            )}
-                            {isStaff && (
-                              <input
-                                type="checkbox"
-                                aria-label={`Selesai ${item.title}`}
-                                checked={item.done}
-                                onChange={() => void handleToggleRoadmapDone(idx)}
-                                className="cursor-pointer"
-                              />
-                            )}
-                            <button
-                              type="button"
-                              aria-expanded={isExpanded}
-                              onClick={() => setExpandedItemKey(isExpanded ? null : itemKey)}
-                              className="flex items-center gap-1.5 min-w-0 text-left cursor-pointer"
-                            >
-                              <ChevronDown
-                                className={cn(
-                                  "h-3.5 w-3.5 text-muted-foreground transition-transform shrink-0",
-                                  isExpanded && "rotate-180"
-                                )}
-                                aria-hidden="true"
-                              />
-                              <span
-                                className={cn(
-                                  "font-medium truncate",
-                                  item.done ? "line-through text-muted-foreground" : "text-foreground"
-                                )}
-                              >
-                                {idx + 1}. {item.title}
-                              </span>
-                            </button>
-                          </div>
-
-                          {isStaff && (
-                            <span
-                              className={cn(
-                                "text-xs tabular-nums shrink-0",
-                                item.done
-                                  ? "text-success font-medium"
-                                  : hasSchedule
-                                  ? "text-muted-foreground"
-                                  : "text-warning"
-                              )}
-                            >
-                              {item.done
-                                ? "Selesai"
-                                : hasSchedule
-                                ? `${item.start_date!.slice(5)} s/d ${item.end_date!.slice(5)}`
-                                : "Belum dijadwalkan"}
-                            </span>
-                          )}
+                <div className="space-y-3">
+                  {mainEntries.length === 0 && archivedEntries.length === 0 ? (
+                    <div className="p-4 rounded-xl border border-dashed border-border text-xs text-muted-foreground text-center">
+                      Tidak ada fitur yang cocok dengan pencarian.
+                    </div>
+                  ) : mainEntries.length === 0 ? (
+                    <div className="p-3.5 rounded-xl border border-dashed border-border text-xs text-muted-foreground text-center">
+                      Semua fitur saat ini sudah selesai. Klik &quot;+ Tambah Fitur&quot; di atas untuk menambahkan fitur berikutnya.
+                    </div>
+                  ) : (
+                    <>
+                      <ol className="space-y-1.5">
+                        {mainEntries
+                          .slice(0, activeVisibleLimit)
+                          .map(({ item, rawIdx }) => renderFeatureRow(item, rawIdx))}
+                      </ol>
+                      {mainEntries.length > activeVisibleLimit && (
+                        <div className="flex justify-center pt-1">
+                          <Button
+                            type="button"
+                            variant="secondary"
+                            size="sm"
+                            onClick={() => setActiveVisibleLimit((prev) => prev + 20)}
+                          >
+                            Tampilkan fitur lainnya ({mainEntries.length - activeVisibleLimit})
+                          </Button>
                         </div>
+                      )}
+                    </>
+                  )}
 
-                        {isExpanded && (
-                          <div className="px-3 pb-3 pt-2 border-t border-border/40 bg-surface/60 space-y-2.5">
-                            <div className="space-y-1.5">
-                              {item.description?.trim() ? (
-                                <MarkdownText content={item.description} />
-                              ) : (
-                                <p className="text-xs text-text-muted leading-relaxed">
-                                  Belum ada deskripsi detail untuk fitur ini.
-                                </p>
-                              )}
-
-                              {item.completion_note && (
-                                <div className="p-2.5 rounded-lg bg-success-subtle/60 border border-success/20 space-y-1">
-                                  <div className="text-xs font-semibold text-success">
-                                    Catatan Penyelesaian Developer
-                                  </div>
-                                  <MarkdownText content={item.completion_note} />
-                                </div>
-                              )}
-
-                              {item.proof_asset_id && (
-                                <div className="pt-1">
-                                  <Link
-                                    href="/assets"
-                                    className="inline-flex items-center gap-1.5 text-xs text-info hover:underline cursor-pointer"
-                                  >
-                                    <span>Lihat Bukti: {item.proof_asset_name || "Media Bukti"}</span>
-                                  </Link>
-                                </div>
-                              )}
-
-                              {!isStaff && (
-                                <div className="text-xs text-text-muted tabular-nums">
-                                  Jadwal Fitur:{" "}
-                                  {hasSchedule
-                                    ? `${item.start_date} s/d ${item.end_date}`
-                                    : "Mengikuti jadwal project"}
-                                </div>
-                              )}
-                            </div>
-
-                            {isStaff && (
-                              <div className="space-y-2 pt-1 border-t border-border/30">
-                                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                                  <div className="space-y-1">
-                                    <label className="block text-xs text-text-muted">
-                                      Mulai Fitur
-                                    </label>
-                                    <Input
-                                      type="date"
-                                      value={item.start_date || ""}
-                                      onChange={(e) => {
-                                        const val = e.target.value;
-                                        setDraftRoadmap((prev) =>
-                                          prev.map((m, i) => (i === idx ? { ...m, start_date: val } : m))
-                                        );
-                                      }}
-                                    />
-                                  </div>
-                                  <div className="space-y-1">
-                                    <label className="block text-xs text-text-muted">
-                                      Selesai Fitur
-                                    </label>
-                                    <Input
-                                      type="date"
-                                      value={item.end_date || ""}
-                                      min={item.start_date || undefined}
-                                      onChange={(e) => {
-                                        const val = e.target.value;
-                                        setDraftRoadmap((prev) =>
-                                          prev.map((m, i) => (i === idx ? { ...m, end_date: val } : m))
-                                        );
-                                      }}
-                                    />
-                                  </div>
-                                </div>
-
-                                <div className="flex justify-end">
-                                  <Button
-                                    type="button"
-                                    size="sm"
-                                    isLoading={isUpdatingRoadmap}
-                                    onClick={() => void handleSaveRoadmapList(draftRoadmap)}
-                                    className="min-h-8 cursor-pointer"
-                                  >
-                                    Simpan Jadwal
-                                  </Button>
-                                </div>
-                              </div>
+                  {archivedEntries.length > 0 && (
+                    <details className="pt-1 group">
+                      <summary className="cursor-pointer list-none flex items-center justify-between rounded-lg px-2.5 py-2 bg-surface-raised border border-border/50 text-xs font-medium text-muted-foreground hover:text-foreground transition-colors">
+                        <span>Riwayat Fitur Selesai ({archivedEntries.length})</span>
+                        <ChevronDown
+                          className="h-3.5 w-3.5 transition-transform group-open:rotate-180"
+                          aria-hidden="true"
+                        />
+                      </summary>
+                      <div className="pt-2 space-y-2">
+                        <ol className="space-y-1.5">
+                          {archivedEntries
+                            .slice(0, archiveVisibleLimit)
+                            .map(({ item, rawIdx }) =>
+                              renderFeatureRow(item, rawIdx, { isArchivedView: true })
                             )}
+                        </ol>
+                        {archivedEntries.length > archiveVisibleLimit && (
+                          <div className="flex justify-center">
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              onClick={() => setArchiveVisibleLimit((prev) => prev + 15)}
+                            >
+                              Muat 15 fitur selesai sebelumnya
+                            </Button>
                           </div>
                         )}
-                      </li>
-                    );
-                  })}
-                </ol>
+                      </div>
+                    </details>
+                  )}
+                </div>
               )}
             </div>
           </section>
 
-          {/* RIGHT PANE (COLLAPSIBLE): ChatGPT-Style Conversation Stream */}
-          <section
-            id="ws-chat-panel"
-            aria-label={`Diskusi ${selectedRequest.title}`}
-            aria-hidden={isChatCollapsed || undefined}
-            inert={isChatCollapsed ? true : undefined}
-            onDragOver={(e) => {
-              if (!onUploadChatMedia) return;
-              e.preventDefault();
-              setIsComposerDragOver(true);
-            }}
-            onDragLeave={() => setIsComposerDragOver(false)}
-            onDrop={(e) => {
-              e.preventDefault();
-              setIsComposerDragOver(false);
-              if (!onUploadChatMedia) return;
-              const imageFiles = Array.from(e.dataTransfer.files ?? []).filter((f) =>
-                f.type.startsWith("image/")
-              );
-              if (imageFiles.length > 0) {
-                void handleAttachFiles(imageFiles);
-              }
-            }}
+          {/* RIGHT PANE (COLLAPSIBLE RAIL): ChatGPT-Style Conversation Stream */}
+          <div
             className={cn(
-              "workspace-chat-pane threads-container flex flex-col min-h-0 overflow-hidden bg-background relative",
+              "workspace-chat-shell threads-container overflow-clip bg-background relative flex flex-col min-h-0",
               mobilePane !== "chat" && "hidden lg:flex"
             )}
           >
-            {/* Thread Header */}
-            <header className="px-4 py-3 border-b border-border/50 flex items-center justify-between gap-2 shrink-0 bg-surface">
-              <div className="flex items-center gap-2 min-w-0">
-                <span className="text-xs font-semibold text-foreground truncate">
-                  Diskusi {selectedRequest.title}
+            <button
+              type="button"
+              onClick={() => setIsChatCollapsed(false)}
+              aria-label="Buka Chat"
+              title="Buka panel diskusi"
+              aria-expanded={!isChatCollapsed}
+              aria-controls="ws-chat-panel"
+              className="workspace-chat-rail h-full w-full flex-col items-center justify-between py-4 px-1.5 hover:bg-muted/40 transition-colors cursor-pointer"
+            >
+              <PanelRightOpen className="h-4 w-4 text-muted-foreground shrink-0" aria-hidden="true" />
+              <div className="flex flex-col items-center gap-2">
+                <span className={cn("h-2 w-2 rounded-full shrink-0", streamMeta.dotClass)} />
+                <MessageSquare className="h-4 w-4 text-foreground shrink-0" aria-hidden="true" />
+                <span className="workspace-rail-label text-xs font-medium text-muted-foreground">
+                  Diskusi
                 </span>
               </div>
-              <span className="text-xs text-muted-foreground flex items-center gap-1.5 shrink-0">
-                <span className={cn("h-1.5 w-1.5 rounded-full shrink-0", streamMeta.dotClass)} />
-                <span>{streamMeta.label}</span>
+              <span className="text-xs text-muted-foreground tabular-nums">
+                {messages.length}
               </span>
-            </header>
+            </button>
+
+            <section
+              id="ws-chat-panel"
+              aria-label={`Diskusi ${selectedRequest.title}`}
+              aria-hidden={isChatCollapsed || undefined}
+              inert={isChatCollapsed ? true : undefined}
+              onDragOver={(e) => {
+                if (!onUploadChatMedia) return;
+                e.preventDefault();
+                setIsComposerDragOver(true);
+              }}
+              onDragLeave={() => setIsComposerDragOver(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setIsComposerDragOver(false);
+                if (!onUploadChatMedia) return;
+                const imageFiles = Array.from(e.dataTransfer.files ?? []).filter((f) =>
+                  f.type.startsWith("image/")
+                );
+                if (imageFiles.length > 0) {
+                  void handleAttachFiles(imageFiles);
+                }
+              }}
+              className="workspace-chat-inner flex flex-col min-h-0 overflow-hidden bg-background relative"
+            >
+              {/* Thread Header */}
+              <header className="px-4 py-3 border-b border-border/50 flex items-center justify-between gap-2 shrink-0 bg-surface">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="text-xs font-semibold text-foreground truncate">
+                    Diskusi {selectedRequest.title}
+                  </span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <span className="text-xs text-muted-foreground flex items-center gap-1.5">
+                    <span className={cn("h-1.5 w-1.5 rounded-full shrink-0", streamMeta.dotClass)} />
+                    <span>{streamMeta.label}</span>
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setIsChatCollapsed(true)}
+                    aria-label="Tutup Chat"
+                    title="Perkecil panel diskusi"
+                    aria-expanded={!isChatCollapsed}
+                    aria-controls="ws-chat-panel"
+                    className="hidden lg:inline-flex h-7 w-7 items-center justify-center rounded-lg text-muted-foreground hover:text-foreground hover:bg-muted/60 transition-colors cursor-pointer"
+                  >
+                    <PanelRightClose className="h-3.5 w-3.5" aria-hidden="true" />
+                  </button>
+                </div>
+              </header>
 
             {/* Message Feed (Centered Reading Column, ChatGPT Pattern) */}
             <div
@@ -1429,7 +1648,32 @@ export function WorkspaceView({
                     </div>
                   </div>
                 ) : (
-                  messages.map((msg, idx) => {
+                  <>
+                    {isLoadingOlderMessages ? (
+                      <div className="flex items-center justify-center gap-1.5 py-2 text-xs text-muted-foreground">
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                        <span>Memuat pesan terdahulu...</span>
+                      </div>
+                    ) : hasMoreMessages && onLoadOlderMessages ? (
+                      <div className="flex justify-center py-1">
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={triggerLoadOlder}
+                        >
+                          Muat pesan terdahulu
+                        </Button>
+                      </div>
+                    ) : (
+                      <div className="flex justify-center py-1">
+                        <span className="px-3 py-1 rounded-full bg-surface-raised border border-border/50 text-xs text-muted-foreground text-center">
+                          Riwayat percakapan disimpan maksimal 90 hari atau 500 pesan terbaru per project (media gambar dihapus otomatis dalam 30 hari).
+                        </span>
+                      </div>
+                    )}
+
+                    {messages.map((msg, idx) => {
                     const isOwnMessage = isStaff
                       ? msg.sender_role === "staff"
                       : msg.sender_role === "client";
@@ -1524,7 +1768,8 @@ export function WorkspaceView({
                         )}
                       </React.Fragment>
                     );
-                  })
+                  })}
+                  </>
                 )}
                 <div ref={chatBottomRef} />
               </div>
@@ -1700,6 +1945,7 @@ export function WorkspaceView({
               </form>
             </div>
           </section>
+          </div>
         </div>
       </div>
 

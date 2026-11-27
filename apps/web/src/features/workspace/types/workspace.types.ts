@@ -62,6 +62,7 @@ export interface WorkspaceRoadmapItem {
   end_date?: string;
   completion_note?: string;
   completed_at?: string;
+  client_read_at?: string;
   proof_asset_id?: string;
   proof_asset_name?: string;
   proof_expires_at?: string;

@@ -37,6 +37,7 @@ func (m *Module) RegisterRoutes(rg *gin.RouterGroup, db *gorm.DB) {
 		requestsGroup.PATCH("/:id", core.RequirePermission(core.PermBacklogCreate), h.UpdateRequest)
 		requestsGroup.PATCH("/:id/roadmap", core.RequirePermission(core.PermBacklogPrioritize), h.UpdateRoadmap)
 		requestsGroup.POST("/:id/roadmap", core.RequirePermission(core.PermBacklogCreate), h.AddRoadmapItem)
+		requestsGroup.POST("/:id/roadmap/read", core.RequirePermission(core.PermBacklogRead), h.MarkRoadmapRead)
 		requestsGroup.POST("/:id/transition", core.RequirePermission(core.PermBacklogReview), h.TransitionRequest)
 		requestsGroup.GET("/:id/comments", core.RequirePermission(core.PermBacklogRead), h.ListComments)
 		requestsGroup.POST("/:id/comments", core.RequirePermission(core.PermBacklogRead), h.CreateComment)

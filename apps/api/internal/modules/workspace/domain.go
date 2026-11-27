@@ -14,6 +14,10 @@ const (
 
 	SenderRoleClient = "client"
 	SenderRoleStaff  = "staff"
+
+	ChatRetentionDays     = 90
+	MaxMessagesPerChannel = 500
+	DefaultMessageLimit   = 30
 )
 
 var (

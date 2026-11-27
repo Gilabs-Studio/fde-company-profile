@@ -251,4 +251,18 @@ export const requestService = {
     });
     return res.data;
   },
+
+  async markRoadmapRead(
+    id: string,
+    itemIds?: string[]
+  ): Promise<RequestItem> {
+    const res = await apiClient<RequestItem>(
+      `/api/v1/requests/${encodeURIComponent(id)}/roadmap/read`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ item_ids: itemIds ?? [] }),
+      }
+    );
+    return res.data;
+  },
 };

@@ -13,7 +13,9 @@ import (
 type Repository interface {
 	CreateMessage(ctx context.Context, msg *Message) error
 	ListMessages(ctx context.Context, orgID, channel string, limit int) ([]Message, error)
+	ListMessagesPage(ctx context.Context, orgID, channel string, limit int, beforeID string) ([]Message, bool, error)
 	ListMessagesAfter(ctx context.Context, orgID, channel string, limit int, afterID string) ([]Message, error)
+	PruneChannelMessages(ctx context.Context, orgID, channel string) error
 	ListThreads(ctx context.Context, orgID string) ([]ThreadSummary, error)
 	ListActiveOrgs(ctx context.Context) ([]OrgWorkspaceSummary, error)
 }
@@ -31,41 +33,64 @@ func (r *repository) CreateMessage(ctx context.Context, msg *Message) error {
 	return r.db.WithContext(ctx).Create(msg).Error
 }
 
+func normalizeMessageLimit(limit int) int {
+	if limit <= 0 {
+		return DefaultMessageLimit
+	}
+	if limit > 200 {
+		return 200
+	}
+	return limit
+}
+
+func messageRetentionCutoff() time.Time {
+	return time.Now().UTC().AddDate(0, 0, -ChatRetentionDays)
+}
+
 func (r *repository) ListMessages(ctx context.Context, orgID, channel string, limit int) ([]Message, error) {
-	if limit <= 0 || limit > 200 {
-		limit = 100
+	msgs, _, err := r.ListMessagesPage(ctx, orgID, channel, limit, "")
+	return msgs, err
+}
+
+func (r *repository) ListMessagesPage(ctx context.Context, orgID, channel string, limit int, beforeID string) ([]Message, bool, error) {
+	limit = normalizeMessageLimit(limit)
+	cutoff := messageRetentionCutoff()
+
+	q := r.db.WithContext(ctx).
+		Scopes(db.TenantScope(orgID)).
+		Where("channel = ? AND created_at >= ?", NormalizeChannel(channel), cutoff)
+	if beforeID != "" {
+		q = q.Where("id < ?", beforeID)
 	}
 
 	var desc []Message
-	err := r.db.WithContext(ctx).
-		Scopes(db.TenantScope(orgID)).
-		Where("channel = ?", NormalizeChannel(channel)).
-		Order("created_at DESC").
-		Limit(limit).
-		Find(&desc).Error
-	if err != nil {
-		return nil, err
+	if err := q.Order("id DESC").Limit(limit + 1).Find(&desc).Error; err != nil {
+		return nil, false, err
+	}
+
+	hasMore := len(desc) > limit
+	if hasMore {
+		desc = desc[:limit]
 	}
 
 	// Reverse so messages are returned chronologically (oldest -> newest)
 	for i, j := 0, len(desc)-1; i < j; i, j = i+1, j-1 {
 		desc[i], desc[j] = desc[j], desc[i]
 	}
-	return desc, nil
+	return desc, hasMore, nil
 }
 
 func (r *repository) ListMessagesAfter(ctx context.Context, orgID, channel string, limit int, afterID string) ([]Message, error) {
 	if afterID == "" {
 		return r.ListMessages(ctx, orgID, channel, limit)
 	}
-	if limit <= 0 || limit > 200 {
-		limit = 100
-	}
+	limit = normalizeMessageLimit(limit)
+	cutoff := messageRetentionCutoff()
 
 	var asc []Message
 	err := r.db.WithContext(ctx).
 		Scopes(db.TenantScope(orgID)).
-		Where("channel = ? AND id > ?", NormalizeChannel(channel), afterID).
+		Where("channel = ? AND created_at >= ? AND id > ?", NormalizeChannel(channel), cutoff, afterID).
 		Order("id ASC").
 		Limit(limit).
 		Find(&asc).Error
@@ -73,6 +98,37 @@ func (r *repository) ListMessagesAfter(ctx context.Context, orgID, channel strin
 		return nil, err
 	}
 	return asc, nil
+}
+
+func (r *repository) PruneChannelMessages(ctx context.Context, orgID, channel string) error {
+	cutoff := messageRetentionCutoff()
+	normCh := NormalizeChannel(channel)
+
+	if err := r.db.WithContext(ctx).
+		Scopes(db.TenantScope(orgID)).
+		Where("channel = ? AND created_at < ?", normCh, cutoff).
+		Delete(&Message{}).Error; err != nil {
+		return err
+	}
+
+	var extraIDs []string
+	if err := r.db.WithContext(ctx).
+		Model(&Message{}).
+		Scopes(db.TenantScope(orgID)).
+		Where("channel = ?", normCh).
+		Order("id DESC").
+		Offset(MaxMessagesPerChannel).
+		Limit(1000).
+		Pluck("id", &extraIDs).Error; err != nil {
+		return err
+	}
+	if len(extraIDs) > 0 {
+		return r.db.WithContext(ctx).
+			Scopes(db.TenantScope(orgID)).
+			Where("channel = ? AND id IN ?", normCh, extraIDs).
+			Delete(&Message{}).Error
+	}
+	return nil
 }
 
 func (r *repository) ListThreads(ctx context.Context, orgID string) ([]ThreadSummary, error) {

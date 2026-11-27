@@ -785,14 +785,18 @@ func TestVisualBriefEstimateAndRoadmap(t *testing.T) {
 		t.Errorf("expected staff to mark roadmap item done")
 	}
 
-	// Move to active -> client can no longer reorder roadmap
+	// Move to active -> client can STILL reorder roadmap on recurring projects (only cancelled is locked)
 	_, err = env.svc.TransitionStatus(ctx, orgID, req.ID, backlog.TransitionInput{ToStatus: backlog.StatusActive}, "staff_1", "Lead Engineer", backlog.ActorTypeStaff)
 	if err != nil {
 		t.Fatalf("transition to active failed: %v", err)
 	}
-	_, err = env.svc.UpdateRoadmap(ctx, orgID, req.ID, staffUpdated.RoadmapItems, false)
-	if err != backlog.ErrOnlyInboxEditable {
-		t.Errorf("expected ErrOnlyInboxEditable when client reorders active request, got %v", err)
+	reorderedActive, err := env.svc.UpdateRoadmap(ctx, orgID, req.ID, []backlog.RoadmapItem{
+		staffUpdated.RoadmapItems[1],
+		staffUpdated.RoadmapItems[0],
+		staffUpdated.RoadmapItems[2],
+	}, false)
+	if err != nil || reorderedActive.RoadmapItems[0].ID != staffUpdated.RoadmapItems[1].ID {
+		t.Fatalf("expected evergreen client roadmap reorder to succeed during active status, got err=%v", err)
 	}
 
 	// Verify ReorderRequests prioritizes second request before first request
@@ -1064,5 +1068,96 @@ func TestRolePermissionsAndApprovalFlow(t *testing.T) {
 	}
 	if approved.ConfirmedAt == nil || approved.ConfirmedByName != "FDE Lead" {
 		t.Fatalf("expected staff approval to set ConfirmedAt & ConfirmedByName, got confirmedAt=%v by=%s", approved.ConfirmedAt, approved.ConfirmedByName)
+	}
+}
+
+func TestEvergreenRecurringRoadmapAndReadState(t *testing.T) {
+	env := setupTestBacklog(t)
+	if env == nil {
+		return
+	}
+
+	ctx := context.Background()
+	orgID, userID := createTestOrg(t, env.db, 2)
+
+	req, err := env.svc.CreateRequest(ctx, orgID, userID, "Client", backlog.CreateRequestInput{
+		Title:       "Portal Recurring",
+		Description: "Project recurring berkelanjutan dengan riwayat fitur dibaca klien.",
+		Priority:    backlog.PriorityNormal,
+		RoadmapItems: []backlog.RoadmapItem{
+			{Title: "Fitur Awal 1", Kind: backlog.KindFeature},
+			{Title: "Fitur Awal 2", Kind: backlog.KindImprovement},
+		},
+	})
+	if err != nil {
+		t.Fatalf("create request: %v", err)
+	}
+
+	// Move to active -> in_review -> done
+	_, _ = env.svc.TransitionStatus(ctx, orgID, req.ID, backlog.TransitionInput{ToStatus: backlog.StatusPlanned}, "staff_1", "FDE", backlog.ActorTypeStaff)
+	_, _ = env.svc.TransitionStatus(ctx, orgID, req.ID, backlog.TransitionInput{ToStatus: backlog.StatusActive}, "staff_1", "FDE", backlog.ActorTypeStaff)
+	_, _ = env.svc.TransitionStatus(ctx, orgID, req.ID, backlog.TransitionInput{ToStatus: backlog.StatusInReview}, "staff_1", "FDE", backlog.ActorTypeStaff)
+	doneReq, err := env.svc.TransitionStatus(ctx, orgID, req.ID, backlog.TransitionInput{ToStatus: backlog.StatusDone}, userID, "Client", backlog.ActorTypeClient)
+	if err != nil || doneReq.Status != backlog.StatusDone {
+		t.Fatalf("transition to done failed: %v", err)
+	}
+
+	// Client adds a new feature when done -> project stays alive (reactivates to active since StartedAt != nil)
+	reactivated, err := env.svc.AddRoadmapItem(ctx, orgID, req.ID, backlog.AddRoadmapItemInput{
+		Title: "Fitur Recurring Tahap 2",
+		Kind:  backlog.KindFeature,
+	}, false)
+	if err != nil {
+		t.Fatalf("client AddRoadmapItem on done project failed: %v", err)
+	}
+	if reactivated.Status != backlog.StatusActive || reactivated.DoneAt != nil || len(reactivated.RoadmapItems) != 3 {
+		t.Fatalf("expected project to reactivate cleanly with 3 items, got status=%s doneAt=%v len=%d", reactivated.Status, reactivated.DoneAt, len(reactivated.RoadmapItems))
+	}
+
+	// Staff completes item 0 -> ClientReadAt must be empty initially
+	reactivated.RoadmapItems[0].Done = true
+	completedOne, err := env.svc.UpdateRoadmap(ctx, orgID, req.ID, reactivated.RoadmapItems, true)
+	if err != nil {
+		t.Fatalf("staff UpdateRoadmap mark done failed: %v", err)
+	}
+	if !completedOne.RoadmapItems[0].Done || completedOne.RoadmapItems[0].ClientReadAt != "" {
+		t.Fatalf("expected newly completed item to have empty ClientReadAt, got %+v", completedOne.RoadmapItems[0])
+	}
+
+	// Client marks item 0 as read
+	marked, err := env.svc.MarkRoadmapItemsRead(ctx, orgID, req.ID, []string{completedOne.RoadmapItems[0].ID})
+	if err != nil {
+		t.Fatalf("MarkRoadmapItemsRead failed: %v", err)
+	}
+	readAt := marked.RoadmapItems[0].ClientReadAt
+	if readAt == "" {
+		t.Fatalf("expected ClientReadAt populated after MarkRoadmapItemsRead")
+	}
+
+	// Subsequent staff UpdateRoadmap completes item 1 -> item 0 keeps ClientReadAt, item 1 stays unread
+	marked.RoadmapItems[1].Done = true
+	completedTwo, err := env.svc.UpdateRoadmap(ctx, orgID, req.ID, marked.RoadmapItems, true)
+	if err != nil {
+		t.Fatalf("staff UpdateRoadmap complete item 1 failed: %v", err)
+	}
+	if completedTwo.RoadmapItems[0].ClientReadAt != readAt {
+		t.Fatalf("expected existing ClientReadAt preserved (%s), got %s", readAt, completedTwo.RoadmapItems[0].ClientReadAt)
+	}
+	if !completedTwo.RoadmapItems[1].Done || completedTwo.RoadmapItems[1].ClientReadAt != "" {
+		t.Fatalf("expected newly completed item 1 to stay unread, got %+v", completedTwo.RoadmapItems[1])
+	}
+
+	// Cancelled project still forbids client AddRoadmapItem and UpdateRoadmap
+	_, _ = env.svc.TransitionStatus(ctx, orgID, req.ID, backlog.TransitionInput{ToStatus: backlog.StatusParked}, "staff_1", "FDE", backlog.ActorTypeStaff)
+	_, _ = env.svc.TransitionStatus(ctx, orgID, req.ID, backlog.TransitionInput{ToStatus: backlog.StatusPlanned}, "staff_1", "FDE", backlog.ActorTypeStaff)
+	_, err = env.svc.TransitionStatus(ctx, orgID, req.ID, backlog.TransitionInput{ToStatus: backlog.StatusCancelled}, userID, "Client", backlog.ActorTypeClient)
+	if err != nil {
+		t.Fatalf("transition to cancelled failed: %v", err)
+	}
+	if _, err := env.svc.AddRoadmapItem(ctx, orgID, req.ID, backlog.AddRoadmapItemInput{Title: "Ditolak"}, false); err != backlog.ErrOnlyInboxEditable {
+		t.Fatalf("expected ErrOnlyInboxEditable on cancelled AddRoadmapItem, got %v", err)
+	}
+	if _, err := env.svc.UpdateRoadmap(ctx, orgID, req.ID, completedTwo.RoadmapItems, false); err != backlog.ErrOnlyInboxEditable {
+		t.Fatalf("expected ErrOnlyInboxEditable on cancelled UpdateRoadmap, got %v", err)
 	}
 }

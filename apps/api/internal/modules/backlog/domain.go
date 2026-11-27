@@ -169,6 +169,7 @@ type RoadmapItem struct {
 	EndDate        string `json:"end_date,omitempty"`
 	CompletionNote string `json:"completion_note,omitempty"`
 	CompletedAt    string `json:"completed_at,omitempty"`
+	ClientReadAt   string `json:"client_read_at,omitempty"`
 	ProofAssetID   string `json:"proof_asset_id,omitempty"`
 	ProofAssetName string `json:"proof_asset_name,omitempty"`
 	ProofExpiresAt string `json:"proof_expires_at,omitempty"`
@@ -399,6 +400,11 @@ type ConfirmEstimateInput struct {
 // UpdateRoadmapInput defines payload for updating/reordering prioritized feature items.
 type UpdateRoadmapInput struct {
 	RoadmapItems []RoadmapItem `json:"roadmap_items" binding:"required"`
+}
+
+// MarkRoadmapReadInput defines payload for marking completed roadmap items as read by client.
+type MarkRoadmapReadInput struct {
+	ItemIDs []string `json:"item_ids"`
 }
 
 // ReorderRequestsInput defines payload for reordering requests/projects by priority.

@@ -82,17 +82,24 @@ func (h *Handler) ListMessages(c *gin.Context) {
 	orgID := c.GetString(core.ContextKeyOrgID)
 	channel := c.Query("channel")
 	afterID := c.Query("after_id")
+	beforeID := c.Query("before_id")
 	limit, _ := strconv.Atoi(c.Query("limit"))
+	effectiveLimit := normalizeMessageLimit(limit)
 
-	var (
-		messages []Message
-		err      error
-	)
 	if afterID != "" {
-		messages, err = h.svc.ListMessagesAfter(c.Request.Context(), orgID, channel, limit, afterID)
-	} else {
-		messages, err = h.svc.ListMessages(c.Request.Context(), orgID, channel, limit)
+		messages, err := h.svc.ListMessagesAfter(c.Request.Context(), orgID, channel, limit, afterID)
+		if err != nil {
+			h.handleError(c, err)
+			return
+		}
+		if messages == nil {
+			messages = []Message{}
+		}
+		httpx.Ok(c, messages, nil)
+		return
 	}
+
+	messages, hasMore, err := h.svc.ListMessagesPage(c.Request.Context(), orgID, channel, limit, beforeID)
 	if err != nil {
 		h.handleError(c, err)
 		return
@@ -100,7 +107,7 @@ func (h *Handler) ListMessages(c *gin.Context) {
 	if messages == nil {
 		messages = []Message{}
 	}
-	httpx.Ok(c, messages, nil)
+	httpx.Ok(c, messages, &httpx.Meta{PerPage: effectiveLimit, HasMore: &hasMore})
 }
 
 func (h *Handler) SendMessage(c *gin.Context) {
@@ -159,17 +166,24 @@ func (h *Handler) StaffListMessages(c *gin.Context) {
 	orgID := c.Query("org_id")
 	channel := c.Query("channel")
 	afterID := c.Query("after_id")
+	beforeID := c.Query("before_id")
 	limit, _ := strconv.Atoi(c.Query("limit"))
+	effectiveLimit := normalizeMessageLimit(limit)
 
-	var (
-		messages []Message
-		err      error
-	)
 	if afterID != "" {
-		messages, err = h.svc.ListMessagesAfter(c.Request.Context(), orgID, channel, limit, afterID)
-	} else {
-		messages, err = h.svc.ListMessages(c.Request.Context(), orgID, channel, limit)
+		messages, err := h.svc.ListMessagesAfter(c.Request.Context(), orgID, channel, limit, afterID)
+		if err != nil {
+			h.handleError(c, err)
+			return
+		}
+		if messages == nil {
+			messages = []Message{}
+		}
+		httpx.Ok(c, messages, nil)
+		return
 	}
+
+	messages, hasMore, err := h.svc.ListMessagesPage(c.Request.Context(), orgID, channel, limit, beforeID)
 	if err != nil {
 		h.handleError(c, err)
 		return
@@ -177,7 +191,7 @@ func (h *Handler) StaffListMessages(c *gin.Context) {
 	if messages == nil {
 		messages = []Message{}
 	}
-	httpx.Ok(c, messages, nil)
+	httpx.Ok(c, messages, &httpx.Meta{PerPage: effectiveLimit, HasMore: &hasMore})
 }
 
 func (h *Handler) StaffSendMessage(c *gin.Context) {

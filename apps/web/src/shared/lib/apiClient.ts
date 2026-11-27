@@ -4,6 +4,7 @@ export interface ApiMeta {
   page?: number;
   per_page?: number;
   total?: number;
+  has_more?: boolean;
 }
 
 export interface ApiEnvelope<T> {

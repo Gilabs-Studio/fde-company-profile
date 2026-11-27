@@ -14,6 +14,7 @@ import (
 type Service interface {
 	SendMessage(ctx context.Context, orgID, senderID, senderName, senderRole string, input CreateMessageInput) (*Message, error)
 	ListMessages(ctx context.Context, orgID, channel string, limit int) ([]Message, error)
+	ListMessagesPage(ctx context.Context, orgID, channel string, limit int, beforeID string) ([]Message, bool, error)
 	ListMessagesAfter(ctx context.Context, orgID, channel string, limit int, afterID string) ([]Message, error)
 	ListThreads(ctx context.Context, orgID string) ([]ThreadSummary, error)
 	ListActiveOrgs(ctx context.Context) ([]OrgWorkspaceSummary, error)
@@ -107,6 +108,8 @@ func (s *service) SendMessage(ctx context.Context, orgID, senderID, senderName, 
 		"created_at": msg.CreatedAt,
 	})
 
+	_ = s.repo.PruneChannelMessages(ctx, orgID, msg.Channel)
+
 	return msg, nil
 }
 
@@ -115,6 +118,13 @@ func (s *service) ListMessages(ctx context.Context, orgID, channel string, limit
 		return nil, ErrOrgIDRequired
 	}
 	return s.repo.ListMessages(ctx, orgID, channel, limit)
+}
+
+func (s *service) ListMessagesPage(ctx context.Context, orgID, channel string, limit int, beforeID string) ([]Message, bool, error) {
+	if strings.TrimSpace(orgID) == "" {
+		return nil, false, ErrOrgIDRequired
+	}
+	return s.repo.ListMessagesPage(ctx, orgID, channel, limit, strings.TrimSpace(beforeID))
 }
 
 func (s *service) ListMessagesAfter(ctx context.Context, orgID, channel string, limit int, afterID string) ([]Message, error) {

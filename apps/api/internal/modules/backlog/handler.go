@@ -623,3 +623,21 @@ func (h *Handler) StaffAddRoadmapItem(c *gin.Context) {
 
 	httpx.Created(c, req)
 }
+
+func (h *Handler) MarkRoadmapRead(c *gin.Context) {
+	orgID := c.GetString(core.ContextKeyOrgID)
+	id := c.Param("id")
+
+	var input MarkRoadmapReadInput
+	if c.Request.ContentLength > 0 {
+		_ = c.ShouldBindJSON(&input)
+	}
+
+	req, err := h.svc.MarkRoadmapItemsRead(c.Request.Context(), orgID, id, input.ItemIDs)
+	if err != nil {
+		h.handleError(c, err)
+		return
+	}
+
+	httpx.Ok(c, req, nil)
+}

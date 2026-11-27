@@ -424,7 +424,6 @@ export function GanttTimeline({
               <option value="inbox">Menunggu</option>
               <option value="planned">Terjadwal</option>
               <option value="active">Dikerjakan</option>
-              <option value="in_review">Review Klien</option>
               <option value="done">Selesai</option>
             </select>
           </div>

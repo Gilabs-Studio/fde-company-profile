@@ -153,4 +153,66 @@ func TestWorkspaceMessagesAndTenantIsolation(t *testing.T) {
 	if len(orgBThreads) != 0 {
 		t.Errorf("tenant isolation leak: orgB saw %d threads", len(orgBThreads))
 	}
+
+	// Verify cursor pagination (before_id + has_more) and chronological ordering
+	pageChan := "req:paginated"
+	var seeded []workspace.Message
+	for i := 1; i <= 5; i++ {
+		m, sendErr := svc.SendMessage(ctx, orgA, "user_a", "Client A", workspace.SenderRoleClient, workspace.CreateMessageInput{
+			Channel: pageChan,
+			Body:    fmt.Sprintf("Pesan urutan %d", i),
+		})
+		if sendErr != nil {
+			t.Fatalf("send paginated msg %d failed: %v", i, sendErr)
+		}
+		seeded = append(seeded, *m)
+		time.Sleep(2 * time.Millisecond)
+	}
+
+	latestPage, hasMore1, err := svc.ListMessagesPage(ctx, orgA, pageChan, 2, "")
+	if err != nil || !hasMore1 || len(latestPage) != 2 {
+		t.Fatalf("expected 2 newest messages with hasMore=true, got len=%d hasMore=%v err=%v", len(latestPage), hasMore1, err)
+	}
+	if latestPage[0].ID != seeded[3].ID || latestPage[1].ID != seeded[4].ID {
+		t.Fatalf("expected chronological [4, 5], got [%s, %s]", latestPage[0].Body, latestPage[1].Body)
+	}
+
+	olderPage, hasMore2, err := svc.ListMessagesPage(ctx, orgA, pageChan, 2, latestPage[0].ID)
+	if err != nil || !hasMore2 || len(olderPage) != 2 {
+		t.Fatalf("expected 2 middle messages with hasMore=true, got len=%d hasMore=%v err=%v", len(olderPage), hasMore2, err)
+	}
+	if olderPage[0].ID != seeded[1].ID || olderPage[1].ID != seeded[2].ID {
+		t.Fatalf("expected chronological [2, 3], got [%s, %s]", olderPage[0].Body, olderPage[1].Body)
+	}
+
+	oldestPage, hasMore3, err := svc.ListMessagesPage(ctx, orgA, pageChan, 2, olderPage[0].ID)
+	if err != nil || hasMore3 || len(oldestPage) != 1 || oldestPage[0].ID != seeded[0].ID {
+		t.Fatalf("expected 1 oldest message with hasMore=false, got len=%d hasMore=%v err=%v", len(oldestPage), hasMore3, err)
+	}
+
+	// Verify 90-day age retention cleanup via PruneChannelMessages
+	oldID, _ := uuid.NewV7()
+	oldMsg := workspace.Message{
+		ID:         oldID.String(),
+		OrgID:      orgA,
+		Channel:    pageChan,
+		SenderID:   "user_a",
+		SenderName: "Client A",
+		SenderRole: workspace.SenderRoleClient,
+		Body:       "Pesan kadaluwarsa 95 hari lalu",
+		CreatedAt:  time.Now().UTC().AddDate(0, 0, -(workspace.ChatRetentionDays + 5)),
+	}
+	oldMsg.SyncAttachmentsJSON()
+	if err := gdb.Create(&oldMsg).Error; err != nil {
+		t.Fatalf("seed expired message failed: %v", err)
+	}
+	repo := workspace.NewRepository(gdb)
+	if err := repo.PruneChannelMessages(ctx, orgA, pageChan); err != nil {
+		t.Fatalf("PruneChannelMessages failed: %v", err)
+	}
+	var oldCount int64
+	gdb.Model(&workspace.Message{}).Where("id = ?", oldMsg.ID).Count(&oldCount)
+	if oldCount != 0 {
+		t.Fatalf("expected expired message to be pruned after 90-day cap")
+	}
 }

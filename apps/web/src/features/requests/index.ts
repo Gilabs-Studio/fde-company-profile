@@ -21,5 +21,6 @@ export * from "./hooks/useTransitionRequest";
 export * from "./hooks/useConfirmEstimate";
 export * from "./hooks/useUpdateRoadmap";
 export * from "./hooks/useAddRoadmapItem";
+export * from "./hooks/useMarkRoadmapRead";
 export * from "./hooks/useReorderRequests";
 export * from "./hooks/useComments";
