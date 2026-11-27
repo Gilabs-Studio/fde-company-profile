@@ -100,6 +100,14 @@ export function useRealtimeEvents({
             queryKey: ["feedback"],
             refetchType: "active",
           });
+        } else if (
+          parsed.type === "notification.created" ||
+          parsed.type === "workspace.message"
+        ) {
+          void queryClient.invalidateQueries({
+            queryKey: ["notifications"],
+            refetchType: "active",
+          });
         }
       } catch {
         // Ignore malformed SSE frames

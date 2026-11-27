@@ -194,6 +194,15 @@ func (s *service) CreateRequest(ctx context.Context, orgID, userID, userName str
 
 	req.AfterFind(nil)
 	publishRequestUpdated(req)
+	core.EmitNotificationToStaff(ctx, s.repo.DB(), orgID, userID, false, core.EmitNotificationInput{
+		OrgID:       orgID,
+		Category:    core.NotifCategoryRequest,
+		GroupKey:    "request:" + req.ID,
+		Title:       fmt.Sprintf("Project baru #%d: %s", req.RequestNumber, req.Title),
+		BodyPreview: req.Description,
+		TargetURL:   "/workspace?request=" + req.ID + "&org=" + orgID,
+		ActorName:   userName,
+	})
 	return req, nil
 }
 
@@ -627,6 +636,15 @@ func (s *service) ConfirmEstimate(ctx context.Context, orgID, id, staffID, staff
 
 	req.AfterFind(nil)
 	publishRequestUpdated(req)
+	core.EmitNotificationToOrgMembers(ctx, s.repo.DB(), orgID, staffID, core.EmitNotificationInput{
+		OrgID:       orgID,
+		Category:    core.NotifCategoryRequest,
+		GroupKey:    "request:" + req.ID,
+		Title:       fmt.Sprintf("Estimasi #%d dikonfirmasi: %s", req.RequestNumber, req.Title),
+		BodyPreview: "Estimasi pengerjaan: " + req.EstimatedDuration,
+		TargetURL:   "/workspace?request=" + req.ID,
+		ActorName:   staffName,
+	})
 	return req, nil
 }
 
@@ -637,6 +655,8 @@ func (s *service) UpdateRoadmap(ctx context.Context, orgID, id string, items []R
 		return nil, err
 	}
 
+	newlyDoneCount := 0
+	lastDoneTitle := ""
 	if !isStaff {
 		if req.Status == StatusCancelled {
 			return nil, ErrOnlyInboxEditable
@@ -686,6 +706,10 @@ func (s *service) UpdateRoadmap(ctx context.Context, orgID, id string, items []R
 				updated.ProofAssetName = strings.TrimSpace(items[i].ProofAssetName)
 				updated.ProofExpiresAt = strings.TrimSpace(items[i].ProofExpiresAt)
 			}
+			if updated.Done && !existing.Done {
+				newlyDoneCount++
+				lastDoneTitle = updated.Title
+			}
 			if updated.Done && updated.CompletedAt == "" {
 				updated.CompletedAt = time.Now().UTC().Format(time.RFC3339)
 			} else if !updated.Done {
@@ -732,6 +756,21 @@ func (s *service) UpdateRoadmap(ctx context.Context, orgID, id string, items []R
 
 	req.AfterFind(nil)
 	publishRequestUpdated(req)
+	if isStaff && newlyDoneCount > 0 {
+		preview := fmt.Sprintf("%d item roadmap selesai", newlyDoneCount)
+		if lastDoneTitle != "" {
+			preview = fmt.Sprintf("%d item roadmap selesai (%s)", newlyDoneCount, lastDoneTitle)
+		}
+		core.EmitNotificationToOrgMembers(ctx, s.repo.DB(), orgID, "", core.EmitNotificationInput{
+			OrgID:       orgID,
+			Category:    core.NotifCategoryRequest,
+			GroupKey:    "request:" + req.ID,
+			Title:       fmt.Sprintf("Progres #%d diperbarui: %s", req.RequestNumber, req.Title),
+			BodyPreview: preview,
+			TargetURL:   "/workspace?request=" + req.ID,
+			ActorName:   "Tim GiLabs",
+		})
+	}
 	return req, nil
 }
 
@@ -1186,6 +1225,33 @@ func (s *service) TransitionStatus(ctx context.Context, orgID, id string, input 
 
 	req.AfterFind(nil)
 	publishRequestUpdated(req)
+
+	transitionPreview := fmt.Sprintf("Status berubah dari %s ke %s", fromStatus, toStatus)
+	if strings.TrimSpace(input.Notes) != "" {
+		transitionPreview = transitionPreview + " — " + strings.TrimSpace(input.Notes)
+	}
+	if actorType == ActorTypeStaff {
+		core.EmitNotificationToOrgMembers(ctx, s.repo.DB(), orgID, actorID, core.EmitNotificationInput{
+			OrgID:       orgID,
+			Category:    core.NotifCategoryRequest,
+			GroupKey:    "request:" + req.ID,
+			Title:       fmt.Sprintf("Status #%d diperbarui: %s", req.RequestNumber, req.Title),
+			BodyPreview: transitionPreview,
+			TargetURL:   "/workspace?request=" + req.ID,
+			ActorName:   actorName,
+		})
+	} else {
+		core.EmitNotificationToStaff(ctx, s.repo.DB(), orgID, actorID, false, core.EmitNotificationInput{
+			OrgID:       orgID,
+			Category:    core.NotifCategoryRequest,
+			GroupKey:    "request:" + req.ID,
+			Title:       fmt.Sprintf("Status #%d diperbarui klien: %s", req.RequestNumber, req.Title),
+			BodyPreview: transitionPreview,
+			TargetURL:   "/workspace?request=" + req.ID + "&org=" + orgID,
+			ActorName:   actorName,
+		})
+	}
+
 	return req, nil
 }
 

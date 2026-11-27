@@ -347,5 +347,15 @@ func (s *service) PublishRelease(ctx context.Context, staffUserID, orgID, id str
 		}
 	}
 
+	core.EmitNotificationToOrgMembers(ctx, s.repo.DB(), current.OrgID, staffUserID, core.EmitNotificationInput{
+		OrgID:       current.OrgID,
+		Category:    core.NotifCategoryRelease,
+		GroupKey:    "release:" + current.ID,
+		Title:       "Catatan rilis baru: " + current.Title,
+		BodyPreview: current.Summary,
+		TargetURL:   "/releases/" + current.ID,
+		ActorName:   "Tim GiLabs",
+	})
+
 	return published, nil
 }

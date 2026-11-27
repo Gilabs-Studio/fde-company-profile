@@ -409,3 +409,28 @@ export function AdminFeedbackPageSkeleton() {
     </div>
   );
 }
+
+export function NotificationsPageSkeleton() {
+  return (
+    <div className="w-full max-w-4xl mx-auto py-4 space-y-5" aria-busy="true" aria-label="Memuat notifikasi">
+      <div className="flex items-center justify-between gap-3">
+        <div className="space-y-2">
+          <Skeleton className="h-7 w-36 rounded-lg" />
+          <Skeleton className="h-3.5 w-72 rounded" />
+        </div>
+        <Skeleton className="h-9 w-40 rounded-xl" />
+      </div>
+      <div className="space-y-2.5">
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className="threads-container p-4 flex items-start gap-3">
+            <Skeleton className="h-9 w-9 rounded-xl shrink-0" />
+            <div className="flex-1 space-y-2">
+              <Skeleton className="h-4 w-44 rounded" />
+              <Skeleton className="h-3.5 w-3/4 rounded" />
+            </div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

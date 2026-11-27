@@ -376,6 +376,11 @@ details[open] .faq-plus {
     appearance: base-select;
   }
 
+  .native-select {
+    display: inline-flex;
+    align-items: center;
+  }
+
   .native-select::picker(select) {
     background-color: var(--color-popover);
     color: var(--color-popover-foreground);

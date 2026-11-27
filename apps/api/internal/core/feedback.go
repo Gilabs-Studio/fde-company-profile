@@ -246,6 +246,17 @@ func (s *Service) SubmitFeedback(ctx context.Context, input CreateFeedbackInput)
 		"status":      fb.Status,
 	})
 
+	EmitNotificationToStaff(ctx, s.repo.DB(), fb.OrgID, fb.UserID, true, EmitNotificationInput{
+		OrgID:           fb.OrgID,
+		OrgNameSnapshot: fb.OrgNameSnapshot,
+		Category:        NotifCategoryFeedback,
+		GroupKey:        "feedback:" + fb.ID,
+		Title:           "Masukan baru (" + fb.Category + ")",
+		BodyPreview:     fb.Message,
+		TargetURL:       "/admin/feedback",
+		ActorName:       fb.UserNameSnapshot,
+	})
+
 	return fb, nil
 }
 

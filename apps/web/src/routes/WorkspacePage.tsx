@@ -20,6 +20,10 @@ import {
   type BillingRequirementReason,
   type RequestItem,
 } from "@/features/requests";
+import {
+  useMarkNotificationGroupRead,
+  useNotificationSummary,
+} from "@/features/notifications";
 
 const BillingRequiredModal = dynamic(
   () => import("@/features/requests").then((m) => m.BillingRequiredModal),
@@ -178,6 +182,28 @@ function WorkspacePageContent() {
   });
 
   const { markRoadmapRead } = useMarkRoadmapRead();
+  const { summary: notificationSummary } = useNotificationSummary({
+    enabled: Boolean(user),
+  });
+  const { markGroupRead, isPending: isMarkingGroupRead } = useMarkNotificationGroupRead();
+  const lastClearedGroupRef = React.useRef("");
+
+  React.useEffect(() => {
+    if (!effectiveOrgId || !projectChannel) return;
+    const groupKey = `chat:${effectiveOrgId}:${projectChannel}`;
+    const unread = notificationSummary.unread_by_group[groupKey] ?? 0;
+    const token = `${groupKey}:${unread}`;
+    if (unread > 0 && !isMarkingGroupRead && lastClearedGroupRef.current !== token) {
+      lastClearedGroupRef.current = token;
+      void markGroupRead(groupKey);
+    }
+  }, [
+    effectiveOrgId,
+    isMarkingGroupRead,
+    markGroupRead,
+    notificationSummary.unread_by_group,
+    projectChannel,
+  ]);
 
   const { uploadAsset } = useUploadAsset(isStaff);
 

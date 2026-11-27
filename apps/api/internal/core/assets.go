@@ -259,6 +259,30 @@ func (s *AssetService) UploadAsset(ctx context.Context, input UploadAssetInput) 
 		return nil, fmt.Errorf("recording asset metadata: %w", err)
 	}
 
+	notifTitle := "Asset baru diunggah"
+	if asset.RequestTitleSnapshot != "" {
+		notifTitle = "Asset baru di " + asset.RequestTitleSnapshot
+	}
+	notifPreview := asset.OriginalName
+	if asset.Note != "" {
+		notifPreview = asset.OriginalName + " — " + asset.Note
+	}
+	notifInput := EmitNotificationInput{
+		OrgID:           asset.OrgID,
+		OrgNameSnapshot: asset.OrgNameSnapshot,
+		Category:        NotifCategoryAsset,
+		GroupKey:        "asset:" + asset.OrgID,
+		Title:           notifTitle,
+		BodyPreview:     notifPreview,
+		TargetURL:       "/assets",
+		ActorName:       asset.UploadedByName,
+	}
+	if input.IsStaff {
+		EmitNotificationToOrgMembers(ctx, s.db, asset.OrgID, input.UploaderID, notifInput)
+	} else {
+		EmitNotificationToStaff(ctx, s.db, asset.OrgID, input.UploaderID, false, notifInput)
+	}
+
 	return asset, nil
 }
 

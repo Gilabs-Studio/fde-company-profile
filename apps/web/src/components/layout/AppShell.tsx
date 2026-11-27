@@ -3,6 +3,7 @@
 import * as React from "react";
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
 import {
+  Bell,
   CreditCard,
   LogOut,
   Menu,
@@ -37,6 +38,11 @@ import {
 } from "@/features/billing";
 import { STAFF_ORGS_KEY, clientsService } from "@/features/clients";
 import { feedbackService, useStaffFeedbackSummary } from "@/features/feedback";
+import {
+  NOTIFICATION_SUMMARY_KEY,
+  notificationService,
+  useNotificationSummary,
+} from "@/features/notifications";
 import { releasesService } from "@/features/releases";
 import {
   requestService,
@@ -104,6 +110,7 @@ const PORTAL_ROUTE_PREFIXES = [
   "/releases",
   "/requests",
   "/feedback",
+  "/notifications",
   "/admin",
 ] as const;
 
@@ -128,6 +135,7 @@ function shallowEqualProjects(
       a[i].org_name !== b[i].org_name ||
       a[i].is_starred !== b[i].is_starred ||
       a[i].unread_done_count !== b[i].unread_done_count ||
+      a[i].unread_chat_count !== b[i].unread_chat_count ||
       a[i].roadmap_items?.length !== b[i].roadmap_items?.length
     ) {
       return false;
@@ -372,6 +380,10 @@ const AppShellFrame = React.memo(function AppShellFrame({
     enabled: isAdmin,
   });
 
+  const { summary: notificationSummary } = useNotificationSummary({
+    enabled: Boolean(sessionUser),
+  });
+
   const resolvedPendingCount =
     pendingApprovalsCountProp ??
     (isStaff ? fetchedPendingMeta?.total ?? fetchedPendingRequests.length : 0);
@@ -384,6 +396,11 @@ const AppShellFrame = React.memo(function AppShellFrame({
     const countUnreadDone = (items?: Array<{ done?: boolean; client_read_at?: string }>) =>
       isStaff ? 0 : (items || []).filter((it) => it.done && !it.client_read_at).length;
 
+    const getUnreadChatCount = (reqId: string, orgId?: string) => {
+      if (!orgId) return 0;
+      return notificationSummary.unread_by_group[`chat:${orgId}:req:${reqId}`] ?? 0;
+    };
+
     if (isStaff) {
       return (fetchedStaffRequests || [])
         .filter((r: RequestItem) => r.status !== "cancelled")
@@ -393,6 +410,7 @@ const AppShellFrame = React.memo(function AppShellFrame({
           title: r.title || "",
           status: r.status,
           unread_done_count: 0,
+          unread_chat_count: getUnreadChatCount(r.id, r.org_id),
           org_id: r.org_id,
           org_name: r.org_name,
           is_starred: starredSet.has(r.id),
@@ -406,6 +424,7 @@ const AppShellFrame = React.memo(function AppShellFrame({
         title: p.title,
         status: p.status,
         unread_done_count: p.unread_done_count ?? countUnreadDone(p.roadmap_items),
+        unread_chat_count: p.unread_chat_count ?? getUnreadChatCount(p.id, organization?.id),
       }));
     }
     return (fetchedClientRequests || [])
@@ -416,8 +435,17 @@ const AppShellFrame = React.memo(function AppShellFrame({
         title: r.title || "",
         status: r.status,
         unread_done_count: countUnreadDone(r.roadmap_items),
+        unread_chat_count: getUnreadChatCount(r.id, organization?.id),
       }));
-  }, [fetchedClientRequests, fetchedStaffRequests, isStaff, projectsProp, starredSet]);
+  }, [
+    fetchedClientRequests,
+    fetchedStaffRequests,
+    isStaff,
+    notificationSummary.unread_by_group,
+    organization?.id,
+    projectsProp,
+    starredSet,
+  ]);
 
   const handleRefreshData = React.useCallback(() => {
     void queryClient.invalidateQueries();
@@ -487,6 +515,26 @@ const AppShellFrame = React.memo(function AppShellFrame({
         void queryClient.prefetchQuery({
           queryKey: ["releases", { scope: "client" }, 1, 10],
           queryFn: () => releasesService.list({ scope: "client" }, 1, 10),
+        });
+      } else if (navId === "notifications") {
+        void queryClient.prefetchQuery({
+          queryKey: NOTIFICATION_SUMMARY_KEY,
+          queryFn: () => notificationService.getSummary(),
+        });
+        void queryClient.prefetchQuery({
+          queryKey: [
+            "notifications",
+            "list",
+            { status: "unread", category: "all", org_id: isStaff ? "all" : undefined, q: undefined, page: 1, per_page: 20 },
+          ],
+          queryFn: () =>
+            notificationService.list({
+              status: "unread",
+              category: "all",
+              org_id: isStaff ? "all" : undefined,
+              page: 1,
+              per_page: 20,
+            }),
         });
       } else if (navId === "admin-feedback" && isAdmin) {
         void queryClient.prefetchQuery({
@@ -636,13 +684,15 @@ const AppShellFrame = React.memo(function AppShellFrame({
   );
 
   const mobileBottomItems = isStaff
-    ? [
-        ...staffPrimaryNavItems,
-        { id: "account", label: "Pengaturan", href: "/account", icon: Settings },
-      ]
+    ? staffPrimaryNavItems.filter((it) => it.id !== "assets").concat({
+        id: "account",
+        label: "Pengaturan",
+        href: "/account",
+        icon: Settings,
+      })
     : [
         ...clientPrimaryNavItems,
-        ...navItems.filter((it) => it.id === "billing" || it.id === "account"),
+        ...navItems.filter((it) => it.id === "billing"),
       ];
 
   return (
@@ -664,6 +714,7 @@ const AppShellFrame = React.memo(function AppShellFrame({
         activeClientName={activeClientName}
         pendingApprovalsCount={resolvedPendingCount}
         unreadFeedbackCount={feedbackSummary.unread_count}
+        unreadNotificationsCount={notificationSummary.unread_count}
         sidebarProjectFilter={sidebarProjectFilter}
         onSidebarProjectFilterChange={setSidebarProjectFilter}
         onToggleStarProject={toggleStarProject}
@@ -683,6 +734,23 @@ const AppShellFrame = React.memo(function AppShellFrame({
         </Link>
 
         <div className="flex items-center gap-1.5">
+          <Link
+            href="/notifications"
+            aria-label={
+              notificationSummary.unread_count > 0
+                ? `Notifikasi (${notificationSummary.unread_count} belum dibaca)`
+                : "Notifikasi"
+            }
+            className="relative min-h-[44px] min-w-11 flex items-center justify-center rounded-xl text-muted-foreground hover:text-foreground hover:bg-muted cursor-pointer"
+          >
+            <Bell className="h-4 w-4" aria-hidden="true" />
+            {notificationSummary.unread_count > 0 && (
+              <span className="absolute top-1.5 right-1.5 px-1 rounded-full bg-info text-info-foreground text-xs font-semibold leading-4 tabular-nums">
+                {notificationSummary.unread_count > 99 ? "99+" : notificationSummary.unread_count}
+              </span>
+            )}
+          </Link>
+
           <button
             type="button"
             onClick={handleRefreshData}
@@ -831,6 +899,9 @@ const AppShellFrame = React.memo(function AppShellFrame({
               )}
             >
               <Icon className={cn("h-4 w-4", isActive && "text-foreground")} aria-hidden="true" />
+              {item.id === "notifications" && notificationSummary.unread_count > 0 && (
+                <span className="absolute top-1 right-1 h-2 w-2 rounded-full bg-info" aria-hidden="true" />
+              )}
               <span className="text-xs mt-0.5">{item.label}</span>
             </Link>
           );

@@ -18,6 +18,7 @@ type OwnerContact struct {
 }
 
 type Repository interface {
+	DB() *gorm.DB
 	CreateRelease(ctx context.Context, release *Release) error
 	GetReleaseByID(ctx context.Context, orgID, id string, includeItems bool, onlyPublished bool) (*Release, error)
 	ListReleases(ctx context.Context, orgID string, onlyPublished bool, offset, limit int) ([]Release, int64, error)
@@ -33,6 +34,10 @@ type repository struct {
 
 func NewRepository(gdb *gorm.DB) Repository {
 	return &repository{db: gdb}
+}
+
+func (r *repository) DB() *gorm.DB {
+	return r.db
 }
 
 func (r *repository) CreateRelease(ctx context.Context, release *Release) error {

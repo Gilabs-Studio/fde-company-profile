@@ -474,6 +474,16 @@ func (s *Service) SendInvoice(ctx context.Context, invoiceID, staffID, ip, ua st
 		}
 	}
 
+	core.EmitNotificationToOrgMembers(ctx, s.repo.DB(), inv.OrgID, staffID, core.EmitNotificationInput{
+		OrgID:       inv.OrgID,
+		Category:    core.NotifCategoryBilling,
+		GroupKey:    "billing:inv:" + inv.ID,
+		Title:       "Tagihan baru diterbitkan: " + inv.Number,
+		BodyPreview: fmt.Sprintf("Total tagihan Rp%d untuk periode %s s/d %s", inv.Total, inv.PeriodStart.Format("02 Jan 2006"), inv.PeriodEnd.Format("02 Jan 2006")),
+		TargetURL:   "/billing",
+		ActorName:   "Tim Keuangan GiLabs",
+	})
+
 	return inv, nil
 }
 
@@ -585,6 +595,16 @@ func (s *Service) UploadPaymentProof(
 		}
 	}
 
+	core.EmitNotificationToStaff(ctx, s.repo.DB(), orgID, userID, false, core.EmitNotificationInput{
+		OrgID:       orgID,
+		Category:    core.NotifCategoryBilling,
+		GroupKey:    "billing:pay:" + payment.ID,
+		Title:       "Bukti pembayaran baru diunggah",
+		BodyPreview: fmt.Sprintf("Tagihan %s sebesar Rp%d menunggu konfirmasi.", inv.Number, amount),
+		TargetURL:   "/clients/" + orgID,
+		ActorName:   "Klien",
+	})
+
 	return &payment, nil
 }
 
@@ -694,6 +714,16 @@ func (s *Service) ConfirmPayment(
 		return nil, err
 	}
 
+	core.EmitNotificationToOrgMembers(ctx, s.repo.DB(), payment.OrgID, staffID, core.EmitNotificationInput{
+		OrgID:       payment.OrgID,
+		Category:    core.NotifCategoryBilling,
+		GroupKey:    "billing:inv:" + inv.ID,
+		Title:       "Pembayaran dikonfirmasi: " + inv.Number,
+		BodyPreview: "Pembayaran telah diverifikasi dan periode langganan diperpanjang.",
+		TargetURL:   "/billing",
+		ActorName:   reviewerSnapshot,
+	})
+
 	return payment, nil
 }
 
@@ -737,6 +767,24 @@ func (s *Service) RejectPayment(
 	if err != nil {
 		return nil, err
 	}
+
+	var invNumber string
+	if inv, invErr := s.repo.StaffGetInvoice(ctx, payment.InvoiceID); invErr == nil && inv != nil {
+		invNumber = inv.Number
+	}
+	title := "Pembayaran ditolak"
+	if invNumber != "" {
+		title = "Pembayaran ditolak: " + invNumber
+	}
+	core.EmitNotificationToOrgMembers(ctx, s.repo.DB(), payment.OrgID, staffID, core.EmitNotificationInput{
+		OrgID:       payment.OrgID,
+		Category:    core.NotifCategoryBilling,
+		GroupKey:    "billing:inv:" + payment.InvoiceID,
+		Title:       title,
+		BodyPreview: "Alasan: " + note,
+		TargetURL:   "/billing",
+		ActorName:   reviewerSnapshot,
+	})
 
 	return payment, nil
 }

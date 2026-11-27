@@ -108,6 +108,53 @@ func (s *service) SendMessage(ctx context.Context, orgID, senderID, senderName, 
 		"created_at": msg.CreatedAt,
 	})
 
+	reqID := ""
+	if strings.HasPrefix(msg.Channel, "req:") {
+		reqID = strings.TrimPrefix(msg.Channel, "req:")
+	}
+	preview := msg.Body
+	if preview == "" && len(msg.Attachments) > 0 {
+		preview = "Mengirim lampiran (" + msg.Attachments[0].OriginalName + ")"
+	}
+	projectLabel := strings.TrimSpace(msg.RequestTitleSnapshot)
+	if projectLabel == "" {
+		if reqID != "" {
+			projectLabel = "Project"
+		} else {
+			projectLabel = "Chat Umum"
+		}
+	}
+	groupKey := "chat:" + orgID + ":" + msg.Channel
+	if role == SenderRoleClient {
+		targetURL := "/workspace?org=" + orgID
+		if reqID != "" {
+			targetURL = "/workspace?request=" + reqID + "&org=" + orgID
+		}
+		core.EmitNotificationToStaff(ctx, s.repo.DB(), orgID, senderID, false, core.EmitNotificationInput{
+			OrgID:       orgID,
+			Category:    core.NotifCategoryChat,
+			GroupKey:    groupKey,
+			Title:       "Chat baru di " + projectLabel,
+			BodyPreview: preview,
+			TargetURL:   targetURL,
+			ActorName:   msg.SenderName,
+		})
+	} else {
+		targetURL := "/workspace"
+		if reqID != "" {
+			targetURL = "/workspace?request=" + reqID
+		}
+		core.EmitNotificationToOrgMembers(ctx, s.repo.DB(), orgID, senderID, core.EmitNotificationInput{
+			OrgID:       orgID,
+			Category:    core.NotifCategoryChat,
+			GroupKey:    groupKey,
+			Title:       "Balasan tim di " + projectLabel,
+			BodyPreview: preview,
+			TargetURL:   targetURL,
+			ActorName:   msg.SenderName,
+		})
+	}
+
 	_ = s.repo.PruneChannelMessages(ctx, orgID, msg.Channel)
 
 	return msg, nil

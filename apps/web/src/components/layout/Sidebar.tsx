@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import {
+  Bell,
   CalendarRange,
   Check,
   ChevronDown,
@@ -35,6 +36,7 @@ export interface SidebarProjectItem {
   title: string;
   status: string;
   unread_done_count?: number;
+  unread_chat_count?: number;
   org_id?: string;
   org_name?: string;
   is_starred?: boolean;
@@ -64,6 +66,7 @@ export const navItems: NavItem[] = [
 
 export const staffPrimaryNavItems: NavItem[] = [
   { id: "dashboard", label: "Dashboard", href: "/dashboard", icon: LayoutGrid },
+  { id: "notifications", label: "Notifikasi", href: "/notifications", icon: Bell },
   { id: "schedule", label: "Scheduler", href: "/schedule", icon: CalendarRange },
   { id: "clients", label: "Klien", href: "/clients", icon: Users },
   { id: "assets", label: "Master Asset", href: "/assets", icon: FolderArchive },
@@ -76,6 +79,7 @@ export const adminPrimaryNavItems: NavItem[] = [
 
 export const clientPrimaryNavItems: NavItem[] = [
   { id: "dashboard", label: "Dashboard", href: "/dashboard", icon: LayoutGrid },
+  { id: "notifications", label: "Notifikasi", href: "/notifications", icon: Bell },
   { id: "schedule", label: "Timeline", href: "/schedule", icon: CalendarRange },
   { id: "assets", label: "Asset", href: "/assets", icon: FolderArchive },
 ];
@@ -107,6 +111,7 @@ export interface SidebarProps {
   activeClientName?: string;
   pendingApprovalsCount?: number;
   unreadFeedbackCount?: number;
+  unreadNotificationsCount?: number;
   sidebarProjectFilter?: SidebarProjectFilterMode;
   onSidebarProjectFilterChange?: (mode: SidebarProjectFilterMode) => void;
   onToggleStarProject?: (projectId: string) => void;
@@ -132,6 +137,7 @@ export const Sidebar = React.memo(function Sidebar({
   staffOverviewMode = false,
   pendingApprovalsCount = 0,
   unreadFeedbackCount = 0,
+  unreadNotificationsCount = 0,
   sidebarProjectFilter = "all",
   onSidebarProjectFilterChange,
   onToggleStarProject,
@@ -306,6 +312,7 @@ export const Sidebar = React.memo(function Sidebar({
                 : pathname === item.href || pathname.startsWith(item.href + "/");
             const showStaffBadge = item.id === "dashboard" && isStaff && pendingApprovalsCount > 0;
             const showFeedbackBadge = item.id === "admin-feedback" && isAdmin && unreadFeedbackCount > 0;
+            const showNotifBadge = item.id === "notifications" && unreadNotificationsCount > 0;
 
             return (
               <Link
@@ -323,6 +330,14 @@ export const Sidebar = React.memo(function Sidebar({
               >
                 <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span className="truncate">{item.label}</span>
+                {showNotifBadge && (
+                  <span
+                    className="ml-auto px-1.5 py-0.5 rounded-full bg-info-subtle text-info text-xs font-semibold tabular-nums"
+                    aria-label={`${unreadNotificationsCount} notifikasi belum dibaca`}
+                  >
+                    {unreadNotificationsCount > 99 ? "99+" : unreadNotificationsCount}
+                  </span>
+                )}
                 {showStaffBadge && (
                   <span
                     className="ml-auto px-1.5 py-0.5 rounded-full bg-warning-subtle text-warning text-xs font-semibold tabular-nums"
@@ -465,6 +480,7 @@ export const Sidebar = React.memo(function Sidebar({
                     const isDragTarget = dragOverId === proj.id && draggingId !== proj.id;
                     const isDone = proj.status === "done";
                     const unreadDoneCount = isStaff ? 0 : proj.unread_done_count ?? 0;
+                    const unreadChatCount = proj.unread_chat_count ?? 0;
                     const hasUnreadDone = unreadDoneCount > 0;
                     const isActiveWork = proj.status === "active";
                     const canDragItem = !isStaff && Boolean(onReorderProjects) && proj.status !== "active";
@@ -546,7 +562,14 @@ export const Sidebar = React.memo(function Sidebar({
                               </div>
                             )}
                           </div>
-                          {!isStaff && hasUnreadDone ? (
+                          {unreadChatCount > 0 ? (
+                            <span
+                              className="ml-auto px-1.5 py-0.5 rounded-full bg-info-subtle text-info text-xs font-semibold shrink-0 tabular-nums"
+                              aria-label={`${unreadChatCount} chat belum dibaca`}
+                            >
+                              {unreadChatCount > 99 ? "99+" : unreadChatCount}
+                            </span>
+                          ) : !isStaff && hasUnreadDone ? (
                             <span className="ml-auto px-1.5 py-0.5 rounded-full bg-success-subtle text-success text-xs font-semibold shrink-0 tabular-nums">
                               {unreadDoneCount} Baru
                             </span>

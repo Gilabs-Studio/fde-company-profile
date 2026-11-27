@@ -79,4 +79,14 @@ func RegisterRoutes(rg *gin.RouterGroup, svc *Service) {
 		accountGroup.GET("/notifications", h.GetNotificationPreferences)
 		accountGroup.PUT("/notifications", h.UpdateNotificationPreferences)
 	}
+
+	// --- In-App Notifications Inbox ---
+	notifGroup := rg.Group("/notifications", authMW)
+	{
+		notifGroup.GET("", h.ListNotifications)
+		notifGroup.GET("/summary", h.GetNotificationSummary)
+		notifGroup.POST("/read-all", h.MarkAllNotificationsRead)
+		notifGroup.POST("/read-group", h.MarkNotificationGroupRead)
+		notifGroup.POST("/:id/read", h.MarkNotificationRead)
+	}
 }

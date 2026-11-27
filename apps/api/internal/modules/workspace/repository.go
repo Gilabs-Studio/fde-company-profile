@@ -11,6 +11,7 @@ import (
 
 // Repository defines persistence operations for the workspace module.
 type Repository interface {
+	DB() *gorm.DB
 	CreateMessage(ctx context.Context, msg *Message) error
 	ListMessages(ctx context.Context, orgID, channel string, limit int) ([]Message, error)
 	ListMessagesPage(ctx context.Context, orgID, channel string, limit int, beforeID string) ([]Message, bool, error)
@@ -27,6 +28,10 @@ type repository struct {
 // NewRepository creates a new workspace repository.
 func NewRepository(gdb *gorm.DB) Repository {
 	return &repository{db: gdb}
+}
+
+func (r *repository) DB() *gorm.DB {
+	return r.db
 }
 
 func (r *repository) CreateMessage(ctx context.Context, msg *Message) error {
