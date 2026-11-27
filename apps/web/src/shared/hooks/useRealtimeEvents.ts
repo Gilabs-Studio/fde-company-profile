@@ -95,6 +95,11 @@ export function useRealtimeEvents({
             queryKey: ["assets"],
             refetchType: "active",
           });
+        } else if (parsed.type === "feedback.created" || parsed.type === "feedback.updated") {
+          void queryClient.invalidateQueries({
+            queryKey: ["feedback"],
+            refetchType: "active",
+          });
         }
       } catch {
         // Ignore malformed SSE frames

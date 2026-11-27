@@ -52,6 +52,9 @@ Untuk memenuhi kebutuhan nomor WhatsApp yang dapat dihubungi pada alur autentika
 ## ADR-016: Fitur Default Diskusi Tim Developer & Penambahan Fitur Terjadwal oleh Engineer
 Agar klien non-teknis dapat langsung mengirim project tanpa bingung memecah fitur di awal, `/requests/new` menyertakan item fitur bawaan *"Diskusi Fitur Bareng Tim Developer"* (`kind: question`) yang dapat dibiarkan atau diganti. Sebagai pasangannya, endpoint `POST /api/v1/staff/requests/:id/roadmap` diaktifkan kembali menggunakan izin `PermBacklogSchedule` (yang memang dimiliki `staff_engineer`) agar engineer dapat menambahkan fitur hasil diskusi beserta tanggal mulai/selesai opsional langsung dari workspace, sementara hak membuat project baru dan mengubah urutan prioritas klien tetap eksklusif milik klien.
 
+## ADR-017: Penempatan Fitur Masukan (`core_feedbacks`) di Core dan Penjelajah Project Sidebar Staf
+Kami menempatkan tabel `core_feedbacks` beserta endpoint masukan pengguna dan kotak masuk admin (`staff:feedback:manage`) di dalam package `internal/core` (sejajar dengan `core_assets` dan `core_orgs`) karena masukan dapat dikirim oleh seluruh peran terautentikasi (klien maupun staf) tanpa menciptakan keterikatan antar modul fungsional, sementara preferensi project berbintang dan mode filter sidebar staf (`Dibintangi`, `Semua`, `Klien`) disimpan di `localStorage` klien melalui `useEngineerTodoStore` sehingga pengembang dapat berpindah antar project lintas organisasi dari halaman mana saja tanpa menambah kolom atau tabel backend baru.
+
 
 
 

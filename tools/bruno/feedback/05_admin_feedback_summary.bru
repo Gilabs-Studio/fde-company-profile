@@ -1,0 +1,26 @@
+meta {
+  name: Admin Feedback Summary
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{baseUrl}}/api/v1/staff/feedbacks/summary
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{feedbackAuthToken}}
+}
+
+headers {
+  X-Requested-With: app
+}
+
+assert {
+  res.status: eq 200
+  res.body.success: eq true
+  res.body.data.unread_count: isNumber
+  res.body.data.total_count: isNumber
+}

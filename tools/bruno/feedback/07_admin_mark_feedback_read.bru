@@ -1,0 +1,32 @@
+meta {
+  name: Admin Mark Feedback Read
+  type: http
+  seq: 7
+}
+
+patch {
+  url: {{baseUrl}}/api/v1/staff/feedbacks/{{feedbackId}}
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{feedbackAuthToken}}
+}
+
+headers {
+  X-Requested-With: app
+}
+
+body:json {
+  {
+    "status": "read"
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.success: eq true
+  res.body.data.status: eq read
+  res.body.data.read_at: isDefined
+}

@@ -8,6 +8,7 @@ export * from "./components/RequestsListView";
 export * from "./components/RequestCard";
 export * from "./components/CreateRequestModal";
 export * from "./components/CreateRequestPageView";
+export * from "./components/ClientOnboardingWizard";
 export * from "./components/UIStylePreview";
 export * from "./components/BillingRequiredModal";
 export * from "./components/RequestDetailModal";

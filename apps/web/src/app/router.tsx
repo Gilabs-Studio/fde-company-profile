@@ -11,6 +11,8 @@ import { ClientsPage } from "@/routes/ClientsPage";
 import { ClientDetailPage } from "@/routes/ClientDetailPage";
 import { TeamPage } from "@/routes/TeamPage";
 import { AccountPage } from "@/routes/AccountPage";
+import { FeedbackPage } from "@/routes/FeedbackPage";
+import { AdminFeedbackPage } from "@/routes/AdminFeedbackPage";
 import { LoginPage } from "@/routes/auth/LoginPage";
 
 export const routes = [
@@ -28,5 +30,7 @@ export const routes = [
   { path: "billing", element: BillingPage },
   { path: "team", element: TeamPage },
   { path: "account", element: AccountPage },
+  { path: "feedback", element: FeedbackPage },
+  { path: "admin/feedback", element: AdminFeedbackPage },
   { path: "login", element: LoginPage },
 ];

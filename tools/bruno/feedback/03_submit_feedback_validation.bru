@@ -1,0 +1,32 @@
+meta {
+  name: Submit Feedback Validation
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/api/v1/feedback
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{feedbackAuthToken}}
+}
+
+headers {
+  X-Requested-With: app
+}
+
+body:json {
+  {
+    "category": "saran",
+    "message": "hi"
+  }
+}
+
+assert {
+  res.status: eq 400
+  res.body.success: eq false
+  res.body.error.code: eq VALIDATION_FAILED
+}

@@ -6,6 +6,8 @@ import {
   CreditCard,
   LogOut,
   Menu,
+  MessageSquarePlus,
+  MessageSquareText,
   Moon,
   Package,
   Plus,
@@ -34,9 +36,11 @@ import {
   billingService,
 } from "@/features/billing";
 import { STAFF_ORGS_KEY, clientsService } from "@/features/clients";
+import { feedbackService, useStaffFeedbackSummary } from "@/features/feedback";
 import { releasesService } from "@/features/releases";
 import {
   requestService,
+  useEngineerTodoStore,
   useReorderRequests,
   useRequests,
   type RequestItem,
@@ -66,7 +70,7 @@ export interface AppShellProps {
   onSelectOrg?: (orgId: string) => void;
   projects?: ProjectItemWithRoadmap[];
   selectedProjectId?: string | null;
-  onSelectProject?: (id: string | null) => void;
+  onSelectProject?: (id: string | null, orgId?: string) => void;
   onReorderProjects?: (orderedIds: string[]) => void;
   onCreateProject?: () => void;
   staffOverviewMode?: boolean;
@@ -78,7 +82,7 @@ type ShellConfigProps = Omit<AppShellProps, "children">;
 
 type ShellCallbacks = {
   onSelectOrg?: (orgId: string) => void;
-  onSelectProject?: (id: string | null) => void;
+  onSelectProject?: (id: string | null, orgId?: string) => void;
   onReorderProjects?: (orderedIds: string[]) => void;
   onCreateProject?: () => void;
 };
@@ -99,6 +103,8 @@ const PORTAL_ROUTE_PREFIXES = [
   "/account",
   "/releases",
   "/requests",
+  "/feedback",
+  "/admin",
 ] as const;
 
 function isPortalPathname(pathname: string): boolean {
@@ -118,6 +124,9 @@ function shallowEqualProjects(
       a[i].id !== b[i].id ||
       a[i].status !== b[i].status ||
       a[i].title !== b[i].title ||
+      a[i].org_id !== b[i].org_id ||
+      a[i].org_name !== b[i].org_name ||
+      a[i].is_starred !== b[i].is_starred ||
       a[i].unread_done_count !== b[i].unread_done_count ||
       a[i].roadmap_items?.length !== b[i].roadmap_items?.length
     ) {
@@ -200,7 +209,7 @@ export function PortalShellProvider({ children }: { children: React.ReactNode })
     []
   );
   const stableOnSelectProject = React.useCallback(
-    (id: string | null) => callbacksRef.current.onSelectProject?.(id),
+    (id: string | null, orgId?: string) => callbacksRef.current.onSelectProject?.(id, orgId),
     []
   );
   const stableOnReorderProjects = React.useCallback(
@@ -291,6 +300,7 @@ const AppShellFrame = React.memo(function AppShellFrame({
   const [isMobileMenuOpen, setIsMobileMenuOpen] = React.useState(false);
 
   const isStaff = isStaffProp ?? Boolean(sessionUser?.staff_role);
+  const isAdmin = sessionUser?.staff_role === "staff_admin";
   useRealtimeEvents({
     isStaff,
     enabled: Boolean(sessionUser),
@@ -301,6 +311,19 @@ const AppShellFrame = React.memo(function AppShellFrame({
     setActiveChannel,
     setSelectedStaffOrgId,
   } = useWorkspaceUIStore();
+  const {
+    starredProjectIds,
+    sidebarProjectFilter,
+    hydrate: hydrateEngineerStore,
+    toggleStarProject,
+    setSidebarProjectFilter,
+  } = useEngineerTodoStore();
+
+  React.useEffect(() => {
+    if (isStaff) {
+      hydrateEngineerStore();
+    }
+  }, [hydrateEngineerStore, isStaff]);
 
   const { orgs: fetchedOrgs } = useWorkspaceOrgs(isStaff && !orgsProp);
   const orgs = orgsProp ?? fetchedOrgs;
@@ -326,10 +349,17 @@ const AppShellFrame = React.memo(function AppShellFrame({
     [effectiveOrgId, isStaff, organization?.id]
   );
 
-  const { requests: fetchedRequests } = useRequests(
+  // Clients fetch their org requests; Staff always fetches cross-org projects for free sidebar exploration
+  const { requests: fetchedClientRequests } = useRequests(
     { sort: "position_asc", exclude_cancelled: true, per_page: 100 },
     requestScope,
-    { enabled: !projectsProp && Boolean(requestScope) }
+    { enabled: !isStaff && !projectsProp && Boolean(requestScope) }
+  );
+
+  const { requests: fetchedStaffRequests } = useRequests(
+    { real_orgs: true, exclude_cancelled: true, sort: "schedule_asc", per_page: 100 },
+    { staff: true, orgId: "" },
+    { enabled: isStaff }
   );
 
   const { requests: fetchedPendingRequests, meta: fetchedPendingMeta } = useRequests(
@@ -338,15 +368,36 @@ const AppShellFrame = React.memo(function AppShellFrame({
     { enabled: isStaff && pendingApprovalsCountProp === undefined }
   );
 
+  const { summary: feedbackSummary } = useStaffFeedbackSummary({
+    enabled: isAdmin,
+  });
+
   const resolvedPendingCount =
     pendingApprovalsCountProp ??
     (isStaff ? fetchedPendingMeta?.total ?? fetchedPendingRequests.length : 0);
 
   const { reorderRequests } = useReorderRequests(requestScope);
 
+  const starredSet = React.useMemo(() => new Set(starredProjectIds), [starredProjectIds]);
+
   const projects: SidebarProjectItem[] = React.useMemo(() => {
     const countUnreadDone = (items?: Array<{ done?: boolean; client_read_at?: string }>) =>
       isStaff ? 0 : (items || []).filter((it) => it.done && !it.client_read_at).length;
+
+    if (isStaff) {
+      return (fetchedStaffRequests || [])
+        .filter((r: RequestItem) => r.status !== "cancelled")
+        .map((r: RequestItem) => ({
+          id: r.id,
+          request_number: r.request_number ?? 0,
+          title: r.title || "",
+          status: r.status,
+          unread_done_count: 0,
+          org_id: r.org_id,
+          org_name: r.org_name,
+          is_starred: starredSet.has(r.id),
+        }));
+    }
 
     if (projectsProp) {
       return projectsProp.map((p) => ({
@@ -357,7 +408,7 @@ const AppShellFrame = React.memo(function AppShellFrame({
         unread_done_count: p.unread_done_count ?? countUnreadDone(p.roadmap_items),
       }));
     }
-    return (fetchedRequests || [])
+    return (fetchedClientRequests || [])
       .filter((r: RequestItem) => r.status !== "cancelled")
       .map((r: RequestItem) => ({
         id: r.id,
@@ -366,7 +417,7 @@ const AppShellFrame = React.memo(function AppShellFrame({
         status: r.status,
         unread_done_count: countUnreadDone(r.roadmap_items),
       }));
-  }, [fetchedRequests, isStaff, projectsProp]);
+  }, [fetchedClientRequests, fetchedStaffRequests, isStaff, projectsProp, starredSet]);
 
   const handleRefreshData = React.useCallback(() => {
     void queryClient.invalidateQueries();
@@ -437,6 +488,11 @@ const AppShellFrame = React.memo(function AppShellFrame({
           queryKey: ["releases", { scope: "client" }, 1, 10],
           queryFn: () => releasesService.list({ scope: "client" }, 1, 10),
         });
+      } else if (navId === "admin-feedback" && isAdmin) {
+        void queryClient.prefetchQuery({
+          queryKey: ["feedback", "staff", "summary"],
+          queryFn: () => feedbackService.getStaffSummary(),
+        });
       } else if (navId === "schedule" && requestScope) {
         void queryClient.prefetchQuery({
           queryKey: [
@@ -472,18 +528,19 @@ const AppShellFrame = React.memo(function AppShellFrame({
   );
 
   const handlePrefetchProject = React.useCallback(
-    (projectId: string) => {
+    (projectId: string, projectOrgId?: string) => {
+      const resolvedOrg = projectOrgId || effectiveOrgId;
       const targetUrl =
-        isStaff && effectiveOrgId
-          ? `/workspace?request=${projectId}&org=${effectiveOrgId}`
+        isStaff && resolvedOrg
+          ? `/workspace?request=${projectId}&org=${resolvedOrg}`
           : `/workspace?request=${projectId}`;
       router.prefetch(targetUrl);
 
       if (!sessionUser) return;
-      const scope = { isStaff, orgId: effectiveOrgId || undefined };
-      const orgKey = isStaff ? effectiveOrgId || "none" : "self";
+      const scope = { isStaff, orgId: resolvedOrg || undefined };
+      const orgKey = isStaff ? resolvedOrg || "none" : "self";
       const channel = `req:${projectId}`;
-      if (isStaff && !effectiveOrgId) return;
+      if (isStaff && !resolvedOrg) return;
 
       void queryClient.prefetchQuery({
         queryKey: ["workspace-messages", orgKey, channel],
@@ -516,27 +573,34 @@ const AppShellFrame = React.memo(function AppShellFrame({
   );
 
   const handleSelectProject = React.useCallback(
-    (projectId: string | null) => {
-      if (onSelectProjectProp) {
+    (projectId: string | null, projectOrgId?: string) => {
+      const targetOrgId = projectOrgId || effectiveOrgId;
+      if (
+        onSelectProjectProp &&
+        (!isStaff || !projectOrgId || projectOrgId === effectiveOrgId)
+      ) {
         onSelectProjectProp(projectId);
         return;
       }
       if (projectId) {
+        if (isStaff && targetOrgId) {
+          setSelectedStaffOrgId(targetOrgId);
+        }
         setActiveChannel(`req:${projectId}`);
-        if (isStaff && effectiveOrgId) {
-          router.push(`/workspace?request=${projectId}&org=${effectiveOrgId}`);
+        if (isStaff && targetOrgId) {
+          router.push(`/workspace?request=${projectId}&org=${targetOrgId}`);
         } else {
           router.push(`/workspace?request=${projectId}`);
         }
-      } else if (isStaff && effectiveOrgId) {
+      } else if (isStaff && targetOrgId) {
         setActiveChannel("general");
-        router.push(`/clients/${effectiveOrgId}`);
+        router.push(`/clients/${targetOrgId}`);
       } else {
         setActiveChannel("general");
         router.push("/dashboard");
       }
     },
-    [effectiveOrgId, isStaff, onSelectProjectProp, router, setActiveChannel]
+    [effectiveOrgId, isStaff, onSelectProjectProp, router, setActiveChannel, setSelectedStaffOrgId]
   );
 
   const handleReorderProjects = React.useCallback(
@@ -586,6 +650,7 @@ const AppShellFrame = React.memo(function AppShellFrame({
       <Sidebar
         user={resolvedUser}
         isStaff={isStaff}
+        isAdmin={isAdmin}
         orgs={orgs}
         selectedOrgId={effectiveOrgId}
         onSelectOrg={handleSelectOrg}
@@ -598,6 +663,10 @@ const AppShellFrame = React.memo(function AppShellFrame({
         staffOverviewMode={staffOverviewMode}
         activeClientName={activeClientName}
         pendingApprovalsCount={resolvedPendingCount}
+        unreadFeedbackCount={feedbackSummary.unread_count}
+        sidebarProjectFilter={sidebarProjectFilter}
+        onSidebarProjectFilterChange={setSidebarProjectFilter}
+        onToggleStarProject={toggleStarProject}
         onRefreshData={handleRefreshData}
         isRefreshingData={activeFetches > 0}
         onPrefetchNav={handlePrefetchNav}
@@ -649,6 +718,31 @@ const AppShellFrame = React.memo(function AppShellFrame({
 
             {isMobileMenuOpen && (
               <div className="absolute right-0 top-12 w-56 rounded-2xl bg-popover border border-border/60 p-1.5 shadow-xl z-50 space-y-0.5">
+                {isAdmin && (
+                  <Link
+                    href="/admin/feedback"
+                    onClick={() => setIsMobileMenuOpen(false)}
+                    className="flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-xs text-foreground hover:bg-muted/60 cursor-pointer"
+                  >
+                    <span className="flex items-center gap-2.5">
+                      <MessageSquareText className="h-4 w-4 text-muted-foreground" />
+                      <span>Masukan Pengguna</span>
+                    </span>
+                    {feedbackSummary.unread_count > 0 && (
+                      <span className="px-1.5 py-0.5 rounded-full bg-warning-subtle text-warning text-xs font-semibold tabular-nums">
+                        {feedbackSummary.unread_count}
+                      </span>
+                    )}
+                  </Link>
+                )}
+                <Link
+                  href="/feedback"
+                  onClick={() => setIsMobileMenuOpen(false)}
+                  className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-foreground hover:bg-muted/60 cursor-pointer"
+                >
+                  <MessageSquarePlus className="h-4 w-4 text-muted-foreground" />
+                  <span>Masukan</span>
+                </Link>
                 <Link
                   href="/billing"
                   onClick={() => setIsMobileMenuOpen(false)}

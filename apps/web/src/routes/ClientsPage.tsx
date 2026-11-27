@@ -96,7 +96,7 @@ function ClientsPageContent() {
   );
 
   return (
-    <AppShell isStaff={isStaff} staffOverviewMode projects={[]}>
+    <AppShell isStaff={isStaff} staffOverviewMode>
       <StaffClientsListView
         clients={pagedItems}
         totalCount={directoryItems.length}

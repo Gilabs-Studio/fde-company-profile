@@ -10,11 +10,15 @@ import {
   GripVertical,
   LayoutGrid,
   LogOut,
+  MessageSquarePlus,
+  MessageSquareText,
   Moon,
   Package,
   Plus,
   RefreshCw,
+  Search,
   Settings,
+  Star,
   Sun,
   Users,
 } from "lucide-react";
@@ -23,12 +27,17 @@ import { cn } from "@/shared/lib/cn";
 import { Avatar } from "@/components/ui/avatar";
 import { useTheme } from "@/shared/hooks/useTheme";
 
+export type SidebarProjectFilterMode = "starred" | "all" | "client";
+
 export interface SidebarProjectItem {
   id: string;
   request_number: number;
   title: string;
   status: string;
   unread_done_count?: number;
+  org_id?: string;
+  org_name?: string;
+  is_starred?: boolean;
 }
 
 export interface SidebarOrgItem {
@@ -60,10 +69,21 @@ export const staffPrimaryNavItems: NavItem[] = [
   { id: "assets", label: "Master Asset", href: "/assets", icon: FolderArchive },
 ];
 
+export const adminPrimaryNavItems: NavItem[] = [
+  ...staffPrimaryNavItems,
+  { id: "admin-feedback", label: "Masukan", href: "/admin/feedback", icon: MessageSquareText },
+];
+
 export const clientPrimaryNavItems: NavItem[] = [
   { id: "dashboard", label: "Dashboard", href: "/dashboard", icon: LayoutGrid },
   { id: "schedule", label: "Timeline", href: "/schedule", icon: CalendarRange },
   { id: "assets", label: "Asset", href: "/assets", icon: FolderArchive },
+];
+
+const STAFF_FILTER_OPTIONS: Array<{ id: SidebarProjectFilterMode; label: string }> = [
+  { id: "starred", label: "Bintang" },
+  { id: "all", label: "Semua" },
+  { id: "client", label: "Klien" },
 ];
 
 export interface SidebarProps {
@@ -73,27 +93,33 @@ export interface SidebarProps {
     role?: string;
   };
   isStaff?: boolean;
+  isAdmin?: boolean;
   orgs?: SidebarOrgItem[];
   selectedOrgId?: string;
   onSelectOrg?: (orgId: string) => void;
   projects?: SidebarProjectItem[];
   selectedProjectId?: string | null;
-  onSelectProject?: (id: string | null) => void;
+  onSelectProject?: (id: string | null, orgId?: string) => void;
   onReorderProjects?: (orderedIds: string[]) => void;
   onCreateProject?: () => void;
   onLogout?: () => Promise<void> | void;
   staffOverviewMode?: boolean;
   activeClientName?: string;
   pendingApprovalsCount?: number;
+  unreadFeedbackCount?: number;
+  sidebarProjectFilter?: SidebarProjectFilterMode;
+  onSidebarProjectFilterChange?: (mode: SidebarProjectFilterMode) => void;
+  onToggleStarProject?: (projectId: string) => void;
   onRefreshData?: () => void;
   isRefreshingData?: boolean;
   onPrefetchNav?: (navId: string, href: string) => void;
-  onPrefetchProject?: (projectId: string) => void;
+  onPrefetchProject?: (projectId: string, orgId?: string) => void;
 }
 
 export const Sidebar = React.memo(function Sidebar({
   user,
   isStaff = false,
+  isAdmin = false,
   orgs,
   selectedOrgId,
   onSelectOrg,
@@ -104,14 +130,16 @@ export const Sidebar = React.memo(function Sidebar({
   onCreateProject,
   onLogout,
   staffOverviewMode = false,
-  activeClientName,
   pendingApprovalsCount = 0,
+  unreadFeedbackCount = 0,
+  sidebarProjectFilter = "all",
+  onSidebarProjectFilterChange,
+  onToggleStarProject,
   onRefreshData,
   isRefreshingData = false,
   onPrefetchNav,
   onPrefetchProject,
 }: SidebarProps) {
-  const hideProjects = isStaff && staffOverviewMode;
   const pathname = usePathname();
   const router = useRouter();
   const { theme, toggleTheme } = useTheme();
@@ -119,7 +147,10 @@ export const Sidebar = React.memo(function Sidebar({
   const [isProfileOpen, setIsProfileOpen] = React.useState(false);
   const [draggingId, setDraggingId] = React.useState<string | null>(null);
   const [dragOverId, setDragOverId] = React.useState<string | null>(null);
+  const [staffSearch, setStaffSearch] = React.useState("");
   const profileRef = React.useRef<HTMLDivElement>(null);
+  const orgSelectId = React.useId();
+  const staffSearchId = React.useId();
 
   React.useEffect(() => {
     const handleOutside = (e: MouseEvent) => {
@@ -139,8 +170,54 @@ export const Sidebar = React.memo(function Sidebar({
   }, []);
 
   const isDashboardActive = pathname === "/dashboard";
-  const primaryItems = isStaff ? staffPrimaryNavItems : clientPrimaryNavItems;
-  const showProjectsList = !hideProjects && (!isStaff || Boolean(activeClientName));
+  const primaryItems = isStaff
+    ? isAdmin
+      ? adminPrimaryNavItems
+      : staffPrimaryNavItems
+    : clientPrimaryNavItems;
+
+  // Staff always sees projects across pages; clients see projects unless hidden
+  const showProjectsList = isStaff || !staffOverviewMode;
+
+  const staffClientOrgs = React.useMemo(() => {
+    if (!isStaff) return [];
+    const byId = new Map<string, { org_id: string; name: string }>();
+    for (const o of orgs ?? []) {
+      byId.set(o.org_id, { org_id: o.org_id, name: o.name });
+    }
+    for (const p of projects) {
+      if (p.org_id && !byId.has(p.org_id)) {
+        byId.set(p.org_id, { org_id: p.org_id, name: p.org_name || "Klien" });
+      }
+    }
+    return Array.from(byId.values()).sort((a, b) => a.name.localeCompare(b.name, "id"));
+  }, [isStaff, orgs, projects]);
+
+  const effectiveClientFilterOrgId =
+    selectedOrgId || staffClientOrgs[0]?.org_id || "";
+
+  const visibleProjects = React.useMemo(() => {
+    if (!isStaff) return projects;
+    let base = projects;
+    if (sidebarProjectFilter === "starred") {
+      base = projects.filter((p) => p.is_starred);
+    } else if (sidebarProjectFilter === "client" && effectiveClientFilterOrgId) {
+      base = projects.filter((p) => p.org_id === effectiveClientFilterOrgId);
+    }
+
+    const q = staffSearch.trim().toLowerCase();
+    if (!q) return base;
+    return base.filter(
+      (p) =>
+        p.title.toLowerCase().includes(q) ||
+        (p.org_name || "").toLowerCase().includes(q)
+    );
+  }, [effectiveClientFilterOrgId, isStaff, projects, sidebarProjectFilter, staffSearch]);
+
+  const starredCount = React.useMemo(
+    () => (isStaff ? projects.filter((p) => p.is_starred).length : 0),
+    [isStaff, projects]
+  );
 
   const handleDropProject = (targetId: string) => {
     if (!draggingId || draggingId === targetId || !onReorderProjects) {
@@ -170,7 +247,7 @@ export const Sidebar = React.memo(function Sidebar({
       role="navigation"
       aria-label="Sidebar Navigation"
     >
-      {/* Top Section: Brand + Dashboard + Draggable Project List */}
+      {/* Top Section: Brand + Primary Nav + Project List */}
       <div className="flex flex-col min-h-0 flex-1 space-y-5">
         <div className="flex items-center justify-between px-2">
           <Link href="/dashboard" className="flex items-center cursor-pointer">
@@ -196,7 +273,7 @@ export const Sidebar = React.memo(function Sidebar({
                 />
               </button>
             )}
-            {!hideProjects && !isStaff && (
+            {!isStaff && (
               <button
                 type="button"
                 onClick={() => {
@@ -228,6 +305,7 @@ export const Sidebar = React.memo(function Sidebar({
                   (isStaff && pathname === "/workspace")
                 : pathname === item.href || pathname.startsWith(item.href + "/");
             const showStaffBadge = item.id === "dashboard" && isStaff && pendingApprovalsCount > 0;
+            const showFeedbackBadge = item.id === "admin-feedback" && isAdmin && unreadFeedbackCount > 0;
 
             return (
               <Link
@@ -253,134 +331,284 @@ export const Sidebar = React.memo(function Sidebar({
                     {pendingApprovalsCount}
                   </span>
                 )}
+                {showFeedbackBadge && (
+                  <span
+                    className="ml-auto px-1.5 py-0.5 rounded-full bg-warning-subtle text-warning text-xs font-semibold tabular-nums"
+                    aria-label={`${unreadFeedbackCount} masukan belum dibaca`}
+                  >
+                    {unreadFeedbackCount}
+                  </span>
+                )}
               </Link>
             );
           })}
 
           {showProjectsList && (
-          <div className="pt-3 space-y-1">
-            {isStaff && activeClientName && selectedOrgId && (
-              <div className="px-2.5 pb-2 flex items-center justify-between gap-2 text-xs">
-                <span className="truncate font-medium text-foreground">{activeClientName}</span>
-                <Link
-                  href={`/clients/${selectedOrgId}`}
-                  className="text-muted-foreground hover:text-foreground shrink-0 cursor-pointer"
-                >
-                  Detail
-                </Link>
+            <div className="pt-3 space-y-2">
+              <div className="px-2.5 flex items-center justify-between text-xs text-muted-foreground">
+                <span>{isStaff ? "Project" : "Prioritas Project"}</span>
+                <span className="tabular-nums">{visibleProjects.length}</span>
               </div>
-            )}
-            <div className="px-2.5 pb-1 flex items-center justify-between text-xs text-muted-foreground">
-              <span>Prioritas Project</span>
-              <span className="tabular-nums">{projects.length}</span>
-            </div>
 
-            {projects.length === 0 ? (
-              <div className="px-2.5 py-2 text-xs text-muted-foreground">
-                Belum ada project
-              </div>
-            ) : (
-              <ul className="space-y-0.5" aria-label="Daftar Project">
-                {projects.map((proj, idx) => {
-                  const isSelected = pathname === "/workspace" && selectedProjectId === proj.id;
-                  const isDragTarget = dragOverId === proj.id && draggingId !== proj.id;
-                  const isDone = proj.status === "done";
-                  const unreadDoneCount = isStaff ? 0 : proj.unread_done_count ?? 0;
-                  const hasUnreadDone = unreadDoneCount > 0;
-                  const isActiveWork = proj.status === "active";
-                  const canDragItem = !isStaff && Boolean(onReorderProjects) && proj.status !== "active";
-
-                  return (
-                    <li
-                      key={proj.id}
-                      draggable={canDragItem}
-                      onDragStart={() => {
-                        if (canDragItem) setDraggingId(proj.id);
-                      }}
-                      onDragOver={(e) => {
-                        if (!canDragItem) return;
-                        e.preventDefault();
-                        if (dragOverId !== proj.id) setDragOverId(proj.id);
-                      }}
-                      onDragLeave={() => {
-                        if (dragOverId === proj.id) setDragOverId(null);
-                      }}
-                      onDrop={(e) => {
-                        e.preventDefault();
-                        if (canDragItem) handleDropProject(proj.id);
-                      }}
-                      onDragEnd={() => {
-                        setDraggingId(null);
-                        setDragOverId(null);
-                      }}
-                      className={cn(
-                        "cv-auto-item group flex items-center gap-1.5 rounded-xl px-2 py-1.5 transition-colors",
-                        isSelected
-                          ? "bg-muted text-foreground font-semibold"
-                          : "text-muted-foreground hover:text-foreground hover:bg-muted/40",
-                        isDragTarget && "bg-secondary ring-1 ring-focus-ring"
-                      )}
-                    >
-                      {canDragItem && (
-                        <span
-                          title="Geser urutan prioritas"
-                          className="text-muted-foreground/50 group-hover:text-muted-foreground cursor-grab active:cursor-grabbing shrink-0"
-                        >
-                          <GripVertical className="h-3.5 w-3.5" aria-hidden="true" />
-                        </span>
-                      )}
-
-                      <button
-                        type="button"
-                        onMouseEnter={() => onPrefetchProject?.(proj.id)}
-                        onFocus={() => onPrefetchProject?.(proj.id)}
-                        onClick={() => {
-                          if (onSelectProject) {
-                            onSelectProject(proj.id);
-                          } else if (isStaff && selectedOrgId) {
-                            router.push(`/workspace?request=${proj.id}&org=${selectedOrgId}`);
-                          } else {
-                            router.push(`/workspace?request=${proj.id}`);
+              {isStaff && (
+                <div className="space-y-1.5 px-1">
+                  <div
+                    className="grid grid-cols-3 gap-1 rounded-xl bg-secondary/70 p-0.5"
+                    role="group"
+                    aria-label="Filter project sidebar"
+                  >
+                    {STAFF_FILTER_OPTIONS.map((opt) => {
+                      const active = sidebarProjectFilter === opt.id;
+                      const label =
+                        opt.id === "starred" && starredCount > 0
+                          ? `${opt.label} ${starredCount}`
+                          : opt.label;
+                      return (
+                        <button
+                          key={opt.id}
+                          type="button"
+                          aria-pressed={active}
+                          aria-label={
+                            opt.id === "starred"
+                              ? `Project dibintangi (${starredCount})`
+                              : opt.label
                           }
-                        }}
-                        className="flex-1 min-w-0 flex items-center gap-2 text-left text-xs py-1 cursor-pointer"
-                      >
-                        <span
-                          aria-hidden="true"
+                          onClick={() => onSidebarProjectFilterChange?.(opt.id)}
                           className={cn(
-                            "h-2 w-2 rounded-full shrink-0",
-                            isDone
-                              ? "bg-success"
-                              : hasUnreadDone
-                              ? "bg-success ring-4 ring-success/20"
-                              : isActiveWork
-                              ? "bg-info"
-                              : "bg-muted-foreground/50"
+                            "rounded-lg px-1.5 py-1 text-xs font-medium transition-colors cursor-pointer whitespace-nowrap",
+                            active
+                              ? "bg-background text-foreground shadow-sm"
+                              : "text-muted-foreground hover:text-foreground"
                           )}
-                        />
-                        <span className="truncate">{proj.title}</span>
-                        {hasUnreadDone ? (
-                          <span className="ml-auto px-1.5 py-0.5 rounded-full bg-success-subtle text-success text-xs font-semibold shrink-0 tabular-nums">
-                            {unreadDoneCount} Baru
-                          </span>
-                        ) : (
-                          <span className="ml-auto text-xs text-muted-foreground tabular-nums shrink-0">
-                            {idx + 1}
+                        >
+                          {label}
+                        </button>
+                      );
+                    })}
+                  </div>
+
+                  {sidebarProjectFilter === "client" && staffClientOrgs.length > 0 && (
+                    <div className="flex items-center gap-1.5">
+                      <label htmlFor={orgSelectId} className="sr-only">
+                        Pilih organisasi klien
+                      </label>
+                      <select
+                        id={orgSelectId}
+                        value={effectiveClientFilterOrgId}
+                        onChange={(e) => onSelectOrg?.(e.target.value)}
+                        className="native-select w-full h-8 text-xs min-h-8"
+                      >
+                        {staffClientOrgs.map((org) => (
+                          <option key={org.org_id} value={org.org_id}>
+                            {org.name}
+                          </option>
+                        ))}
+                      </select>
+                      {effectiveClientFilterOrgId && (
+                        <Link
+                          href={`/clients/${effectiveClientFilterOrgId}`}
+                          className="text-xs text-muted-foreground hover:text-foreground shrink-0 px-1 cursor-pointer"
+                          title="Lihat detail klien"
+                        >
+                          Detail
+                        </Link>
+                      )}
+                    </div>
+                  )}
+
+                  {(sidebarProjectFilter === "all" || projects.length > 5) && (
+                    <div className="relative">
+                      <label htmlFor={staffSearchId} className="sr-only">
+                        Cari project di sidebar
+                      </label>
+                      <Search
+                        className="h-3 w-3 text-muted-foreground absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                        aria-hidden="true"
+                      />
+                      <input
+                        id={staffSearchId}
+                        type="search"
+                        value={staffSearch}
+                        onChange={(e) => setStaffSearch(e.target.value)}
+                        placeholder="Cari project..."
+                        autoCorrect="off"
+                        autoCapitalize="none"
+                        spellCheck={false}
+                        className="w-full h-8 rounded-lg border border-border bg-secondary/40 pl-7 pr-2 text-xs text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {visibleProjects.length === 0 ? (
+                <div className="px-2.5 py-2 space-y-1.5 text-xs text-muted-foreground">
+                  <p>
+                    {isStaff && sidebarProjectFilter === "starred"
+                      ? "Belum ada project dibintangi."
+                      : "Belum ada project."}
+                  </p>
+                  {isStaff && sidebarProjectFilter === "starred" && projects.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => onSidebarProjectFilterChange?.("all")}
+                      className="text-xs font-medium text-foreground underline underline-offset-2 cursor-pointer"
+                    >
+                      Lihat semua project
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <ul className="space-y-0.5" aria-label="Daftar Project">
+                  {visibleProjects.map((proj, idx) => {
+                    const isSelected = pathname === "/workspace" && selectedProjectId === proj.id;
+                    const isDragTarget = dragOverId === proj.id && draggingId !== proj.id;
+                    const isDone = proj.status === "done";
+                    const unreadDoneCount = isStaff ? 0 : proj.unread_done_count ?? 0;
+                    const hasUnreadDone = unreadDoneCount > 0;
+                    const isActiveWork = proj.status === "active";
+                    const canDragItem = !isStaff && Boolean(onReorderProjects) && proj.status !== "active";
+                    const targetOrgId = proj.org_id || selectedOrgId;
+
+                    return (
+                      <li
+                        key={proj.id}
+                        draggable={canDragItem}
+                        onDragStart={() => {
+                          if (canDragItem) setDraggingId(proj.id);
+                        }}
+                        onDragOver={(e) => {
+                          if (!canDragItem) return;
+                          e.preventDefault();
+                          if (dragOverId !== proj.id) setDragOverId(proj.id);
+                        }}
+                        onDragLeave={() => {
+                          if (dragOverId === proj.id) setDragOverId(null);
+                        }}
+                        onDrop={(e) => {
+                          e.preventDefault();
+                          if (canDragItem) handleDropProject(proj.id);
+                        }}
+                        onDragEnd={() => {
+                          setDraggingId(null);
+                          setDragOverId(null);
+                        }}
+                        className={cn(
+                          "cv-auto-item group flex items-center gap-1 rounded-xl px-2 py-1 transition-colors",
+                          isSelected
+                            ? "bg-muted text-foreground font-semibold"
+                            : "text-muted-foreground hover:text-foreground hover:bg-muted/40",
+                          isDragTarget && "bg-secondary ring-1 ring-focus-ring"
+                        )}
+                      >
+                        {canDragItem && (
+                          <span
+                            title="Geser urutan prioritas"
+                            className="text-muted-foreground/50 group-hover:text-muted-foreground cursor-grab active:cursor-grabbing shrink-0"
+                          >
+                            <GripVertical className="h-3.5 w-3.5" aria-hidden="true" />
                           </span>
                         )}
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            )}
-          </div>
+
+                        <button
+                          type="button"
+                          onMouseEnter={() => onPrefetchProject?.(proj.id, targetOrgId)}
+                          onFocus={() => onPrefetchProject?.(proj.id, targetOrgId)}
+                          onClick={() => {
+                            if (onSelectProject) {
+                              onSelectProject(proj.id, targetOrgId);
+                            } else if (isStaff && targetOrgId) {
+                              router.push(`/workspace?request=${proj.id}&org=${targetOrgId}`);
+                            } else {
+                              router.push(`/workspace?request=${proj.id}`);
+                            }
+                          }}
+                          className="flex-1 min-w-0 flex items-center gap-2 text-left text-xs py-1 cursor-pointer"
+                        >
+                          <span
+                            aria-hidden="true"
+                            className={cn(
+                              "h-2 w-2 rounded-full shrink-0",
+                              isDone
+                                ? "bg-success"
+                                : hasUnreadDone
+                                ? "bg-success ring-4 ring-success/20"
+                                : isActiveWork
+                                ? "bg-info"
+                                : "bg-muted-foreground/50"
+                            )}
+                          />
+                          <div className="min-w-0 flex-1">
+                            <div className="truncate">{proj.title}</div>
+                            {isStaff && sidebarProjectFilter !== "client" && proj.org_name && (
+                              <div className="truncate text-xs text-muted-foreground/80 font-normal">
+                                {proj.org_name}
+                              </div>
+                            )}
+                          </div>
+                          {!isStaff && hasUnreadDone ? (
+                            <span className="ml-auto px-1.5 py-0.5 rounded-full bg-success-subtle text-success text-xs font-semibold shrink-0 tabular-nums">
+                              {unreadDoneCount} Baru
+                            </span>
+                          ) : !isStaff ? (
+                            <span className="ml-auto text-xs text-muted-foreground tabular-nums shrink-0">
+                              {idx + 1}
+                            </span>
+                          ) : null}
+                        </button>
+
+                        {isStaff && onToggleStarProject && (
+                          <button
+                            type="button"
+                            onClick={() => onToggleStarProject(proj.id)}
+                            aria-pressed={Boolean(proj.is_starred)}
+                            aria-label={
+                              proj.is_starred
+                                ? `Hapus bintang ${proj.title}`
+                                : `Bintangi ${proj.title}`
+                            }
+                            title={proj.is_starred ? "Hapus bintang" : "Bintangi project"}
+                            className={cn(
+                              "p-1 rounded-lg transition-colors cursor-pointer shrink-0",
+                              proj.is_starred
+                                ? "text-warning"
+                                : "text-muted-foreground/40 hover:text-foreground opacity-60 group-hover:opacity-100 focus-visible:opacity-100"
+                            )}
+                          >
+                            <Star
+                              className={cn("h-3.5 w-3.5", proj.is_starred && "fill-current")}
+                              aria-hidden="true"
+                            />
+                          </button>
+                        )}
+                      </li>
+                    );
+                  })}
+                </ul>
+              )}
+            </div>
           )}
         </div>
       </div>
 
-      {/* Bottom Profile Popover Menu (Billing, Team, Rilis, Pengaturan, Tema, Keluar) */}
-      <div className="relative pt-3" ref={profileRef}>
+      {/* Bottom: Masukan link directly above Profile button + Popover Menu */}
+      <div className="relative pt-3 space-y-1" ref={profileRef}>
+        <Link
+          href="/feedback"
+          onMouseEnter={() => onPrefetchNav?.("feedback", "/feedback")}
+          onFocus={() => onPrefetchNav?.("feedback", "/feedback")}
+          aria-current={pathname === "/feedback" || pathname.startsWith("/feedback/") ? "page" : undefined}
+          className={cn(
+            "flex items-center gap-2.5 h-9 rounded-xl px-2.5 text-xs font-medium transition-colors cursor-pointer",
+            pathname === "/feedback" || pathname.startsWith("/feedback/")
+              ? "bg-muted text-foreground font-semibold"
+              : "text-muted-foreground hover:text-foreground hover:bg-muted/40"
+          )}
+        >
+          <MessageSquarePlus className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span>Masukan</span>
+        </Link>
+
         {isProfileOpen && (
           <div
             role="menu"

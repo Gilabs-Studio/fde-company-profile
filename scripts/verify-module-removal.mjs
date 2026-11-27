@@ -305,6 +305,7 @@ export interface StaffPendingRequestsListProps {
 export const StaffPendingRequestsList = (_props: StaffPendingRequestsListProps) => null;
 
 export type EngineerTodoTab = 'all' | 'focused' | 'urgent';
+export type SidebarProjectFilter = 'starred' | 'all' | 'client';
 export interface EngineerTodoDashboardProps {
   requests?: RequestItem[];
   isLoading?: boolean;
@@ -323,13 +324,18 @@ export interface EngineerTodoDashboardProps {
   pendingCount?: number;
 }
 export const EngineerTodoDashboard = (_props: EngineerTodoDashboardProps) => null;
+export const ClientOnboardingWizard = (_props: { onCreateProject: () => void }) => null;
 export const useEngineerTodoStore = () => ({
   focusedFeatureIds: [] as string[],
+  starredProjectIds: [] as string[],
+  sidebarProjectFilter: 'all' as SidebarProjectFilter,
   activeTab: 'all' as EngineerTodoTab,
   searchQuery: '',
   hasHydrated: true,
   hydrate: () => {},
   toggleFocusFeature: (_key: string) => {},
+  toggleStarProject: (_id: string) => {},
+  setSidebarProjectFilter: (_mode: SidebarProjectFilter) => {},
   setActiveTab: (_tab: EngineerTodoTab) => {},
   setSearchQuery: (_q: string) => {},
 });

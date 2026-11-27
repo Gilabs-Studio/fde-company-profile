@@ -55,6 +55,16 @@ func RegisterRoutes(rg *gin.RouterGroup, svc *Service) {
 		staffGroup.GET("/orgs/:id/members", h.StaffListTeamMembers)
 		staffGroup.GET("/audit-logs", RequirePermission(PermStaffAuditRead), h.StaffListAuditLogs)
 		staffGroup.GET("/events/stream", h.StaffEventsStream)
+		staffGroup.GET("/feedbacks/summary", RequirePermission(PermStaffFeedbackManage), h.StaffFeedbackSummary)
+		staffGroup.GET("/feedbacks", RequirePermission(PermStaffFeedbackManage), h.StaffListFeedbacks)
+		staffGroup.PATCH("/feedbacks/:id", RequirePermission(PermStaffFeedbackManage), h.StaffUpdateFeedbackStatus)
+	}
+
+	// --- User Feedback Routes ---
+	feedbackGroup := rg.Group("/feedback", authMW)
+	{
+		feedbackGroup.POST("", h.SubmitFeedback)
+		feedbackGroup.GET("/mine", h.ListMyFeedbacks)
 	}
 
 	// --- Realtime Org Events ---

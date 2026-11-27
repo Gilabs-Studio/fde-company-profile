@@ -31,9 +31,10 @@ const (
 	PermTeamRead          = "team:read"
 	PermTeamInvite        = "team:invite"
 	PermTeamManage        = "team:manage"
-	PermStaffAccess       = "staff:access"
-	PermStaffOrgsManage   = "staff:orgs:manage"
-	PermStaffAuditRead    = "staff:audit:read"
+	PermStaffAccess         = "staff:access"
+	PermStaffOrgsManage     = "staff:orgs:manage"
+	PermStaffAuditRead      = "staff:audit:read"
+	PermStaffFeedbackManage = "staff:feedback:manage"
 	PermBacklogRead       = "backlog:read"
 	PermBacklogCreate     = "backlog:create"
 	PermBacklogPrioritize = "backlog:prioritize"
@@ -52,6 +53,7 @@ func PermissionsForRole(staffRole string, clientRole string) []string {
 		permsMap[PermStaffAccess] = true
 		permsMap[PermStaffOrgsManage] = true
 		permsMap[PermStaffAuditRead] = true
+		permsMap[PermStaffFeedbackManage] = true
 		permsMap[PermOrgRead] = true
 		permsMap[PermOrgUpdate] = true
 		permsMap[PermTeamRead] = true

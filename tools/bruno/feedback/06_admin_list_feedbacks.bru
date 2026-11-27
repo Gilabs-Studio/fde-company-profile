@@ -1,0 +1,25 @@
+meta {
+  name: Admin List Feedbacks
+  type: http
+  seq: 6
+}
+
+get {
+  url: {{baseUrl}}/api/v1/staff/feedbacks?status=unread
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{feedbackAuthToken}}
+}
+
+headers {
+  X-Requested-With: app
+}
+
+assert {
+  res.status: eq 200
+  res.body.success: eq true
+  res.body.data: isArray
+}

@@ -369,3 +369,43 @@ export function RequestFormPageSkeleton() {
     </div>
   );
 }
+
+export function FeedbackPageSkeleton() {
+  return (
+    <div className="w-full max-w-lg mx-auto py-6 sm:py-10 space-y-6" aria-busy="true" aria-label="Memuat halaman masukan">
+      <div className="space-y-2">
+        <Skeleton className="h-7 w-40 rounded-lg" />
+        <Skeleton className="h-3.5 w-72 rounded" />
+      </div>
+      <div className="flex gap-2">
+        <Skeleton className="h-9 w-24 rounded-xl" />
+        <Skeleton className="h-9 w-28 rounded-xl" />
+        <Skeleton className="h-9 w-36 rounded-xl" />
+      </div>
+      <Skeleton className="h-32 w-full rounded-xl" />
+      <div className="flex justify-end">
+        <Skeleton className="h-9 w-32 rounded-xl" />
+      </div>
+    </div>
+  );
+}
+
+export function AdminFeedbackPageSkeleton() {
+  return (
+    <div className="w-full max-w-4xl mx-auto py-4 space-y-6" aria-busy="true" aria-label="Memuat masukan pengguna">
+      <div className="space-y-2">
+        <Skeleton className="h-7 w-48 rounded-lg" />
+        <Skeleton className="h-3.5 w-80 rounded" />
+      </div>
+      <div className="space-y-2.5">
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="threads-container p-4 space-y-2.5">
+            <Skeleton className="h-4 w-56 rounded" />
+            <Skeleton className="h-3.5 w-full rounded" />
+            <Skeleton className="h-3.5 w-3/4 rounded" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

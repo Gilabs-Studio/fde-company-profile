@@ -136,6 +136,14 @@ button, a, [role="button"], input[type="checkbox"], input[type="radio"], select 
   max-block-size: 9rem;
 }
 
+.feedback-textarea {
+  field-sizing: content;
+  width: 100%;
+  height: auto;
+  min-block-size: 7rem;
+  max-block-size: 16rem;
+}
+
 @keyframes typingCaretBlink {
   0%, 49% {
     opacity: 1;

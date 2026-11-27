@@ -23,6 +23,7 @@ import {
   useSubscription,
 } from "@/features/billing";
 import {
+  ClientOnboardingWizard,
   EngineerTodoDashboard,
   StaffPendingRequestsList,
   useConfirmEstimate,
@@ -299,7 +300,6 @@ function HomePageContent() {
         <AppShell
           isStaff
           staffOverviewMode
-          projects={[]}
           pendingApprovalsCount={0}
         >
           <AdminBillingDashboard
@@ -344,7 +344,6 @@ function HomePageContent() {
       <AppShell
         isStaff
         staffOverviewMode
-        projects={[]}
         pendingApprovalsCount={pendingTotal}
       >
         <EngineerTodoDashboard
@@ -404,6 +403,8 @@ function HomePageContent() {
   const staffOrgDisplayName =
     selectedClient?.org_name || (isStaff && orgParam ? requests[0]?.org_name : undefined);
 
+  const isClientEmptyOnboarding = !isStaff && !isLoading && !isError && projects.length === 0;
+
   return (
     <AppShell
       isStaff={isStaff}
@@ -412,17 +413,19 @@ function HomePageContent() {
       pendingApprovalsCount={isStaff ? pendingMeta?.total ?? pendingRequestEntries.length : 0}
       projects={projects}
       selectedProjectId={null}
-      onSelectProject={(id) => {
+      onSelectProject={(id, orgId) => {
         if (id) {
+          if (orgId) setSelectedStaffOrgId(orgId);
           setActiveChannel(`req:${id}`);
-          router.push(`/workspace?request=${id}`);
+          router.push(orgId ? `/workspace?request=${id}&org=${orgId}` : `/workspace?request=${id}`);
         }
       }}
       onReorderProjects={(ids) => void reorderRequests(ids)}
       onCreateProject={handleCreateProject}
     >
       <div className="w-full max-w-3xl mx-auto py-4 space-y-6">
-        {/* Minimalist Header (No Chat on Dashboard) */}
+        {/* Minimalist Header (Hidden on client empty state so onboarding sits cleanly without title) */}
+        {!isClientEmptyOnboarding && (
         <div className="flex flex-wrap items-center justify-between gap-3">
           {isStaff ? (
             <div className="space-y-1.5 min-w-0">
@@ -479,6 +482,7 @@ function HomePageContent() {
             </Button>
           )}
         </div>
+        )}
 
         {isStaff && clientPendingEntries.length > 0 && (
           <StaffPendingRequestsList
@@ -527,15 +531,16 @@ function HomePageContent() {
             </Button>
           </div>
         ) : projects.length === 0 ? (
-          <div className="threads-container p-10 text-center space-y-3">
-            <div className="text-sm font-semibold text-foreground">Belum ada project</div>
-            <p className="text-xs text-muted-foreground">
-              Buat project pertama agar tim FDE memetakan estimasi dan tahapan pengerjaan.
-            </p>
-            <Button type="button" variant="default" size="sm" onClick={handleCreateProject}>
-              + Project Baru
-            </Button>
-          </div>
+          isStaff ? (
+            <div className="threads-container p-10 text-center space-y-3">
+              <div className="text-sm font-semibold text-foreground">Belum ada project</div>
+              <p className="text-xs text-muted-foreground">
+                Klien ini belum mengirimkan project baru.
+              </p>
+            </div>
+          ) : (
+            <ClientOnboardingWizard onCreateProject={() => void handleCreateProject()} />
+          )
         ) : (
         <>
           <ol className="space-y-2.5" aria-label="Urutan Prioritas Project">

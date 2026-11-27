@@ -1,0 +1,27 @@
+meta {
+  name: Feedback Unauthorized
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/api/v1/feedback
+  body: json
+  auth: none
+}
+
+headers {
+  X-Requested-With: app
+}
+
+body:json {
+  {
+    "category": "saran",
+    "message": "Tambahkan shortcut keyboard untuk navigasi"
+  }
+}
+
+assert {
+  res.status: eq 401
+  res.body.success: eq false
+}
