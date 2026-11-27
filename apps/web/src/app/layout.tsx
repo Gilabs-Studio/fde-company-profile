@@ -17,15 +17,76 @@ const ibmPlexMono = IBM_Plex_Mono({
   display: "swap",
 });
 
+const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://gilabs.id";
+
 export const metadata: Metadata = {
-  title: "GiLabs | Layanan Pengembangan Software Berlangganan",
+  metadataBase: new URL(SITE_URL),
+  title: {
+    default: "GiLabs — Layanan Pengembangan Software Berlangganan | PT Griya Innovations Labs",
+    template: "%s | GiLabs",
+  },
   description:
-    "Satu biaya bulanan untuk terus mengembangkan software bisnis Anda. Pilih kapasitas pengerjaan sesuai kebutuhan, kode dan data 100% milik Anda.",
+    "PT Griya Innovations Labs (GiLabs) menyediakan layanan pengembangan software bisnis berlangganan bulanan: website, internal tools, aplikasi custom, integrasi API, dan ERP. Kode sumber dan data 100% milik Anda.",
+  applicationName: "GiLabs",
+  authors: [{ name: "PT Griya Innovations Labs", url: SITE_URL }],
+  creator: "PT Griya Innovations Labs",
+  publisher: "PT Griya Innovations Labs",
+  keywords: [
+    "GiLabs",
+    "PT Griya Innovations Labs",
+    "jasa pembuatan aplikasi berlangganan",
+    "software development subscription Indonesia",
+    "pengembangan software bisnis",
+    "jasa pembuatan website perusahaan",
+    "aplikasi custom bisnis",
+    "pengembangan ERP Indonesia",
+    "software house Indonesia",
+    "internal tools",
+  ],
+  alternates: {
+    canonical: "/",
+  },
+  openGraph: {
+    type: "website",
+    locale: "id_ID",
+    url: SITE_URL,
+    siteName: "GiLabs — PT Griya Innovations Labs",
+    title: "GiLabs — Layanan Pengembangan Software Berlangganan",
+    description:
+      "Satu biaya bulanan untuk terus mengembangkan software bisnis Anda. Dari website dan internal tools hingga custom applications dan ERP, kode dan data 100% milik Anda.",
+    images: [
+      {
+        url: "/logo-gilabs.png",
+        width: 512,
+        height: 512,
+        alt: "Logo GiLabs — PT Griya Innovations Labs",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "GiLabs — Layanan Pengembangan Software Berlangganan",
+    description:
+      "Satu biaya bulanan untuk terus mengembangkan software bisnis Anda. Kode sumber dan infrastruktur 100% milik Anda.",
+    images: ["/logo-gilabs.png"],
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-video-preview": -1,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+    },
+  },
   icons: {
     icon: [
       { url: "/favicon.svg", type: "image/svg+xml" },
       { url: "/favicon.ico", sizes: "any" },
     ],
+    apple: "/logo-gilabs.png",
     shortcut: "/favicon.ico",
   },
 };

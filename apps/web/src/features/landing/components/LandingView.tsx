@@ -168,6 +168,13 @@ export function LandingView({ plans, isAuthenticated, user, onLogout }: LandingV
 
   return (
     <div className="relative min-h-screen bg-background text-foreground flex flex-col overflow-x-clip">
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:px-4 focus:py-2 focus:rounded-xl focus:bg-primary focus:text-primary-foreground focus:text-xs focus:font-medium"
+      >
+        Langsung ke konten utama
+      </a>
+
       {/* Persistent subtle silk curtain backdrop (overlapped by the Hero image at the top) */}
       <div className="fixed inset-0 pointer-events-none z-0 opacity-20" aria-hidden="true">
         <img
@@ -366,6 +373,7 @@ export function LandingView({ plans, isAuthenticated, user, onLogout }: LandingV
         </div>
       </header>
 
+      <main id="main-content" tabIndex={-1} className="flex-1 flex flex-col">
       {/* HERO SECTION */}
       <section className="relative z-10 w-full min-h-screen flex flex-col justify-end">
         {/* Top ~80% Hero Background Image with progressive transparency over silk curtain */}
@@ -382,7 +390,7 @@ export function LandingView({ plans, isAuthenticated, user, onLogout }: LandingV
         </div>
 
         {/* Hero main content positioned across the progressive transparency overlap */}
-        <main className="relative z-10 w-full max-w-6xl mx-auto px-6 sm:px-10 lg:px-12 pb-14 sm:pb-20 pt-28 sm:pt-32 flex-1 flex flex-col justify-end">
+        <div className="relative z-10 w-full max-w-6xl mx-auto px-6 sm:px-10 lg:px-12 pb-14 sm:pb-20 pt-28 sm:pt-32 flex-1 flex flex-col justify-end">
           <div className="w-full flex flex-col lg:flex-row items-start lg:items-end justify-between gap-8 lg:gap-12">
             <div className="max-w-2xl space-y-4">
               <h1 className="landing-title-hero text-4xl sm:text-5xl lg:text-6xl text-foreground">
@@ -408,7 +416,7 @@ export function LandingView({ plans, isAuthenticated, user, onLogout }: LandingV
               </a>
             </div>
           </div>
-        </main>
+        </div>
       </section>
 
       {/* SECTION: Kirim Permintaan (Gambar 1 format: Grid 2 header + bottom photo with progressive fade) */}
@@ -626,11 +634,12 @@ export function LandingView({ plans, isAuthenticated, user, onLogout }: LandingV
           </div>
         </div>
       </section>
+      </main>
 
       {/* Minimal Borderless Footer */}
       <footer className="relative z-10 py-10 max-w-6xl mx-auto px-6 sm:px-10 lg:px-12 w-full flex flex-col md:flex-row items-center justify-between text-xs text-muted-foreground gap-4 border-t border-border/40">
-        <span>GiLabs Langganan Pembuatan Aplikasi</span>
-        <div className="flex flex-wrap items-center gap-6">
+        <span>GiLabs — PT Griya Innovations Labs</span>
+        <div className="flex flex-wrap items-center justify-center md:justify-end gap-x-6 gap-y-2">
           {NAV_LINKS.map((item) => (
             <a
               key={item.href}
@@ -640,6 +649,12 @@ export function LandingView({ plans, isAuthenticated, user, onLogout }: LandingV
               {item.label}
             </a>
           ))}
+          <Link href="/terms" className="hover:text-foreground transition-colors cursor-pointer">
+            Syarat &amp; Ketentuan
+          </Link>
+          <Link href="/privacy" className="hover:text-foreground transition-colors cursor-pointer">
+            Kebijakan Privasi
+          </Link>
           <Link href="/signup" className="hover:text-foreground transition-colors cursor-pointer">
             Daftar
           </Link>

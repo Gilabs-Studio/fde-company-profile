@@ -52,10 +52,16 @@ export function AuthShell({ title, subtitle, children }: AuthShellProps) {
         </div>
       </main>
 
-      <footer className="relative z-10 w-full px-6 py-4 text-center">
-        <span className="text-xs text-muted-foreground">
-          GiLabs Engineering Subscription
-        </span>
+      <footer className="relative z-10 w-full max-w-6xl mx-auto px-6 py-4 flex flex-col sm:flex-row items-center justify-center gap-x-5 gap-y-2 text-xs text-muted-foreground">
+        <span>GiLabs — PT Griya Innovations Labs</span>
+        <div className="flex items-center gap-4">
+          <Link href="/terms" className="hover:text-foreground transition-colors cursor-pointer">
+            Syarat &amp; Ketentuan
+          </Link>
+          <Link href="/privacy" className="hover:text-foreground transition-colors cursor-pointer">
+            Kebijakan Privasi
+          </Link>
+        </div>
       </footer>
     </div>
   );

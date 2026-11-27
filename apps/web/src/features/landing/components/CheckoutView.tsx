@@ -580,8 +580,10 @@ export function CheckoutView({
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="flex items-start gap-2.5 cursor-pointer text-xs text-muted-foreground">
+                    <div className="flex items-start gap-2.5 text-xs text-muted-foreground">
                       <input
+                        id="checkout-terms"
+                        name="terms_accepted"
                         type="checkbox"
                         checked={termsAccepted}
                         onChange={(e) => {
@@ -590,14 +592,40 @@ export function CheckoutView({
                             setFieldErrors((p) => ({ ...p, terms_accepted: undefined }));
                           }
                         }}
-                        className="mt-0.5 rounded border-border accent-primary cursor-pointer"
+                        aria-invalid={Boolean(fieldErrors.terms_accepted)}
+                        aria-describedby={
+                          fieldErrors.terms_accepted ? "checkout-terms-error" : undefined
+                        }
+                        className="mt-0.5 rounded border-border accent-primary cursor-pointer shrink-0"
                       />
-                      <span className="leading-relaxed">
-                        Saya menyetujui syarat &amp; ketentuan layanan langganan pembuatan aplikasi GiLabs.
-                      </span>
-                    </label>
+                      <label htmlFor="checkout-terms" className="leading-relaxed cursor-pointer">
+                        Saya menyetujui{" "}
+                        <Link
+                          href="/terms"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          className="text-foreground underline underline-offset-4 hover:opacity-80 font-medium cursor-pointer"
+                        >
+                          Syarat &amp; Ketentuan
+                        </Link>{" "}
+                        dan{" "}
+                        <Link
+                          href="/privacy"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={(e) => e.stopPropagation()}
+                          className="text-foreground underline underline-offset-4 hover:opacity-80 font-medium cursor-pointer"
+                        >
+                          Kebijakan Privasi
+                        </Link>{" "}
+                        layanan langganan GiLabs.
+                      </label>
+                    </div>
                     {fieldErrors.terms_accepted && (
-                      <p className="text-xs text-destructive">{fieldErrors.terms_accepted}</p>
+                      <p id="checkout-terms-error" role="alert" className="text-xs text-destructive">
+                        {fieldErrors.terms_accepted}
+                      </p>
                     )}
                   </div>
 
@@ -619,8 +647,16 @@ export function CheckoutView({
         )}
       </main>
 
-      <footer className="relative z-10 py-6 text-center text-xs text-muted-foreground">
-        GiLabs • Pembayaran resmi via Xendit
+      <footer className="relative z-10 py-6 px-6 max-w-5xl mx-auto w-full flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-muted-foreground border-t border-border/40">
+        <span>GiLabs — PT Griya Innovations Labs • Pembayaran resmi via Xendit</span>
+        <div className="flex items-center gap-5">
+          <Link href="/terms" className="hover:text-foreground transition-colors cursor-pointer">
+            Syarat &amp; Ketentuan
+          </Link>
+          <Link href="/privacy" className="hover:text-foreground transition-colors cursor-pointer">
+            Kebijakan Privasi
+          </Link>
+        </div>
       </footer>
     </div>
   );

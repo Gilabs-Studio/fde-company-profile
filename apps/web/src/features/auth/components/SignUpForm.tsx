@@ -217,6 +217,24 @@ export function SignUpForm({
           Daftar
         </Button>
 
+        <p className="text-center text-xs text-muted-foreground leading-relaxed">
+          Dengan mendaftar, Anda menyetujui{" "}
+          <Link
+            href="/terms"
+            className="text-foreground underline underline-offset-4 hover:opacity-80 cursor-pointer"
+          >
+            Syarat &amp; Ketentuan
+          </Link>{" "}
+          dan{" "}
+          <Link
+            href="/privacy"
+            className="text-foreground underline underline-offset-4 hover:opacity-80 cursor-pointer"
+          >
+            Kebijakan Privasi
+          </Link>{" "}
+          GiLabs.
+        </p>
+
         <p className="text-center text-xs text-muted-foreground pt-1">
           Sudah punya akun?{" "}
           <Link href={loginHref} className="text-foreground hover:underline font-medium cursor-pointer">
