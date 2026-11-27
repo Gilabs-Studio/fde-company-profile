@@ -13,6 +13,7 @@ import (
 type Repository interface {
 	CreateMessage(ctx context.Context, msg *Message) error
 	ListMessages(ctx context.Context, orgID, channel string, limit int) ([]Message, error)
+	ListMessagesAfter(ctx context.Context, orgID, channel string, limit int, afterID string) ([]Message, error)
 	ListThreads(ctx context.Context, orgID string) ([]ThreadSummary, error)
 	ListActiveOrgs(ctx context.Context) ([]OrgWorkspaceSummary, error)
 }
@@ -51,6 +52,27 @@ func (r *repository) ListMessages(ctx context.Context, orgID, channel string, li
 		desc[i], desc[j] = desc[j], desc[i]
 	}
 	return desc, nil
+}
+
+func (r *repository) ListMessagesAfter(ctx context.Context, orgID, channel string, limit int, afterID string) ([]Message, error) {
+	if afterID == "" {
+		return r.ListMessages(ctx, orgID, channel, limit)
+	}
+	if limit <= 0 || limit > 200 {
+		limit = 100
+	}
+
+	var asc []Message
+	err := r.db.WithContext(ctx).
+		Scopes(db.TenantScope(orgID)).
+		Where("channel = ? AND id > ?", NormalizeChannel(channel), afterID).
+		Order("id ASC").
+		Limit(limit).
+		Find(&asc).Error
+	if err != nil {
+		return nil, err
+	}
+	return asc, nil
 }
 
 func (r *repository) ListThreads(ctx context.Context, orgID string) ([]ThreadSummary, error) {

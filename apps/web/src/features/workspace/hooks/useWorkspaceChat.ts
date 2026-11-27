@@ -4,9 +4,43 @@ import { workspaceService, type WorkspaceScope } from '../services/workspace.ser
 import type {
   StreamConnectionStatus,
   WorkspaceMessage,
+  WorkspaceThreadSummary,
 } from '../types/workspace.types';
 import type { WorkspaceMessageFormValues } from '../schemas/workspace.schema';
 import { ApiClientError } from '@/shared/lib/apiClient';
+
+function upsertThreadSummary(
+  prev: WorkspaceThreadSummary[] = [],
+  msg: WorkspaceMessage
+): WorkspaceThreadSummary[] {
+  const idx = prev.findIndex((t) => t.channel === msg.channel);
+  if (idx === -1) {
+    const nextItem: WorkspaceThreadSummary = {
+      channel: msg.channel,
+      request_ref: msg.request_ref,
+      request_title_snapshot: msg.request_title_snapshot,
+      last_message: msg.body || (msg.attachments?.length ? '[Lampiran media]' : ''),
+      last_sender_name: msg.sender_name,
+      last_message_at: msg.created_at,
+      message_count: 1,
+    };
+    return [nextItem, ...prev];
+  }
+
+  const existing = prev[idx];
+  const updated: WorkspaceThreadSummary = {
+    ...existing,
+    request_ref: msg.request_ref || existing.request_ref,
+    request_title_snapshot: msg.request_title_snapshot || existing.request_title_snapshot,
+    last_message: msg.body || (msg.attachments?.length ? '[Lampiran media]' : existing.last_message),
+    last_sender_name: msg.sender_name,
+    last_message_at: msg.created_at,
+    message_count: existing.message_count + 1,
+  };
+  const next = [...prev];
+  next.splice(idx, 1);
+  return [updated, ...next];
+}
 
 export function useWorkspaceChat(channel: string, scope: WorkspaceScope) {
   const queryClient = useQueryClient();
@@ -16,48 +50,90 @@ export function useWorkspaceChat(channel: string, scope: WorkspaceScope) {
   const [streamStatus, setStreamStatus] =
     React.useState<StreamConnectionStatus>('connecting');
 
+  const lastMessageIdRef = React.useRef<string>('');
+  const hadConnectedRef = React.useRef<boolean>(false);
+
   const threadsQuery = useQuery({
     queryKey: ['workspace-threads', orgKey],
     queryFn: () => workspaceService.listThreads(scope),
     enabled,
-    refetchInterval: 8000,
+    staleTime: 1000 * 60 * 5,
   });
 
   const messagesQuery = useQuery({
     queryKey: ['workspace-messages', orgKey, channel],
     queryFn: () => workspaceService.listMessages(channel, scope, 100),
     enabled,
-    refetchInterval: streamStatus === 'connected' ? 15000 : 4000,
+    staleTime: 1000 * 60 * 5,
   });
+
+  React.useEffect(() => {
+    const list = messagesQuery.data;
+    if (list && list.length > 0) {
+      lastMessageIdRef.current = list[list.length - 1].id;
+    } else {
+      lastMessageIdRef.current = '';
+    }
+  }, [messagesQuery.data, channel, orgKey]);
 
   React.useEffect(() => {
     const streamUrl = workspaceService.getStreamUrl(scope);
     if (!enabled || !streamUrl || typeof EventSource === 'undefined') {
-      setStreamStatus('polling');
+      setStreamStatus('reconnecting');
       return;
     }
 
-    let isConnected = false;
+    hadConnectedRef.current = false;
     setStreamStatus('connecting');
     const es = new EventSource(streamUrl, { withCredentials: true });
 
-    const connectTimer = window.setTimeout(() => {
-      if (!isConnected) {
-        es.close();
-        setStreamStatus('polling');
+    const syncDeltaOnReconnect = async () => {
+      if (!hadConnectedRef.current) {
+        hadConnectedRef.current = true;
+        return;
       }
-    }, 4000);
+      const afterId = lastMessageIdRef.current;
+      try {
+        const delta = await workspaceService.listMessages(channel, scope, 100, afterId || undefined);
+        if (delta.length === 0) return;
+        queryClient.setQueryData<WorkspaceMessage[]>(
+          ['workspace-messages', orgKey, channel],
+          (prev = []) => {
+            const seen = new Set(prev.map((m) => m.id));
+            const additions = delta.filter((m) => !seen.has(m.id));
+            if (additions.length === 0) return prev;
+            const merged = [...prev, ...additions];
+            lastMessageIdRef.current = merged[merged.length - 1].id;
+            return merged;
+          }
+        );
+        queryClient.setQueryData<WorkspaceThreadSummary[]>(
+          ['workspace-threads', orgKey],
+          (prev = []) => {
+            let next = prev;
+            for (const msg of delta) {
+              next = upsertThreadSummary(next, msg);
+            }
+            return next;
+          }
+        );
+      } catch {
+        // Keep cached messages intact; next reconnect or manual retry handles recovery
+      }
+    };
 
     const handleReady = () => {
-      isConnected = true;
-      window.clearTimeout(connectTimer);
       setStreamStatus('connected');
+      void syncDeltaOnReconnect();
     };
 
     const handleMessageEvent = (event: MessageEvent) => {
       try {
         const incoming = JSON.parse(event.data) as WorkspaceMessage;
-        queryClient.invalidateQueries({ queryKey: ['workspace-threads', orgKey] });
+        queryClient.setQueryData<WorkspaceThreadSummary[]>(
+          ['workspace-threads', orgKey],
+          (prev = []) => upsertThreadSummary(prev, incoming)
+        );
         if (incoming.channel === channel) {
           queryClient.setQueryData<WorkspaceMessage[]>(
             ['workspace-messages', orgKey, channel],
@@ -65,6 +141,7 @@ export function useWorkspaceChat(channel: string, scope: WorkspaceScope) {
               if (prev.some((m) => m.id === incoming.id)) {
                 return prev;
               }
+              lastMessageIdRef.current = incoming.id;
               return [...prev, incoming];
             }
           );
@@ -74,14 +151,12 @@ export function useWorkspaceChat(channel: string, scope: WorkspaceScope) {
       }
     };
 
+    // Do NOT call es.close() on transient errors so browser EventSource auto-reconnects seamlessly
     const handleError = () => {
-      window.clearTimeout(connectTimer);
-      es.close();
-      setStreamStatus('polling');
+      setStreamStatus('reconnecting');
     };
 
     const handlePageHide = () => {
-      window.clearTimeout(connectTimer);
       es.close();
     };
 
@@ -91,7 +166,6 @@ export function useWorkspaceChat(channel: string, scope: WorkspaceScope) {
     window.addEventListener('pagehide', handlePageHide);
 
     return () => {
-      window.clearTimeout(connectTimer);
       window.removeEventListener('pagehide', handlePageHide);
       es.removeEventListener('ready', handleReady);
       es.removeEventListener('message', handleMessageEvent as EventListener);
@@ -114,10 +188,16 @@ export function useWorkspaceChat(channel: string, scope: WorkspaceScope) {
           if (prev.some((m) => m.id === created.id)) {
             return prev;
           }
+          if (created.channel === channel) {
+            lastMessageIdRef.current = created.id;
+          }
           return [...prev, created];
         }
       );
-      queryClient.invalidateQueries({ queryKey: ['workspace-threads', orgKey] });
+      queryClient.setQueryData<WorkspaceThreadSummary[]>(
+        ['workspace-threads', orgKey],
+        (prev = []) => upsertThreadSummary(prev, created)
+      );
     },
   });
 

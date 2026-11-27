@@ -1,12 +1,13 @@
 "use client";
 
 import * as React from "react";
+import dynamic from "next/dynamic";
 import { useRouter } from "@/i18n/routing";
 import { AppShell } from "@/components/layout/AppShell";
+import { SchedulePageSkeleton } from "@/components/layout/PageSkeletons";
 import { useSession } from "@/app/session";
 import { useStaffClientOverviews, useSubscription } from "@/features/billing";
 import {
-  BillingRequiredModal,
   GanttTimeline,
   useRequests,
   useUpdateRoadmap,
@@ -16,6 +17,11 @@ import {
   type RequestStatus,
   type RoadmapItem,
 } from "@/features/requests";
+
+const BillingRequiredModal = dynamic(
+  () => import("@/features/requests").then((m) => m.BillingRequiredModal),
+  { ssr: false }
+);
 import { useWorkspaceUIStore } from "@/features/workspace";
 
 function SchedulePageContent() {
@@ -177,7 +183,7 @@ export function SchedulePage() {
     <React.Suspense
       fallback={
         <AppShell staffOverviewMode>
-          <div className="p-6 text-xs text-muted-foreground">Memuat timeline...</div>
+          <SchedulePageSkeleton />
         </AppShell>
       }
     >

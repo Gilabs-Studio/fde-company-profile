@@ -1,13 +1,13 @@
 "use client";
 
 import * as React from 'react';
+import dynamic from 'next/dynamic';
 import { useParams } from 'next/navigation';
 import { AppShell } from '@/components/layout/AppShell';
+import { ClientDetailPageSkeleton } from '@/components/layout/PageSkeletons';
 import { useSession } from '@/app/session';
 import {
-  AssetPreviewModal,
   AssetsDriveView,
-  UploadDeliverableModal,
   assetsService,
   useAssets,
   useAssetsSummary,
@@ -17,6 +17,15 @@ import {
   type AssetItem,
   type UploadAssetPayload,
 } from '@/features/assets';
+
+const AssetPreviewModal = dynamic(
+  () => import('@/features/assets').then((m) => m.AssetPreviewModal),
+  { ssr: false }
+);
+const UploadDeliverableModal = dynamic(
+  () => import('@/features/assets').then((m) => m.UploadDeliverableModal),
+  { ssr: false }
+);
 import { useStaffClientOverviews } from '@/features/billing';
 import {
   StaffClientDetailView,
@@ -288,7 +297,7 @@ export function ClientDetailPage() {
     <React.Suspense
       fallback={
         <AppShell isStaff>
-          <div className="p-6 text-xs text-muted-foreground">Memuat detail klien...</div>
+          <ClientDetailPageSkeleton />
         </AppShell>
       }
     >

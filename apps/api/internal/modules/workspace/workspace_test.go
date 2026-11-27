@@ -130,6 +130,22 @@ func TestWorkspaceMessagesAndTenantIsolation(t *testing.T) {
 		t.Errorf("tenant isolation leak: orgB saw %d messages", len(orgBMessages))
 	}
 
+	// Verify delta sync after_id returns only newer messages in chronological order
+	msg2, err := svc.SendMessage(ctx, orgA, "staff_1", "Developer", workspace.SenderRoleStaff, workspace.CreateMessageInput{
+		Channel: workspace.ChannelGeneral,
+		Body:    "Pesan delta kedua.",
+	})
+	if err != nil {
+		t.Fatalf("send second general message failed: %v", err)
+	}
+	deltaMsgs, err := svc.ListMessagesAfter(ctx, orgA, workspace.ChannelGeneral, 50, msg1.ID)
+	if err != nil {
+		t.Fatalf("list messages after failed: %v", err)
+	}
+	if len(deltaMsgs) != 1 || deltaMsgs[0].ID != msg2.ID {
+		t.Errorf("expected only msg2 (%s) from delta sync, got %+v", msg2.ID, deltaMsgs)
+	}
+
 	orgBThreads, err := svc.ListThreads(ctx, orgB)
 	if err != nil {
 		t.Fatalf("list orgB threads failed: %v", err)

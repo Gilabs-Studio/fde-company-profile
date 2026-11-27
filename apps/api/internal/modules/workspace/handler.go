@@ -81,9 +81,18 @@ func (h *Handler) ListThreads(c *gin.Context) {
 func (h *Handler) ListMessages(c *gin.Context) {
 	orgID := c.GetString(core.ContextKeyOrgID)
 	channel := c.Query("channel")
+	afterID := c.Query("after_id")
 	limit, _ := strconv.Atoi(c.Query("limit"))
 
-	messages, err := h.svc.ListMessages(c.Request.Context(), orgID, channel, limit)
+	var (
+		messages []Message
+		err      error
+	)
+	if afterID != "" {
+		messages, err = h.svc.ListMessagesAfter(c.Request.Context(), orgID, channel, limit, afterID)
+	} else {
+		messages, err = h.svc.ListMessages(c.Request.Context(), orgID, channel, limit)
+	}
 	if err != nil {
 		h.handleError(c, err)
 		return
@@ -149,9 +158,18 @@ func (h *Handler) StaffListThreads(c *gin.Context) {
 func (h *Handler) StaffListMessages(c *gin.Context) {
 	orgID := c.Query("org_id")
 	channel := c.Query("channel")
+	afterID := c.Query("after_id")
 	limit, _ := strconv.Atoi(c.Query("limit"))
 
-	messages, err := h.svc.ListMessages(c.Request.Context(), orgID, channel, limit)
+	var (
+		messages []Message
+		err      error
+	)
+	if afterID != "" {
+		messages, err = h.svc.ListMessagesAfter(c.Request.Context(), orgID, channel, limit, afterID)
+	} else {
+		messages, err = h.svc.ListMessages(c.Request.Context(), orgID, channel, limit)
+	}
 	if err != nil {
 		h.handleError(c, err)
 		return
@@ -199,7 +217,7 @@ func (h *Handler) serveSSE(c *gin.Context, orgID string) {
 	_ = rc.SetWriteDeadline(time.Time{})
 
 	c.Header("Content-Type", "text/event-stream")
-	c.Header("Cache-Control", "no-cache")
+	c.Header("Cache-Control", "no-cache, no-transform")
 	c.Header("Connection", "keep-alive")
 	c.Header("X-Accel-Buffering", "no")
 
@@ -210,7 +228,7 @@ func (h *Handler) serveSSE(c *gin.Context, orgID string) {
 	_, _ = c.Writer.WriteString("event: ready\ndata: {\"status\":\"connected\"}\n\n")
 	c.Writer.Flush()
 
-	ticker := time.NewTicker(20 * time.Second)
+	ticker := time.NewTicker(30 * time.Second)
 	defer ticker.Stop()
 
 	ctx := c.Request.Context()
@@ -226,10 +244,10 @@ func (h *Handler) serveSSE(c *gin.Context, orgID string) {
 			if err != nil {
 				continue
 			}
-			_, _ = c.Writer.WriteString("event: message\ndata: " + string(payload) + "\n\n")
+			_, _ = c.Writer.WriteString("id: " + msg.ID + "\nevent: message\ndata: " + string(payload) + "\n\n")
 			c.Writer.Flush()
 		case <-ticker.C:
-			_, _ = c.Writer.WriteString(": keepalive\n\n")
+			_, _ = c.Writer.WriteString(": ping\n\n")
 			c.Writer.Flush()
 		}
 	}

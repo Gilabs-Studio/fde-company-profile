@@ -1,11 +1,13 @@
 package core
 
 import (
+	"encoding/json"
 	"errors"
 	"net/http"
 	"os"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"gilabs.id/portal/api/internal/platform/httpx"
@@ -916,4 +918,56 @@ func (h *Handler) StaffListTeamMembers(c *gin.Context) {
 		"members": members,
 		"invites": invites,
 	}, nil)
+}
+
+// EventsStream streams realtime organization-scoped events over SSE.
+func (h *Handler) EventsStream(c *gin.Context) {
+	orgID := c.GetString(ContextKeyOrgID)
+	ch := DefaultEventHub().SubscribeOrg(orgID)
+	defer DefaultEventHub().UnsubscribeOrg(orgID, ch)
+	serveEventSSE(c, ch)
+}
+
+// StaffEventsStream streams realtime cross-organization events for staff over SSE.
+func (h *Handler) StaffEventsStream(c *gin.Context) {
+	ch := DefaultEventHub().SubscribeStaff()
+	defer DefaultEventHub().UnsubscribeStaff(ch)
+	serveEventSSE(c, ch)
+}
+
+func serveEventSSE(c *gin.Context, ch <-chan RealtimeEvent) {
+	rc := http.NewResponseController(c.Writer)
+	_ = rc.SetWriteDeadline(time.Time{})
+
+	c.Header("Content-Type", "text/event-stream")
+	c.Header("Cache-Control", "no-cache, no-transform")
+	c.Header("Connection", "keep-alive")
+	c.Header("X-Accel-Buffering", "no")
+
+	_, _ = c.Writer.WriteString("event: ready\ndata: {\"status\":\"connected\"}\n\n")
+	c.Writer.Flush()
+
+	ticker := time.NewTicker(30 * time.Second)
+	defer ticker.Stop()
+
+	ctx := c.Request.Context()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case evt, ok := <-ch:
+			if !ok {
+				return
+			}
+			payload, err := json.Marshal(evt)
+			if err != nil {
+				continue
+			}
+			_, _ = c.Writer.WriteString("id: " + evt.ID + "\nevent: event\ndata: " + string(payload) + "\n\n")
+			c.Writer.Flush()
+		case <-ticker.C:
+			_, _ = c.Writer.WriteString(": ping\n\n")
+			c.Writer.Flush()
+		}
+	}
 }

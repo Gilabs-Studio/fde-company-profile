@@ -83,6 +83,9 @@ export interface SidebarProps {
   staffOverviewMode?: boolean;
   activeClientName?: string;
   pendingApprovalsCount?: number;
+  clientReviewCount?: number;
+  onPrefetchNav?: (navId: string, href: string) => void;
+  onPrefetchProject?: (projectId: string) => void;
 }
 
 export function Sidebar({
@@ -100,6 +103,9 @@ export function Sidebar({
   staffOverviewMode = false,
   activeClientName,
   pendingApprovalsCount = 0,
+  clientReviewCount = 0,
+  onPrefetchNav,
+  onPrefetchProject,
 }: SidebarProps) {
   const hideProjects = isStaff && staffOverviewMode;
   const pathname = usePathname();
@@ -200,12 +206,15 @@ export function Sidebar({
                   pathname.startsWith("/clients/") ||
                   (isStaff && pathname === "/workspace")
                 : pathname === item.href || pathname.startsWith(item.href + "/");
-            const showBadge = item.id === "dashboard" && isStaff && pendingApprovalsCount > 0;
+            const showStaffBadge = item.id === "dashboard" && isStaff && pendingApprovalsCount > 0;
+            const showClientReviewBadge = item.id === "dashboard" && !isStaff && clientReviewCount > 0;
 
             return (
               <Link
                 key={item.id}
                 href={item.href}
+                onMouseEnter={() => onPrefetchNav?.(item.id, item.href)}
+                onFocus={() => onPrefetchNav?.(item.id, item.href)}
                 aria-current={isActive ? "page" : undefined}
                 className={cn(
                   "flex items-center gap-2.5 h-9 rounded-xl px-2.5 text-sm font-medium transition-colors cursor-pointer",
@@ -216,12 +225,21 @@ export function Sidebar({
               >
                 <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span className="truncate">{item.label}</span>
-                {showBadge && (
+                {showStaffBadge && (
                   <span
                     className="ml-auto px-1.5 py-0.5 rounded-full bg-warning-subtle text-warning text-xs font-semibold tabular-nums"
                     aria-label={`${pendingApprovalsCount} menunggu approve`}
                   >
                     {pendingApprovalsCount}
+                  </span>
+                )}
+                {showClientReviewBadge && (
+                  <span
+                    className="ml-auto px-1.5 py-0.5 rounded-full bg-warning-subtle text-warning text-xs font-semibold tabular-nums"
+                    aria-label={`${clientReviewCount} project menunggu review Anda`}
+                    title={`${clientReviewCount} project siap direview`}
+                  >
+                    {clientReviewCount}
                   </span>
                 )}
               </Link>
@@ -256,7 +274,8 @@ export function Sidebar({
                   const isSelected = pathname === "/workspace" && selectedProjectId === proj.id;
                   const isDragTarget = dragOverId === proj.id && draggingId !== proj.id;
                   const isDone = proj.status === "done";
-                  const isActiveWork = proj.status === "active" || proj.status === "in_review";
+                  const isInReview = proj.status === "in_review";
+                  const isActiveWork = proj.status === "active";
                   const canDragItem = !isStaff && Boolean(onReorderProjects) && proj.status !== "active";
 
                   return (
@@ -283,9 +302,11 @@ export function Sidebar({
                         setDragOverId(null);
                       }}
                       className={cn(
-                        "group flex items-center gap-1.5 rounded-xl px-2 py-1.5 transition-colors",
+                        "cv-auto-item group flex items-center gap-1.5 rounded-xl px-2 py-1.5 transition-colors",
                         isSelected
                           ? "bg-muted text-foreground font-semibold"
+                          : isInReview
+                          ? "bg-warning-subtle/50 text-foreground hover:bg-warning-subtle"
                           : "text-muted-foreground hover:text-foreground hover:bg-muted/40",
                         isDragTarget && "bg-secondary ring-1 ring-focus-ring"
                       )}
@@ -301,6 +322,8 @@ export function Sidebar({
 
                       <button
                         type="button"
+                        onMouseEnter={() => onPrefetchProject?.(proj.id)}
+                        onFocus={() => onPrefetchProject?.(proj.id)}
                         onClick={() => {
                           if (onSelectProject) {
                             onSelectProject(proj.id);
@@ -313,19 +336,29 @@ export function Sidebar({
                         className="flex-1 min-w-0 flex items-center gap-2 text-left text-xs py-1 cursor-pointer"
                       >
                         <span
+                          aria-hidden="true"
                           className={cn(
                             "h-2 w-2 rounded-full shrink-0",
                             isDone
                               ? "bg-success"
+                              : isInReview
+                              ? "bg-warning ring-4 ring-warning/25"
                               : isActiveWork
                               ? "bg-info"
                               : "bg-muted-foreground/50"
                           )}
                         />
                         <span className="truncate">{proj.title}</span>
-                        <span className="ml-auto text-xs text-muted-foreground tabular-nums shrink-0">
-                          {idx + 1}
-                        </span>
+                        {isInReview && (
+                          <span className="ml-auto px-1.5 py-0.5 rounded-full bg-warning-subtle text-warning text-xs font-semibold shrink-0">
+                            Review
+                          </span>
+                        )}
+                        {!isInReview && (
+                          <span className="ml-auto text-xs text-muted-foreground tabular-nums shrink-0">
+                            {idx + 1}
+                          </span>
+                        )}
                       </button>
                     </li>
                   );
@@ -347,6 +380,7 @@ export function Sidebar({
           >
             <Link
               href="/billing"
+              onMouseEnter={() => onPrefetchNav?.("billing", "/billing")}
               onClick={() => setIsProfileOpen(false)}
               role="menuitem"
               className={cn(
@@ -362,6 +396,7 @@ export function Sidebar({
 
             <Link
               href="/team"
+              onMouseEnter={() => onPrefetchNav?.("team", "/team")}
               onClick={() => setIsProfileOpen(false)}
               role="menuitem"
               className={cn(
@@ -377,6 +412,7 @@ export function Sidebar({
 
             <Link
               href="/releases"
+              onMouseEnter={() => onPrefetchNav?.("releases", "/releases")}
               onClick={() => setIsProfileOpen(false)}
               role="menuitem"
               className={cn(

@@ -2,6 +2,7 @@
 
 import * as React from 'react';
 import { AppShell } from '@/components/layout/AppShell';
+import { ClientsPageSkeleton } from '@/components/layout/PageSkeletons';
 import { useSession } from '@/app/session';
 import { useStaffClientOverviews } from '@/features/billing';
 import {
@@ -130,7 +131,7 @@ export function ClientsPage() {
     <React.Suspense
       fallback={
         <AppShell isStaff staffOverviewMode>
-          <div className="p-6 text-xs text-muted-foreground">Memuat daftar klien...</div>
+          <ClientsPageSkeleton />
         </AppShell>
       }
     >

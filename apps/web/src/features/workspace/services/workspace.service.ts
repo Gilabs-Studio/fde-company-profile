@@ -32,17 +32,27 @@ export const workspaceService = {
   async listMessages(
     channel: string,
     scope: WorkspaceScope,
-    limit = 100
+    limit = 100,
+    afterId?: string
   ): Promise<WorkspaceMessage[]> {
     if (scope.isStaff) {
       if (!scope.orgId) return [];
       const res = await apiClient<WorkspaceMessage[]>('/api/v1/staff/workspace/messages', {
-        params: { org_id: scope.orgId, channel, limit },
+        params: {
+          org_id: scope.orgId,
+          channel,
+          limit,
+          ...(afterId ? { after_id: afterId } : {}),
+        },
       });
       return res.data || [];
     }
     const res = await apiClient<WorkspaceMessage[]>('/api/v1/workspace/messages', {
-      params: { channel, limit },
+      params: {
+        channel,
+        limit,
+        ...(afterId ? { after_id: afterId } : {}),
+      },
     });
     return res.data || [];
   },

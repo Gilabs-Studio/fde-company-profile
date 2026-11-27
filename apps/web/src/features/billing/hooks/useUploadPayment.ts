@@ -10,18 +10,12 @@ export function useUploadPayment(invoiceId: string) {
 
   const mutation = useMutation({
     mutationFn: async (file: File) => {
-      setUploadProgress(20);
-      const interval = setInterval(() => {
-        setUploadProgress((prev) => (prev < 90 ? prev + 15 : prev));
-      }, 100);
-
+      setUploadProgress(50);
       try {
         const res = await billingService.uploadPaymentProof(invoiceId, file);
-        clearInterval(interval);
         setUploadProgress(100);
         return res.data;
       } catch (err) {
-        clearInterval(interval);
         setUploadProgress(0);
         throw err;
       }

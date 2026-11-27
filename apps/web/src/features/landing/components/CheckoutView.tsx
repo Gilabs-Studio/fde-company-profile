@@ -6,6 +6,7 @@ import { Link } from "@/i18n/routing";
 import { FieldGroup, Field, FieldLabel, FieldDescription, FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/shared/lib/cn";
+import { FileUploadPreview } from "@/shared/ui/file-preview";
 import { formatIDR, formatDateID } from "@/shared/lib/format";
 import { checkoutGuestSchema } from "../schemas/checkout.schema";
 import type {
@@ -267,6 +268,11 @@ export function CheckoutView({
                         aria-label="Pilih file bukti transfer"
                         onChange={(e) => setSelectedProofFile(e.target.files?.[0] || null)}
                         className="block w-full text-xs text-muted-foreground file:mr-4 file:py-2 file:px-3.5 file:rounded-xl file:border file:border-border file:text-xs file:font-medium file:bg-background file:text-foreground hover:file:border-border-strong cursor-pointer"
+                      />
+                      <FileUploadPreview
+                        file={selectedProofFile}
+                        compact
+                        onRemove={() => setSelectedProofFile(null)}
                       />
                       <button
                         type="submit"

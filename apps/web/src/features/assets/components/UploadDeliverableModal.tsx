@@ -3,7 +3,8 @@ import { FileArchive, ImagePlus, Upload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
-import { formatBytes } from '@/shared/lib/format';
+import { FileUploadPreview } from '@/shared/ui/file-preview';
+import { cn } from '@/shared/lib/cn';
 import type {
   AssetCategory,
   AssetFolderSummary,
@@ -53,6 +54,7 @@ export function UploadDeliverableModal({
   const [versionLabel, setVersionLabel] = React.useState('');
   const [note, setNote] = React.useState('');
   const [selectedFile, setSelectedFile] = React.useState<File | null>(null);
+  const [isDraggingFile, setIsDraggingFile] = React.useState(false);
   const [localError, setLocalError] = React.useState<string | null>(null);
   const fileInputRef = React.useRef<HTMLInputElement>(null);
 
@@ -208,7 +210,7 @@ export function UploadDeliverableModal({
           )}
         </div>
 
-        <div className="space-y-1">
+        <div className="space-y-1.5">
           <span className="block text-xs font-medium text-foreground">Berkas</span>
           <input
             ref={fileInputRef}
@@ -216,31 +218,55 @@ export function UploadDeliverableModal({
             accept={isSource ? '.zip,.tar.gz,.gz,.pdf' : 'image/png,image/jpeg,image/webp'}
             onChange={(e) => {
               const f = e.target.files?.[0] ?? null;
+              e.target.value = '';
               setSelectedFile(f);
               setLocalError(null);
             }}
             className="sr-only"
           />
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            className="w-full rounded-xl border border-dashed border-border-strong bg-surface-raised/60 hover:bg-muted/40 p-3.5 text-center transition-colors cursor-pointer space-y-1"
-          >
-            <div className="flex justify-center text-muted-foreground">
-              {isSource ? (
-                <FileArchive className="h-5 w-5" aria-hidden="true" />
-              ) : (
-                <ImagePlus className="h-5 w-5" aria-hidden="true" />
+          {selectedFile ? (
+            <FileUploadPreview
+              file={selectedFile}
+              onReplace={() => fileInputRef.current?.click()}
+              onRemove={() => setSelectedFile(null)}
+            />
+          ) : (
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              onDragOver={(e) => {
+                e.preventDefault();
+                setIsDraggingFile(true);
+              }}
+              onDragLeave={() => setIsDraggingFile(false)}
+              onDrop={(e) => {
+                e.preventDefault();
+                setIsDraggingFile(false);
+                const dropped = e.dataTransfer.files?.[0] ?? null;
+                if (dropped) {
+                  setSelectedFile(dropped);
+                  setLocalError(null);
+                }
+              }}
+              className={cn(
+                'w-full rounded-xl border border-dashed bg-surface-raised/60 hover:bg-muted/40 p-4 text-center transition-colors cursor-pointer space-y-1',
+                isDraggingFile ? 'border-primary bg-muted/60' : 'border-border-strong'
               )}
-            </div>
-            <div className="text-xs font-medium text-foreground truncate">
-              {selectedFile
-                ? `${selectedFile.name} (${formatBytes(selectedFile.size)})`
-                : isSource
-                ? 'Pilih arsip .zip / .tar.gz / .pdf'
-                : 'Pilih atau tempel gambar (Ctrl+V)'}
-            </div>
-          </button>
+            >
+              <div className="flex justify-center text-muted-foreground">
+                {isSource ? (
+                  <FileArchive className="h-5 w-5" aria-hidden="true" />
+                ) : (
+                  <ImagePlus className="h-5 w-5" aria-hidden="true" />
+                )}
+              </div>
+              <div className="text-xs font-medium text-foreground">
+                {isSource
+                  ? 'Pilih atau jatuhkan arsip .zip / .tar.gz / .pdf'
+                  : 'Pilih, jatuhkan, atau tempel gambar (Ctrl+V)'}
+              </div>
+            </button>
+          )}
         </div>
 
         <div className="space-y-1">

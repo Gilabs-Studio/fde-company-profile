@@ -743,6 +743,12 @@ func (h *AssetHandler) ClientUpload(c *gin.Context) {
 		h.handleUploadError(c, err)
 		return
 	}
+	DefaultEventHub().PublishOrgAndStaff(asset.OrgID, "asset.updated", map[string]any{
+		"asset_id":    asset.ID,
+		"org_id":      asset.OrgID,
+		"category":    asset.Category,
+		"request_ref": asset.RequestRef,
+	})
 	httpx.Created(c, asset)
 }
 
@@ -833,6 +839,12 @@ func (h *AssetHandler) StaffUpload(c *gin.Context) {
 		h.handleUploadError(c, err)
 		return
 	}
+	DefaultEventHub().PublishOrgAndStaff(asset.OrgID, "asset.updated", map[string]any{
+		"asset_id":    asset.ID,
+		"org_id":      asset.OrgID,
+		"category":    asset.Category,
+		"request_ref": asset.RequestRef,
+	})
 	httpx.Created(c, asset)
 }
 
@@ -850,6 +862,12 @@ func (h *AssetHandler) StaffExpire(c *gin.Context) {
 		httpx.InternalServerError(c, "Gagal menghapus file asset dari storage.", "Failed to purge asset binary.")
 		return
 	}
+	DefaultEventHub().PublishOrgAndStaff(asset.OrgID, "asset.updated", map[string]any{
+		"asset_id":    asset.ID,
+		"org_id":      asset.OrgID,
+		"category":    asset.Category,
+		"request_ref": asset.RequestRef,
+	})
 	httpx.Ok(c, asset, nil)
 }
 

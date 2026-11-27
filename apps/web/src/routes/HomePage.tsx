@@ -1,10 +1,12 @@
 "use client";
 
 import * as React from "react";
-import { ArrowRight, GripVertical, Plus } from "lucide-react";
+import dynamic from "next/dynamic";
+import { ArrowRight, Eye, GripVertical, Plus } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { Link, useRouter } from "@/i18n/routing";
 import { AppShell } from "@/components/layout/AppShell";
+import { DashboardPageSkeleton } from "@/components/layout/PageSkeletons";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/badge";
 import { PaginationBar } from "@/components/ui/pagination";
@@ -21,7 +23,6 @@ import {
   useSubscription,
 } from "@/features/billing";
 import {
-  BillingRequiredModal,
   EngineerTodoDashboard,
   StaffPendingRequestsList,
   useConfirmEstimate,
@@ -35,6 +36,11 @@ import {
   type StaffPendingRequestEntry,
 } from "@/features/requests";
 import { useWorkspaceUIStore } from "@/features/workspace";
+
+const BillingRequiredModal = dynamic(
+  () => import("@/features/requests").then((m) => m.BillingRequiredModal),
+  { ssr: false }
+);
 
 function HomePageContent() {
   const router = useRouter();
@@ -219,6 +225,11 @@ function HomePageContent() {
   const projects = React.useMemo(
     () => (requests || []).filter((r: RequestItem) => r.status !== "cancelled"),
     [requests]
+  );
+
+  const reviewProjects = React.useMemo(
+    () => (isStaff ? [] : projects.filter((r: RequestItem) => r.status === "in_review")),
+    [isStaff, projects]
   );
 
   const hasActiveBilling = isStaff || subscription?.status === "active";
@@ -488,12 +499,63 @@ function HomePageContent() {
           />
         )}
 
+        {!isStaff && reviewProjects.length > 0 && (
+          <section
+            aria-label="Notifikasi Menunggu Review"
+            className="rounded-2xl border border-warning/40 bg-warning-subtle p-4 space-y-2.5"
+          >
+            <div className="flex items-start gap-2.5">
+              <Eye className="h-4 w-4 text-warning shrink-0 mt-0.5" aria-hidden="true" />
+              <div className="space-y-0.5 flex-1 min-w-0">
+                <h2 className="text-xs font-semibold text-foreground">
+                  {reviewProjects.length} project siap direview oleh Anda
+                </h2>
+                <p className="text-xs text-muted-foreground">
+                  Tim developer telah menyelesaikan pengerjaan. Tinjau hasil atau ajukan revisi.
+                </p>
+              </div>
+            </div>
+            <div className="flex flex-wrap gap-2 pl-6">
+              {reviewProjects.map((proj) => (
+                <Link
+                  key={proj.id}
+                  href={`/workspace?request=${proj.id}`}
+                  onClick={() => setActiveChannel(`req:${proj.id}`)}
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-surface-raised border border-warning/40 hover:bg-secondary text-xs font-medium text-foreground transition-colors cursor-pointer min-h-[44px] sm:min-h-8"
+                >
+                  <span className="h-2 w-2 rounded-full bg-warning shrink-0" aria-hidden="true" />
+                  <span className="truncate max-w-52">{proj.title}</span>
+                  <span className="text-warning font-semibold">Tinjau Hasil</span>
+                </Link>
+              ))}
+            </div>
+          </section>
+        )}
+
         {/* Super Simple Minimalist Priority Queue */}
         {isLoading ? (
-          <div className="space-y-3">
-            <Skeleton className="h-20 w-full rounded-2xl" />
-            <Skeleton className="h-20 w-full rounded-2xl" />
-            <Skeleton className="h-20 w-full rounded-2xl" />
+          <div className="space-y-2.5" aria-busy="true" aria-label="Memuat daftar project">
+            {[0, 1, 2].map((idx) => (
+              <div
+                key={idx}
+                className="threads-container p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+              >
+                <div className="flex items-start gap-3 flex-1 min-w-0">
+                  <Skeleton className="h-6 w-6 rounded-full shrink-0 mt-0.5" />
+                  <div className="space-y-2 flex-1">
+                    <div className="flex items-center gap-2">
+                      <Skeleton className="h-4 w-48 rounded" />
+                      <Skeleton className="h-4 w-20 rounded-full" />
+                    </div>
+                    <div className="flex items-center gap-2">
+                      <Skeleton className="h-4 w-28 rounded-full" />
+                      <Skeleton className="h-3 w-16 rounded" />
+                    </div>
+                  </div>
+                </div>
+                <Skeleton className="h-8 w-20 rounded-lg shrink-0" />
+              </div>
+            ))}
           </div>
         ) : isError ? (
           <div className="threads-container p-8 text-center space-y-3">
@@ -551,7 +613,7 @@ function HomePageContent() {
                     setDragOverId(null);
                   }}
                   className={cn(
-                    "threads-container p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors",
+                    "cv-auto-item threads-container p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors",
                     isDragTarget && "ring-2 ring-focus-ring"
                   )}
                 >
@@ -670,7 +732,7 @@ export function HomePage() {
     <React.Suspense
       fallback={
         <AppShell>
-          <div className="p-6 text-xs text-muted-foreground">Memuat dashboard...</div>
+          <DashboardPageSkeleton />
         </AppShell>
       }
     >

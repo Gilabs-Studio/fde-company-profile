@@ -3,6 +3,7 @@ import { Modal } from "@/components/ui/modal";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/ui/badge";
 import { Field, FieldLabel, FieldDescription } from "@/components/ui/field";
+import { FileUploadPreview } from "@/shared/ui/file-preview";
 import { formatDateID, formatIDR } from "@/shared/lib/format";
 import type { Invoice } from "../types/billing.types";
 
@@ -101,6 +102,11 @@ export function InvoiceDetailModal({
                 />
                 <FieldDescription>Format PNG, JPG, atau PDF maksimal 5 MB.</FieldDescription>
               </Field>
+              <FileUploadPreview
+                file={selectedFile}
+                compact
+                onRemove={() => setSelectedFile(null)}
+              />
               <Button
                 type="submit"
                 variant="secondary"

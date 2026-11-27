@@ -37,7 +37,12 @@ export interface StatusBadgeProps {
 
 export function StatusBadge({ status, label, className }: StatusBadgeProps) {
   const statusMap: Record<string, { dotClass: string; textClass: string; defaultLabel: string }> = {
-    active: { dotClass: "bg-success", textClass: "text-success", defaultLabel: "Aktif" },
+    inbox: { dotClass: "bg-warning", textClass: "text-warning", defaultLabel: "Menunggu Konfirmasi" },
+    planned: { dotClass: "bg-info", textClass: "text-info", defaultLabel: "Terjadwal" },
+    active: { dotClass: "bg-info", textClass: "text-info", defaultLabel: "Dikerjakan" },
+    in_review: { dotClass: "bg-warning", textClass: "text-warning", defaultLabel: "Menunggu Review" },
+    done: { dotClass: "bg-success", textClass: "text-success", defaultLabel: "Selesai" },
+    parked: { dotClass: "bg-muted-foreground", textClass: "text-muted-foreground", defaultLabel: "Ditunda" },
     completed: { dotClass: "bg-success", textClass: "text-success", defaultLabel: "Selesai" },
     in_progress: { dotClass: "bg-primary", textClass: "text-primary", defaultLabel: "Dikerjakan" },
     review: { dotClass: "bg-warning", textClass: "text-warning", defaultLabel: "Review" },
@@ -49,7 +54,7 @@ export function StatusBadge({ status, label, className }: StatusBadgeProps) {
 
   return (
     <span className={cn("inline-flex items-center gap-1.5 text-xs font-medium", item.textClass, className)}>
-      <span className={cn("h-1.5 w-1.5 rounded-circle shrink-0", item.dotClass)} />
+      <span className={cn("h-1.5 w-1.5 rounded-full shrink-0", item.dotClass)} />
       <span>{label || item.defaultLabel}</span>
     </span>
   );

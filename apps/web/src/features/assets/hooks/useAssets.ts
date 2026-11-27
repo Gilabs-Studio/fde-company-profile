@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { assetsService } from '../services/assets.service';
 import type { AssetFilterParams, UploadAssetPayload } from '../types/assets.types';
 
@@ -11,6 +11,7 @@ export function useAssets(
     queryKey: ['assets', 'list', isStaff ? 'staff' : 'client', params],
     queryFn: () => assetsService.listAssets(params, isStaff),
     enabled: options?.enabled ?? true,
+    placeholderData: keepPreviousData,
   });
 
   return {

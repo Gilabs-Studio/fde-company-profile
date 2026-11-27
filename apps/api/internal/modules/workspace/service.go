@@ -7,12 +7,14 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"gilabs.id/portal/api/internal/core"
 )
 
 // Service defines business logic for workspace live chat.
 type Service interface {
 	SendMessage(ctx context.Context, orgID, senderID, senderName, senderRole string, input CreateMessageInput) (*Message, error)
 	ListMessages(ctx context.Context, orgID, channel string, limit int) ([]Message, error)
+	ListMessagesAfter(ctx context.Context, orgID, channel string, limit int, afterID string) ([]Message, error)
 	ListThreads(ctx context.Context, orgID string) ([]ThreadSummary, error)
 	ListActiveOrgs(ctx context.Context) ([]OrgWorkspaceSummary, error)
 	Hub() *Hub
@@ -98,6 +100,12 @@ func (s *service) SendMessage(ctx context.Context, orgID, senderID, senderName, 
 	if s.hub != nil {
 		s.hub.Publish(*msg)
 	}
+	core.DefaultEventHub().PublishOrgAndStaff(orgID, "workspace.message", map[string]any{
+		"id":         msg.ID,
+		"org_id":     msg.OrgID,
+		"channel":    msg.Channel,
+		"created_at": msg.CreatedAt,
+	})
 
 	return msg, nil
 }
@@ -107,6 +115,13 @@ func (s *service) ListMessages(ctx context.Context, orgID, channel string, limit
 		return nil, ErrOrgIDRequired
 	}
 	return s.repo.ListMessages(ctx, orgID, channel, limit)
+}
+
+func (s *service) ListMessagesAfter(ctx context.Context, orgID, channel string, limit int, afterID string) ([]Message, error) {
+	if strings.TrimSpace(orgID) == "" {
+		return nil, ErrOrgIDRequired
+	}
+	return s.repo.ListMessagesAfter(ctx, orgID, channel, limit, strings.TrimSpace(afterID))
 }
 
 func (s *service) ListThreads(ctx context.Context, orgID string) ([]ThreadSummary, error) {

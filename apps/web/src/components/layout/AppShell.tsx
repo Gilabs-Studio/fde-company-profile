@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   CreditCard,
   LogOut,
@@ -24,14 +25,26 @@ import { Link, usePathname, useRouter } from "@/i18n/routing";
 import { cn } from "@/shared/lib/cn";
 import { useSession } from "@/app/session";
 import { useTheme } from "@/shared/hooks/useTheme";
+import { useRealtimeEvents } from "@/shared/hooks/useRealtimeEvents";
+import { assetsService } from "@/features/assets";
 import {
+  BILLING_INVOICES_KEY,
+  BILLING_SUBSCRIPTION_KEY,
+  billingService,
+} from "@/features/billing";
+import { STAFF_ORGS_KEY, clientsService } from "@/features/clients";
+import { releasesService } from "@/features/releases";
+import {
+  requestService,
   useReorderRequests,
   useRequests,
   type RequestItem,
 } from "@/features/requests";
+import { teamService } from "@/features/team";
 import {
   useWorkspaceOrgs,
   useWorkspaceUIStore,
+  workspaceService,
 } from "@/features/workspace";
 
 export interface AppShellProps {
@@ -75,11 +88,16 @@ export function AppShell({
 }: AppShellProps) {
   const pathname = usePathname();
   const router = useRouter();
+  const queryClient = useQueryClient();
   const { user: sessionUser, organization, logoutStub } = useSession();
   const { theme, toggleTheme } = useTheme();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = React.useState(false);
 
   const isStaff = isStaffProp ?? Boolean(sessionUser?.staff_role);
+  useRealtimeEvents({
+    isStaff,
+    enabled: Boolean(sessionUser),
+  });
   const {
     activeChannel,
     selectedStaffOrgId,
@@ -131,17 +149,7 @@ export function AppShell({
 
   const projects: SidebarProjectItem[] = React.useMemo(() => {
     if (projectsProp) return projectsProp;
-    const mobileBottomItems = isStaff
-    ? [
-        ...staffPrimaryNavItems,
-        { id: "account", label: "Pengaturan", href: "/account", icon: Settings },
-      ]
-    : [
-        ...clientPrimaryNavItems,
-        ...navItems.filter((it) => it.id === "billing" || it.id === "account"),
-      ];
-
-  return (fetchedRequests || [])
+    return (fetchedRequests || [])
       .filter((r: RequestItem) => r.status !== "cancelled")
       .map((r: RequestItem) => ({
         id: r.id,
@@ -150,6 +158,132 @@ export function AppShell({
         status: r.status,
       }));
   }, [fetchedRequests, projectsProp]);
+
+  const clientReviewCount = React.useMemo(
+    () => (isStaff ? 0 : projects.filter((p) => p.status === "in_review").length),
+    [isStaff, projects]
+  );
+
+  const handlePrefetchNav = React.useCallback(
+    (navId: string, href: string) => {
+      router.prefetch(href);
+      if (!sessionUser) return;
+
+      if (navId === "assets") {
+        const orgKey = isStaff ? effectiveOrgId || "" : "";
+        void queryClient.prefetchQuery({
+          queryKey: ["assets", "summary", isStaff ? "staff" : "client", orgKey],
+          queryFn: () => assetsService.getSummary(isStaff, orgKey || undefined),
+        });
+        void queryClient.prefetchQuery({
+          queryKey: [
+            "assets",
+            "list",
+            isStaff ? "staff" : "client",
+            {
+              org_id: isStaff ? effectiveOrgId || undefined : undefined,
+              category: "all",
+              status: "all",
+              request_ref: undefined,
+              q: undefined,
+              page: 1,
+              per_page: 20,
+            },
+          ],
+          queryFn: () =>
+            assetsService.listAssets(
+              {
+                org_id: isStaff ? effectiveOrgId || undefined : undefined,
+                category: "all",
+                status: "all",
+                page: 1,
+                per_page: 20,
+              },
+              isStaff
+            ),
+        });
+      } else if (navId === "clients" && isStaff) {
+        void queryClient.prefetchQuery({
+          queryKey: [...STAFF_ORGS_KEY, { real_orgs: true, page: 1, per_page: 100 }],
+          queryFn: () => clientsService.listOrgs({ real_orgs: true, page: 1, per_page: 100 }),
+        });
+      } else if (navId === "billing" && !isStaff) {
+        void queryClient.prefetchQuery({
+          queryKey: BILLING_SUBSCRIPTION_KEY,
+          queryFn: async () => (await billingService.getSubscription()).data ?? null,
+        });
+        void queryClient.prefetchQuery({
+          queryKey: [...BILLING_INVOICES_KEY, { status: "all", page: 1, per_page: 10 }],
+          queryFn: async () => {
+            const res = await billingService.getInvoices({ status: "all", page: 1, per_page: 10 });
+            return { data: res.data ?? [], meta: res.meta };
+          },
+        });
+      } else if (navId === "team" && !isStaff) {
+        void queryClient.prefetchQuery({
+          queryKey: ["team", "members"],
+          queryFn: () => teamService.getTeam(),
+        });
+      } else if (navId === "releases" && !isStaff) {
+        void queryClient.prefetchQuery({
+          queryKey: ["releases", { scope: "client" }, 1, 10],
+          queryFn: () => releasesService.list({ scope: "client" }, 1, 10),
+        });
+      } else if (navId === "schedule" && requestScope) {
+        void queryClient.prefetchQuery({
+          queryKey: [
+            "requests",
+            {
+              status: "all",
+              q: "",
+              sort: "schedule_asc",
+              exclude_cancelled: true,
+              real_orgs: isStaff ? true : undefined,
+              page: 1,
+              per_page: 10,
+            },
+            requestScope,
+          ],
+          queryFn: () =>
+            requestService.getRequests(
+              {
+                status: "all",
+                q: "",
+                sort: "schedule_asc",
+                exclude_cancelled: true,
+                real_orgs: isStaff ? true : undefined,
+                page: 1,
+                per_page: 10,
+              },
+              requestScope
+            ),
+        });
+      }
+    },
+    [effectiveOrgId, isStaff, queryClient, requestScope, router, sessionUser]
+  );
+
+  const handlePrefetchProject = React.useCallback(
+    (projectId: string) => {
+      const targetUrl =
+        isStaff && effectiveOrgId
+          ? `/workspace?request=${projectId}&org=${effectiveOrgId}`
+          : `/workspace?request=${projectId}`;
+      router.prefetch(targetUrl);
+
+      if (!sessionUser) return;
+      const scope = { isStaff, orgId: effectiveOrgId || undefined };
+      const orgKey = isStaff ? effectiveOrgId || "none" : "self";
+      const channel = `req:${projectId}`;
+      if (isStaff && !effectiveOrgId) return;
+
+      void queryClient.prefetchQuery({
+        queryKey: ["workspace-messages", orgKey, channel],
+        queryFn: () => workspaceService.listMessages(channel, scope, 100),
+      });
+    },
+    [effectiveOrgId, isStaff, queryClient, router, sessionUser]
+  );
 
   const activeClientName =
     activeClientNameProp ?? orgs.find((o) => o.org_id === effectiveOrgId)?.name;
@@ -234,6 +368,9 @@ export function AppShell({
         staffOverviewMode={staffOverviewMode}
         activeClientName={activeClientName}
         pendingApprovalsCount={resolvedPendingCount}
+        clientReviewCount={clientReviewCount}
+        onPrefetchNav={handlePrefetchNav}
+        onPrefetchProject={handlePrefetchProject}
       />
 
       <header className="fixed top-0 inset-x-0 z-40 flex md:hidden h-14 items-center justify-between px-4 bg-background/95 backdrop-blur-md border-b border-border/30">
@@ -357,11 +494,17 @@ export function AppShell({
               href={item.href}
               aria-current={isActive ? "page" : undefined}
               className={cn(
-                "flex flex-col items-center justify-center min-h-[44px] py-1 px-2 rounded-lg transition-colors cursor-pointer",
+                "relative flex flex-col items-center justify-center min-h-[44px] py-1 px-2 rounded-lg transition-colors cursor-pointer",
                 isActive ? "text-foreground font-semibold" : "text-muted-foreground hover:text-foreground"
               )}
             >
               <Icon className={cn("h-4 w-4", isActive && "text-foreground")} aria-hidden="true" />
+              {item.id === "dashboard" && !isStaff && clientReviewCount > 0 && (
+                <span
+                  className="absolute top-1.5 right-2 h-2 w-2 rounded-full bg-warning"
+                  aria-label={`${clientReviewCount} project menunggu review`}
+                />
+              )}
               <span className="text-xs mt-0.5">{item.label}</span>
             </Link>
           );

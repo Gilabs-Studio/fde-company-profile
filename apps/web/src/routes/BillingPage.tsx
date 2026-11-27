@@ -1,11 +1,11 @@
 "use client";
 
 import * as React from "react";
+import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { useRouter } from "@/i18n/routing";
 import {
   BillingOverview,
-  InvoiceDetailModal,
   useSubscription,
   useInvoices,
   usePublicBillingPlans,
@@ -15,6 +15,12 @@ import {
   type PlanCode,
 } from "@/features/billing";
 import { AppShell } from "@/components/layout/AppShell";
+import { BillingPageSkeleton } from "@/components/layout/PageSkeletons";
+
+const InvoiceDetailModal = dynamic(
+  () => import("@/features/billing").then((m) => m.InvoiceDetailModal),
+  { ssr: false }
+);
 
 function BillingPageContent() {
   const searchParams = useSearchParams();
@@ -118,7 +124,7 @@ export function BillingPage() {
     <React.Suspense
       fallback={
         <AppShell>
-          <div className="p-6 text-xs text-muted-foreground">Memuat billing...</div>
+          <BillingPageSkeleton />
         </AppShell>
       }
     >

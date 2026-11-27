@@ -1,14 +1,15 @@
 "use client";
 
 import * as React from "react";
+import dynamic from "next/dynamic";
 import { useSearchParams } from "next/navigation";
 import { useRouter } from "@/i18n/routing";
 import { AppShell } from "@/components/layout/AppShell";
+import { WorkspacePageSkeleton } from "@/components/layout/PageSkeletons";
 import { useSession } from "@/app/session";
 import { useSubscription } from "@/features/billing";
 import { assetsService, useUploadAsset } from "@/features/assets";
 import {
-  BillingRequiredModal,
   useAddRoadmapItem,
   useConfirmEstimate,
   useReorderRequests,
@@ -18,6 +19,11 @@ import {
   type BillingRequirementReason,
   type RequestItem,
 } from "@/features/requests";
+
+const BillingRequiredModal = dynamic(
+  () => import("@/features/requests").then((m) => m.BillingRequiredModal),
+  { ssr: false }
+);
 import {
   WorkspaceView,
   useWorkspaceChat,
@@ -323,23 +329,47 @@ function WorkspacePageContent() {
       note: payload.note,
     });
 
+    const attachments: WorkspaceMessageAttachment[] = [
+      {
+        asset_id: uploaded.id,
+        original_name: uploaded.original_name,
+        mime_type: uploaded.mime_type,
+        size_bytes: uploaded.size_bytes,
+        category: uploaded.category,
+        version_label: uploaded.version_label,
+        expires_at: uploaded.expires_at,
+        db_purge_at: uploaded.db_purge_at,
+      },
+    ];
+
+    if (payload.proofFile) {
+      const proofUploaded = await uploadAsset({
+        file: payload.proofFile,
+        category: "feature_proof",
+        org_id: effectiveOrgId,
+        request_ref: targetReq.id,
+        request_title_snapshot: targetReq.title,
+        version_label: payload.versionLabel,
+        note: payload.note,
+      });
+      attachments.push({
+        asset_id: proofUploaded.id,
+        original_name: proofUploaded.original_name,
+        mime_type: proofUploaded.mime_type,
+        size_bytes: proofUploaded.size_bytes,
+        category: proofUploaded.category,
+        version_label: proofUploaded.version_label,
+        expires_at: proofUploaded.expires_at,
+        db_purge_at: proofUploaded.db_purge_at,
+      });
+    }
+
     await sendMessage({
       channel: `req:${targetReq.id}`,
       request_ref: targetReq.id,
       request_title_snapshot: targetReq.title,
       body: `Source Code Delivered${uploaded.version_label ? ` (${uploaded.version_label})` : ""}\n${payload.note ? `${payload.note}\n` : ""}Tersedia di menu Asset.`,
-      attachments: [
-        {
-          asset_id: uploaded.id,
-          original_name: uploaded.original_name,
-          mime_type: uploaded.mime_type,
-          size_bytes: uploaded.size_bytes,
-          category: uploaded.category,
-          version_label: uploaded.version_label,
-          expires_at: uploaded.expires_at,
-          db_purge_at: uploaded.db_purge_at,
-        },
-      ],
+      attachments,
     });
   };
 
@@ -499,7 +529,7 @@ export function WorkspacePage() {
     <React.Suspense
       fallback={
         <AppShell fullHeight>
-          <div className="p-6 text-xs text-muted-foreground">Memuat project...</div>
+          <WorkspacePageSkeleton />
         </AppShell>
       }
     >

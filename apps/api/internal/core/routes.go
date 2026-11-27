@@ -54,6 +54,13 @@ func RegisterRoutes(rg *gin.RouterGroup, svc *Service) {
 		staffGroup.POST("/orgs/:id/invites", RequirePermission(PermStaffOrgsManage), h.StaffInviteFirstOwner)
 		staffGroup.GET("/orgs/:id/members", h.StaffListTeamMembers)
 		staffGroup.GET("/audit-logs", RequirePermission(PermStaffAuditRead), h.StaffListAuditLogs)
+		staffGroup.GET("/events/stream", h.StaffEventsStream)
+	}
+
+	// --- Realtime Org Events ---
+	eventsGroup := rg.Group("/events", authMW, RequireOrg())
+	{
+		eventsGroup.GET("/stream", h.EventsStream)
 	}
 
 	// --- User Account & Notification Preferences ---

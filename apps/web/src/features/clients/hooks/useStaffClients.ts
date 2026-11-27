@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { clientsService, type StaffOrgsParams } from '../services/clients.service';
 
 export const STAFF_ORGS_KEY = ['staff', 'orgs'] as const;
@@ -11,7 +11,8 @@ export function useStaffOrgs(
     queryKey: [...STAFF_ORGS_KEY, params],
     queryFn: () => clientsService.listOrgs(params),
     enabled: options?.enabled ?? true,
-    staleTime: 20_000,
+    staleTime: 60_000,
+    placeholderData: keepPreviousData,
   });
 
   return {

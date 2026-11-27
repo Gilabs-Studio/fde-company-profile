@@ -1,15 +1,15 @@
 "use client";
 
 import * as React from "react";
+import dynamic from "next/dynamic";
 import { AppShell } from "@/components/layout/AppShell";
+import { AssetsPageSkeleton } from "@/components/layout/PageSkeletons";
 import { useSession } from "@/app/session";
 import { useStaffClientOverviews } from "@/features/billing";
 import { useRequests } from "@/features/requests";
 import { useWorkspaceChat } from "@/features/workspace";
 import {
   AssetsDriveView,
-  AssetPreviewModal,
-  UploadDeliverableModal,
   assetsService,
   useAssets,
   useAssetsSummary,
@@ -21,6 +21,15 @@ import {
   type UploadAssetPayload,
 } from "@/features/assets";
 import { useAssetsUIStore } from "@/features/assets";
+
+const UploadDeliverableModal = dynamic(
+  () => import("@/features/assets").then((m) => m.UploadDeliverableModal),
+  { ssr: false }
+);
+const AssetPreviewModal = dynamic(
+  () => import("@/features/assets").then((m) => m.AssetPreviewModal),
+  { ssr: false }
+);
 
 function AssetsPageContent() {
   const { user, organization } = useSession();
@@ -270,7 +279,7 @@ export function AssetsPage() {
     <React.Suspense
       fallback={
         <AppShell staffOverviewMode>
-          <div className="p-6 text-xs text-muted-foreground">Memuat asset...</div>
+          <AssetsPageSkeleton />
         </AppShell>
       }
     >

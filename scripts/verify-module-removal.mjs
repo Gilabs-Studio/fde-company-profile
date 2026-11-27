@@ -496,6 +496,11 @@ export const useComments = (..._args: any[]) => ({
   addComment: async (_c?: any) => {},
 });
 
+export const releasesService = {
+  list: async (..._args: any[]) => ({ data: [] as Release[], meta: undefined }),
+  get: async (..._args: any[]) => ({}) as Release,
+};
+
 export const useReleases = (..._args: any[]) => ({
   releases: [] as Release[],
   data: { data: [] as Release[] },
@@ -580,9 +585,16 @@ export interface StaffPaymentReviewModalProps {
 }
 export const StaffPaymentReviewModal = (_props: StaffPaymentReviewModalProps) => null;
 
+export const BILLING_SUBSCRIPTION_KEY = ['billing', 'subscription'] as const;
+export const BILLING_INVOICES_KEY = ['billing', 'invoices'] as const;
+
 export const billingService = {
   reviewPayment: async (..._args: any[]) => {},
   getPaymentProofUrl: (_id?: any) => '',
+  getSubscription: async () => ({ data: null as Subscription | null }),
+  getInvoices: async (..._args: any[]) => ({ data: [] as Invoice[], meta: undefined }),
+  getStaffClientOverviews: async (..._args: any[]) => ({ data: [] as StaffClientOverview[], meta: undefined }),
+  getStaffBillingAnalytics: async () => ({ data: null as StaffBillingAnalytics | null }),
 };
 
 export const useStaffBilling = (..._args: any[]) => ({
@@ -784,6 +796,14 @@ export const useWorkspaceChat = (..._args: any[]) => ({
   sendError: null as string | null,
   streamStatus: 'connected' as 'connecting' | 'connected' | 'polling',
 });
+export const workspaceService = {
+  listOrgs: async () => [] as any[],
+  listThreads: async (..._args: any[]) => [] as any[],
+  listMessages: async (..._args: any[]) => [] as any[],
+  sendMessage: async (..._args: any[]) => ({}),
+  getStreamUrl: (..._args: any[]) => null as string | null,
+};
+
 export const useWorkspaceOrgs = (..._args: any[]) => ({
   orgs: [] as any[],
   isLoading: false,

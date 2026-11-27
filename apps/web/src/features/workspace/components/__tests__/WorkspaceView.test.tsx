@@ -3,7 +3,9 @@ import * as React from 'react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 import { WorkspaceView } from '../WorkspaceView';
-import type { WorkspaceRequestSummary } from '../../types/workspace.types';
+import type { WorkspaceMessage, WorkspaceRequestSummary } from '../../types/workspace.types';
+import fs from 'fs';
+import path from 'path';
 
 vi.mock('@/i18n/routing', () => ({
   Link: ({ href, children, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) => (
@@ -221,5 +223,207 @@ describe('WorkspaceView UX Cleanup, Markdown Collapsible & Completion Flow', () 
       start_date: '2026-12-01',
       end_date: '2026-12-03',
     });
+  });
+
+  it('menyelaraskan pesan milik sendiri di kanan dan lawan bicara di kiri untuk Client dan Developer', () => {
+    const sampleMessages: WorkspaceMessage[] = [
+      {
+        id: 'm1',
+        org_id: 'org-1',
+        channel: 'req:req-1',
+        request_ref: 'req-1',
+        request_title_snapshot: 'Marketplace / E-Commerce',
+        sender_id: 'u-client',
+        sender_name: 'Budi Klien',
+        sender_role: 'client',
+        body: 'Pesan dari klien',
+        created_at: '2026-11-27T01:00:00Z',
+      },
+      {
+        id: 'm2',
+        org_id: 'org-1',
+        channel: 'req:req-1',
+        request_ref: 'req-1',
+        request_title_snapshot: 'Marketplace / E-Commerce',
+        sender_id: 'u-staff',
+        sender_name: 'Rina FDE',
+        sender_role: 'staff',
+        body: 'Balasan dari developer',
+        created_at: '2026-11-27T01:01:00Z',
+      },
+    ];
+
+    const { unmount } = render(
+      <WorkspaceView
+        isStaff={true}
+        selectedOrgId="org-1"
+        activeChannel="req:req-1"
+        onSelectChannel={vi.fn()}
+        mobilePane="chat"
+        onSelectMobilePane={vi.fn()}
+        threads={[]}
+        requests={[baseRequest]}
+        isRequestsLoading={false}
+        selectedRequest={baseRequest}
+        messages={sampleMessages}
+        isLoadingMessages={false}
+        isMessagesError={false}
+        onRetryMessages={vi.fn()}
+        onSendMessage={vi.fn()}
+        isSending={false}
+        streamStatus="connected"
+        onCreateRequest={vi.fn()}
+      />
+    );
+
+    // Bagi staff: pesan staff berada di kanan (label "Anda · ..."), pesan klien di kiri dengan badge "Klien"
+    expect(screen.getByText(/Anda ·/)).toBeTruthy();
+    expect(screen.getByText('Budi Klien')).toBeTruthy();
+    expect(screen.getByText('Klien')).toBeTruthy();
+    expect(screen.queryByText('FDE')).toBeNull();
+    unmount();
+
+    render(
+      <WorkspaceView
+        isStaff={false}
+        activeChannel="req:req-1"
+        onSelectChannel={vi.fn()}
+        mobilePane="chat"
+        onSelectMobilePane={vi.fn()}
+        threads={[]}
+        requests={[baseRequest]}
+        isRequestsLoading={false}
+        selectedRequest={baseRequest}
+        messages={sampleMessages}
+        isLoadingMessages={false}
+        isMessagesError={false}
+        onRetryMessages={vi.fn()}
+        onSendMessage={vi.fn()}
+        isSending={false}
+        streamStatus="connected"
+        onCreateRequest={vi.fn()}
+      />
+    );
+
+    // Bagi klien: pesan klien di kanan (label "Anda · ..."), pesan staff di kiri dengan badge "FDE"
+    expect(screen.getByText(/Anda ·/)).toBeTruthy();
+    expect(screen.getByText('Rina FDE')).toBeTruthy();
+    expect(screen.getByText('FDE')).toBeTruthy();
+  });
+
+  it('menampilkan banner Menunggu Review dan tombol Setujui Hasil / Revisi bagi klien saat status in_review', () => {
+    const onTransitionStatus = vi.fn();
+    render(
+      <WorkspaceView
+        isStaff={false}
+        activeChannel="req:req-1"
+        onSelectChannel={vi.fn()}
+        mobilePane="roadmap"
+        onSelectMobilePane={vi.fn()}
+        threads={[]}
+        requests={[{ ...baseRequest, status: 'in_review' }]}
+        isRequestsLoading={false}
+        selectedRequest={{ ...baseRequest, status: 'in_review' }}
+        messages={[]}
+        isLoadingMessages={false}
+        isMessagesError={false}
+        onRetryMessages={vi.fn()}
+        onSendMessage={vi.fn()}
+        isSending={false}
+        streamStatus="connected"
+        onCreateRequest={vi.fn()}
+        onTransitionStatus={onTransitionStatus}
+      />
+    );
+
+    expect(screen.getByText('Hasil Pengerjaan Siap Direview')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Revisi' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Setujui Hasil' }));
+    expect(onTransitionStatus).toHaveBeenCalledWith('req-1', 'done', 'Disetujui klien');
+  });
+
+  it('menampilkan pratinjau file pada modal Deliver Source Code dan menghapus polling di useWorkspaceChat', () => {
+    render(
+      <WorkspaceView
+        isStaff={true}
+        selectedOrgId="org-1"
+        activeChannel="req:req-1"
+        onSelectChannel={vi.fn()}
+        mobilePane="roadmap"
+        onSelectMobilePane={vi.fn()}
+        threads={[]}
+        requests={[baseRequest]}
+        isRequestsLoading={false}
+        selectedRequest={baseRequest}
+        messages={[]}
+        isLoadingMessages={false}
+        isMessagesError={false}
+        onRetryMessages={vi.fn()}
+        onSendMessage={vi.fn()}
+        onDeliverSourceCode={vi.fn()}
+        isSending={false}
+        streamStatus="connected"
+        onCreateRequest={vi.fn()}
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /Deliver Source Code/i }));
+    expect(screen.getByRole('heading', { name: /Deliver Source Code:/i })).toBeTruthy();
+
+    const archiveFile = new File(['zip-bytes'], 'portal-v1.zip', { type: 'application/zip' });
+    const fileInput = document.querySelector('input[accept=".zip,.tar.gz,.gz,.pdf"]') as HTMLInputElement;
+    fireEvent.change(fileInput, { target: { files: [archiveFile] } });
+    expect(screen.getByText('portal-v1.zip')).toBeTruthy();
+
+    const chatHookSource = fs.readFileSync(
+      path.resolve(__dirname, '../../hooks/useWorkspaceChat.ts'),
+      'utf-8'
+    );
+    expect(chatHookSource.includes('refetchInterval')).toBe(false);
+  });
+
+  it('memfokuskan workspace pada Daftar Fitur dan menyediakan toggle collapse animasi pada panel Chat', () => {
+    render(
+      <WorkspaceView
+        isStaff={false}
+        activeChannel="req:req-1"
+        onSelectChannel={vi.fn()}
+        mobilePane="roadmap"
+        onSelectMobilePane={vi.fn()}
+        threads={[]}
+        requests={[baseRequest]}
+        isRequestsLoading={false}
+        selectedRequest={baseRequest}
+        messages={[]}
+        isLoadingMessages={false}
+        isMessagesError={false}
+        onRetryMessages={vi.fn()}
+        onSendMessage={vi.fn()}
+        isSending={false}
+        streamStatus="connected"
+        onCreateRequest={vi.fn()}
+      />
+    );
+
+    const grid = screen.getByTestId('workspace-split-grid');
+    expect(grid.getAttribute('data-chat-collapsed')).toBe('false');
+
+    const toggleBtn = screen.getByRole('button', { name: /Tutup Chat/i });
+    expect(toggleBtn.getAttribute('aria-expanded')).toBe('true');
+    expect(toggleBtn.getAttribute('aria-controls')).toBe('ws-chat-panel');
+
+    fireEvent.click(toggleBtn);
+    expect(grid.getAttribute('data-chat-collapsed')).toBe('true');
+
+    const reopenBtn = screen.getByRole('button', { name: /Buka Chat/i });
+    expect(reopenBtn.getAttribute('aria-expanded')).toBe('false');
+
+    const chatPane = document.getElementById('ws-chat-panel');
+    expect(chatPane?.getAttribute('aria-hidden')).toBe('true');
+    expect(screen.getByText('Daftar Fitur (0/2)')).toBeTruthy();
+
+    fireEvent.click(reopenBtn);
+    expect(grid.getAttribute('data-chat-collapsed')).toBe('false');
+    expect(chatPane?.getAttribute('aria-hidden')).toBeNull();
   });
 });

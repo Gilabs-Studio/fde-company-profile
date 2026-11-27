@@ -1,17 +1,22 @@
 "use client";
 
 import * as React from "react";
+import dynamic from "next/dynamic";
 import { Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   TeamMemberList,
-  InviteMemberModal,
   useTeam,
   useInviteMember,
   useDeleteInvite,
   type InviteMemberRequest,
 } from "@/features/team";
 import { AppShell } from "@/components/layout/AppShell";
+
+const InviteMemberModal = dynamic(
+  () => import("@/features/team").then((m) => m.InviteMemberModal),
+  { ssr: false }
+);
 
 export function TeamPage() {
   const { members, invites, isLoading, isError, refetch, canInvite, canManage } = useTeam();
@@ -72,15 +77,15 @@ export function TeamPage() {
           onCancelInvite={(id) => deleteInvite(id)}
           isCancellingInvite={isDeleting}
         />
-
-        <InviteMemberModal
-          isOpen={isInviteOpen}
-          onClose={() => setIsInviteOpen(false)}
-          onSubmit={handleInvite}
-          isLoading={isInviting}
-          errorMessage={inviteError}
-        />
       </div>
+
+      <InviteMemberModal
+        isOpen={isInviteOpen}
+        onClose={() => setIsInviteOpen(false)}
+        onSubmit={handleInvite}
+        isLoading={isInviting}
+        errorMessage={inviteError}
+      />
     </AppShell>
   );
 }

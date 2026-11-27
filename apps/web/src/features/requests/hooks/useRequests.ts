@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { requestService } from '../services/request.service';
 import type { RequestFilterParams, ServiceScope } from '../types/request.types';
 
@@ -15,6 +15,7 @@ export function useRequests(
     queryKey: ['requests', filters, scope],
     queryFn: () => requestService.getRequests(filters, scope),
     enabled: options?.enabled ?? true,
+    placeholderData: keepPreviousData,
   });
 
   return {

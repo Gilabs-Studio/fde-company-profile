@@ -3,7 +3,7 @@
 import * as React from "react";
 import { usePathname, useRouter } from "@/i18n/routing";
 import { useSession, sanitizeReturnUrl } from "./SessionContext";
-import { Skeleton } from "@/shared/ui/skeleton";
+import { AppShellSkeleton } from "@/components/layout/PageSkeletons";
 import type { UserRole } from "./types";
 
 export interface RequireAuthProps {
@@ -27,15 +27,7 @@ export const RequireAuth: React.FC<RequireAuthProps> = ({
   }, [status, pathname, router]);
 
   if (status === "loading") {
-    return (
-      fallback || (
-        <div className="min-h-screen bg-background p-8 space-y-4">
-          <Skeleton className="h-8 w-1/4" />
-          <Skeleton className="h-4 w-1/2" />
-          <Skeleton className="h-64 w-full" />
-        </div>
-      )
-    );
+    return fallback || <AppShellSkeleton />;
   }
 
   if (status === "unauthenticated") {

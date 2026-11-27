@@ -616,3 +616,42 @@ func TestSyncDevUserAllowsShortDevPassword(t *testing.T) {
 	}
 }
 
+func TestEventHubOrgAndStaffIsolation(t *testing.T) {
+	hub := core.NewEventHub()
+	orgACh := hub.SubscribeOrg("org-a")
+	defer hub.UnsubscribeOrg("org-a", orgACh)
+	orgBCh := hub.SubscribeOrg("org-b")
+	defer hub.UnsubscribeOrg("org-b", orgBCh)
+	staffCh := hub.SubscribeStaff()
+	defer hub.UnsubscribeStaff(staffCh)
+
+	hub.PublishOrgAndStaff("org-a", "request.updated", map[string]any{
+		"request_id": "req-1",
+		"status":     "in_review",
+	})
+
+	select {
+	case evt := <-orgACh:
+		if evt.Type != "request.updated" || evt.OrgID != "org-a" {
+			t.Fatalf("unexpected org-a event: %+v", evt)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("timed out waiting for org-a event")
+	}
+
+	select {
+	case evt := <-staffCh:
+		if evt.Type != "request.updated" || evt.OrgID != "org-a" {
+			t.Fatalf("unexpected staff event: %+v", evt)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("timed out waiting for staff event")
+	}
+
+	select {
+	case leak := <-orgBCh:
+		t.Fatalf("org-b should not receive org-a event, got %+v", leak)
+	case <-time.After(50 * time.Millisecond):
+	}
+}
+

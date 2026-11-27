@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query';
+import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { billingService } from '../services/billing.service';
 import type { StaffClientOverview, StaffClientOverviewParams } from '../types/billing.types';
 
@@ -17,7 +17,8 @@ export function useStaffClientOverviews(
     queryKey: [...STAFF_CLIENT_OVERVIEWS_KEY, filterParams],
     queryFn: () => billingService.getStaffClientOverviews(filterParams),
     enabled: options?.enabled ?? true,
-    staleTime: 15_000,
+    staleTime: 60_000,
+    placeholderData: keepPreviousData,
   });
 
   const clients = (query.data?.data ?? []) as StaffClientOverview[];

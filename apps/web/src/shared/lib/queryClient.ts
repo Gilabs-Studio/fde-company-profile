@@ -6,7 +6,8 @@ export function createQueryClient(): QueryClient {
       queries: {
         retry: false,
         refetchOnWindowFocus: false,
-        staleTime: 1000 * 60 * 5,
+        staleTime: 1000 * 60 * 2,
+        gcTime: 1000 * 60 * 10,
       },
     },
   });

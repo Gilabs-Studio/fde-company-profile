@@ -44,6 +44,20 @@ func NewService(repo Repository, numbering *core.NumberingService, orgs *core.Or
 	}
 }
 
+func publishRequestUpdated(req *Request) {
+	if req == nil || req.OrgID == "" {
+		return
+	}
+	core.DefaultEventHub().PublishOrgAndStaff(req.OrgID, "request.updated", map[string]any{
+		"request_id":   req.ID,
+		"org_id":       req.OrgID,
+		"status":       req.Status,
+		"title":        req.Title,
+		"confirmed_at": req.ConfirmedAt,
+		"updated_at":   req.UpdatedAt,
+	})
+}
+
 func (s *service) CreateRequest(ctx context.Context, orgID, userID, userName string, input CreateRequestInput) (*Request, error) {
 	kind := strings.TrimSpace(input.Kind)
 	if kind == "" {
@@ -178,6 +192,7 @@ func (s *service) CreateRequest(ctx context.Context, orgID, userID, userName str
 	}
 
 	req.AfterFind(nil)
+	publishRequestUpdated(req)
 	return req, nil
 }
 
@@ -365,6 +380,7 @@ func (s *service) UpdateRequest(ctx context.Context, orgID, id string, input Upd
 	}
 
 	req.AfterFind(nil)
+	publishRequestUpdated(req)
 	return req, nil
 }
 
@@ -608,6 +624,7 @@ func (s *service) ConfirmEstimate(ctx context.Context, orgID, id, staffID, staff
 	}
 
 	req.AfterFind(nil)
+	publishRequestUpdated(req)
 	return req, nil
 }
 
@@ -707,6 +724,7 @@ func (s *service) UpdateRoadmap(ctx context.Context, orgID, id string, items []R
 	}
 
 	req.AfterFind(nil)
+	publishRequestUpdated(req)
 	return req, nil
 }
 
@@ -809,6 +827,10 @@ func (s *service) ReorderRequests(ctx context.Context, orgID string, orderedIDs 
 	if err != nil {
 		return nil, err
 	}
+	core.DefaultEventHub().PublishOrgAndStaff(orgID, "request.updated", map[string]any{
+		"org_id":    orgID,
+		"reordered": true,
+	})
 	return items, nil
 }
 
@@ -881,6 +903,7 @@ func (s *service) AddRoadmapItem(ctx context.Context, orgID, id string, input Ad
 	}
 
 	req.AfterFind(nil)
+	publishRequestUpdated(req)
 	return req, nil
 }
 
@@ -1103,6 +1126,7 @@ func (s *service) TransitionStatus(ctx context.Context, orgID, id string, input 
 	}
 
 	req.AfterFind(nil)
+	publishRequestUpdated(req)
 	return req, nil
 }
 

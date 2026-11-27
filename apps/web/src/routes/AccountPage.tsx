@@ -18,6 +18,7 @@ import {
   type SettingsCategoryItem,
 } from "@/features/account";
 import { AppShell } from "@/components/layout/AppShell";
+import { AccountPageSkeleton } from "@/components/layout/PageSkeletons";
 
 const CATEGORIES: SettingsCategoryItem[] = [
   {
@@ -177,7 +178,13 @@ function AccountSettingsContent() {
 
 export function AccountPage() {
   return (
-    <React.Suspense fallback={<AppShell><div className="p-6 text-xs text-muted-foreground">Memuat pengaturan...</div></AppShell>}>
+    <React.Suspense
+      fallback={
+        <AppShell>
+          <AccountPageSkeleton />
+        </AppShell>
+      }
+    >
       <AccountSettingsContent />
     </React.Suspense>
   );

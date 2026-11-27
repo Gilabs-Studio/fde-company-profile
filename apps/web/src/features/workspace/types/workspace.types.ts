@@ -116,4 +116,4 @@ export interface WorkspaceConfirmEstimateInput {
   auto_plan?: boolean;
 }
 
-export type StreamConnectionStatus = 'connecting' | 'connected' | 'polling';
+export type StreamConnectionStatus = 'connecting' | 'connected' | 'reconnecting';

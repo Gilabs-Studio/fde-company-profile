@@ -123,6 +123,19 @@ button, a, [role="button"], input[type="checkbox"], input[type="radio"], select 
   contain-intrinsic-size: auto 600px;
 }
 
+.cv-auto-item {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 72px;
+}
+
+.chat-composer-textarea {
+  field-sizing: content;
+  width: 100%;
+  height: auto;
+  min-block-size: 2.25rem;
+  max-block-size: 9rem;
+}
+
 @keyframes typingCaretBlink {
   0%, 49% {
     opacity: 1;
@@ -661,6 +674,61 @@ details[open] .faq-plus {
     overscroll-behavior: contain;
     background: color-mix(in oklab, var(--background) 78%, transparent);
     backdrop-filter: blur(8px);
+  }
+}
+
+/* Workspace split layout: Daftar Fitur primary, Chat panel collapsible with smooth CSS Grid transition */
+.workspace-split-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 1.25rem;
+}
+
+@media (min-width: 1024px) {
+  .workspace-split-grid {
+    grid-template-columns: minmax(0, 7fr) minmax(0, 5fr);
+    transition:
+      grid-template-columns 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+      gap 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .workspace-split-grid[data-chat-collapsed="true"] {
+    grid-template-columns: minmax(0, 1fr) 0fr;
+    gap: 0;
+  }
+
+  .workspace-chat-pane {
+    min-inline-size: 0;
+    opacity: 1;
+    translate: 0 0;
+    transition:
+      opacity 0.25s ease-out,
+      translate 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+      visibility 0.3s;
+    transition-behavior: allow-discrete;
+  }
+
+  @starting-style {
+    .workspace-chat-pane {
+      opacity: 0;
+      translate: 16px 0;
+    }
+  }
+
+  .workspace-split-grid[data-chat-collapsed="true"] .workspace-chat-pane {
+    opacity: 0;
+    translate: 16px 0;
+    visibility: hidden;
+    pointer-events: none;
+    border-width: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .workspace-split-grid,
+  .workspace-chat-pane {
+    transition: none;
+    translate: none;
   }
 }
 
