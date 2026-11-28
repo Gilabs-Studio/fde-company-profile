@@ -1161,3 +1161,268 @@ func TestEvergreenRecurringRoadmapAndReadState(t *testing.T) {
 		t.Fatalf("expected ErrOnlyInboxEditable on cancelled UpdateRoadmap, got %v", err)
 	}
 }
+
+// BE-01: Konsultasi per project aktif, hangus saat dijadwalkan/brief, dan konversi ke project planned
+func TestConsultationFlowAndQuotaPerActiveSlot(t *testing.T) {
+	env := setupTestBacklog(t)
+	if env == nil {
+		return
+	}
+
+	ctx := context.Background()
+	orgID, userID := createTestOrg(t, env.db, 1) // 1 slot aktif -> 1 sesi konsultasi/bulan
+	otherOrgID, _ := createTestOrg(t, env.db, 1)
+
+	quota0, err := env.svc.GetConsultationQuota(ctx, orgID)
+	if err != nil || quota0.Limit != 1 || quota0.Available != 1 {
+		t.Fatalf("expected quota limit=1 available=1, got %+v err=%v", quota0, err)
+	}
+
+	// 1. Create & cancel while still requested -> quota must be refunded
+	c1, err := env.svc.CreateConsultation(ctx, orgID, userID, "Owner", backlog.CreateConsultationInput{
+		BusinessProblem: "Stok antar cabang sering selisih dan pencatatan masih manual di spreadsheet.",
+		DesiredOutcome:  "Laporan stok real-time per cabang dan notifikasi stok menipis.",
+		PreferredMode:   backlog.ConsultationModeWritten,
+	})
+	if err != nil {
+		t.Fatalf("create consultation 1: %v", err)
+	}
+	if c1.Status != backlog.ConsultationStatusRequested || c1.QuotaConsumed {
+		t.Fatalf("expected requested & quota_consumed=false, got status=%s consumed=%v", c1.Status, c1.QuotaConsumed)
+	}
+
+	// Cross-tenant lookup must return ErrConsultationNotFound
+	if _, err := env.svc.GetConsultation(ctx, otherOrgID, c1.ID); err != backlog.ErrConsultationNotFound {
+		t.Fatalf("expected ErrConsultationNotFound across tenant, got %v", err)
+	}
+
+	// Cancel before scheduled -> frees quota
+	if _, err := env.svc.CancelConsultation(ctx, orgID, c1.ID); err != nil {
+		t.Fatalf("cancel requested consultation: %v", err)
+	}
+	quotaAfterFreeCancel, _ := env.svc.GetConsultationQuota(ctx, orgID)
+	if quotaAfterFreeCancel.Available != 1 {
+		t.Fatalf("expected available=1 after cancel in requested state, got %+v", quotaAfterFreeCancel)
+	}
+
+	// 2. Create c2, staff schedules & sends brief -> quota consumed permanently
+	c2, err := env.svc.CreateConsultation(ctx, orgID, userID, "Owner", backlog.CreateConsultationInput{
+		BusinessProblem:   "Kasir cabang sering lambat saat jam ramai dan struk perlu sinkron dengan pembukuan.",
+		DesiredOutcome:    "POS cepat dengan sinkronisasi jurnal otomatis harian.",
+		TargetDeadline:    "Akhir kuartal ini",
+		PreferredMode:     backlog.ConsultationModeCall,
+		PreferredTimeNote: "Selasa siang 13:00-15:00",
+	})
+	if err != nil {
+		t.Fatalf("create consultation 2: %v", err)
+	}
+	if _, err := env.svc.CreateConsultation(ctx, orgID, userID, "Owner", backlog.CreateConsultationInput{
+		BusinessProblem: "Mencoba membuat sesi kedua melebihi batas paket 1 slot.",
+		DesiredOutcome:  "Harus ditolak oleh batas kuota paket.",
+	}); err != backlog.ErrConsultationQuotaFull {
+		t.Fatalf("expected ErrConsultationQuotaFull on 2nd active consultation, got %v", err)
+	}
+
+	sched, err := env.svc.ScheduleConsultation(ctx, c2.ID, "staff_1", "Engineer Lead", backlog.ScheduleConsultationInput{
+		ScheduledNote: "Diskusi via Google Meet Selasa 14:00 WIB",
+	})
+	if err != nil || !sched.QuotaConsumed || sched.Status != backlog.ConsultationStatusScheduled {
+		t.Fatalf("schedule consultation failed: %+v err=%v", sched, err)
+	}
+
+	briefReady, err := env.svc.SubmitConsultationBrief(ctx, c2.ID, "staff_1", "Engineer Lead", backlog.SubmitBriefInput{
+		BriefTitle:          "Sistem POS & Sinkron Pembukuan",
+		BriefSummary:        "Aplikasi kasir multi-cabang dengan mode offline ringan dan ekspor jurnal harian otomatis.",
+		OpenDecisions:       "Pilih format printer thermal 58mm atau 80mm.",
+		AcceptanceCriteria:  "Transaksi selesai < 2 detik dan rekap harian cocok dengan kas.",
+		PreliminaryEstimate: "3-4 minggu (bertahap)",
+		ProposedRoadmap: []backlog.RoadmapItem{
+			{Title: "Modul Kasir Cepat", Kind: backlog.KindFeature},
+			{Title: "Rekap Jurnal Harian", Kind: backlog.KindIntegration},
+		},
+	})
+	if err != nil || briefReady.Status != backlog.ConsultationStatusBriefReady {
+		t.Fatalf("submit brief failed: %+v err=%v", briefReady, err)
+	}
+
+	// Client approves brief -> automatically creates planned project with origin=consultation & original problem
+	approved, err := env.svc.ApproveConsultationBrief(ctx, orgID, c2.ID, userID, "Owner")
+	if err != nil {
+		t.Fatalf("approve brief failed: %v", err)
+	}
+	if approved.Consultation.Status != backlog.ConsultationStatusConverted {
+		t.Fatalf("expected consultation converted, got %s", approved.Consultation.Status)
+	}
+	if approved.Request.Origin != backlog.OriginConsultation || approved.Request.Status != backlog.StatusPlanned {
+		t.Fatalf("expected planned project with origin=consultation, got origin=%s status=%s", approved.Request.Origin, approved.Request.Status)
+	}
+	if approved.Request.OriginalProblemText == "" || len(approved.Request.RoadmapItems) != 2 {
+		t.Fatalf("expected original_problem_text & 2 decomposed items, got %+v", approved.Request)
+	}
+}
+
+// BE-02: Edit langsung di inbox vs wajib Change Request setelah keluar inbox
+func TestEditInInboxAndMandatoryChangeRequestFlow(t *testing.T) {
+	env := setupTestBacklog(t)
+	if env == nil {
+		return
+	}
+
+	ctx := context.Background()
+	orgID, userID := createTestOrg(t, env.db, 2)
+
+	req, err := env.svc.CreateRequest(ctx, orgID, userID, "Client", backlog.CreateRequestInput{
+		Title:       "Portal Klinik",
+		Description: "Pemesanan jadwal dokter dan rekam medis ringkas.",
+		RoadmapItems: []backlog.RoadmapItem{
+			{Title: "Booking Dokter", Kind: backlog.KindFeature},
+			{Title: "Notifikasi WA", Kind: backlog.KindIntegration},
+		},
+	})
+	if err != nil {
+		t.Fatalf("create request: %v", err)
+	}
+
+	// 1. In inbox: direct feature edit & delete succeed
+	newFeatTitle := "Booking Jadwal Poli"
+	updated, err := env.svc.UpdateRoadmapItem(ctx, orgID, req.ID, req.RoadmapItems[0].ID, backlog.UpdateRoadmapItemInput{
+		Title: &newFeatTitle,
+	}, false)
+	if err != nil || updated.RoadmapItems[0].Title != newFeatTitle {
+		t.Fatalf("expected direct inbox feature edit to succeed, got err=%v", err)
+	}
+	afterDel, err := env.svc.DeleteRoadmapItem(ctx, orgID, req.ID, updated.RoadmapItems[1].ID)
+	if err != nil || len(afterDel.RoadmapItems) != 1 {
+		t.Fatalf("expected direct inbox feature delete to succeed, got len=%d err=%v", len(afterDel.RoadmapItems), err)
+	}
+
+	// Move to planned
+	_, err = env.svc.TransitionStatus(ctx, orgID, req.ID, backlog.TransitionInput{ToStatus: backlog.StatusPlanned}, "staff_1", "FDE", backlog.ActorTypeStaff)
+	if err != nil {
+		t.Fatalf("transition to planned: %v", err)
+	}
+
+	// 2. Out of inbox: direct feature edit/delete MUST be blocked
+	attemptTitle := "Bypass Edit"
+	if _, err := env.svc.UpdateRoadmapItem(ctx, orgID, req.ID, afterDel.RoadmapItems[0].ID, backlog.UpdateRoadmapItemInput{Title: &attemptTitle}, false); err != backlog.ErrChangeRequestRequired {
+		t.Fatalf("expected ErrChangeRequestRequired for direct feature edit in planned, got %v", err)
+	}
+	if _, err := env.svc.DeleteRoadmapItem(ctx, orgID, req.ID, afterDel.RoadmapItems[0].ID); err != backlog.ErrChangeRequestRequired {
+		t.Fatalf("expected ErrChangeRequestRequired for direct feature delete in planned, got %v", err)
+	}
+
+	// 3. Submit Change Request for feature edit
+	cr, err := env.svc.CreateChangeRequest(ctx, orgID, req.ID, userID, "Client", backlog.CreateChangeRequestInput{
+		TargetType:          backlog.ChangeTargetFeature,
+		TargetItemID:        afterDel.RoadmapItems[0].ID,
+		Action:              backlog.ChangeActionEdit,
+		ProposedTitle:       "Booking Poli & Lab",
+		ProposedDescription: "Tambahkan pilihan poli laboratorium.",
+		Reason:              "Klinik baru membuka layanan cek darah minggu depan.",
+	})
+	if err != nil {
+		t.Fatalf("create change request: %v", err)
+	}
+
+	// Duplicate pending CR on same target must fail
+	if _, err := env.svc.CreateChangeRequest(ctx, orgID, req.ID, userID, "Client", backlog.CreateChangeRequestInput{
+		TargetType:    backlog.ChangeTargetFeature,
+		TargetItemID:  afterDel.RoadmapItems[0].ID,
+		Action:        backlog.ChangeActionEdit,
+		ProposedTitle: "Duplikat",
+		Reason:        "Alasan duplikat untuk mengetes anti-spam.",
+	}); err != backlog.ErrDuplicatePendingChange {
+		t.Fatalf("expected ErrDuplicatePendingChange, got %v", err)
+	}
+
+	// Staff approves change request -> applies update to roadmap item
+	reviewed, err := env.svc.ReviewChangeRequest(ctx, cr.ID, "staff_1", "FDE Lead", backlog.ReviewChangeRequestInput{
+		Decision:   backlog.ChangeStatusApproved,
+		ReviewNote: "Disetujui, lingkup masih masuk jadwal minggu ini.",
+	})
+	if err != nil || reviewed.Status != backlog.ChangeStatusApproved {
+		t.Fatalf("review change request failed: %+v err=%v", reviewed, err)
+	}
+	reloaded, _ := env.svc.GetRequest(ctx, orgID, req.ID)
+	if reloaded.RoadmapItems[0].Title != "Booking Poli & Lab" {
+		t.Fatalf("expected approved change request to mutate feature title, got %s", reloaded.RoadmapItems[0].Title)
+	}
+}
+
+// BE-03: Fitur selesai immutable permanen & AddRoadmapItem tidak boleh bypass active_slot_limit
+func TestCompletedFeatureImmutableAndDoneReopenSlotGuard(t *testing.T) {
+	env := setupTestBacklog(t)
+	if env == nil {
+		return
+	}
+
+	ctx := context.Background()
+	orgID, userID := createTestOrg(t, env.db, 1) // Strictly 1 active slot
+
+	reqA, _ := env.svc.CreateRequest(ctx, orgID, userID, "Client", backlog.CreateRequestInput{
+		Title:       "Project A",
+		Description: "Project pertama yang akan diselesaikan.",
+		RoadmapItems: []backlog.RoadmapItem{
+			{Title: "Fitur Selesai A", Kind: backlog.KindFeature},
+		},
+	})
+	reqB, _ := env.svc.CreateRequest(ctx, orgID, userID, "Client", backlog.CreateRequestInput{
+		Title:       "Project B",
+		Description: "Project kedua yang mengambil slot aktif.",
+	})
+
+	// Complete Project A (including its feature)
+	_, _ = env.svc.TransitionStatus(ctx, orgID, reqA.ID, backlog.TransitionInput{ToStatus: backlog.StatusPlanned}, "staff_1", "FDE", backlog.ActorTypeStaff)
+	_, _ = env.svc.TransitionStatus(ctx, orgID, reqA.ID, backlog.TransitionInput{ToStatus: backlog.StatusActive}, "staff_1", "FDE", backlog.ActorTypeStaff)
+	reqA, _ = env.svc.UpdateRoadmapItem(ctx, orgID, reqA.ID, reqA.RoadmapItems[0].ID, backlog.UpdateRoadmapItemInput{
+		Status: ptrStr(backlog.ItemStatusDone),
+	}, true)
+	_, _ = env.svc.TransitionStatus(ctx, orgID, reqA.ID, backlog.TransitionInput{ToStatus: backlog.StatusInReview}, "staff_1", "FDE", backlog.ActorTypeStaff)
+	_, _ = env.svc.TransitionStatus(ctx, orgID, reqA.ID, backlog.TransitionInput{ToStatus: backlog.StatusDone}, userID, "Client", backlog.ActorTypeClient)
+
+	// Activate Project B -> 1/1 active slot used
+	_, _ = env.svc.TransitionStatus(ctx, orgID, reqB.ID, backlog.TransitionInput{ToStatus: backlog.StatusPlanned}, "staff_1", "FDE", backlog.ActorTypeStaff)
+	_, err := env.svc.TransitionStatus(ctx, orgID, reqB.ID, backlog.TransitionInput{ToStatus: backlog.StatusActive}, "staff_1", "FDE", backlog.ActorTypeStaff)
+	if err != nil {
+		t.Fatalf("activate Project B failed: %v", err)
+	}
+
+	// Client tries to add feature to done Project A while slot is full -> MUST NOT become active (must go to planned)
+	reopenedA, err := env.svc.AddRoadmapItem(ctx, orgID, reqA.ID, backlog.AddRoadmapItemInput{
+		Title: "Fitur Tambahan Setelah Selesai",
+		Kind:  backlog.KindFeature,
+	}, false)
+	if err != nil {
+		t.Fatalf("AddRoadmapItem on done project failed: %v", err)
+	}
+	if reopenedA.Status != backlog.StatusPlanned {
+		t.Fatalf("expected AddRoadmapItem on done project with full slot to stay in planned, got %s", reopenedA.Status)
+	}
+	activeCount, _ := env.repo.CountActiveRequests(ctx, nil, orgID)
+	if activeCount != 1 {
+		t.Fatalf("SLOT BYPASS DETECTED: expected activeCount=1, got %d", activeCount)
+	}
+
+	// Client tries Change Request to edit or remove the already-completed feature -> MUST be rejected as immutable
+	if _, err := env.svc.CreateChangeRequest(ctx, orgID, reqA.ID, userID, "Client", backlog.CreateChangeRequestInput{
+		TargetType:    backlog.ChangeTargetFeature,
+		TargetItemID:  reqA.RoadmapItems[0].ID,
+		Action:        backlog.ChangeActionEdit,
+		ProposedTitle: "Daur Ulang Fitur Lama",
+		Reason:        "Mencoba mengubah fitur yang sudah selesai.",
+	}); err != backlog.ErrCompletedItemImmutable {
+		t.Fatalf("expected ErrCompletedItemImmutable on editing done feature via CR, got %v", err)
+	}
+	if _, err := env.svc.CreateChangeRequest(ctx, orgID, reqA.ID, userID, "Client", backlog.CreateChangeRequestInput{
+		TargetType:   backlog.ChangeTargetFeature,
+		TargetItemID: reqA.RoadmapItems[0].ID,
+		Action:       backlog.ChangeActionRemove,
+		Reason:       "Mencoba menghapus fitur yang sudah selesai.",
+	}); err != backlog.ErrCompletedItemImmutable {
+		t.Fatalf("expected ErrCompletedItemImmutable on removing done feature via CR, got %v", err)
+	}
+}
+
+func ptrStr(s string) *string {
+	return &s
+}

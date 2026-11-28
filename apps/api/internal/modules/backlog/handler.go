@@ -110,6 +110,79 @@ func (h *Handler) handleError(c *gin.Context, err error) {
 		return
 	}
 
+	if errors.Is(err, ErrConsultationNotFound) {
+		httpx.NotFound(c, httpx.ErrCodeNotFound, "Sesi konsultasi tidak ditemukan.", "Consultation not found.")
+		return
+	}
+
+	if errors.Is(err, ErrConsultationQuotaFull) {
+		httpx.BadRequest(c, "CONSULTATION_QUOTA_FULL",
+			"Kuota sesi konsultasi bulan ini untuk paket aktif Anda sudah habis.",
+			"Monthly consultation quota for your active plan is exhausted.",
+			nil,
+		)
+		return
+	}
+
+	if errors.Is(err, ErrConsultationInvalidState) {
+		httpx.BadRequest(c, httpx.ErrCodeValidationFailed,
+			"Data atau status sesi konsultasi tidak valid untuk tindakan ini.",
+			"Invalid consultation state or payload for this action.",
+			nil,
+		)
+		return
+	}
+
+	if errors.Is(err, ErrChangeRequestNotFound) || errors.Is(err, ErrRoadmapItemNotFound) {
+		httpx.NotFound(c, httpx.ErrCodeNotFound, "Item atau usulan perubahan tidak ditemukan.", "Item or change request not found.")
+		return
+	}
+
+	if errors.Is(err, ErrChangeRequestRequired) {
+		httpx.BadRequest(c, "CHANGE_REQUEST_REQUIRED",
+			"Project sudah keluar dari inbox. Ajukan usulan perubahan agar tim developer meninjau.",
+			"Project is past inbox; please submit a change request.",
+			nil,
+		)
+		return
+	}
+
+	if errors.Is(err, ErrCompletedItemImmutable) {
+		httpx.BadRequest(c, "COMPLETED_ITEM_IMMUTABLE",
+			"Fitur atau project yang sudah selesai/dibatalkan tidak dapat diubah atau dihapus.",
+			"Completed features or closed projects are immutable.",
+			nil,
+		)
+		return
+	}
+
+	if errors.Is(err, ErrDuplicatePendingChange) {
+		httpx.BadRequest(c, "DUPLICATE_PENDING_CHANGE",
+			"Masih ada usulan perubahan yang menunggu tinjauan untuk item ini.",
+			"A pending change request already exists for this target.",
+			nil,
+		)
+		return
+	}
+
+	if errors.Is(err, ErrVersionConflict) {
+		httpx.Error(c, http.StatusConflict, "VERSION_CONFLICT",
+			"Data project telah diperbarui. Muat ulang halaman sebelum menyimpan perubahan.",
+			"Project data has changed; reload before saving.",
+			nil,
+		)
+		return
+	}
+
+	if errors.Is(err, ErrInvalidChangeRequest) {
+		httpx.BadRequest(c, httpx.ErrCodeValidationFailed,
+			"Isi usulan perubahan tidak valid atau alasan terlalu singkat (minimal 5 karakter).",
+			"Invalid change request payload or reason too short (min 5 chars).",
+			nil,
+		)
+		return
+	}
+
 	httpx.InternalServerError(c, "Terjadi kesalahan internal pada layanan backlog.", "Internal backlog service error.")
 }
 
@@ -640,4 +713,321 @@ func (h *Handler) MarkRoadmapRead(c *gin.Context) {
 	}
 
 	httpx.Ok(c, req, nil)
+}
+
+func (h *Handler) UpdateRoadmapItem(c *gin.Context) {
+	orgID := c.GetString(core.ContextKeyOrgID)
+	id := c.Param("id")
+	itemID := c.Param("itemId")
+	_, _, _, isStaff := getActorInfo(c)
+
+	var input UpdateRoadmapItemInput
+	if err := c.ShouldBindJSON(&input); err != nil {
+		httpx.BadRequest(c, httpx.ErrCodeValidationFailed, "Format pembaruan fitur tidak valid.", "Invalid feature update payload.", nil)
+		return
+	}
+
+	req, err := h.svc.UpdateRoadmapItem(c.Request.Context(), orgID, id, itemID, input, isStaff)
+	if err != nil {
+		h.handleError(c, err)
+		return
+	}
+	httpx.Ok(c, req, nil)
+}
+
+func (h *Handler) StaffUpdateRoadmapItem(c *gin.Context) {
+	id := c.Param("id")
+	itemID := c.Param("itemId")
+
+	existing, err := h.svc.GetRequest(c.Request.Context(), "", id)
+	if err != nil {
+		h.handleError(c, err)
+		return
+	}
+
+	var input UpdateRoadmapItemInput
+	if err := c.ShouldBindJSON(&input); err != nil {
+		httpx.BadRequest(c, httpx.ErrCodeValidationFailed, "Format pembaruan fitur staf tidak valid.", "Invalid staff feature update payload.", nil)
+		return
+	}
+
+	req, err := h.svc.UpdateRoadmapItem(c.Request.Context(), existing.OrgID, id, itemID, input, true)
+	if err != nil {
+		h.handleError(c, err)
+		return
+	}
+	httpx.Ok(c, req, nil)
+}
+
+func (h *Handler) DeleteRoadmapItem(c *gin.Context) {
+	orgID := c.GetString(core.ContextKeyOrgID)
+	id := c.Param("id")
+	itemID := c.Param("itemId")
+
+	req, err := h.svc.DeleteRoadmapItem(c.Request.Context(), orgID, id, itemID)
+	if err != nil {
+		h.handleError(c, err)
+		return
+	}
+	httpx.Ok(c, req, nil)
+}
+
+func (h *Handler) ListRequestChangeRequests(c *gin.Context) {
+	orgID := c.GetString(core.ContextKeyOrgID)
+	id := c.Param("id")
+	p := httpx.ParsePagination(c)
+
+	items, total, err := h.svc.ListChangeRequests(c.Request.Context(), ListChangeRequestsFilter{
+		OrgID:     orgID,
+		RequestID: id,
+		Status:    c.Query("status"),
+		Offset:    p.Offset(),
+		Limit:     p.PerPage,
+	})
+	if err != nil {
+		h.handleError(c, err)
+		return
+	}
+	if items == nil {
+		items = []ChangeRequest{}
+	}
+	httpx.Ok(c, items, &httpx.Meta{Page: p.Page, PerPage: p.PerPage, Total: total})
+}
+
+func (h *Handler) CreateChangeRequest(c *gin.Context) {
+	orgID := c.GetString(core.ContextKeyOrgID)
+	id := c.Param("id")
+	userID, userName, _, _ := getActorInfo(c)
+
+	var input CreateChangeRequestInput
+	if err := c.ShouldBindJSON(&input); err != nil {
+		httpx.BadRequest(c, httpx.ErrCodeValidationFailed,
+			"Lengkapi jenis perubahan dan alasan (minimal 5 karakter).",
+			"Change action and reason (min 5 chars) are required.",
+			nil,
+		)
+		return
+	}
+
+	cr, err := h.svc.CreateChangeRequest(c.Request.Context(), orgID, id, userID, userName, input)
+	if err != nil {
+		h.handleError(c, err)
+		return
+	}
+	httpx.Created(c, cr)
+}
+
+func (h *Handler) WithdrawChangeRequest(c *gin.Context) {
+	orgID := c.GetString(core.ContextKeyOrgID)
+	id := c.Param("id")
+	crID := c.Param("crId")
+
+	if err := h.svc.WithdrawChangeRequest(c.Request.Context(), orgID, id, crID); err != nil {
+		h.handleError(c, err)
+		return
+	}
+	httpx.Ok(c, map[string]bool{"withdrawn": true}, nil)
+}
+
+func (h *Handler) StaffListChangeRequests(c *gin.Context) {
+	p := httpx.ParsePagination(c)
+	items, total, err := h.svc.ListChangeRequests(c.Request.Context(), ListChangeRequestsFilter{
+		OrgID:        c.Query("org_id"),
+		RequestID:    c.Query("request_id"),
+		Status:       c.Query("status"),
+		Query:        c.Query("q"),
+		RealOrgsOnly: c.Query("real_orgs") == "true",
+		Offset:       p.Offset(),
+		Limit:        p.PerPage,
+	})
+	if err != nil {
+		h.handleError(c, err)
+		return
+	}
+	if items == nil {
+		items = []ChangeRequest{}
+	}
+	httpx.Ok(c, items, &httpx.Meta{Page: p.Page, PerPage: p.PerPage, Total: total})
+}
+
+func (h *Handler) StaffReviewChangeRequest(c *gin.Context) {
+	crID := c.Param("id")
+	userID, userName, _, _ := getActorInfo(c)
+
+	var input ReviewChangeRequestInput
+	if err := c.ShouldBindJSON(&input); err != nil {
+		httpx.BadRequest(c, httpx.ErrCodeValidationFailed, "Keputusan tinjauan wajib dipilih.", "Review decision is required.", nil)
+		return
+	}
+
+	cr, err := h.svc.ReviewChangeRequest(c.Request.Context(), crID, userID, userName, input)
+	if err != nil {
+		h.handleError(c, err)
+		return
+	}
+	httpx.Ok(c, cr, nil)
+}
+
+func (h *Handler) GetConsultationQuota(c *gin.Context) {
+	orgID := c.GetString(core.ContextKeyOrgID)
+	quota, err := h.svc.GetConsultationQuota(c.Request.Context(), orgID)
+	if err != nil {
+		h.handleError(c, err)
+		return
+	}
+	httpx.Ok(c, quota, nil)
+}
+
+func (h *Handler) ListConsultations(c *gin.Context) {
+	orgID := c.GetString(core.ContextKeyOrgID)
+	p := httpx.ParsePagination(c)
+	items, total, err := h.svc.ListConsultations(c.Request.Context(), ListConsultationsFilter{
+		OrgID:      orgID,
+		Status:     c.Query("status"),
+		Actionable: c.Query("actionable") == "true",
+		Query:      c.Query("q"),
+		Offset:     p.Offset(),
+		Limit:      p.PerPage,
+	})
+	if err != nil {
+		h.handleError(c, err)
+		return
+	}
+	if items == nil {
+		items = []Consultation{}
+	}
+	httpx.Ok(c, items, &httpx.Meta{Page: p.Page, PerPage: p.PerPage, Total: total})
+}
+
+func (h *Handler) CreateConsultation(c *gin.Context) {
+	orgID := c.GetString(core.ContextKeyOrgID)
+	userID, userName, _, _ := getActorInfo(c)
+
+	var input CreateConsultationInput
+	if err := c.ShouldBindJSON(&input); err != nil {
+		httpx.BadRequest(c, httpx.ErrCodeValidationFailed,
+			"Lengkapi masalah usaha (min 10 karakter) dan hasil yang diharapkan (min 5 karakter).",
+			"Business problem (min 10 chars) and desired outcome (min 5 chars) are required.",
+			nil,
+		)
+		return
+	}
+
+	item, err := h.svc.CreateConsultation(c.Request.Context(), orgID, userID, userName, input)
+	if err != nil {
+		h.handleError(c, err)
+		return
+	}
+	httpx.Created(c, item)
+}
+
+func (h *Handler) GetConsultation(c *gin.Context) {
+	orgID := c.GetString(core.ContextKeyOrgID)
+	id := c.Param("id")
+	item, err := h.svc.GetConsultation(c.Request.Context(), orgID, id)
+	if err != nil {
+		h.handleError(c, err)
+		return
+	}
+	httpx.Ok(c, item, nil)
+}
+
+func (h *Handler) ApproveConsultationBrief(c *gin.Context) {
+	orgID := c.GetString(core.ContextKeyOrgID)
+	id := c.Param("id")
+	userID, userName, _, _ := getActorInfo(c)
+
+	res, err := h.svc.ApproveConsultationBrief(c.Request.Context(), orgID, id, userID, userName)
+	if err != nil {
+		h.handleError(c, err)
+		return
+	}
+	httpx.Created(c, res)
+}
+
+func (h *Handler) ReviseConsultationBrief(c *gin.Context) {
+	orgID := c.GetString(core.ContextKeyOrgID)
+	id := c.Param("id")
+
+	var input RequestBriefRevisionInput
+	if err := c.ShouldBindJSON(&input); err != nil {
+		httpx.BadRequest(c, httpx.ErrCodeValidationFailed, "Catatan revisi brief wajib diisi (minimal 3 karakter).", "Brief revision note is required (min 3 chars).", nil)
+		return
+	}
+
+	item, err := h.svc.ReviseConsultationBrief(c.Request.Context(), orgID, id, input.Note)
+	if err != nil {
+		h.handleError(c, err)
+		return
+	}
+	httpx.Ok(c, item, nil)
+}
+
+func (h *Handler) CancelConsultation(c *gin.Context) {
+	orgID := c.GetString(core.ContextKeyOrgID)
+	id := c.Param("id")
+	item, err := h.svc.CancelConsultation(c.Request.Context(), orgID, id)
+	if err != nil {
+		h.handleError(c, err)
+		return
+	}
+	httpx.Ok(c, item, nil)
+}
+
+func (h *Handler) StaffListConsultations(c *gin.Context) {
+	p := httpx.ParsePagination(c)
+	items, total, err := h.svc.ListConsultations(c.Request.Context(), ListConsultationsFilter{
+		OrgID:        c.Query("org_id"),
+		Status:       c.Query("status"),
+		Actionable:   c.Query("actionable") == "true",
+		Query:        c.Query("q"),
+		RealOrgsOnly: c.Query("real_orgs") == "true",
+		Offset:       p.Offset(),
+		Limit:        p.PerPage,
+	})
+	if err != nil {
+		h.handleError(c, err)
+		return
+	}
+	if items == nil {
+		items = []Consultation{}
+	}
+	httpx.Ok(c, items, &httpx.Meta{Page: p.Page, PerPage: p.PerPage, Total: total})
+}
+
+func (h *Handler) StaffScheduleConsultation(c *gin.Context) {
+	id := c.Param("id")
+	userID, userName, _, _ := getActorInfo(c)
+
+	var input ScheduleConsultationInput
+	_ = c.ShouldBindJSON(&input)
+
+	item, err := h.svc.ScheduleConsultation(c.Request.Context(), id, userID, userName, input)
+	if err != nil {
+		h.handleError(c, err)
+		return
+	}
+	httpx.Ok(c, item, nil)
+}
+
+func (h *Handler) StaffSubmitConsultationBrief(c *gin.Context) {
+	id := c.Param("id")
+	userID, userName, _, _ := getActorInfo(c)
+
+	var input SubmitBriefInput
+	if err := c.ShouldBindJSON(&input); err != nil {
+		httpx.BadRequest(c, httpx.ErrCodeValidationFailed,
+			"Lengkapi judul brief (min 3), ringkasan (min 10), dan perkiraan awal (min 2).",
+			"Brief title (min 3), summary (min 10), and preliminary estimate (min 2) are required.",
+			nil,
+		)
+		return
+	}
+
+	item, err := h.svc.SubmitConsultationBrief(c.Request.Context(), id, userID, userName, input)
+	if err != nil {
+		h.handleError(c, err)
+		return
+	}
+	httpx.Ok(c, item, nil)
 }

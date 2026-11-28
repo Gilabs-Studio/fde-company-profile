@@ -1,18 +1,24 @@
 "use client";
 
 import * as React from "react";
+import { useSearchParams } from "next/navigation";
 import { useRouter } from "@/i18n/routing";
 import { useStaffClientOverviews, useSubscription } from "@/features/billing";
 import {
   RequestsListView,
+  CreateConsultationView,
   CreateRequestPageView,
   BillingRequiredModal,
+  NewProjectChoiceModal,
   RequestDetailModal,
+  useConsultationQuota,
+  useConsultations,
   useRequests,
   useCreateRequest,
   useUpdateRequest,
   useComments,
   type BillingRequirementReason,
+  type CreateConsultationPayload,
   type CreateRequestPageSubmitValues,
   type ReferenceMediaItem,
   type RequestItem,
@@ -33,6 +39,7 @@ export function RequestsPage() {
   const [searchQuery, setSearchQuery] = React.useState("");
   const [statusFilter, setStatusFilter] = React.useState("all");
   const [isBillingModalOpen, setIsBillingModalOpen] = React.useState(false);
+  const [isChoiceModalOpen, setIsChoiceModalOpen] = React.useState(false);
   const [selectedRequest, setSelectedRequest] = React.useState<RequestItem | null>(null);
   const {
     comments,
@@ -57,6 +64,9 @@ export function RequestsPage() {
   const totalSlots = organization?.active_slot_limit ?? 1;
 
   const isStaff = Boolean(user?.staff_role);
+  const { quota: consultationQuota, isLoading: isQuotaLoading } = useConsultationQuota({
+    enabled: !isStaff && isChoiceModalOpen,
+  });
   const hasActiveBilling = isStaff || subscription?.status === "active";
   const billingReason: BillingRequirementReason = !subscription
     ? "none"
@@ -76,7 +86,7 @@ export function RequestsPage() {
       setIsBillingModalOpen(true);
       return;
     }
-    router.push("/requests/new");
+    setIsChoiceModalOpen(true);
   };
 
   return (
@@ -117,12 +127,31 @@ export function RequestsPage() {
         isAddingComment={isAddingComment}
         addCommentError={addCommentError}
       />
+
+      <NewProjectChoiceModal
+        isOpen={isChoiceModalOpen}
+        onClose={() => setIsChoiceModalOpen(false)}
+        isFirstProject={allRequests.length === 0}
+        quota={consultationQuota}
+        isQuotaLoading={isQuotaLoading}
+        onChooseConsult={() => {
+          setIsChoiceModalOpen(false);
+          router.push("/requests/new?mode=consult");
+        }}
+        onChooseSelfService={() => {
+          setIsChoiceModalOpen(false);
+          router.push("/requests/new?mode=self");
+        }}
+      />
     </AppShell>
   );
 }
 
-export function CreateRequestPage() {
+function CreateRequestPageContent() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const modeParam = searchParams.get("mode");
+  const draftParam = searchParams.get("draft") || "";
   const { user, organization } = useSession();
   const isStaff = Boolean(user?.staff_role);
   const { subscription, refetch: refetchSub } = useSubscription({ enabled: !isStaff });
@@ -145,6 +174,14 @@ export function CreateRequestPage() {
 
   const { createRequest, isCreating, errorMessage: createError } = useCreateRequest(requestScope);
   const { updateRequest } = useUpdateRequest(requestScope);
+  const {
+    createConsultation,
+    isCreating: isCreatingConsult,
+    createError: consultError,
+  } = useConsultations({}, { enabled: false });
+  const { quota: consultationQuota } = useConsultationQuota({
+    enabled: !isStaff && modeParam === "consult",
+  });
   const [isBillingModalOpen, setIsBillingModalOpen] = React.useState(false);
   const [isUploadingRefs, setIsUploadingRefs] = React.useState(false);
 
@@ -177,7 +214,7 @@ export function CreateRequestPage() {
     );
   }
 
-  const handleCreate = async (values: CreateRequestPageSubmitValues) => {
+  const ensureActiveBilling = async (): Promise<boolean> => {
     let active = hasActiveBilling;
     if (!active) {
       const fresh = await refetchSub();
@@ -185,8 +222,19 @@ export function CreateRequestPage() {
     }
     if (!active) {
       setIsBillingModalOpen(true);
-      return;
+      return false;
     }
+    return true;
+  };
+
+  const handleCreateConsult = async (values: CreateConsultationPayload) => {
+    if (!(await ensureActiveBilling())) return;
+    await createConsultation(values);
+    router.push("/dashboard");
+  };
+
+  const handleCreate = async (values: CreateRequestPageSubmitValues) => {
+    if (!(await ensureActiveBilling())) return;
 
     const created = await createRequest({
       title: values.title,
@@ -256,12 +304,32 @@ export function CreateRequestPage() {
 
   return (
     <main className="min-h-dvh bg-surface text-text py-6 px-4 sm:px-6 lg:px-8">
-      <CreateRequestPageView
-        onSubmit={handleCreate}
-        onCancel={() => router.push("/dashboard")}
-        isLoading={isCreating || isUploadingRefs}
-        errorMessage={createError}
-      />
+      {modeParam === "consult" ? (
+        <CreateConsultationView
+          initialProblem={draftParam}
+          quota={consultationQuota}
+          onSubmit={handleCreateConsult}
+          onCancel={() => router.push("/dashboard")}
+          onSwitchToSelfService={() => router.push("/requests/new?mode=self")}
+          isLoading={isCreatingConsult}
+          errorMessage={consultError}
+        />
+      ) : (
+        <CreateRequestPageView
+          initialDescription={draftParam}
+          onSwitchToConsult={(draftText) =>
+            router.push(
+              draftText
+                ? `/requests/new?mode=consult&draft=${encodeURIComponent(draftText)}`
+                : "/requests/new?mode=consult"
+            )
+          }
+          onSubmit={handleCreate}
+          onCancel={() => router.push("/dashboard")}
+          isLoading={isCreating || isUploadingRefs}
+          errorMessage={createError}
+        />
+      )}
 
       <BillingRequiredModal
         isOpen={isBillingModalOpen}
@@ -273,5 +341,13 @@ export function CreateRequestPage() {
         }}
       />
     </main>
+  );
+}
+
+export function CreateRequestPage() {
+  return (
+    <React.Suspense fallback={<main className="min-h-dvh bg-surface" />}>
+      <CreateRequestPageContent />
+    </React.Suspense>
   );
 }

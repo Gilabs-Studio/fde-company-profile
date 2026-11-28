@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"time"
 
 	"gilabs.id/portal/api/internal/platform/db"
 	"gorm.io/gorm"
@@ -24,6 +25,19 @@ type Repository interface {
 	CreateComment(ctx context.Context, comment *Comment) error
 	ListComments(ctx context.Context, orgID, requestID string, includeInternal bool) ([]Comment, error)
 	FindUserEmailByID(ctx context.Context, userID string) (string, error)
+
+	CreateConsultation(ctx context.Context, tx *gorm.DB, c *Consultation) error
+	GetConsultationByID(ctx context.Context, orgID, id string) (*Consultation, error)
+	ListConsultations(ctx context.Context, filter ListConsultationsFilter) ([]Consultation, int64, error)
+	UpdateConsultation(ctx context.Context, tx *gorm.DB, c *Consultation) error
+	CountConsultationUsage(ctx context.Context, tx *gorm.DB, orgID string, monthStartUTC time.Time) (monthlyUsed int, activeOpen int, err error)
+
+	CreateChangeRequest(ctx context.Context, tx *gorm.DB, cr *ChangeRequest) error
+	GetChangeRequestByID(ctx context.Context, orgID, id string) (*ChangeRequest, error)
+	FindPendingChangeRequest(ctx context.Context, tx *gorm.DB, orgID, requestID, targetType, targetItemID string) (*ChangeRequest, error)
+	ListChangeRequests(ctx context.Context, filter ListChangeRequestsFilter) ([]ChangeRequest, int64, error)
+	UpdateChangeRequest(ctx context.Context, tx *gorm.DB, cr *ChangeRequest) error
+	DeletePendingChangeRequest(ctx context.Context, orgID, requestID, crID string) error
 }
 
 // RequestReorderUpdate holds deterministic position and flag updates during reordering.
@@ -223,6 +237,7 @@ func (r *repository) UpdateRequest(ctx context.Context, tx *gorm.DB, req *Reques
 			"reference_media":     req.ReferenceMediaJSON,
 			"status":              req.Status,
 			"position":            req.Position,
+			"version":             req.Version,
 			"started_at":          req.StartedAt,
 			"done_at":             req.DoneAt,
 			"updated_at":          req.UpdatedAt,
@@ -362,4 +377,340 @@ func (r *repository) FindUserEmailByID(ctx context.Context, userID string) (stri
 		return "", err
 	}
 	return email, nil
+}
+
+func (r *repository) resolveOrgNames(ctx context.Context, orgIDs []string) map[string]string {
+	out := make(map[string]string, len(orgIDs))
+	if len(orgIDs) == 0 {
+		return out
+	}
+	type orgRow struct {
+		ID   string
+		Name string
+	}
+	var rows []orgRow
+	if err := r.db.WithContext(ctx).Table("core_orgs").Select("id, name").Where("id IN ?", orgIDs).Scan(&rows).Error; err == nil {
+		for _, row := range rows {
+			out[row.ID] = row.Name
+		}
+	}
+	return out
+}
+
+func (r *repository) CreateConsultation(ctx context.Context, tx *gorm.DB, c *Consultation) error {
+	target := r.db
+	if tx != nil {
+		target = tx
+	}
+	return target.WithContext(ctx).Create(c).Error
+}
+
+func (r *repository) GetConsultationByID(ctx context.Context, orgID, id string) (*Consultation, error) {
+	var c Consultation
+	q := r.db.WithContext(ctx)
+	if orgID != "" {
+		q = q.Scopes(db.TenantScope(orgID))
+	}
+	err := q.Where("id = ?", id).First(&c).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrConsultationNotFound
+		}
+		return nil, err
+	}
+	c.AfterFind(nil)
+	if c.OrgID != "" {
+		names := r.resolveOrgNames(ctx, []string{c.OrgID})
+		c.OrgName = names[c.OrgID]
+	}
+	return &c, nil
+}
+
+func (r *repository) ListConsultations(ctx context.Context, filter ListConsultationsFilter) ([]Consultation, int64, error) {
+	var items []Consultation
+	var total int64
+
+	q := r.db.WithContext(ctx).Model(&Consultation{})
+	if filter.OrgID != "" {
+		q = q.Scopes(db.TenantScope(filter.OrgID))
+	}
+	if filter.Status != "" {
+		q = q.Where("status = ?", filter.Status)
+	}
+	if filter.Actionable {
+		q = q.Where("status IN ?", []string{ConsultationStatusRequested, ConsultationStatusScheduled, ConsultationStatusBriefReady})
+	}
+	if filter.RealOrgsOnly {
+		q = q.Where("EXISTS (SELECT 1 FROM core_memberships m WHERE m.org_id = bl_consultations.org_id) OR EXISTS (SELECT 1 FROM core_invites inv WHERE inv.org_id = bl_consultations.org_id)")
+	}
+	if filter.Query != "" {
+		term := "%" + strings.ToLower(strings.TrimSpace(filter.Query)) + "%"
+		q = q.Where("LOWER(business_problem) LIKE ? OR LOWER(desired_outcome) LIKE ? OR LOWER(brief_title) LIKE ?", term, term, term)
+	}
+
+	if err := q.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+
+	limit := filter.Limit
+	if limit <= 0 {
+		limit = 20
+	}
+	if limit > 100 {
+		limit = 100
+	}
+
+	orderClause := "CASE status WHEN 'requested' THEN 1 WHEN 'scheduled' THEN 2 WHEN 'brief_ready' THEN 3 ELSE 4 END, created_at DESC"
+	if err := q.Order(orderClause).Offset(filter.Offset).Limit(limit).Find(&items).Error; err != nil {
+		return nil, 0, err
+	}
+
+	orgIDSet := make(map[string]struct{}, len(items))
+	orgIDs := make([]string, 0, len(items))
+	for _, it := range items {
+		if it.OrgID != "" {
+			if _, ok := orgIDSet[it.OrgID]; !ok {
+				orgIDSet[it.OrgID] = struct{}{}
+				orgIDs = append(orgIDs, it.OrgID)
+			}
+		}
+	}
+	orgNames := r.resolveOrgNames(ctx, orgIDs)
+	for i := range items {
+		items[i].AfterFind(nil)
+		items[i].OrgName = orgNames[items[i].OrgID]
+	}
+
+	return items, total, nil
+}
+
+func (r *repository) UpdateConsultation(ctx context.Context, tx *gorm.DB, c *Consultation) error {
+	target := r.db
+	if tx != nil {
+		target = tx
+	}
+	res := target.WithContext(ctx).
+		Model(&Consultation{}).
+		Scopes(db.TenantScope(c.OrgID)).
+		Where("id = ?", c.ID).
+		Updates(map[string]any{
+			"scheduled_note":       c.ScheduledNote,
+			"brief_title":          c.BriefTitle,
+			"brief_summary":        c.BriefSummary,
+			"open_decisions":       c.OpenDecisions,
+			"acceptance_criteria":  c.AcceptanceCriteria,
+			"preliminary_estimate": c.PreliminaryEstimate,
+			"proposed_roadmap":     c.ProposedRoadmapJSON,
+			"client_revision_note": c.ClientRevisionNote,
+			"status":               c.Status,
+			"quota_consumed":       c.QuotaConsumed,
+			"converted_request_id": c.ConvertedRequestID,
+			"handled_by_name":      c.HandledByName,
+			"updated_at":           c.UpdatedAt,
+		})
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return ErrConsultationNotFound
+	}
+	return nil
+}
+
+func (r *repository) CountConsultationUsage(ctx context.Context, tx *gorm.DB, orgID string, monthStartUTC time.Time) (int, int, error) {
+	target := r.db
+	if tx != nil {
+		target = tx
+	}
+
+	var monthlyUsed int64
+	err := target.WithContext(ctx).
+		Model(&Consultation{}).
+		Scopes(db.TenantScope(orgID)).
+		Where("created_at >= ? AND (status IN ? OR quota_consumed = ?)",
+			monthStartUTC,
+			[]string{ConsultationStatusRequested, ConsultationStatusScheduled, ConsultationStatusBriefReady, ConsultationStatusConverted},
+			true,
+		).
+		Count(&monthlyUsed).Error
+	if err != nil {
+		return 0, 0, err
+	}
+
+	var activeOpen int64
+	err = target.WithContext(ctx).
+		Model(&Consultation{}).
+		Scopes(db.TenantScope(orgID)).
+		Where("status IN ?", []string{ConsultationStatusRequested, ConsultationStatusScheduled, ConsultationStatusBriefReady}).
+		Count(&activeOpen).Error
+	if err != nil {
+		return 0, 0, err
+	}
+
+	return int(monthlyUsed), int(activeOpen), nil
+}
+
+func (r *repository) CreateChangeRequest(ctx context.Context, tx *gorm.DB, cr *ChangeRequest) error {
+	target := r.db
+	if tx != nil {
+		target = tx
+	}
+	return target.WithContext(ctx).Create(cr).Error
+}
+
+func (r *repository) GetChangeRequestByID(ctx context.Context, orgID, id string) (*ChangeRequest, error) {
+	var cr ChangeRequest
+	q := r.db.WithContext(ctx)
+	if orgID != "" {
+		q = q.Scopes(db.TenantScope(orgID))
+	}
+	err := q.Where("id = ?", id).First(&cr).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrChangeRequestNotFound
+		}
+		return nil, err
+	}
+	if cr.OrgID != "" {
+		cr.OrgName = r.resolveOrgNames(ctx, []string{cr.OrgID})[cr.OrgID]
+	}
+	return &cr, nil
+}
+
+func (r *repository) FindPendingChangeRequest(ctx context.Context, tx *gorm.DB, orgID, requestID, targetType, targetItemID string) (*ChangeRequest, error) {
+	target := r.db
+	if tx != nil {
+		target = tx
+	}
+	var cr ChangeRequest
+	err := target.WithContext(ctx).
+		Scopes(db.TenantScope(orgID)).
+		Where("request_id = ? AND target_type = ? AND target_item_id = ? AND status = ?", requestID, targetType, targetItemID, ChangeStatusPending).
+		First(&cr).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return &cr, nil
+}
+
+func (r *repository) ListChangeRequests(ctx context.Context, filter ListChangeRequestsFilter) ([]ChangeRequest, int64, error) {
+	var items []ChangeRequest
+	var total int64
+
+	q := r.db.WithContext(ctx).Model(&ChangeRequest{})
+	if filter.OrgID != "" {
+		q = q.Scopes(db.TenantScope(filter.OrgID))
+	}
+	if filter.RequestID != "" {
+		q = q.Where("request_id = ?", filter.RequestID)
+	}
+	if filter.Status != "" {
+		q = q.Where("status = ?", filter.Status)
+	}
+	if filter.RealOrgsOnly {
+		q = q.Where("EXISTS (SELECT 1 FROM core_memberships m WHERE m.org_id = bl_change_requests.org_id) OR EXISTS (SELECT 1 FROM core_invites inv WHERE inv.org_id = bl_change_requests.org_id)")
+	}
+	if filter.Query != "" {
+		term := "%" + strings.ToLower(strings.TrimSpace(filter.Query)) + "%"
+		q = q.Where("LOWER(target_title_snapshot) LIKE ? OR LOWER(proposed_title) LIKE ? OR LOWER(reason) LIKE ?", term, term, term)
+	}
+
+	if err := q.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+
+	limit := filter.Limit
+	if limit <= 0 {
+		limit = 20
+	}
+	if limit > 100 {
+		limit = 100
+	}
+
+	if err := q.Order("CASE status WHEN 'pending' THEN 1 ELSE 2 END, created_at DESC").Offset(filter.Offset).Limit(limit).Find(&items).Error; err != nil {
+		return nil, 0, err
+	}
+
+	orgIDSet := make(map[string]struct{}, len(items))
+	orgIDs := make([]string, 0, len(items))
+	reqIDSet := make(map[string]struct{}, len(items))
+	reqIDs := make([]string, 0, len(items))
+	for _, it := range items {
+		if it.OrgID != "" {
+			if _, ok := orgIDSet[it.OrgID]; !ok {
+				orgIDSet[it.OrgID] = struct{}{}
+				orgIDs = append(orgIDs, it.OrgID)
+			}
+		}
+		if it.RequestID != "" {
+			if _, ok := reqIDSet[it.RequestID]; !ok {
+				reqIDSet[it.RequestID] = struct{}{}
+				reqIDs = append(reqIDs, it.RequestID)
+			}
+		}
+	}
+
+	orgNames := r.resolveOrgNames(ctx, orgIDs)
+	reqTitles := make(map[string]string, len(reqIDs))
+	if len(reqIDs) > 0 {
+		type reqRow struct {
+			ID    string
+			Title string
+		}
+		var rows []reqRow
+		if err := r.db.WithContext(ctx).Table("bl_requests").Select("id, title").Where("id IN ?", reqIDs).Scan(&rows).Error; err == nil {
+			for _, row := range rows {
+				reqTitles[row.ID] = row.Title
+			}
+		}
+	}
+
+	for i := range items {
+		items[i].OrgName = orgNames[items[i].OrgID]
+		items[i].RequestTitle = reqTitles[items[i].RequestID]
+	}
+
+	return items, total, nil
+}
+
+func (r *repository) UpdateChangeRequest(ctx context.Context, tx *gorm.DB, cr *ChangeRequest) error {
+	target := r.db
+	if tx != nil {
+		target = tx
+	}
+	res := target.WithContext(ctx).
+		Model(&ChangeRequest{}).
+		Scopes(db.TenantScope(cr.OrgID)).
+		Where("id = ?", cr.ID).
+		Updates(map[string]any{
+			"status":           cr.Status,
+			"reviewed_by":      cr.ReviewedBy,
+			"reviewed_by_name": cr.ReviewedByName,
+			"review_note":      cr.ReviewNote,
+			"reviewed_at":      cr.ReviewedAt,
+		})
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return ErrChangeRequestNotFound
+	}
+	return nil
+}
+
+func (r *repository) DeletePendingChangeRequest(ctx context.Context, orgID, requestID, crID string) error {
+	res := r.db.WithContext(ctx).
+		Scopes(db.TenantScope(orgID)).
+		Where("id = ? AND request_id = ? AND status = ?", crID, requestID, ChangeStatusPending).
+		Delete(&ChangeRequest{})
+	if res.Error != nil {
+		return res.Error
+	}
+	if res.RowsAffected == 0 {
+		return ErrChangeRequestNotFound
+	}
+	return nil
 }

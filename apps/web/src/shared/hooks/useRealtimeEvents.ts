@@ -90,6 +90,14 @@ export function useRealtimeEvents({
             queryKey: ["requests"],
             refetchType: patchedAny ? "active" : "active",
           });
+          void queryClient.invalidateQueries({
+            queryKey: ["consultations"],
+            refetchType: "active",
+          });
+          void queryClient.invalidateQueries({
+            queryKey: ["change-requests"],
+            refetchType: "active",
+          });
         } else if (parsed.type === "asset.updated") {
           void queryClient.invalidateQueries({
             queryKey: ["assets"],

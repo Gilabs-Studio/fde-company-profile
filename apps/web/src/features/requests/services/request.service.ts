@@ -8,6 +8,14 @@ import type {
   RequestFilterParams,
   ConfirmEstimatePayload,
   RoadmapItem,
+  ConsultationItem,
+  ConsultationQuota,
+  CreateConsultationPayload,
+  SubmitBriefPayload,
+  ApproveBriefResult,
+  ChangeRequestItem,
+  CreateChangeRequestPayload,
+  UpdateRoadmapItemPayload,
 } from '../types/request.types';
 import type {
   CreateRequestFormValues,
@@ -261,6 +269,188 @@ export const requestService = {
       {
         method: 'POST',
         body: JSON.stringify({ item_ids: itemIds ?? [] }),
+      }
+    );
+    return res.data;
+  },
+
+  async updateRoadmapItem(
+    requestId: string,
+    itemId: string,
+    payload: UpdateRoadmapItemPayload,
+    scope?: ServiceScope
+  ): Promise<RequestItem> {
+    const isStaff = scope && 'staff' in scope && scope.staff;
+    const url = isStaff
+      ? `/api/v1/staff/requests/${encodeURIComponent(requestId)}/roadmap/${encodeURIComponent(itemId)}`
+      : `/api/v1/requests/${encodeURIComponent(requestId)}/roadmap/${encodeURIComponent(itemId)}`;
+    const res = await apiClient<RequestItem>(url, {
+      method: 'PATCH',
+      body: JSON.stringify(payload),
+    });
+    return res.data;
+  },
+
+  async deleteRoadmapItem(requestId: string, itemId: string): Promise<RequestItem> {
+    const res = await apiClient<RequestItem>(
+      `/api/v1/requests/${encodeURIComponent(requestId)}/roadmap/${encodeURIComponent(itemId)}`,
+      { method: 'DELETE' }
+    );
+    return res.data;
+  },
+
+  async getChangeRequests(
+    requestId: string,
+    params: { status?: string; page?: number; per_page?: number } = {}
+  ): Promise<{ data: ChangeRequestItem[]; meta?: ApiMeta }> {
+    return apiClient<ChangeRequestItem[]>(
+      `/api/v1/requests/${encodeURIComponent(requestId)}/change-requests`,
+      { params }
+    );
+  },
+
+  async createChangeRequest(
+    requestId: string,
+    payload: CreateChangeRequestPayload
+  ): Promise<ChangeRequestItem> {
+    const res = await apiClient<ChangeRequestItem>(
+      `/api/v1/requests/${encodeURIComponent(requestId)}/change-requests`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    );
+    return res.data;
+  },
+
+  async withdrawChangeRequest(requestId: string, crId: string): Promise<void> {
+    await apiClient(
+      `/api/v1/requests/${encodeURIComponent(requestId)}/change-requests/${encodeURIComponent(crId)}`,
+      { method: 'DELETE' }
+    );
+  },
+
+  async staffGetChangeRequests(params: {
+    status?: string;
+    org_id?: string;
+    request_id?: string;
+    q?: string;
+    real_orgs?: boolean;
+    page?: number;
+    per_page?: number;
+  } = {}): Promise<{ data: ChangeRequestItem[]; meta?: ApiMeta }> {
+    return apiClient<ChangeRequestItem[]>('/api/v1/staff/change-requests', {
+      params: {
+        ...params,
+        real_orgs: params.real_orgs ? 'true' : undefined,
+      },
+    });
+  },
+
+  async staffReviewChangeRequest(
+    crId: string,
+    decision: 'approved' | 'rejected',
+    reviewNote = ''
+  ): Promise<ChangeRequestItem> {
+    const res = await apiClient<ChangeRequestItem>(
+      `/api/v1/staff/change-requests/${encodeURIComponent(crId)}/review`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ decision, review_note: reviewNote }),
+      }
+    );
+    return res.data;
+  },
+
+  async getConsultationQuota(): Promise<ConsultationQuota> {
+    const res = await apiClient<ConsultationQuota>('/api/v1/consultations/quota');
+    return res.data;
+  },
+
+  async getConsultations(params: {
+    status?: string;
+    actionable?: boolean;
+    page?: number;
+    per_page?: number;
+  } = {}): Promise<{ data: ConsultationItem[]; meta?: ApiMeta }> {
+    return apiClient<ConsultationItem[]>('/api/v1/consultations', {
+      params: {
+        ...params,
+        actionable: params.actionable ? 'true' : undefined,
+      },
+    });
+  },
+
+  async createConsultation(payload: CreateConsultationPayload): Promise<ConsultationItem> {
+    const res = await apiClient<ConsultationItem>('/api/v1/consultations', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    return res.data;
+  },
+
+  async approveConsultationBrief(id: string): Promise<ApproveBriefResult> {
+    const res = await apiClient<ApproveBriefResult>(
+      `/api/v1/consultations/${encodeURIComponent(id)}/approve`,
+      { method: 'POST' }
+    );
+    return res.data;
+  },
+
+  async reviseConsultationBrief(id: string, note: string): Promise<ConsultationItem> {
+    const res = await apiClient<ConsultationItem>(
+      `/api/v1/consultations/${encodeURIComponent(id)}/revise`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ note }),
+      }
+    );
+    return res.data;
+  },
+
+  async cancelConsultation(id: string): Promise<ConsultationItem> {
+    const res = await apiClient<ConsultationItem>(
+      `/api/v1/consultations/${encodeURIComponent(id)}/cancel`,
+      { method: 'POST' }
+    );
+    return res.data;
+  },
+
+  async staffGetConsultations(params: {
+    status?: string;
+    actionable?: boolean;
+    org_id?: string;
+    q?: string;
+    real_orgs?: boolean;
+    page?: number;
+    per_page?: number;
+  } = {}): Promise<{ data: ConsultationItem[]; meta?: ApiMeta }> {
+    return apiClient<ConsultationItem[]>('/api/v1/staff/consultations', {
+      params: {
+        ...params,
+        actionable: params.actionable ? 'true' : undefined,
+        real_orgs: params.real_orgs ? 'true' : undefined,
+      },
+    });
+  },
+
+  async staffScheduleConsultation(id: string, scheduledNote = ''): Promise<ConsultationItem> {
+    const res = await apiClient<ConsultationItem>(
+      `/api/v1/staff/consultations/${encodeURIComponent(id)}/schedule`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ scheduled_note: scheduledNote }),
+      }
+    );
+    return res.data;
+  },
+
+  async staffSubmitBrief(id: string, payload: SubmitBriefPayload): Promise<ConsultationItem> {
+    const res = await apiClient<ConsultationItem>(
+      `/api/v1/staff/consultations/${encodeURIComponent(id)}/brief`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
       }
     );
     return res.data;

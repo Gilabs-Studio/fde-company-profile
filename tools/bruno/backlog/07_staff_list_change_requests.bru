@@ -1,0 +1,26 @@
+meta {
+  name: Staff List Change Requests
+  type: http
+  seq: 7
+}
+
+get {
+  url: {{baseUrl}}/api/v1/staff/change-requests
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{backlogStaffToken}}
+}
+
+headers {
+  X-Requested-With: app
+}
+
+assert {
+  res.status: eq 200
+  res.body.success: eq true
+  res.body.data: isDefined
+  res.body.meta: isDefined
+}

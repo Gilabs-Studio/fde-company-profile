@@ -34,6 +34,8 @@ export interface CreateRequestPageSubmitValues {
 }
 
 export interface CreateRequestPageViewProps {
+  initialDescription?: string;
+  onSwitchToConsult?: (draftText: string) => void;
   onSubmit: (values: CreateRequestPageSubmitValues) => Promise<unknown> | void;
   onCancel: () => void;
   isLoading: boolean;
@@ -124,6 +126,8 @@ const PALETTE_PRESETS: Array<{
 ];
 
 export function CreateRequestPageView({
+  initialDescription = "",
+  onSwitchToConsult,
   onSubmit,
   onCancel,
   isLoading,
@@ -132,7 +136,7 @@ export function CreateRequestPageView({
   const [projectChoice, setProjectChoice] = React.useState<string>(PROJECT_PRESET_OPTIONS[0]);
   const [customProjectTitle, setCustomProjectTitle] = React.useState("");
   const [priority, setPriority] = React.useState<RequestPriority>("normal");
-  const [description, setDescription] = React.useState("");
+  const [description, setDescription] = React.useState(initialDescription);
   const [isDescFocused, setIsDescFocused] = React.useState(false);
 
   const [uiStyle, setUiStyle] = React.useState<UIStyle>("clean");
@@ -177,6 +181,13 @@ export function CreateRequestPageView({
 
   const resolvedTitle =
     projectChoice === OTHER_PROJECT_VALUE ? customProjectTitle.trim() : projectChoice;
+
+  const shouldSuggestConsult = React.useMemo(() => {
+    if (!onSwitchToConsult) return false;
+    const text = `${resolvedTitle} ${description}`.toLowerCase();
+    const hasComplexKeyword = /\b(erp|sistem|integrasi|marketplace)\b/i.test(text);
+    return hasComplexKeyword || roadmapItems.length > 5;
+  }, [description, onSwitchToConsult, resolvedTitle, roadmapItems.length]);
 
   const handleAddReferenceFiles = async (files: File[]) => {
     if (files.length === 0) return;
@@ -383,6 +394,23 @@ export function CreateRequestPageView({
       {errorMessage && (
         <div className="p-3 text-sm rounded-md bg-danger/10 text-danger border border-danger/20">
           {errorMessage}
+        </div>
+      )}
+
+      {shouldSuggestConsult && onSwitchToConsult && (
+        <div className="rounded-xl border border-border bg-surface-raised px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
+          <span className="text-muted-foreground">
+            Cakupan terlihat besar atau melibatkan integrasi. Ingin kami bantu memetakan rencananya dulu?
+          </span>
+          <Button
+            type="button"
+            variant="secondary"
+            size="sm"
+            onClick={() => onSwitchToConsult(description.trim())}
+            className="min-h-[44px] sm:min-h-8 shrink-0"
+          >
+            Konsultasi Dulu
+          </Button>
         </div>
       )}
 

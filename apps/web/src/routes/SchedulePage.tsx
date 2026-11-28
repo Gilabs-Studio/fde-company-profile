@@ -9,6 +9,8 @@ import { useSession } from "@/app/session";
 import { useStaffClientOverviews, useSubscription } from "@/features/billing";
 import {
   GanttTimeline,
+  NewProjectChoiceModal,
+  useConsultationQuota,
   useRequests,
   useUpdateRoadmap,
   type BillingRequirementReason,
@@ -36,8 +38,12 @@ function SchedulePageContent() {
   const [searchQuery, setSearchQuery] = React.useState("");
   const [selectedClientId, setSelectedClientId] = React.useState("");
   const [isBillingModalOpen, setIsBillingModalOpen] = React.useState(false);
+  const [isChoiceModalOpen, setIsChoiceModalOpen] = React.useState(false);
 
   const { subscription, refetch: refetchSub } = useSubscription({ enabled: !isStaff });
+  const { quota: consultationQuota, isLoading: isQuotaLoading } = useConsultationQuota({
+    enabled: !isStaff && isChoiceModalOpen,
+  });
   const staffClients = useStaffClientOverviews(
     { status: "active", page: 1, per_page: 100 },
     { enabled: isStaff }
@@ -108,7 +114,7 @@ function SchedulePageContent() {
       setIsBillingModalOpen(true);
       return;
     }
-    router.push("/requests/new");
+    setIsChoiceModalOpen(true);
   };
 
   const handleToggleMilestoneDone = async (req: RequestItem, items: RoadmapItem[]) => {
@@ -172,6 +178,22 @@ function SchedulePageContent() {
         onGoToBilling={() => {
           setIsBillingModalOpen(false);
           router.push(billingReason === "pending" ? "/billing?view=history" : "/billing");
+        }}
+      />
+
+      <NewProjectChoiceModal
+        isOpen={isChoiceModalOpen}
+        onClose={() => setIsChoiceModalOpen(false)}
+        isFirstProject={requests.length === 0}
+        quota={consultationQuota}
+        isQuotaLoading={isQuotaLoading}
+        onChooseConsult={() => {
+          setIsChoiceModalOpen(false);
+          router.push("/requests/new?mode=consult");
+        }}
+        onChooseSelfService={() => {
+          setIsChoiceModalOpen(false);
+          router.push("/requests/new?mode=self");
         }}
       />
     </AppShell>

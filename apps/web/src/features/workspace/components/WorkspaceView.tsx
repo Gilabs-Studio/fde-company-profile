@@ -6,6 +6,7 @@ import {
   ChevronDown,
   Download,
   FileArchive,
+  FilePenLine,
   GripVertical,
   ImagePlus,
   Loader2,
@@ -13,7 +14,11 @@ import {
   PackageCheck,
   PanelRightClose,
   PanelRightOpen,
+  Pause,
+  Pencil,
+  Play,
   Plus,
+  Trash2,
   X,
 } from "lucide-react";
 import { Link } from "@/i18n/routing";
@@ -30,7 +35,9 @@ import { formatBytes, formatDateID, formatRemainingDaysID } from "@/shared/lib/f
 import type { WorkspaceMobilePane } from "../stores/useWorkspaceUIStore";
 import type {
   StreamConnectionStatus,
+  WorkspaceChangeRequestItem,
   WorkspaceConfirmEstimateInput,
+  WorkspaceCreateChangePayload,
   WorkspaceMessage,
   WorkspaceMessageAttachment,
   WorkspaceOrgSummary,
@@ -125,6 +132,35 @@ export interface WorkspaceViewProps {
   onTransitionStatus?: (requestId: string, toStatus: string, notes?: string) => Promise<unknown> | void;
   isTransitioning?: boolean;
   transitionError?: string | null;
+  changeRequests?: WorkspaceChangeRequestItem[];
+  onEditProject?: (
+    requestId: string,
+    payload: { title: string; description: string; expected_version?: number }
+  ) => Promise<unknown> | void;
+  onCancelProject?: (requestId: string) => Promise<unknown> | void;
+  onEditFeature?: (
+    requestId: string,
+    itemId: string,
+    payload: { title: string; description: string; kind: WorkspaceRoadmapKind; expected_version?: number }
+  ) => Promise<unknown> | void;
+  onDeleteFeature?: (requestId: string, itemId: string) => Promise<unknown> | void;
+  onToggleFeatureInProgress?: (
+    requestId: string,
+    itemId: string,
+    nextStatus: "in_progress" | "queued"
+  ) => Promise<unknown> | void;
+  onSubmitChangeRequest?: (
+    requestId: string,
+    payload: WorkspaceCreateChangePayload
+  ) => Promise<unknown> | void;
+  onWithdrawChangeRequest?: (requestId: string, crId: string) => Promise<unknown> | void;
+  onReviewChangeRequest?: (
+    crId: string,
+    decision: "approved" | "rejected",
+    note?: string
+  ) => Promise<unknown> | void;
+  isMutatingChange?: boolean;
+  changeError?: string | null;
 }
 
 const KIND_OPTIONS = [
@@ -296,6 +332,17 @@ export function WorkspaceView({
   onTransitionStatus,
   isTransitioning = false,
   transitionError,
+  changeRequests = [],
+  onEditProject,
+  onCancelProject,
+  onEditFeature,
+  onDeleteFeature,
+  onToggleFeatureInProgress,
+  onSubmitChangeRequest,
+  onWithdrawChangeRequest,
+  onReviewChangeRequest,
+  isMutatingChange = false,
+  changeError,
 }: WorkspaceViewProps) {
   const [composerText, setComposerText] = React.useState("");
   const [composerError, setComposerError] = React.useState<string | null>(null);
@@ -358,6 +405,32 @@ export function WorkspaceView({
   const [isDeliverDragOver, setIsDeliverDragOver] = React.useState(false);
 
   const [lightboxImage, setLightboxImage] = React.useState<{ url: string; name: string } | null>(null);
+
+  // Edit / Cancel / Change Request local states
+  const [isEditProjectOpen, setIsEditProjectOpen] = React.useState(false);
+  const [editProjectTitle, setEditProjectTitle] = React.useState("");
+  const [editProjectDesc, setEditProjectDesc] = React.useState("");
+  const [editProjectErr, setEditProjectErr] = React.useState<string | null>(null);
+
+  const [isCancelProjectOpen, setIsCancelProjectOpen] = React.useState(false);
+
+  const [editingFeature, setEditingFeature] = React.useState<WorkspaceRoadmapItem | null>(null);
+  const [editFeatTitle, setEditFeatTitle] = React.useState("");
+  const [editFeatKind, setEditFeatKind] = React.useState<WorkspaceRoadmapKind>("feature");
+  const [editFeatDesc, setEditFeatDesc] = React.useState("");
+  const [editFeatErr, setEditFeatErr] = React.useState<string | null>(null);
+
+  const [changeModalTarget, setChangeModalTarget] = React.useState<
+    | { type: "project" }
+    | { type: "feature"; item: WorkspaceRoadmapItem }
+    | null
+  >(null);
+  const [crAction, setCrAction] = React.useState<"edit" | "remove" | "cancel">("edit");
+  const [crTitle, setCrTitle] = React.useState("");
+  const [crDesc, setCrDesc] = React.useState("");
+  const [crKind, setCrKind] = React.useState<WorkspaceRoadmapKind>("feature");
+  const [crReason, setCrReason] = React.useState("");
+  const [crErr, setCrErr] = React.useState<string | null>(null);
   const [failedRefMediaIds, setFailedRefMediaIds] = React.useState<Record<string, boolean>>({});
 
   const [draggingIdx, setDraggingIdx] = React.useState<number | null>(null);
@@ -794,6 +867,19 @@ export function WorkspaceView({
     !isStaff && selectedRequest.status !== "cancelled";
   const canAddFeature =
     selectedRequest.status !== "cancelled";
+  const isInboxProject = selectedRequest.status === "inbox";
+  const canClientSubmitChange =
+    !isStaff &&
+    (selectedRequest.status === "planned" ||
+      selectedRequest.status === "active" ||
+      selectedRequest.status === "in_review");
+  const pendingChanges = changeRequests.filter((cr) => cr.status === "pending");
+  const pendingProjectChange = pendingChanges.find((cr) => cr.target_type === "project");
+  const pendingChangeByItem = new Map(
+    pendingChanges
+      .filter((cr) => cr.target_type === "feature" && cr.target_item_id)
+      .map((cr) => [cr.target_item_id as string, cr] as const)
+  );
   const doneCount = draftRoadmap.filter((item) => item.done).length;
   const scheduledCount = draftRoadmap.filter(
     (item) => item.done || Boolean(item.start_date && item.end_date)
@@ -877,13 +963,17 @@ export function WorkspaceView({
     rawIdx: number,
     options?: { isArchivedView?: boolean }
   ) => {
-    const canClientItemDrag = !options?.isArchivedView && !isStaff && canClientReorder;
+    const isItemInProgress = !item.done && item.status === "in_progress";
+    const isItemLocked = item.done || isItemInProgress;
+    const canClientItemDrag =
+      !options?.isArchivedView && !isStaff && canClientReorder && !isItemLocked;
     const itemKey = item.id || `${item.title}-${rawIdx}`;
     const isExpanded = expandedItemKey === itemKey;
     const hasSchedule = Boolean(item.start_date && item.end_date);
     const isDragging = draggingIdx === rawIdx;
     const isDragTarget = dragOverIdx === rawIdx && draggingIdx !== rawIdx;
     const showClientNewDoneBadge = !options?.isArchivedView && !isStaff && item.done;
+    const itemPendingChange = pendingChangeByItem.get(item.id);
 
     return (
       <li
@@ -981,6 +1071,12 @@ export function WorkspaceView({
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            {isItemInProgress && (
+              <span className="px-2 py-0.5 rounded-full bg-info-subtle text-info font-semibold">
+                Dikerjakan
+              </span>
+            )}
+
             {showClientNewDoneBadge && (
               <>
                 <span className="px-2 py-0.5 rounded-full bg-success-subtle text-success font-semibold">
@@ -995,6 +1091,116 @@ export function WorkspaceView({
                     Tandai Dibaca
                   </button>
                 )}
+              </>
+            )}
+
+            {isStaff && !item.done && onToggleFeatureInProgress && (
+              <button
+                type="button"
+                disabled={isMutatingChange}
+                onClick={() =>
+                  void onToggleFeatureInProgress(
+                    selectedRequest.id,
+                    item.id,
+                    isItemInProgress ? "queued" : "in_progress"
+                  )
+                }
+                aria-label={
+                  isItemInProgress
+                    ? `Jeda pengerjaan ${item.title}`
+                    : `Tandai sedang dikerjakan ${item.title}`
+                }
+                title={isItemInProgress ? "Jeda pengerjaan" : "Tandai sedang dikerjakan"}
+                className={cn(
+                  "h-7 w-7 rounded-lg border border-border flex items-center justify-center transition-colors cursor-pointer",
+                  isItemInProgress
+                    ? "bg-info-subtle text-info border-info/40"
+                    : "text-muted-foreground hover:text-foreground hover:bg-secondary"
+                )}
+              >
+                {isItemInProgress ? (
+                  <Pause className="h-3 w-3" aria-hidden="true" />
+                ) : (
+                  <Play className="h-3 w-3" aria-hidden="true" />
+                )}
+              </button>
+            )}
+
+            {!isStaff && !item.done && (
+              <>
+                {isInboxProject ? (
+                  <>
+                    {onEditFeature && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setEditingFeature(item);
+                          setEditFeatTitle(item.title);
+                          setEditFeatKind((item.kind as WorkspaceRoadmapKind) || "feature");
+                          setEditFeatDesc(item.description || "");
+                          setEditFeatErr(null);
+                        }}
+                        aria-label={`Edit fitur ${item.title}`}
+                        title="Edit fitur"
+                        className="h-7 w-7 rounded-lg border border-border text-muted-foreground hover:text-foreground hover:bg-secondary flex items-center justify-center cursor-pointer"
+                      >
+                        <Pencil className="h-3 w-3" aria-hidden="true" />
+                      </button>
+                    )}
+                    {onDeleteFeature && (
+                      <button
+                        type="button"
+                        disabled={isMutatingChange}
+                        onClick={() => void onDeleteFeature(selectedRequest.id, item.id)}
+                        aria-label={`Hapus fitur ${item.title}`}
+                        title="Hapus fitur"
+                        className="h-7 w-7 rounded-lg border border-border text-muted-foreground hover:text-destructive hover:bg-danger-subtle flex items-center justify-center cursor-pointer"
+                      >
+                        <Trash2 className="h-3 w-3" aria-hidden="true" />
+                      </button>
+                    )}
+                  </>
+                ) : canClientSubmitChange ? (
+                  itemPendingChange ? (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-warning-subtle text-warning font-medium">
+                      <span>Menunggu Tinjauan</span>
+                      {onWithdrawChangeRequest && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            void onWithdrawChangeRequest(selectedRequest.id, itemPendingChange.id)
+                          }
+                          aria-label={`Tarik usulan ${item.title}`}
+                          title="Tarik usulan"
+                          className="hover:text-destructive cursor-pointer"
+                        >
+                          <X className="h-3 w-3" aria-hidden="true" />
+                        </button>
+                      )}
+                    </span>
+                  ) : (
+                    onSubmitChangeRequest &&
+                    !isItemInProgress && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setChangeModalTarget({ type: "feature", item });
+                          setCrAction("edit");
+                          setCrTitle(item.title);
+                          setCrDesc(item.description || "");
+                          setCrKind((item.kind as WorkspaceRoadmapKind) || "feature");
+                          setCrReason("");
+                          setCrErr(null);
+                        }}
+                        aria-label={`Ajukan ubah fitur ${item.title}`}
+                        title="Ajukan perubahan"
+                        className="h-7 w-7 rounded-lg border border-border text-muted-foreground hover:text-foreground hover:bg-secondary flex items-center justify-center cursor-pointer"
+                      >
+                        <FilePenLine className="h-3 w-3" aria-hidden="true" />
+                      </button>
+                    )
+                  )
+                ) : null}
               </>
             )}
 
@@ -1139,10 +1345,79 @@ export function WorkspaceView({
               <h1 className="text-xl font-bold tracking-tight text-foreground truncate">
                 {selectedRequest.title}
               </h1>
+              {selectedRequest.origin === "consultation" && (
+                <span className="px-2 py-0.5 rounded-full bg-info-subtle text-info text-xs font-medium shrink-0">
+                  Hasil Konsultasi
+                </span>
+              )}
             </div>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
+            {!isStaff && isInboxProject && onEditProject && (
+              <button
+                type="button"
+                onClick={() => {
+                  setEditProjectTitle(selectedRequest.title);
+                  setEditProjectDesc(selectedRequest.description);
+                  setEditProjectErr(null);
+                  setIsEditProjectOpen(true);
+                }}
+                aria-label="Edit project"
+                title="Edit project"
+                className="inline-flex h-10 w-10 sm:h-9 sm:w-9 items-center justify-center rounded-lg border border-border text-muted-foreground hover:text-foreground hover:bg-secondary cursor-pointer"
+              >
+                <Pencil className="h-4 w-4" aria-hidden="true" />
+              </button>
+            )}
+            {!isStaff && isInboxProject && onCancelProject && (
+              <button
+                type="button"
+                onClick={() => setIsCancelProjectOpen(true)}
+                aria-label="Batalkan project"
+                title="Batalkan project"
+                className="inline-flex h-10 w-10 sm:h-9 sm:w-9 items-center justify-center rounded-lg border border-border text-muted-foreground hover:text-destructive hover:bg-danger-subtle cursor-pointer"
+              >
+                <Trash2 className="h-4 w-4" aria-hidden="true" />
+              </button>
+            )}
+            {!isStaff && canClientSubmitChange && onSubmitChangeRequest && (
+              pendingProjectChange ? (
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-warning-subtle text-warning text-xs font-medium">
+                  <span>Menunggu Tinjauan</span>
+                  {onWithdrawChangeRequest && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        void onWithdrawChangeRequest(selectedRequest.id, pendingProjectChange.id)
+                      }
+                      aria-label="Tarik usulan project"
+                      title="Tarik usulan"
+                      className="hover:text-destructive cursor-pointer"
+                    >
+                      <X className="h-3.5 w-3.5" aria-hidden="true" />
+                    </button>
+                  )}
+                </span>
+              ) : (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => {
+                    setChangeModalTarget({ type: "project" });
+                    setCrAction("edit");
+                    setCrTitle(selectedRequest.title);
+                    setCrDesc(selectedRequest.description);
+                    setCrReason("");
+                    setCrErr(null);
+                  }}
+                  className="min-h-[44px] sm:min-h-9 shrink-0"
+                >
+                  Ajukan Ubah
+                </Button>
+              )
+            )}
             {canAddFeature && onAddRoadmapItem && (
               <Button
                 type="button"
@@ -1242,6 +1517,63 @@ export function WorkspaceView({
                   maxChars={240}
                   maxLines={5}
                 />
+              )}
+
+              {selectedRequest.original_problem_text && (
+                <details className="rounded-xl border border-border/60 bg-surface-raised px-3.5 py-2.5 text-xs">
+                  <summary className="font-medium text-muted-foreground hover:text-foreground cursor-pointer">
+                    Masalah Awal Klien
+                  </summary>
+                  <p className="mt-2 text-muted-foreground whitespace-pre-wrap leading-relaxed">
+                    {selectedRequest.original_problem_text}
+                  </p>
+                </details>
+              )}
+
+              {isStaff && pendingChanges.length > 0 && onReviewChangeRequest && (
+                <div className="rounded-xl border border-warning/40 bg-warning-subtle/40 p-3 space-y-2 text-xs">
+                  <div className="font-semibold text-foreground">
+                    Usulan Perubahan Klien ({pendingChanges.length})
+                  </div>
+                  <ul className="space-y-1.5">
+                    {pendingChanges.map((cr) => (
+                      <li
+                        key={cr.id}
+                        className="rounded-lg border border-border/60 bg-surface p-2.5 flex flex-wrap items-center justify-between gap-2"
+                      >
+                        <div className="min-w-0 space-y-0.5 flex-1">
+                          <div className="font-medium text-foreground truncate">
+                            {cr.action === "edit" ? "Edit" : cr.action === "remove" ? "Hapus" : "Batal"}:{" "}
+                            {cr.target_title_snapshot}
+                            {cr.proposed_title && cr.action === "edit" ? ` → ${cr.proposed_title}` : ""}
+                          </div>
+                          <div className="text-muted-foreground truncate">Alasan: {cr.reason}</div>
+                        </div>
+                        <div className="flex items-center gap-1.5 shrink-0">
+                          <Button
+                            type="button"
+                            size="sm"
+                            variant="outline"
+                            disabled={isMutatingChange}
+                            onClick={() => void onReviewChangeRequest(cr.id, "rejected", "")}
+                            className="min-h-8"
+                          >
+                            Tolak
+                          </Button>
+                          <Button
+                            type="button"
+                            size="sm"
+                            disabled={isMutatingChange}
+                            onClick={() => void onReviewChangeRequest(cr.id, "approved", "")}
+                            className="min-h-8"
+                          >
+                            Terima
+                          </Button>
+                        </div>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
               )}
 
               {referenceMedia.length > 0 && (
@@ -2358,6 +2690,347 @@ export function WorkspaceView({
           </div>
         )}
       </Modal>
+
+      {/* Client Direct Edit Project (Inbox Only) */}
+      {!isStaff && onEditProject && (
+        <Modal
+          isOpen={isEditProjectOpen}
+          onClose={() => setIsEditProjectOpen(false)}
+          preventCloseWhenDirty={
+            editProjectTitle !== selectedRequest.title ||
+            editProjectDesc !== selectedRequest.description
+          }
+          title="Edit Project"
+          description="Perubahan langsung berlaku selama project masih di inbox."
+        >
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (editProjectTitle.trim().length < 3) {
+                setEditProjectErr("Judul project minimal 3 karakter.");
+                return;
+              }
+              if (editProjectDesc.trim().length < 10) {
+                setEditProjectErr("Deskripsi minimal 10 karakter.");
+                return;
+              }
+              setEditProjectErr(null);
+              await onEditProject(selectedRequest.id, {
+                title: editProjectTitle.trim(),
+                description: editProjectDesc.trim(),
+                expected_version: selectedRequest.version,
+              });
+              setIsEditProjectOpen(false);
+            }}
+            className="space-y-3 text-xs"
+          >
+            {(editProjectErr || changeError) && (
+              <p role="alert" className="text-destructive">
+                {editProjectErr || changeError}
+              </p>
+            )}
+            <div className="space-y-1">
+              <label htmlFor="ws-edit-proj-title" className="block font-medium text-foreground">
+                Judul Project
+              </label>
+              <Input
+                id="ws-edit-proj-title"
+                autoFocus
+                value={editProjectTitle}
+                onChange={(e) => setEditProjectTitle(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1">
+              <label htmlFor="ws-edit-proj-desc" className="block font-medium text-foreground">
+                Deskripsi
+              </label>
+              <textarea
+                id="ws-edit-proj-desc"
+                rows={4}
+                value={editProjectDesc}
+                onChange={(e) => setEditProjectDesc(e.target.value)}
+                className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-xs text-foreground resize-y"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" size="sm" onClick={() => setIsEditProjectOpen(false)}>
+                Batal
+              </Button>
+              <Button type="submit" size="sm" isLoading={isMutatingChange}>
+                Simpan
+              </Button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {/* Client Direct Cancel Project Confirmation (Inbox Only) */}
+      {!isStaff && onCancelProject && (
+        <Modal
+          isOpen={isCancelProjectOpen}
+          onClose={() => setIsCancelProjectOpen(false)}
+          title="Batalkan Project?"
+          description="Project yang dibatalkan di inbox akan diarsipkan dan tidak memotong kuota paket."
+        >
+          <div className="flex justify-end gap-2 pt-2">
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              autoFocus
+              onClick={() => setIsCancelProjectOpen(false)}
+            >
+              Kembali
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              size="sm"
+              isLoading={isTransitioning}
+              onClick={async () => {
+                await onCancelProject(selectedRequest.id);
+                setIsCancelProjectOpen(false);
+              }}
+            >
+              Batalkan
+            </Button>
+          </div>
+        </Modal>
+      )}
+
+      {/* Client Direct Edit Feature (Inbox Only) */}
+      {!isStaff && editingFeature && onEditFeature && (
+        <Modal
+          isOpen={Boolean(editingFeature)}
+          onClose={() => setEditingFeature(null)}
+          preventCloseWhenDirty={
+            editFeatTitle !== editingFeature.title ||
+            editFeatDesc !== (editingFeature.description || "")
+          }
+          title="Edit Fitur"
+        >
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (editFeatTitle.trim().length < 2) {
+                setEditFeatErr("Nama fitur minimal 2 karakter.");
+                return;
+              }
+              setEditFeatErr(null);
+              await onEditFeature(selectedRequest.id, editingFeature.id, {
+                title: editFeatTitle.trim(),
+                description: editFeatDesc.trim(),
+                kind: editFeatKind,
+                expected_version: selectedRequest.version,
+              });
+              setEditingFeature(null);
+            }}
+            className="space-y-3 text-xs"
+          >
+            {editFeatErr && <p role="alert" className="text-destructive">{editFeatErr}</p>}
+            <div className="space-y-1">
+              <label htmlFor="ws-edit-feat-title" className="block font-medium text-foreground">
+                Nama Fitur
+              </label>
+              <Input
+                id="ws-edit-feat-title"
+                autoFocus
+                value={editFeatTitle}
+                onChange={(e) => setEditFeatTitle(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1">
+              <label htmlFor="ws-edit-feat-kind" className="block font-medium text-foreground">
+                Kategori
+              </label>
+              <select
+                id="ws-edit-feat-kind"
+                value={editFeatKind}
+                onChange={(e) => setEditFeatKind(e.target.value as WorkspaceRoadmapKind)}
+                className="native-select w-full h-9 text-xs"
+              >
+                {KIND_OPTIONS.map((k) => (
+                  <option key={k.value} value={k.value}>
+                    {k.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-1">
+              <label htmlFor="ws-edit-feat-desc" className="block font-medium text-foreground">
+                Deskripsi
+              </label>
+              <textarea
+                id="ws-edit-feat-desc"
+                rows={3}
+                value={editFeatDesc}
+                onChange={(e) => setEditFeatDesc(e.target.value)}
+                className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-xs text-foreground resize-y"
+              />
+            </div>
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" size="sm" onClick={() => setEditingFeature(null)}>
+                Batal
+              </Button>
+              <Button type="submit" size="sm" isLoading={isMutatingChange}>
+                Simpan
+              </Button>
+            </div>
+          </form>
+        </Modal>
+      )}
+
+      {/* Client Mandatory Change Request Modal (Planned / Active / In Review) */}
+      {!isStaff && changeModalTarget && onSubmitChangeRequest && (
+        <Modal
+          isOpen={Boolean(changeModalTarget)}
+          onClose={() => setChangeModalTarget(null)}
+          preventCloseWhenDirty={crReason.trim().length > 0}
+          title={
+            changeModalTarget.type === "project"
+              ? "Ajukan Perubahan Project"
+              : `Ajukan Perubahan: ${changeModalTarget.item.title}`
+          }
+          description="Karena sudah dijadwalkan/dikerjakan, perubahan perlu ditinjau tim engineer."
+        >
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (crReason.trim().length < 5) {
+                setCrErr("Tuliskan alasan perubahan minimal 5 karakter.");
+                return;
+              }
+              if (crAction === "edit") {
+                if (changeModalTarget.type === "project" && crTitle.trim().length < 3) {
+                  setCrErr("Judul usulan minimal 3 karakter.");
+                  return;
+                }
+                if (changeModalTarget.type === "feature" && crTitle.trim().length < 2) {
+                  setCrErr("Nama fitur usulan minimal 2 karakter.");
+                  return;
+                }
+              }
+              setCrErr(null);
+              await onSubmitChangeRequest(selectedRequest.id, {
+                target_type: changeModalTarget.type,
+                target_item_id:
+                  changeModalTarget.type === "feature" ? changeModalTarget.item.id : undefined,
+                action: crAction,
+                proposed_title: crAction === "edit" ? crTitle.trim() : undefined,
+                proposed_description: crAction === "edit" ? crDesc.trim() : undefined,
+                proposed_kind:
+                  changeModalTarget.type === "feature" && crAction === "edit" ? crKind : undefined,
+                reason: crReason.trim(),
+              });
+              setChangeModalTarget(null);
+            }}
+            className="space-y-3 text-xs"
+          >
+            {(crErr || changeError) && (
+              <p role="alert" className="text-destructive">
+                {crErr || changeError}
+              </p>
+            )}
+
+            <div className="flex items-center gap-2">
+              <label className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-surface cursor-pointer">
+                <input
+                  type="radio"
+                  name="cr_action"
+                  checked={crAction === "edit"}
+                  onChange={() => setCrAction("edit")}
+                  className="accent-primary"
+                />
+                <span>Ubah Isi</span>
+              </label>
+              <label className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-surface cursor-pointer">
+                <input
+                  type="radio"
+                  name="cr_action"
+                  checked={crAction === (changeModalTarget.type === "project" ? "cancel" : "remove")}
+                  onChange={() =>
+                    setCrAction(changeModalTarget.type === "project" ? "cancel" : "remove")
+                  }
+                  className="accent-primary"
+                />
+                <span>
+                  {changeModalTarget.type === "project" ? "Batalkan Project" : "Hapus Fitur"}
+                </span>
+              </label>
+            </div>
+
+            {crAction === "edit" && (
+              <>
+                <div className="space-y-1">
+                  <label htmlFor="ws-cr-title" className="block font-medium text-foreground">
+                    Usulan Judul
+                  </label>
+                  <Input
+                    id="ws-cr-title"
+                    value={crTitle}
+                    onChange={(e) => setCrTitle(e.target.value)}
+                  />
+                </div>
+                {changeModalTarget.type === "feature" && (
+                  <div className="space-y-1">
+                    <label htmlFor="ws-cr-kind" className="block font-medium text-foreground">
+                      Usulan Kategori
+                    </label>
+                    <select
+                      id="ws-cr-kind"
+                      value={crKind}
+                      onChange={(e) => setCrKind(e.target.value as WorkspaceRoadmapKind)}
+                      className="native-select w-full h-9 text-xs"
+                    >
+                      {KIND_OPTIONS.map((k) => (
+                        <option key={k.value} value={k.value}>
+                          {k.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
+                <div className="space-y-1">
+                  <label htmlFor="ws-cr-desc" className="block font-medium text-foreground">
+                    Usulan Deskripsi
+                  </label>
+                  <textarea
+                    id="ws-cr-desc"
+                    rows={3}
+                    value={crDesc}
+                    onChange={(e) => setCrDesc(e.target.value)}
+                    className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-xs text-foreground resize-y"
+                  />
+                </div>
+              </>
+            )}
+
+            <div className="space-y-1">
+              <label htmlFor="ws-cr-reason" className="block font-medium text-foreground">
+                Alasan Perubahan <span aria-hidden="true">*</span>
+              </label>
+              <textarea
+                id="ws-cr-reason"
+                rows={2}
+                required
+                value={crReason}
+                onChange={(e) => setCrReason(e.target.value)}
+                placeholder="Mengapa perubahan ini diperlukan..."
+                className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-xs text-foreground resize-y"
+              />
+            </div>
+
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" size="sm" onClick={() => setChangeModalTarget(null)}>
+                Batal
+              </Button>
+              <Button type="submit" size="sm" isLoading={isMutatingChange}>
+                Kirim Usulan
+              </Button>
+            </div>
+          </form>
+        </Modal>
+      )}
     </>
   );
 }

@@ -322,10 +322,7 @@ export function CheckoutView({
           <div>
             <div className="mb-8 space-y-2 max-w-2xl">
               <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight leading-tight">
-                <span className="text-foreground">Mulai berlangganan.</span>{" "}
-                <span className="text-muted-foreground">
-                  Isi data dan bayar lewat Xendit.
-                </span>
+                <span className="text-foreground">Mulai berlangganan</span>{" "}
               </h1>
             </div>
 

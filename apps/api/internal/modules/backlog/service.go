@@ -19,6 +19,8 @@ type Service interface {
 	ConfirmEstimate(ctx context.Context, orgID, id, staffID, staffName string, input ConfirmEstimateInput) (*Request, error)
 	UpdateRoadmap(ctx context.Context, orgID, id string, items []RoadmapItem, isStaff bool) (*Request, error)
 	AddRoadmapItem(ctx context.Context, orgID, id string, input AddRoadmapItemInput, isStaff bool) (*Request, error)
+	UpdateRoadmapItem(ctx context.Context, orgID, requestID, itemID string, input UpdateRoadmapItemInput, isStaff bool) (*Request, error)
+	DeleteRoadmapItem(ctx context.Context, orgID, requestID, itemID string) (*Request, error)
 	MarkRoadmapItemsRead(ctx context.Context, orgID, id string, itemIDs []string) (*Request, error)
 	ReorderRequests(ctx context.Context, orgID string, orderedIDs []string, isStaff bool) ([]Request, error)
 	TransitionStatus(ctx context.Context, orgID, id string, input TransitionInput, actorID, actorName, actorType string) (*Request, error)
@@ -26,6 +28,21 @@ type Service interface {
 	CreateComment(ctx context.Context, orgID, requestID, authorID, authorName string, input CreateCommentInput, isStaff bool) (*Comment, error)
 	ListComments(ctx context.Context, orgID, requestID string, isStaff bool) ([]Comment, error)
 	ListStatusHistory(ctx context.Context, orgID, requestID string) ([]StatusHistory, error)
+
+	CreateChangeRequest(ctx context.Context, orgID, requestID, userID, userName string, input CreateChangeRequestInput) (*ChangeRequest, error)
+	ListChangeRequests(ctx context.Context, filter ListChangeRequestsFilter) ([]ChangeRequest, int64, error)
+	WithdrawChangeRequest(ctx context.Context, orgID, requestID, crID string) error
+	ReviewChangeRequest(ctx context.Context, crID, staffID, staffName string, input ReviewChangeRequestInput) (*ChangeRequest, error)
+
+	GetConsultationQuota(ctx context.Context, orgID string) (*ConsultationQuotaInfo, error)
+	CreateConsultation(ctx context.Context, orgID, userID, userName string, input CreateConsultationInput) (*Consultation, error)
+	GetConsultation(ctx context.Context, orgID, id string) (*Consultation, error)
+	ListConsultations(ctx context.Context, filter ListConsultationsFilter) ([]Consultation, int64, error)
+	ScheduleConsultation(ctx context.Context, id, staffID, staffName string, input ScheduleConsultationInput) (*Consultation, error)
+	SubmitConsultationBrief(ctx context.Context, id, staffID, staffName string, input SubmitBriefInput) (*Consultation, error)
+	ReviseConsultationBrief(ctx context.Context, orgID, id, note string) (*Consultation, error)
+	ApproveConsultationBrief(ctx context.Context, orgID, id, userID, userName string) (*ApproveBriefResult, error)
+	CancelConsultation(ctx context.Context, orgID, id string) (*Consultation, error)
 }
 
 type service struct {
@@ -110,8 +127,10 @@ func (s *service) CreateRequest(ctx context.Context, orgID, userID, userName str
 	initialItems := make([]RoadmapItem, 0, len(input.RoadmapItems))
 	for _, it := range normalizeRoadmapItems(input.RoadmapItems) {
 		it.Done = false
+		it.Status = ""
 		it.StartDate = ""
 		it.EndDate = ""
+		it.SyncItemStatus()
 		initialItems = append(initialItems, it)
 	}
 
@@ -151,6 +170,8 @@ func (s *service) CreateRequest(ctx context.Context, orgID, userID, userName str
 		ReferenceMedia:     input.ReferenceMedia,
 		Status:             StatusInbox,
 		Position:           float64(num * 1000),
+		Origin:             OriginSelfService,
+		Version:            1,
 		RequestedBy:        userID,
 		RequestedByName:    userName,
 		CreatedAt:          now,
@@ -221,8 +242,12 @@ func (s *service) UpdateRequest(ctx context.Context, orgID, id string, input Upd
 		return nil, err
 	}
 
+	if input.ExpectedVersion != nil && *input.ExpectedVersion != req.Version {
+		return nil, ErrVersionConflict
+	}
+
 	if !isStaff {
-		// Client can ONLY update when status is inbox
+		// Client can ONLY update directly when status is inbox
 		if req.Status != StatusInbox {
 			return nil, ErrOnlyInboxEditable
 		}
@@ -252,21 +277,6 @@ func (s *service) UpdateRequest(ctx context.Context, orgID, id string, input Upd
 				return nil, ErrInvalidColorTheme
 			}
 			req.ColorTheme = *input.ColorTheme
-		}
-		if input.UIStyleNote != nil {
-			req.UIStyleNote = strings.TrimSpace(*input.UIStyleNote)
-		}
-		if input.SecondaryColor != nil {
-			if !IsValidOptionalHexColor(*input.SecondaryColor) {
-				return nil, ErrInvalidColorTheme
-			}
-			req.SecondaryColor = strings.TrimSpace(*input.SecondaryColor)
-		}
-		if input.AccentColor != nil {
-			if !IsValidOptionalHexColor(*input.AccentColor) {
-				return nil, ErrInvalidColorTheme
-			}
-			req.AccentColor = strings.TrimSpace(*input.AccentColor)
 		}
 		if input.UIStyleNote != nil {
 			req.UIStyleNote = strings.TrimSpace(*input.UIStyleNote)
@@ -384,6 +394,7 @@ func (s *service) UpdateRequest(ctx context.Context, orgID, id string, input Upd
 	}
 
 	req.SyncRoadmapJSON()
+	req.Version++
 	req.UpdatedAt = time.Now().UTC()
 	if err := s.repo.UpdateRequest(ctx, nil, req); err != nil {
 		return nil, err
@@ -453,11 +464,12 @@ func normalizeRoadmapItems(items []RoadmapItem) []RoadmapItem {
 		if kind == "" || !IsValidKind(kind) {
 			kind = KindFeature
 		}
-		normalized = append(normalized, RoadmapItem{
+		normalizedItem := RoadmapItem{
 			ID:             id,
 			Title:          title,
 			Description:    strings.TrimSpace(item.Description),
 			Kind:           kind,
+			Status:         strings.TrimSpace(item.Status),
 			PriorityOrder:  len(normalized) + 1,
 			Done:           item.Done,
 			StartDate:      strings.TrimSpace(item.StartDate),
@@ -468,7 +480,9 @@ func normalizeRoadmapItems(items []RoadmapItem) []RoadmapItem {
 			ProofAssetID:   strings.TrimSpace(item.ProofAssetID),
 			ProofAssetName: strings.TrimSpace(item.ProofAssetName),
 			ProofExpiresAt: strings.TrimSpace(item.ProofExpiresAt),
-		})
+		}
+		normalizedItem.SyncItemStatus()
+		normalized = append(normalized, normalizedItem)
 	}
 	return normalized
 }
@@ -696,8 +710,15 @@ func (s *service) UpdateRoadmap(ctx context.Context, orgID, id string, items []R
 			}
 			updated := existing
 			updated.Done = items[i].Done
+			updated.Status = strings.TrimSpace(items[i].Status)
 			updated.StartDate = strings.TrimSpace(items[i].StartDate)
 			updated.EndDate = strings.TrimSpace(items[i].EndDate)
+			if updated.Done {
+				updated.Status = ItemStatusDone
+			} else if updated.Status == ItemStatusDone {
+				updated.Status = ""
+			}
+			updated.SyncItemStatus()
 			if items[i].CompletionNote != "" || !items[i].Done {
 				updated.CompletionNote = strings.TrimSpace(items[i].CompletionNote)
 			}
@@ -749,6 +770,7 @@ func (s *service) UpdateRoadmap(ctx context.Context, orgID, id string, items []R
 	}
 
 	req.SyncRoadmapJSON()
+	req.Version++
 	req.UpdatedAt = time.Now().UTC()
 	if err := s.repo.UpdateRequest(ctx, nil, req); err != nil {
 		return nil, err
@@ -889,16 +911,6 @@ func (s *service) AddRoadmapItem(ctx context.Context, orgID, id string, input Ad
 	if req.Status == StatusCancelled {
 		return nil, ErrOnlyInboxEditable
 	}
-	if req.Status == StatusDone || req.Status == StatusInReview {
-		if req.StartedAt != nil {
-			req.Status = StatusActive
-		} else if req.ConfirmedAt != nil {
-			req.Status = StatusPlanned
-		} else {
-			req.Status = StatusInbox
-		}
-		req.DoneAt = nil
-	}
 
 	trimmed := strings.TrimSpace(input.Title)
 	if len(trimmed) < 2 {
@@ -923,7 +935,7 @@ func (s *service) AddRoadmapItem(ctx context.Context, orgID, id string, input Ad
 	}
 
 	itemID, _ := uuid.NewV7()
-	req.RoadmapItems = append(req.RoadmapItems, RoadmapItem{
+	newItem := RoadmapItem{
 		ID:            itemID.String(),
 		Title:         trimmed,
 		Description:   strings.TrimSpace(input.Description),
@@ -932,7 +944,9 @@ func (s *service) AddRoadmapItem(ctx context.Context, orgID, id string, input Ad
 		Done:          false,
 		StartDate:     startStr,
 		EndDate:       endStr,
-	})
+	}
+	newItem.SyncItemStatus()
+	req.RoadmapItems = append(req.RoadmapItems, newItem)
 
 	if isStaff {
 		validated, mMinStart, mMaxEnd, err := validateAndRollupMilestones(req.RoadmapItems)
@@ -952,12 +966,187 @@ func (s *service) AddRoadmapItem(ctx context.Context, orgID, id string, input Ad
 	}
 
 	req.SyncRoadmapJSON()
+	req.Version++
+	req.UpdatedAt = time.Now().UTC()
+
+	// Anti-slot-bypass guard: reactivating a done project MUST lock org row & respect ActiveSlotLimit.
+	if req.Status == StatusDone {
+		tx := s.repo.DB().Begin()
+		defer func() {
+			if r := recover(); r != nil {
+				tx.Rollback()
+			}
+		}()
+
+		org, err := s.orgs.LockOrgForUpdate(ctx, tx, orgID)
+		if err != nil {
+			tx.Rollback()
+			return nil, fmt.Errorf("locking org for add roadmap item: %w", err)
+		}
+		activeCount, err := s.repo.CountActiveRequests(ctx, tx, orgID)
+		if err != nil {
+			tx.Rollback()
+			return nil, fmt.Errorf("counting active requests: %w", err)
+		}
+
+		fromStatus := req.Status
+		if req.StartedAt != nil && activeCount < org.ActiveSlotLimit {
+			req.Status = StatusActive
+		} else if req.ConfirmedAt != nil || req.StartedAt != nil {
+			req.Status = StatusPlanned
+		} else {
+			req.Status = StatusInbox
+		}
+		req.DoneAt = nil
+
+		if err := s.repo.UpdateRequest(ctx, tx, req); err != nil {
+			tx.Rollback()
+			return nil, err
+		}
+
+		histID, _ := uuid.NewV7()
+		actorType := ActorTypeClient
+		actorName := req.RequestedByName
+		if isStaff {
+			actorType = ActorTypeStaff
+			actorName = "Tim GiLabs"
+		}
+		if err := s.repo.CreateStatusHistory(ctx, tx, &StatusHistory{
+			ID:         histID.String(),
+			OrgID:      orgID,
+			RequestID:  req.ID,
+			FromStatus: fromStatus,
+			ToStatus:   req.Status,
+			ActorID:    req.RequestedBy,
+			ActorName:  actorName,
+			ActorType:  actorType,
+			Notes:      "Fitur baru ditambahkan: " + trimmed,
+			CreatedAt:  req.UpdatedAt,
+		}); err != nil {
+			tx.Rollback()
+			return nil, err
+		}
+		if err := tx.Commit().Error; err != nil {
+			return nil, err
+		}
+	} else {
+		if err := s.repo.UpdateRequest(ctx, nil, req); err != nil {
+			return nil, err
+		}
+	}
+
+	req.AfterFind(nil)
+	publishRequestUpdated(req)
+	return req, nil
+}
+
+func (s *service) UpdateRoadmapItem(ctx context.Context, orgID, requestID, itemID string, input UpdateRoadmapItemInput, isStaff bool) (*Request, error) {
+	req, err := s.repo.GetRequestByID(ctx, orgID, requestID)
+	if err != nil {
+		return nil, err
+	}
+	if input.ExpectedVersion != nil && *input.ExpectedVersion != req.Version {
+		return nil, ErrVersionConflict
+	}
+	if !isStaff && req.Status != StatusInbox {
+		return nil, ErrChangeRequestRequired
+	}
+
+	targetIdx := -1
+	for i := range req.RoadmapItems {
+		if req.RoadmapItems[i].ID == itemID {
+			targetIdx = i
+			break
+		}
+	}
+	if targetIdx == -1 {
+		return nil, ErrRoadmapItemNotFound
+	}
+
+	item := req.RoadmapItems[targetIdx]
+	if !isStaff && (item.Done || item.Status == ItemStatusDone) {
+		return nil, ErrCompletedItemImmutable
+	}
+
+	if input.Title != nil {
+		trimmed := strings.TrimSpace(*input.Title)
+		if len(trimmed) < 2 {
+			return nil, ErrInvalidKind
+		}
+		item.Title = trimmed
+	}
+	if input.Description != nil {
+		item.Description = strings.TrimSpace(*input.Description)
+	}
+	if input.Kind != nil && strings.TrimSpace(*input.Kind) != "" {
+		if !IsValidKind(strings.TrimSpace(*input.Kind)) {
+			return nil, ErrInvalidKind
+		}
+		item.Kind = strings.TrimSpace(*input.Kind)
+	}
+	if isStaff && input.Status != nil {
+		st := strings.TrimSpace(*input.Status)
+		switch st {
+		case ItemStatusQueued, ItemStatusScheduled, ItemStatusInProgress, ItemStatusDone:
+			item.Status = st
+			item.Done = st == ItemStatusDone
+			if item.Done && item.CompletedAt == "" {
+				item.CompletedAt = time.Now().UTC().Format(time.RFC3339)
+			} else if !item.Done {
+				item.CompletedAt = ""
+			}
+		default:
+			return nil, ErrInvalidTransition
+		}
+	}
+	item.SyncItemStatus()
+	req.RoadmapItems[targetIdx] = item
+	req.SyncRoadmapJSON()
+	req.Version++
 	req.UpdatedAt = time.Now().UTC()
 
 	if err := s.repo.UpdateRequest(ctx, nil, req); err != nil {
 		return nil, err
 	}
+	req.AfterFind(nil)
+	publishRequestUpdated(req)
+	return req, nil
+}
 
+func (s *service) DeleteRoadmapItem(ctx context.Context, orgID, requestID, itemID string) (*Request, error) {
+	req, err := s.repo.GetRequestByID(ctx, orgID, requestID)
+	if err != nil {
+		return nil, err
+	}
+	if req.Status != StatusInbox {
+		return nil, ErrChangeRequestRequired
+	}
+
+	found := false
+	nextItems := make([]RoadmapItem, 0, len(req.RoadmapItems))
+	for _, item := range req.RoadmapItems {
+		if item.ID == itemID {
+			if item.Done || item.Status == ItemStatusDone {
+				return nil, ErrCompletedItemImmutable
+			}
+			found = true
+			continue
+		}
+		item.PriorityOrder = len(nextItems) + 1
+		nextItems = append(nextItems, item)
+	}
+	if !found {
+		return nil, ErrRoadmapItemNotFound
+	}
+
+	req.RoadmapItems = nextItems
+	req.SyncRoadmapJSON()
+	req.Version++
+	req.UpdatedAt = time.Now().UTC()
+
+	if err := s.repo.UpdateRequest(ctx, nil, req); err != nil {
+		return nil, err
+	}
 	req.AfterFind(nil)
 	publishRequestUpdated(req)
 	return req, nil
@@ -995,6 +1184,7 @@ func (s *service) MarkRoadmapItemsRead(ctx context.Context, orgID, id string, it
 	}
 
 	req.SyncRoadmapJSON()
+	req.Version++
 	req.UpdatedAt = time.Now().UTC()
 	if err := s.repo.UpdateRequest(ctx, nil, req); err != nil {
 		return nil, err
@@ -1331,4 +1521,715 @@ func (s *service) ListStatusHistory(ctx context.Context, orgID, requestID string
 		return nil, err
 	}
 	return s.repo.ListStatusHistory(ctx, orgID, requestID)
+}
+
+// --- Change Requests (Wajib setelah keluar dari inbox) ---
+
+func (s *service) CreateChangeRequest(ctx context.Context, orgID, requestID, userID, userName string, input CreateChangeRequestInput) (*ChangeRequest, error) {
+	req, err := s.repo.GetRequestByID(ctx, orgID, requestID)
+	if err != nil {
+		return nil, err
+	}
+
+	if req.Status == StatusDone || req.Status == StatusCancelled {
+		return nil, ErrCompletedItemImmutable
+	}
+	if req.Status == StatusInbox {
+		return nil, ErrInvalidChangeRequest
+	}
+
+	reason := strings.TrimSpace(input.Reason)
+	if len(reason) < 5 {
+		return nil, ErrInvalidChangeRequest
+	}
+
+	targetType := strings.TrimSpace(input.TargetType)
+	action := strings.TrimSpace(input.Action)
+	targetItemID := strings.TrimSpace(input.TargetItemID)
+	proposedTitle := strings.TrimSpace(input.ProposedTitle)
+	proposedDesc := strings.TrimSpace(input.ProposedDescription)
+	proposedKind := strings.TrimSpace(input.ProposedKind)
+
+	var targetTitleSnapshot string
+	var currentDescSnapshot string
+
+	switch targetType {
+	case ChangeTargetProject:
+		targetItemID = ""
+		targetTitleSnapshot = req.Title
+		currentDescSnapshot = req.Description
+		switch action {
+		case ChangeActionEdit:
+			if len(proposedTitle) < 3 && len(proposedDesc) < 10 {
+				return nil, ErrInvalidChangeRequest
+			}
+			if proposedTitle == "" {
+				proposedTitle = req.Title
+			}
+			if proposedDesc == "" {
+				proposedDesc = req.Description
+			}
+		case ChangeActionCancel:
+			proposedTitle = ""
+			proposedDesc = ""
+		default:
+			return nil, ErrInvalidChangeRequest
+		}
+	case ChangeTargetFeature:
+		if targetItemID == "" {
+			return nil, ErrRoadmapItemNotFound
+		}
+		var matched *RoadmapItem
+		for i := range req.RoadmapItems {
+			if req.RoadmapItems[i].ID == targetItemID {
+				matched = &req.RoadmapItems[i]
+				break
+			}
+		}
+		if matched == nil {
+			return nil, ErrRoadmapItemNotFound
+		}
+		if matched.Done || matched.Status == ItemStatusDone {
+			return nil, ErrCompletedItemImmutable
+		}
+		targetTitleSnapshot = matched.Title
+		currentDescSnapshot = matched.Description
+		switch action {
+		case ChangeActionEdit:
+			if len(proposedTitle) < 2 && proposedDesc == "" && proposedKind == "" {
+				return nil, ErrInvalidChangeRequest
+			}
+			if proposedTitle == "" {
+				proposedTitle = matched.Title
+			}
+			if proposedDesc == "" {
+				proposedDesc = matched.Description
+			}
+			if proposedKind != "" && !IsValidKind(proposedKind) {
+				return nil, ErrInvalidKind
+			}
+		case ChangeActionRemove:
+			proposedTitle = ""
+			proposedDesc = ""
+		default:
+			return nil, ErrInvalidChangeRequest
+		}
+	default:
+		return nil, ErrInvalidChangeRequest
+	}
+
+	existingPending, err := s.repo.FindPendingChangeRequest(ctx, nil, orgID, requestID, targetType, targetItemID)
+	if err != nil {
+		return nil, err
+	}
+	if existingPending != nil {
+		return nil, ErrDuplicatePendingChange
+	}
+
+	crID, err := uuid.NewV7()
+	if err != nil {
+		return nil, fmt.Errorf("generating change request uuid: %w", err)
+	}
+	cr := &ChangeRequest{
+		ID:                         crID.String(),
+		OrgID:                      orgID,
+		RequestID:                  req.ID,
+		TargetType:                 targetType,
+		TargetItemID:               targetItemID,
+		TargetTitleSnapshot:        targetTitleSnapshot,
+		CurrentDescriptionSnapshot: currentDescSnapshot,
+		Action:                     action,
+		ProposedTitle:              proposedTitle,
+		ProposedDescription:        proposedDesc,
+		ProposedKind:               proposedKind,
+		Reason:                     reason,
+		Status:                     ChangeStatusPending,
+		RequestedBy:                userID,
+		RequestedByName:            userName,
+		CreatedAt:                  time.Now().UTC(),
+	}
+
+	if err := s.repo.CreateChangeRequest(ctx, nil, cr); err != nil {
+		return nil, fmt.Errorf("saving change request: %w", err)
+	}
+	cr.OrgName = req.OrgName
+	cr.RequestTitle = req.Title
+
+	publishRequestUpdated(req)
+	core.EmitNotificationToStaff(ctx, s.repo.DB(), orgID, userID, false, core.EmitNotificationInput{
+		OrgID:       orgID,
+		Category:    core.NotifCategoryRequest,
+		GroupKey:    "request:" + req.ID,
+		Title:       fmt.Sprintf("Usulan perubahan #%d: %s", req.RequestNumber, targetTitleSnapshot),
+		BodyPreview: reason,
+		TargetURL:   "/workspace?request=" + req.ID + "&org=" + orgID,
+		ActorName:   userName,
+	})
+	return cr, nil
+}
+
+func (s *service) ListChangeRequests(ctx context.Context, filter ListChangeRequestsFilter) ([]ChangeRequest, int64, error) {
+	return s.repo.ListChangeRequests(ctx, filter)
+}
+
+func (s *service) WithdrawChangeRequest(ctx context.Context, orgID, requestID, crID string) error {
+	return s.repo.DeletePendingChangeRequest(ctx, orgID, requestID, crID)
+}
+
+func (s *service) ReviewChangeRequest(ctx context.Context, crID, staffID, staffName string, input ReviewChangeRequestInput) (*ChangeRequest, error) {
+	decision := strings.TrimSpace(input.Decision)
+	if decision != ChangeStatusApproved && decision != ChangeStatusRejected {
+		return nil, ErrInvalidChangeRequest
+	}
+
+	cr, err := s.repo.GetChangeRequestByID(ctx, "", crID)
+	if err != nil {
+		return nil, err
+	}
+	if cr.Status != ChangeStatusPending {
+		return nil, ErrInvalidChangeRequest
+	}
+
+	req, err := s.repo.GetRequestByID(ctx, cr.OrgID, cr.RequestID)
+	if err != nil {
+		return nil, err
+	}
+
+	now := time.Now().UTC()
+	tx := s.repo.DB().Begin()
+	defer func() {
+		if r := recover(); r != nil {
+			tx.Rollback()
+		}
+	}()
+
+	if decision == ChangeStatusApproved {
+		if req.Status == StatusDone || req.Status == StatusCancelled {
+			tx.Rollback()
+			return nil, ErrCompletedItemImmutable
+		}
+
+		switch cr.TargetType {
+		case ChangeTargetProject:
+			if cr.Action == ChangeActionEdit {
+				if cr.ProposedTitle != "" {
+					req.Title = cr.ProposedTitle
+				}
+				if cr.ProposedDescription != "" {
+					req.Description = cr.ProposedDescription
+				}
+				req.Version++
+				req.UpdatedAt = now
+				if err := s.repo.UpdateRequest(ctx, tx, req); err != nil {
+					tx.Rollback()
+					return nil, err
+				}
+			} else if cr.Action == ChangeActionCancel {
+				from := req.Status
+				req.Status = StatusCancelled
+				req.Version++
+				req.UpdatedAt = now
+				if err := s.repo.UpdateRequest(ctx, tx, req); err != nil {
+					tx.Rollback()
+					return nil, err
+				}
+				histID, _ := uuid.NewV7()
+				if err := s.repo.CreateStatusHistory(ctx, tx, &StatusHistory{
+					ID:         histID.String(),
+					OrgID:      req.OrgID,
+					RequestID:  req.ID,
+					FromStatus: from,
+					ToStatus:   StatusCancelled,
+					ActorID:    staffID,
+					ActorName:  staffName,
+					ActorType:  ActorTypeStaff,
+					Notes:      "Pembatalan disetujui: " + cr.Reason,
+					CreatedAt:  now,
+				}); err != nil {
+					tx.Rollback()
+					return nil, err
+				}
+			}
+		case ChangeTargetFeature:
+			idx := -1
+			for i := range req.RoadmapItems {
+				if req.RoadmapItems[i].ID == cr.TargetItemID {
+					idx = i
+					break
+				}
+			}
+			if idx == -1 {
+				tx.Rollback()
+				return nil, ErrRoadmapItemNotFound
+			}
+			if req.RoadmapItems[idx].Done || req.RoadmapItems[idx].Status == ItemStatusDone {
+				tx.Rollback()
+				return nil, ErrCompletedItemImmutable
+			}
+			if cr.Action == ChangeActionEdit {
+				if cr.ProposedTitle != "" {
+					req.RoadmapItems[idx].Title = cr.ProposedTitle
+				}
+				if cr.ProposedDescription != "" {
+					req.RoadmapItems[idx].Description = cr.ProposedDescription
+				}
+				if cr.ProposedKind != "" && IsValidKind(cr.ProposedKind) {
+					req.RoadmapItems[idx].Kind = cr.ProposedKind
+				}
+			} else if cr.Action == ChangeActionRemove {
+				nextItems := make([]RoadmapItem, 0, len(req.RoadmapItems)-1)
+				for i, it := range req.RoadmapItems {
+					if i == idx {
+						continue
+					}
+					it.PriorityOrder = len(nextItems) + 1
+					nextItems = append(nextItems, it)
+				}
+				req.RoadmapItems = nextItems
+			}
+			req.SyncRoadmapJSON()
+			req.Version++
+			req.UpdatedAt = now
+			if err := s.repo.UpdateRequest(ctx, tx, req); err != nil {
+				tx.Rollback()
+				return nil, err
+			}
+		}
+	}
+
+	cr.Status = decision
+	cr.ReviewedBy = staffID
+	cr.ReviewedByName = staffName
+	cr.ReviewNote = strings.TrimSpace(input.ReviewNote)
+	cr.ReviewedAt = &now
+	if err := s.repo.UpdateChangeRequest(ctx, tx, cr); err != nil {
+		tx.Rollback()
+		return nil, err
+	}
+
+	if err := tx.Commit().Error; err != nil {
+		return nil, fmt.Errorf("committing change request review: %w", err)
+	}
+
+	cr.RequestTitle = req.Title
+	cr.OrgName = req.OrgName
+	req.AfterFind(nil)
+	publishRequestUpdated(req)
+
+	statusWord := "disetujui"
+	if decision == ChangeStatusRejected {
+		statusWord = "ditolak"
+	}
+	core.EmitNotificationToOrgMembers(ctx, s.repo.DB(), req.OrgID, staffID, core.EmitNotificationInput{
+		OrgID:       req.OrgID,
+		Category:    core.NotifCategoryRequest,
+		GroupKey:    "request:" + req.ID,
+		Title:       fmt.Sprintf("Usulan perubahan %s: %s", statusWord, cr.TargetTitleSnapshot),
+		BodyPreview: cr.ReviewNote,
+		TargetURL:   "/workspace?request=" + req.ID,
+		ActorName:   staffName,
+	})
+	return cr, nil
+}
+
+// --- Consultations (Jalur "Ceritakan masalahnya" dengan kuota per project aktif) ---
+
+var jakartaTZ = time.FixedZone("WIB", 7*3600)
+
+func currentJakartaMonthStartUTC(now time.Time) time.Time {
+	wib := now.In(jakartaTZ)
+	return time.Date(wib.Year(), wib.Month(), 1, 0, 0, 0, 0, jakartaTZ).UTC()
+}
+
+func (s *service) GetConsultationQuota(ctx context.Context, orgID string) (*ConsultationQuotaInfo, error) {
+	limit, err := s.orgs.GetActiveSlotLimit(ctx, orgID)
+	if err != nil || limit < 1 {
+		limit = 1
+	}
+	used, activeOpen, err := s.repo.CountConsultationUsage(ctx, nil, orgID, currentJakartaMonthStartUTC(time.Now()))
+	if err != nil {
+		return nil, err
+	}
+	avail := limit - used
+	if avail < 0 {
+		avail = 0
+	}
+	return &ConsultationQuotaInfo{
+		Limit:       limit,
+		Used:        used,
+		Available:   avail,
+		ActiveCount: activeOpen,
+	}, nil
+}
+
+func (s *service) CreateConsultation(ctx context.Context, orgID, userID, userName string, input CreateConsultationInput) (*Consultation, error) {
+	problem := strings.TrimSpace(input.BusinessProblem)
+	outcome := strings.TrimSpace(input.DesiredOutcome)
+	if len(problem) < 10 || len(outcome) < 5 {
+		return nil, ErrConsultationInvalidState
+	}
+
+	mode := strings.TrimSpace(input.PreferredMode)
+	if mode == "" {
+		mode = ConsultationModeWritten
+	}
+	if mode != ConsultationModeCall && mode != ConsultationModeWritten {
+		return nil, ErrConsultationInvalidState
+	}
+
+	tx := s.repo.DB().Begin()
+	defer func() {
+		if r := recover(); r != nil {
+			tx.Rollback()
+		}
+	}()
+
+	org, err := s.orgs.LockOrgForUpdate(ctx, tx, orgID)
+	if err != nil {
+		tx.Rollback()
+		return nil, fmt.Errorf("locking org for consultation: %w", err)
+	}
+	limit := org.ActiveSlotLimit
+	if limit < 1 {
+		limit = 1
+	}
+
+	used, activeOpen, err := s.repo.CountConsultationUsage(ctx, tx, orgID, currentJakartaMonthStartUTC(time.Now()))
+	if err != nil {
+		tx.Rollback()
+		return nil, err
+	}
+	if used >= limit || activeOpen >= limit {
+		tx.Rollback()
+		return nil, ErrConsultationQuotaFull
+	}
+
+	cID, err := uuid.NewV7()
+	if err != nil {
+		tx.Rollback()
+		return nil, err
+	}
+	num, err := s.numbering.Next(ctx, tx, "consultation", orgID)
+	if err != nil {
+		tx.Rollback()
+		return nil, fmt.Errorf("generating consultation sequence: %w", err)
+	}
+
+	now := time.Now().UTC()
+	c := &Consultation{
+		ID:                 cID.String(),
+		OrgID:              orgID,
+		ConsultationNumber: num,
+		BusinessProblem:    problem,
+		DesiredOutcome:     outcome,
+		TargetDeadline:     strings.TrimSpace(input.TargetDeadline),
+		PreferredMode:      mode,
+		PreferredTimeNote:  strings.TrimSpace(input.PreferredTimeNote),
+		ProposedRoadmap:    []RoadmapItem{},
+		Status:             ConsultationStatusRequested,
+		QuotaConsumed:      false,
+		RequestedBy:        userID,
+		RequestedByName:    userName,
+		CreatedAt:          now,
+		UpdatedAt:          now,
+	}
+	c.SyncProposedRoadmapJSON()
+
+	if err := s.repo.CreateConsultation(ctx, tx, c); err != nil {
+		tx.Rollback()
+		return nil, fmt.Errorf("creating consultation: %w", err)
+	}
+	if err := tx.Commit().Error; err != nil {
+		return nil, fmt.Errorf("committing consultation: %w", err)
+	}
+
+	c.AfterFind(nil)
+	c.OrgName = org.Name
+	core.DefaultEventHub().PublishOrgAndStaff(orgID, "request.updated", map[string]any{"org_id": orgID})
+	core.EmitNotificationToStaff(ctx, s.repo.DB(), orgID, userID, false, core.EmitNotificationInput{
+		OrgID:       orgID,
+		Category:    core.NotifCategoryRequest,
+		GroupKey:    "consultation:" + c.ID,
+		Title:       fmt.Sprintf("Konsultasi baru %s", c.FormattedNumber),
+		BodyPreview: problem,
+		TargetURL:   "/dashboard",
+		ActorName:   userName,
+	})
+	return c, nil
+}
+
+func (s *service) GetConsultation(ctx context.Context, orgID, id string) (*Consultation, error) {
+	return s.repo.GetConsultationByID(ctx, orgID, id)
+}
+
+func (s *service) ListConsultations(ctx context.Context, filter ListConsultationsFilter) ([]Consultation, int64, error) {
+	return s.repo.ListConsultations(ctx, filter)
+}
+
+func (s *service) ScheduleConsultation(ctx context.Context, id, staffID, staffName string, input ScheduleConsultationInput) (*Consultation, error) {
+	c, err := s.repo.GetConsultationByID(ctx, "", id)
+	if err != nil {
+		return nil, err
+	}
+	if c.Status != ConsultationStatusRequested && c.Status != ConsultationStatusScheduled {
+		return nil, ErrConsultationInvalidState
+	}
+
+	c.Status = ConsultationStatusScheduled
+	c.ScheduledNote = strings.TrimSpace(input.ScheduledNote)
+	c.QuotaConsumed = true
+	c.HandledByName = staffName
+	c.UpdatedAt = time.Now().UTC()
+	c.SyncProposedRoadmapJSON()
+
+	if err := s.repo.UpdateConsultation(ctx, nil, c); err != nil {
+		return nil, err
+	}
+	c.AfterFind(nil)
+	core.DefaultEventHub().PublishOrgAndStaff(c.OrgID, "request.updated", map[string]any{"org_id": c.OrgID})
+	core.EmitNotificationToOrgMembers(ctx, s.repo.DB(), c.OrgID, staffID, core.EmitNotificationInput{
+		OrgID:       c.OrgID,
+		Category:    core.NotifCategoryRequest,
+		GroupKey:    "consultation:" + c.ID,
+		Title:       fmt.Sprintf("Konsultasi %s dijadwalkan", c.FormattedNumber),
+		BodyPreview: c.ScheduledNote,
+		TargetURL:   "/dashboard",
+		ActorName:   staffName,
+	})
+	return c, nil
+}
+
+func (s *service) SubmitConsultationBrief(ctx context.Context, id, staffID, staffName string, input SubmitBriefInput) (*Consultation, error) {
+	c, err := s.repo.GetConsultationByID(ctx, "", id)
+	if err != nil {
+		return nil, err
+	}
+	if c.Status == ConsultationStatusConverted || c.Status == ConsultationStatusCancelled {
+		return nil, ErrConsultationInvalidState
+	}
+
+	title := strings.TrimSpace(input.BriefTitle)
+	summary := strings.TrimSpace(input.BriefSummary)
+	est := strings.TrimSpace(input.PreliminaryEstimate)
+	if len(title) < 3 || len(summary) < 10 || len(est) < 2 {
+		return nil, ErrConsultationInvalidState
+	}
+
+	items := normalizeRoadmapItems(input.ProposedRoadmap)
+	for i := range items {
+		items[i].Done = false
+		items[i].SyncItemStatus()
+	}
+
+	c.BriefTitle = title
+	c.BriefSummary = summary
+	c.OpenDecisions = strings.TrimSpace(input.OpenDecisions)
+	c.AcceptanceCriteria = strings.TrimSpace(input.AcceptanceCriteria)
+	c.PreliminaryEstimate = est
+	c.ProposedRoadmap = items
+	c.ClientRevisionNote = ""
+	c.Status = ConsultationStatusBriefReady
+	c.QuotaConsumed = true
+	c.HandledByName = staffName
+	c.UpdatedAt = time.Now().UTC()
+	c.SyncProposedRoadmapJSON()
+
+	if err := s.repo.UpdateConsultation(ctx, nil, c); err != nil {
+		return nil, err
+	}
+	c.AfterFind(nil)
+	core.DefaultEventHub().PublishOrgAndStaff(c.OrgID, "request.updated", map[string]any{"org_id": c.OrgID})
+	core.EmitNotificationToOrgMembers(ctx, s.repo.DB(), c.OrgID, staffID, core.EmitNotificationInput{
+		OrgID:       c.OrgID,
+		Category:    core.NotifCategoryRequest,
+		GroupKey:    "consultation:" + c.ID,
+		Title:       fmt.Sprintf("Brief %s siap ditinjau: %s", c.FormattedNumber, c.BriefTitle),
+		BodyPreview: "Tinjau ringkasan & estimasi awal lalu setujui untuk mulai antrean.",
+		TargetURL:   "/dashboard",
+		ActorName:   staffName,
+	})
+	return c, nil
+}
+
+func (s *service) ReviseConsultationBrief(ctx context.Context, orgID, id, note string) (*Consultation, error) {
+	c, err := s.repo.GetConsultationByID(ctx, orgID, id)
+	if err != nil {
+		return nil, err
+	}
+	if c.Status != ConsultationStatusBriefReady {
+		return nil, ErrConsultationInvalidState
+	}
+	trimmed := strings.TrimSpace(note)
+	if len(trimmed) < 3 {
+		return nil, ErrRevisionNotesRequired
+	}
+
+	c.ClientRevisionNote = trimmed
+	c.Status = ConsultationStatusScheduled
+	c.UpdatedAt = time.Now().UTC()
+	c.SyncProposedRoadmapJSON()
+
+	if err := s.repo.UpdateConsultation(ctx, nil, c); err != nil {
+		return nil, err
+	}
+	c.AfterFind(nil)
+	core.DefaultEventHub().PublishOrgAndStaff(c.OrgID, "request.updated", map[string]any{"org_id": c.OrgID})
+	core.EmitNotificationToStaff(ctx, s.repo.DB(), c.OrgID, c.RequestedBy, false, core.EmitNotificationInput{
+		OrgID:       c.OrgID,
+		Category:    core.NotifCategoryRequest,
+		GroupKey:    "consultation:" + c.ID,
+		Title:       fmt.Sprintf("Revisi brief %s dari klien", c.FormattedNumber),
+		BodyPreview: trimmed,
+		TargetURL:   "/dashboard",
+		ActorName:   c.RequestedByName,
+	})
+	return c, nil
+}
+
+func (s *service) ApproveConsultationBrief(ctx context.Context, orgID, id, userID, userName string) (*ApproveBriefResult, error) {
+	c, err := s.repo.GetConsultationByID(ctx, orgID, id)
+	if err != nil {
+		return nil, err
+	}
+	if c.Status != ConsultationStatusBriefReady {
+		return nil, ErrConsultationInvalidState
+	}
+
+	reqID, err := uuid.NewV7()
+	if err != nil {
+		return nil, err
+	}
+
+	tx := s.repo.DB().Begin()
+	defer func() {
+		if r := recover(); r != nil {
+			tx.Rollback()
+		}
+	}()
+
+	num, err := s.numbering.Next(ctx, tx, "request", orgID)
+	if err != nil {
+		tx.Rollback()
+		return nil, fmt.Errorf("generating request sequence: %w", err)
+	}
+
+	now := time.Now().UTC()
+	estLabel := strings.TrimSpace(c.PreliminaryEstimate)
+	if estLabel != "" && !strings.Contains(strings.ToLower(estLabel), "belum final") {
+		estLabel = estLabel + " (Perkiraan awal, belum final)"
+	}
+
+	originalProblem := fmt.Sprintf("Masalah awal:\n%s\n\nHasil yang diharapkan:\n%s", c.BusinessProblem, c.DesiredOutcome)
+	if c.TargetDeadline != "" {
+		originalProblem += "\n\nTenggat target klien: " + c.TargetDeadline
+	}
+
+	kind := KindFeature
+	if len(c.ProposedRoadmap) > 0 && IsValidKind(c.ProposedRoadmap[0].Kind) {
+		kind = c.ProposedRoadmap[0].Kind
+	}
+
+	req := &Request{
+		ID:                  reqID.String(),
+		OrgID:               orgID,
+		RequestNumber:       num,
+		Title:               c.BriefTitle,
+		Description:         c.BriefSummary,
+		AcceptanceCriteria:  c.AcceptanceCriteria,
+		Kind:                kind,
+		Priority:            PriorityNormal,
+		UIStyle:             UIStyleModern,
+		ColorTheme:          ColorThemeObsidian,
+		EstimatedDuration:   estLabel,
+		DeveloperNote:       c.OpenDecisions,
+		ConfirmedAt:         &now,
+		ConfirmedByName:     c.HandledByName,
+		RoadmapItems:        normalizeRoadmapItems(c.ProposedRoadmap),
+		ReferenceMedia:      []ReferenceMediaItem{},
+		Status:              StatusPlanned,
+		Position:            float64(num * 1000),
+		Origin:              OriginConsultation,
+		ConsultationID:      c.ID,
+		OriginalProblemText: originalProblem,
+		Version:             1,
+		RequestedBy:         userID,
+		RequestedByName:     userName,
+		CreatedAt:           now,
+		UpdatedAt:           now,
+	}
+	req.SyncRoadmapJSON()
+
+	if err := s.repo.CreateRequest(ctx, tx, req); err != nil {
+		tx.Rollback()
+		return nil, fmt.Errorf("creating project from consultation: %w", err)
+	}
+
+	histID, _ := uuid.NewV7()
+	if err := s.repo.CreateStatusHistory(ctx, tx, &StatusHistory{
+		ID:         histID.String(),
+		OrgID:      orgID,
+		RequestID:  req.ID,
+		FromStatus: "",
+		ToStatus:   StatusPlanned,
+		ActorID:    userID,
+		ActorName:  userName,
+		ActorType:  ActorTypeClient,
+		Notes:      "Project terbentuk dari persetujuan brief " + c.FormattedNumber,
+		CreatedAt:  now,
+	}); err != nil {
+		tx.Rollback()
+		return nil, fmt.Errorf("recording consultation conversion history: %w", err)
+	}
+
+	c.Status = ConsultationStatusConverted
+	c.ConvertedRequestID = req.ID
+	c.QuotaConsumed = true
+	c.UpdatedAt = now
+	c.SyncProposedRoadmapJSON()
+	if err := s.repo.UpdateConsultation(ctx, tx, c); err != nil {
+		tx.Rollback()
+		return nil, err
+	}
+
+	if err := tx.Commit().Error; err != nil {
+		return nil, fmt.Errorf("committing brief approval: %w", err)
+	}
+
+	c.AfterFind(nil)
+	req.AfterFind(nil)
+	req.OrgName = c.OrgName
+	publishRequestUpdated(req)
+	core.EmitNotificationToStaff(ctx, s.repo.DB(), orgID, userID, false, core.EmitNotificationInput{
+		OrgID:       orgID,
+		Category:    core.NotifCategoryRequest,
+		GroupKey:    "request:" + req.ID,
+		Title:       fmt.Sprintf("Brief %s disetujui: %s", c.FormattedNumber, req.Title),
+		BodyPreview: "Project otomatis masuk antrean terencana.",
+		TargetURL:   "/workspace?request=" + req.ID + "&org=" + orgID,
+		ActorName:   userName,
+	})
+	return &ApproveBriefResult{
+		Consultation: c,
+		Request:      req,
+	}, nil
+}
+
+func (s *service) CancelConsultation(ctx context.Context, orgID, id string) (*Consultation, error) {
+	c, err := s.repo.GetConsultationByID(ctx, orgID, id)
+	if err != nil {
+		return nil, err
+	}
+	if c.Status != ConsultationStatusRequested && c.Status != ConsultationStatusScheduled && c.Status != ConsultationStatusBriefReady {
+		return nil, ErrConsultationInvalidState
+	}
+
+	c.Status = ConsultationStatusCancelled
+	c.UpdatedAt = time.Now().UTC()
+	c.SyncProposedRoadmapJSON()
+	if err := s.repo.UpdateConsultation(ctx, nil, c); err != nil {
+		return nil, err
+	}
+	c.AfterFind(nil)
+	core.DefaultEventHub().PublishOrgAndStaff(c.OrgID, "request.updated", map[string]any{"org_id": c.OrgID})
+	return c, nil
 }

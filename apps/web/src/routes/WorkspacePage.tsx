@@ -10,12 +10,17 @@ import { useSession } from "@/app/session";
 import { useSubscription } from "@/features/billing";
 import { assetsService, useUploadAsset } from "@/features/assets";
 import {
+  NewProjectChoiceModal,
   useAddRoadmapItem,
+  useChangeRequests,
   useConfirmEstimate,
+  useConsultationQuota,
   useMarkRoadmapRead,
   useReorderRequests,
   useRequests,
+  useRoadmapItemMutations,
   useTransitionRequest,
+  useUpdateRequest,
   useUpdateRoadmap,
   type BillingRequirementReason,
   type RequestItem,
@@ -135,6 +140,9 @@ function WorkspacePageContent() {
           roadmap_items: r.roadmap_items || [],
           reference_media: r.reference_media || [],
           status: r.status,
+          origin: r.origin,
+          original_problem_text: r.original_problem_text,
+          version: r.version,
           requested_by_name: r.requested_by_name || "",
           created_at: r.created_at || "",
           updated_at: r.updated_at,
@@ -233,7 +241,22 @@ function WorkspacePageContent() {
     errorMessage: transitionError,
   } = useTransitionRequest(requestScope);
 
+  const { updateRequest, isUpdating: isUpdatingProject, errorMessage: updateProjectErr } =
+    useUpdateRequest(requestScope);
+  const { updateRoadmapItem, deleteRoadmapItem, isUpdatingItem, isDeletingItem } =
+    useRoadmapItemMutations(requestScope);
+  const changeRequestsQuery = useChangeRequests(
+    isStaff
+      ? { staff: true, requestId: selectedRequest?.id, status: "pending", per_page: 50 }
+      : { staff: false, requestId: selectedRequest?.id, status: "pending", per_page: 50 },
+    { enabled: Boolean(selectedRequest?.id) }
+  );
+
   const [isBillingModalOpen, setIsBillingModalOpen] = React.useState(false);
+  const [isChoiceModalOpen, setIsChoiceModalOpen] = React.useState(false);
+  const { quota: consultationQuota, isLoading: isQuotaLoading } = useConsultationQuota({
+    enabled: !isStaff && isChoiceModalOpen,
+  });
 
   const hasActiveBilling = isStaff || subscription?.status === "active";
   const billingReason: BillingRequirementReason = !subscription
@@ -250,7 +273,7 @@ function WorkspacePageContent() {
       setIsBillingModalOpen(true);
       return;
     }
-    router.push("/requests/new");
+    setIsChoiceModalOpen(true);
   };
 
   const handleSendMessage = async (
@@ -549,6 +572,66 @@ function WorkspacePageContent() {
         onTransitionStatus={handleTransitionStatus}
         isTransitioning={isTransitioning}
         transitionError={transitionError}
+        changeRequests={changeRequestsQuery.changeRequests}
+        onEditProject={
+          !isStaff
+            ? (requestId, payload) => updateRequest({ id: requestId, data: payload })
+            : undefined
+        }
+        onCancelProject={
+          !isStaff
+            ? async (requestId) => {
+                await transitionStatus({ id: requestId, toStatus: "cancelled" });
+                router.push("/dashboard");
+              }
+            : undefined
+        }
+        onEditFeature={
+          !isStaff
+            ? (requestId, itemId, payload) =>
+                updateRoadmapItem({ requestId, itemId, payload })
+            : undefined
+        }
+        onDeleteFeature={
+          !isStaff
+            ? (requestId, itemId) => deleteRoadmapItem({ requestId, itemId })
+            : undefined
+        }
+        onToggleFeatureInProgress={
+          isStaff
+            ? (requestId, itemId, nextStatus) =>
+                updateRoadmapItem({ requestId, itemId, payload: { status: nextStatus } })
+            : undefined
+        }
+        onSubmitChangeRequest={
+          !isStaff
+            ? (requestId, payload) => changeRequestsQuery.createChangeRequest({ requestId, payload })
+            : undefined
+        }
+        onWithdrawChangeRequest={
+          !isStaff
+            ? (requestId, crId) => changeRequestsQuery.withdrawChangeRequest({ requestId, crId })
+            : undefined
+        }
+        onReviewChangeRequest={
+          isStaff
+            ? (crId, decision, note) =>
+                changeRequestsQuery.reviewChangeRequest({ crId, decision, reviewNote: note })
+            : undefined
+        }
+        isMutatingChange={
+          isUpdatingProject ||
+          isUpdatingItem ||
+          isDeletingItem ||
+          changeRequestsQuery.isCreating ||
+          changeRequestsQuery.isWithdrawing ||
+          changeRequestsQuery.isReviewing
+        }
+        changeError={
+          updateProjectErr ||
+          changeRequestsQuery.createError ||
+          changeRequestsQuery.reviewError
+        }
       />
 
       <BillingRequiredModal
@@ -558,6 +641,22 @@ function WorkspacePageContent() {
         onGoToBilling={() => {
           setIsBillingModalOpen(false);
           router.push(billingReason === "pending" ? "/billing?view=history" : "/billing");
+        }}
+      />
+
+      <NewProjectChoiceModal
+        isOpen={isChoiceModalOpen}
+        onClose={() => setIsChoiceModalOpen(false)}
+        isFirstProject={allRequests.length === 0}
+        quota={consultationQuota}
+        isQuotaLoading={isQuotaLoading}
+        onChooseConsult={() => {
+          setIsChoiceModalOpen(false);
+          router.push("/requests/new?mode=consult");
+        }}
+        onChooseSelfService={() => {
+          setIsChoiceModalOpen(false);
+          router.push("/requests/new?mode=self");
         }}
       />
     </AppShell>

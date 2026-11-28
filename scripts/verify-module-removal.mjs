@@ -303,6 +303,95 @@ export interface StaffPendingRequestsListProps {
   onOpenWorkspace?: (request: RequestItem) => void;
 }
 export const StaffPendingRequestsList = (_props: StaffPendingRequestsListProps) => null;
+export type SubmitBriefPayload = Record<string, any>;
+export type ConsultationItem = Record<string, any>;
+export type ChangeRequestItem = Record<string, any>;
+export type ConsultationQuota = { limit: number; used: number; available: number; active_count: number };
+export interface StaffInboxHubProps {
+  pendingProjects: StaffPendingRequestEntry[];
+  pendingProjectsTotal?: number;
+  consultations: ConsultationItem[];
+  changeRequests: ChangeRequestItem[];
+  isLoading?: boolean;
+  confirmingRequestId?: string | null;
+  mutatingConsultationId?: string | null;
+  reviewingChangeId?: string | null;
+  errorMessage?: string | null;
+  onConfirmEstimate: (requestId: string, payload: ConfirmEstimatePayload) => Promise<unknown> | void;
+  onScheduleConsultation: (id: string, note: string) => Promise<unknown> | void;
+  onSubmitBrief: (id: string, payload: SubmitBriefPayload) => Promise<unknown> | void;
+  onReviewChangeRequest: (crId: string, decision: 'approved' | 'rejected', note?: string) => Promise<unknown> | void;
+  onOpenWorkspace?: (request: RequestItem) => void;
+}
+export const StaffInboxHub = (_props: StaffInboxHubProps) => null;
+export const NewProjectChoiceModal = (_props: {
+  isOpen: boolean;
+  onClose: () => void;
+  onChooseConsult: () => void;
+  onChooseSelfService: () => void;
+  isFirstProject?: boolean;
+  quota?: ConsultationQuota | null;
+  isQuotaLoading?: boolean;
+}) => null;
+export const CreateConsultationView = (_props: Record<string, any>) => null;
+export const ClientConsultationsSection = (_props: {
+  consultations: ConsultationItem[];
+  onApproveBrief: (id: string) => Promise<unknown> | void;
+  onReviseBrief: (id: string, note: string) => Promise<unknown> | void;
+  onCancelConsultation: (id: string) => Promise<unknown> | void;
+  isApproving?: boolean;
+  isRevising?: boolean;
+  isCancelling?: boolean;
+  errorMessage?: string | null;
+}) => null;
+export const useConsultationQuota = (..._args: any[]) => ({
+  quota: undefined as ConsultationQuota | undefined,
+  isLoading: false,
+  refetch: async () => ({}),
+});
+export const useConsultations = (..._args: any[]) => ({
+  consultations: [] as any[],
+  meta: undefined,
+  isLoading: false,
+  isError: false,
+  refetch: () => {},
+  createConsultation: async (_p?: any) => ({}),
+  isCreating: false,
+  createError: null as string | null,
+  approveBrief: async (_id?: string) => ({ request: { id: 'req-stub' } }),
+  isApproving: false,
+  approveError: null as string | null,
+  reviseBrief: async (_p?: any) => ({}),
+  isRevising: false,
+  cancelConsultation: async (_id?: string) => ({}),
+  isCancelling: false,
+  scheduleConsultation: async (_p?: any) => ({}),
+  isScheduling: false,
+  submitBrief: async (_p?: any) => ({}),
+  isSubmittingBrief: false,
+  submitBriefError: null as string | null,
+});
+export const useChangeRequests = (..._args: any[]) => ({
+  changeRequests: [] as any[],
+  meta: undefined,
+  isLoading: false,
+  isError: false,
+  refetch: () => {},
+  createChangeRequest: async (_p?: any) => ({}),
+  isCreating: false,
+  createError: null as string | null,
+  withdrawChangeRequest: async (_p?: any) => {},
+  isWithdrawing: false,
+  reviewChangeRequest: async (_p?: any) => ({}),
+  isReviewing: false,
+  reviewError: null as string | null,
+});
+export const useRoadmapItemMutations = (..._args: any[]) => ({
+  updateRoadmapItem: async (_p?: any) => ({}),
+  isUpdatingItem: false,
+  deleteRoadmapItem: async (_p?: any) => ({}),
+  isDeletingItem: false,
+});
 
 export type EngineerTodoTab = 'all' | 'focused' | 'urgent';
 export type SidebarProjectFilter = 'starred' | 'all' | 'client';

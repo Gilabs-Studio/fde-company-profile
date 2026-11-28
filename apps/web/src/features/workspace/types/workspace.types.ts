@@ -51,11 +51,19 @@ export type WorkspaceRoadmapKind =
   | 'integration'
   | 'question';
 
+export type WorkspaceRoadmapStatus =
+  | 'queued'
+  | 'scheduled'
+  | 'in_progress'
+  | 'done'
+  | 'cancelled';
+
 export interface WorkspaceRoadmapItem {
   id: string;
   title: string;
   description?: string;
   kind?: WorkspaceRoadmapKind;
+  status?: WorkspaceRoadmapStatus;
   priority_order: number;
   done: boolean;
   start_date?: string;
@@ -103,9 +111,39 @@ export interface WorkspaceRequestSummary {
   roadmap_items?: WorkspaceRoadmapItem[];
   reference_media?: WorkspaceReferenceMediaItem[];
   status: string;
+  origin?: 'self_service' | 'consultation';
+  original_problem_text?: string;
+  version?: number;
   requested_by_name: string;
   created_at: string;
   updated_at?: string;
+}
+
+export interface WorkspaceChangeRequestItem {
+  id: string;
+  request_id: string;
+  target_type: 'project' | 'feature';
+  target_item_id?: string;
+  target_title_snapshot: string;
+  current_description_snapshot?: string;
+  action: 'edit' | 'remove' | 'cancel';
+  proposed_title?: string;
+  proposed_description?: string;
+  proposed_kind?: string;
+  reason: string;
+  status: 'pending' | 'approved' | 'rejected';
+  review_note?: string;
+  created_at: string;
+}
+
+export interface WorkspaceCreateChangePayload {
+  target_type: 'project' | 'feature';
+  target_item_id?: string;
+  action: 'edit' | 'remove' | 'cancel';
+  proposed_title?: string;
+  proposed_description?: string;
+  proposed_kind?: string;
+  reason: string;
 }
 
 export interface WorkspaceConfirmEstimateInput {

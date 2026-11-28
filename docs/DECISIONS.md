@@ -55,6 +55,9 @@ Agar klien non-teknis dapat langsung mengirim project tanpa bingung memecah fitu
 ## ADR-017: Penempatan Fitur Masukan (`core_feedbacks`) di Core dan Penjelajah Project Sidebar Staf
 Kami menempatkan tabel `core_feedbacks` beserta endpoint masukan pengguna dan kotak masuk admin (`staff:feedback:manage`) di dalam package `internal/core` (sejajar dengan `core_assets` dan `core_orgs`) karena masukan dapat dikirim oleh seluruh peran terautentikasi (klien maupun staf) tanpa menciptakan keterikatan antar modul fungsional, sementara preferensi project berbintang dan mode filter sidebar staf (`Dibintangi`, `Semua`, `Klien`) disimpan di `localStorage` klien melalui `useEngineerTodoStore` sehingga pengembang dapat berpindah antar project lintas organisasi dari halaman mana saja tanpa menambah kolom atau tabel backend baru.
 
+## ADR-018: Alur Dua Jalur Pembuatan Project (Konsultasi vs Mandiri), Status Granular Fitur, dan Mekanisme Wajib Change Request
+Untuk memfasilitasi pemilik usaha non-teknis tanpa menghambat klien yang sudah siap dengan spesifikasi fitur, kami memisahkan alur project baru menjadi jalur konsultasi (`bl_consultations`) dan jalur mandiri (`bl_requests.origin`) yang keduanya bermuara pada entitas `bl_requests` yang sama dengan kuota sesi konsultasi setara `core_orgs.active_slot_limit` per bulan (hangus bila sudah dijadwalkan/disusun brief agar tidak disalahgunakan) serta menjaga teks masalah asli klien. Setelah project keluar dari status `inbox`, seluruh pengubahan lingkup atau pembatalan oleh klien wajib diajukan melalui `bl_change_requests` untuk ditinjau staf lewat `StaffInboxHub`, sedangkan fitur yang telah selesai (`done`) dan project berstatus `done`/`cancelled` bersifat immutable permanen serta reaktivasi project `done` lewat penambahan fitur baru wajib melewati kunci baris organisasi dan pengecekan `active_slot_limit` guna menutup celah bypass kuota slot aktif.
+
 
 
 

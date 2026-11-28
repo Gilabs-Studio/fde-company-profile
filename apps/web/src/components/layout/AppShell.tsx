@@ -45,7 +45,9 @@ import {
 } from "@/features/notifications";
 import { releasesService } from "@/features/releases";
 import {
+  NewProjectChoiceModal,
   requestService,
+  useConsultationQuota,
   useEngineerTodoStore,
   useReorderRequests,
   useRequests,
@@ -306,8 +308,12 @@ const AppShellFrame = React.memo(function AppShellFrame({
   const { user: sessionUser, organization, logoutStub } = useSession();
   const { theme, toggleTheme } = useTheme();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = React.useState(false);
+  const [isChoiceModalOpen, setIsChoiceModalOpen] = React.useState(false);
 
   const isStaff = isStaffProp ?? Boolean(sessionUser?.staff_role);
+  const { quota: consultationQuota, isLoading: isQuotaLoading } = useConsultationQuota({
+    enabled: !isStaff && isChoiceModalOpen,
+  });
   const isAdmin = sessionUser?.staff_role === "staff_admin";
   useRealtimeEvents({
     isStaff,
@@ -666,9 +672,9 @@ const AppShellFrame = React.memo(function AppShellFrame({
     if (onCreateProject) {
       onCreateProject();
     } else {
-      router.push("/requests/new");
+      setIsChoiceModalOpen(true);
     }
-  }, [onCreateProject, router]);
+  }, [onCreateProject]);
 
   const resolvedUser = React.useMemo(
     () =>
@@ -923,6 +929,24 @@ const AppShellFrame = React.memo(function AppShellFrame({
           {children}
         </div>
       </main>
+
+      {!isStaff && (
+        <NewProjectChoiceModal
+          isOpen={isChoiceModalOpen}
+          onClose={() => setIsChoiceModalOpen(false)}
+          isFirstProject={projects.length === 0}
+          quota={consultationQuota}
+          isQuotaLoading={isQuotaLoading}
+          onChooseConsult={() => {
+            setIsChoiceModalOpen(false);
+            router.push("/requests/new?mode=consult");
+          }}
+          onChooseSelfService={() => {
+            setIsChoiceModalOpen(false);
+            router.push("/requests/new?mode=self");
+          }}
+        />
+      )}
     </div>
   );
 });

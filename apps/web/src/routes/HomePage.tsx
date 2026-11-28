@@ -23,10 +23,15 @@ import {
   useSubscription,
 } from "@/features/billing";
 import {
+  ClientConsultationsSection,
   ClientOnboardingWizard,
   EngineerTodoDashboard,
-  StaffPendingRequestsList,
+  NewProjectChoiceModal,
+  StaffInboxHub,
+  useChangeRequests,
   useConfirmEstimate,
+  useConsultationQuota,
+  useConsultations,
   useEngineerTodoStore,
   useReorderRequests,
   useRequests,
@@ -35,6 +40,7 @@ import {
   type ConfirmEstimatePayload,
   type RequestItem,
   type StaffPendingRequestEntry,
+  type SubmitBriefPayload,
 } from "@/features/requests";
 import { useWorkspaceUIStore } from "@/features/workspace";
 
@@ -136,6 +142,25 @@ function HomePageContent() {
   } = useConfirmEstimate();
   const [confirmingRequestId, setConfirmingRequestId] = React.useState<string | null>(null);
 
+  const clientConsultationsQuery = useConsultations(
+    { staff: false, actionable: true, per_page: 20 },
+    { enabled: !isStaff && Boolean(organization?.id) }
+  );
+  const { quota: consultationQuota, isLoading: isQuotaLoading } = useConsultationQuota({
+    enabled: !isStaff && Boolean(organization?.id),
+  });
+
+  const staffConsultationsQuery = useConsultations(
+    { staff: true, actionable: true, real_orgs: true, per_page: 50 },
+    { enabled: isEngineer }
+  );
+  const staffChangesQuery = useChangeRequests(
+    { staff: true, status: "pending", real_orgs: true, per_page: 50 },
+    { enabled: isEngineer }
+  );
+  const [mutatingConsultId, setMutatingConsultId] = React.useState<string | null>(null);
+  const [reviewingChangeId, setReviewingChangeId] = React.useState<string | null>(null);
+
   const pendingRequestEntries: StaffPendingRequestEntry[] = React.useMemo(() => {
     if (!isStaff || pendingRequestsRaw.length === 0) return [];
     const clientRank = new Map<string, number>();
@@ -222,6 +247,7 @@ function HomePageContent() {
   const [draggingId, setDraggingId] = React.useState<string | null>(null);
   const [dragOverId, setDragOverId] = React.useState<string | null>(null);
   const [isBillingModalOpen, setIsBillingModalOpen] = React.useState(false);
+  const [isChoiceModalOpen, setIsChoiceModalOpen] = React.useState(false);
 
   const projects = React.useMemo(
     () => (requests || []).filter((r: RequestItem) => r.status !== "cancelled"),
@@ -247,7 +273,7 @@ function HomePageContent() {
       setIsBillingModalOpen(true);
       return;
     }
-    router.push("/requests/new");
+    setIsChoiceModalOpen(true);
   };
 
   const handleReorderIds = async (fromId: string, toId: string) => {
@@ -339,7 +365,42 @@ function HomePageContent() {
       );
     }
 
-    const pendingTotal = pendingMeta?.total ?? pendingRequestEntries.length;
+    const pendingTotal =
+      (pendingMeta?.total ?? pendingRequestEntries.length) +
+      staffConsultationsQuery.consultations.length +
+      staffChangesQuery.changeRequests.length;
+
+    const handleScheduleConsult = async (id: string, note: string) => {
+      setMutatingConsultId(id);
+      try {
+        await staffConsultationsQuery.scheduleConsultation({ id, scheduledNote: note });
+      } finally {
+        setMutatingConsultId(null);
+      }
+    };
+
+    const handleSubmitBrief = async (id: string, payload: SubmitBriefPayload) => {
+      setMutatingConsultId(id);
+      try {
+        await staffConsultationsQuery.submitBrief({ id, payload });
+      } finally {
+        setMutatingConsultId(null);
+      }
+    };
+
+    const handleReviewChange = async (
+      crId: string,
+      decision: "approved" | "rejected",
+      note?: string
+    ) => {
+      setReviewingChangeId(crId);
+      try {
+        await staffChangesQuery.reviewChangeRequest({ crId, decision, reviewNote: note });
+      } finally {
+        setReviewingChangeId(null);
+      }
+    };
+
     return (
       <AppShell
         isStaff
@@ -365,23 +426,33 @@ function HomePageContent() {
             setActiveChannel(`req:${req.id}`);
           }}
           pendingSlot={
-            pendingRequestEntries.length > 0 ? (
-              <StaffPendingRequestsList
-                items={pendingRequestEntries}
-                totalCount={pendingTotal}
-                page={pendingPage}
-                perPage={5}
-                onPageChange={setPendingPage}
-                isLoading={isPendingRequestsLoading}
-                confirmingRequestId={confirmingRequestId}
-                errorMessage={confirmEstimateError}
-                onConfirmEstimate={handleConfirmPendingEstimate}
-                onOpenWorkspace={(req) => {
-                  setSelectedStaffOrgId(req.org_id);
-                  setActiveChannel(`req:${req.id}`);
-                }}
-              />
-            ) : undefined
+            <StaffInboxHub
+              pendingProjects={pendingRequestEntries}
+              pendingProjectsTotal={pendingMeta?.total ?? pendingRequestEntries.length}
+              consultations={staffConsultationsQuery.consultations}
+              changeRequests={staffChangesQuery.changeRequests}
+              isLoading={
+                isPendingRequestsLoading &&
+                staffConsultationsQuery.isLoading &&
+                staffChangesQuery.isLoading
+              }
+              confirmingRequestId={confirmingRequestId}
+              mutatingConsultationId={mutatingConsultId}
+              reviewingChangeId={reviewingChangeId}
+              errorMessage={
+                confirmEstimateError ||
+                staffConsultationsQuery.submitBriefError ||
+                staffChangesQuery.reviewError
+              }
+              onConfirmEstimate={handleConfirmPendingEstimate}
+              onScheduleConsultation={handleScheduleConsult}
+              onSubmitBrief={handleSubmitBrief}
+              onReviewChangeRequest={handleReviewChange}
+              onOpenWorkspace={(req) => {
+                setSelectedStaffOrgId(req.org_id);
+                setActiveChannel(`req:${req.id}`);
+              }}
+            />
           }
         />
       </AppShell>
@@ -485,16 +556,40 @@ function HomePageContent() {
         )}
 
         {isStaff && clientPendingEntries.length > 0 && (
-          <StaffPendingRequestsList
-            items={clientPendingEntries}
+          <StaffInboxHub
+            pendingProjects={clientPendingEntries}
             isLoading={isPendingRequestsLoading}
+            consultations={[]}
+            changeRequests={[]}
             confirmingRequestId={confirmingRequestId}
             errorMessage={confirmEstimateError}
             onConfirmEstimate={handleConfirmPendingEstimate}
+            onScheduleConsultation={async () => {}}
+            onSubmitBrief={async () => {}}
+            onReviewChangeRequest={async () => {}}
             onOpenWorkspace={(req) => {
               setSelectedStaffOrgId(req.org_id);
               setActiveChannel(`req:${req.id}`);
             }}
+          />
+        )}
+
+        {!isStaff && (
+          <ClientConsultationsSection
+            consultations={clientConsultationsQuery.consultations}
+            onApproveBrief={async (id) => {
+              const res = await clientConsultationsQuery.approveBrief(id);
+              if (res?.request?.id) {
+                setActiveChannel(`req:${res.request.id}`);
+                router.push(`/workspace?request=${res.request.id}`);
+              }
+            }}
+            onReviseBrief={(id, note) => clientConsultationsQuery.reviseBrief({ id, note })}
+            onCancelConsultation={(id) => clientConsultationsQuery.cancelConsultation(id)}
+            isApproving={clientConsultationsQuery.isApproving}
+            isRevising={clientConsultationsQuery.isRevising}
+            isCancelling={clientConsultationsQuery.isCancelling}
+            errorMessage={clientConsultationsQuery.approveError}
           />
         )}
 
@@ -696,6 +791,22 @@ function HomePageContent() {
         onGoToBilling={() => {
           setIsBillingModalOpen(false);
           router.push(billingReason === "pending" ? "/billing?view=history" : "/billing");
+        }}
+      />
+
+      <NewProjectChoiceModal
+        isOpen={isChoiceModalOpen}
+        onClose={() => setIsChoiceModalOpen(false)}
+        isFirstProject={projects.length === 0}
+        quota={consultationQuota}
+        isQuotaLoading={isQuotaLoading}
+        onChooseConsult={() => {
+          setIsChoiceModalOpen(false);
+          router.push("/requests/new?mode=consult");
+        }}
+        onChooseSelfService={() => {
+          setIsChoiceModalOpen(false);
+          router.push("/requests/new?mode=self");
         }}
       />
     </AppShell>

@@ -20,6 +20,47 @@ const (
 	StatusCancelled = "cancelled"
 )
 
+// Granular roadmap item status constants
+const (
+	ItemStatusQueued     = "queued"
+	ItemStatusScheduled  = "scheduled"
+	ItemStatusInProgress = "in_progress"
+	ItemStatusDone       = "done"
+	ItemStatusCancelled  = "cancelled"
+)
+
+// Request origin constants
+const (
+	OriginSelfService  = "self_service"
+	OriginConsultation = "consultation"
+)
+
+// Consultation status & mode constants
+const (
+	ConsultationStatusRequested  = "requested"
+	ConsultationStatusScheduled  = "scheduled"
+	ConsultationStatusBriefReady = "brief_ready"
+	ConsultationStatusConverted  = "converted"
+	ConsultationStatusCancelled  = "cancelled"
+
+	ConsultationModeCall    = "call"
+	ConsultationModeWritten = "written"
+)
+
+// Change request constants
+const (
+	ChangeTargetProject = "project"
+	ChangeTargetFeature = "feature"
+
+	ChangeActionEdit   = "edit"
+	ChangeActionRemove = "remove"
+	ChangeActionCancel = "cancel"
+
+	ChangeStatusPending  = "pending"
+	ChangeStatusApproved = "approved"
+	ChangeStatusRejected = "rejected"
+)
+
 // Kind constants
 const (
 	KindFeature     = "feature"
@@ -66,18 +107,28 @@ const (
 
 // Error definitions
 var (
-	ErrSlotFull              = errors.New("BACKLOG_SLOT_FULL")
-	ErrRequestNotFound       = errors.New("NOT_FOUND")
-	ErrInvalidTransition     = errors.New("INVALID_STATUS_TRANSITION")
-	ErrTransitionForbidden   = errors.New("TRANSITION_FORBIDDEN")
-	ErrOnlyInboxEditable     = errors.New("ONLY_INBOX_EDITABLE")
-	ErrRevisionNotesRequired = errors.New("REVISION_NOTES_REQUIRED")
-	ErrInvalidKind           = errors.New("INVALID_KIND")
-	ErrInvalidPriority       = errors.New("INVALID_PRIORITY")
-	ErrInvalidUIStyle        = errors.New("INVALID_UI_STYLE")
-	ErrInvalidColorTheme          = errors.New("INVALID_COLOR_THEME")
-	ErrInvalidScheduleDates       = errors.New("INVALID_SCHEDULE_DATES")
+	ErrSlotFull                    = errors.New("BACKLOG_SLOT_FULL")
+	ErrRequestNotFound             = errors.New("NOT_FOUND")
+	ErrInvalidTransition           = errors.New("INVALID_STATUS_TRANSITION")
+	ErrTransitionForbidden         = errors.New("TRANSITION_FORBIDDEN")
+	ErrOnlyInboxEditable           = errors.New("ONLY_INBOX_EDITABLE")
+	ErrRevisionNotesRequired       = errors.New("REVISION_NOTES_REQUIRED")
+	ErrInvalidKind                 = errors.New("INVALID_KIND")
+	ErrInvalidPriority             = errors.New("INVALID_PRIORITY")
+	ErrInvalidUIStyle              = errors.New("INVALID_UI_STYLE")
+	ErrInvalidColorTheme           = errors.New("INVALID_COLOR_THEME")
+	ErrInvalidScheduleDates        = errors.New("INVALID_SCHEDULE_DATES")
 	ErrStaffScopeMutationForbidden = errors.New("STAFF_SCOPE_MUTATION_FORBIDDEN")
+	ErrConsultationNotFound        = errors.New("CONSULTATION_NOT_FOUND")
+	ErrConsultationQuotaFull       = errors.New("CONSULTATION_QUOTA_FULL")
+	ErrConsultationInvalidState    = errors.New("CONSULTATION_INVALID_STATE")
+	ErrChangeRequestNotFound       = errors.New("CHANGE_REQUEST_NOT_FOUND")
+	ErrChangeRequestRequired       = errors.New("CHANGE_REQUEST_REQUIRED")
+	ErrCompletedItemImmutable      = errors.New("COMPLETED_ITEM_IMMUTABLE")
+	ErrDuplicatePendingChange      = errors.New("DUPLICATE_PENDING_CHANGE")
+	ErrVersionConflict             = errors.New("VERSION_CONFLICT")
+	ErrRoadmapItemNotFound         = errors.New("ROADMAP_ITEM_NOT_FOUND")
+	ErrInvalidChangeRequest        = errors.New("INVALID_CHANGE_REQUEST")
 )
 
 // IsValidKind validates request kind.
@@ -163,6 +214,7 @@ type RoadmapItem struct {
 	Title          string `json:"title"`
 	Description    string `json:"description,omitempty"`
 	Kind           string `json:"kind,omitempty"`
+	Status         string `json:"status,omitempty"`
 	PriorityOrder  int    `json:"priority_order"`
 	Done           bool   `json:"done"`
 	StartDate      string `json:"start_date,omitempty"`
@@ -173,6 +225,28 @@ type RoadmapItem struct {
 	ProofAssetID   string `json:"proof_asset_id,omitempty"`
 	ProofAssetName string `json:"proof_asset_name,omitempty"`
 	ProofExpiresAt string `json:"proof_expires_at,omitempty"`
+}
+
+// SyncItemStatus keeps Done and granular Status consistent.
+func (item *RoadmapItem) SyncItemStatus() {
+	if item.Done || item.Status == ItemStatusDone {
+		item.Done = true
+		item.Status = ItemStatusDone
+		return
+	}
+	if item.Status == ItemStatusCancelled {
+		item.Done = false
+		return
+	}
+	if item.Status == ItemStatusInProgress {
+		item.Done = false
+		return
+	}
+	if item.StartDate != "" && item.EndDate != "" {
+		item.Status = ItemStatusScheduled
+		return
+	}
+	item.Status = ItemStatusQueued
 }
 
 // ReferenceMediaItem represents a client visual reference uploaded with a request.
@@ -216,9 +290,13 @@ type Request struct {
 	RoadmapItems       []RoadmapItem        `gorm:"-" json:"roadmap_items"`
 	ReferenceMediaJSON string               `gorm:"column:reference_media;type:jsonb;not null;default:'[]'" json:"-"`
 	ReferenceMedia     []ReferenceMediaItem `gorm:"-" json:"reference_media,omitempty"`
-	Status             string               `gorm:"default:'inbox'" json:"status"`
-	Position           float64              `gorm:"default:0" json:"position"`
-	RequestedBy        string               `gorm:"not null" json:"requested_by"`
+	Status              string               `gorm:"default:'inbox'" json:"status"`
+	Position            float64              `gorm:"default:0" json:"position"`
+	Origin              string               `gorm:"column:origin;not null;default:'self_service'" json:"origin"`
+	ConsultationID      string               `gorm:"column:consultation_id;not null;default:''" json:"consultation_id,omitempty"`
+	OriginalProblemText string               `gorm:"column:original_problem_text;not null;default:''" json:"original_problem_text,omitempty"`
+	Version             int                  `gorm:"column:version;not null;default:1" json:"version"`
+	RequestedBy         string               `gorm:"not null" json:"requested_by"`
 	RequestedByName    string               `gorm:"not null" json:"requested_by_name"`
 	StartedAt          *time.Time           `json:"started_at"`
 	DoneAt             *time.Time           `json:"done_at"`
@@ -278,6 +356,12 @@ func (r *Request) AfterFind(tx *gorm.DB) error {
 	} else {
 		r.TargetEndDate = ""
 	}
+	if r.Origin == "" {
+		r.Origin = OriginSelfService
+	}
+	if r.Version < 1 {
+		r.Version = 1
+	}
 	if r.RoadmapItems == nil {
 		if r.RoadmapJSON != "" {
 			var parsed []RoadmapItem
@@ -289,6 +373,9 @@ func (r *Request) AfterFind(tx *gorm.DB) error {
 		} else {
 			r.RoadmapItems = []RoadmapItem{}
 		}
+	}
+	for i := range r.RoadmapItems {
+		r.RoadmapItems[i].SyncItemStatus()
 	}
 	if r.ReferenceMedia == nil {
 		if r.ReferenceMediaJSON != "" {
@@ -385,6 +472,7 @@ type UpdateRequestInput struct {
 	DeveloperNote        *string               `json:"developer_note"`
 	ClearClientReordered *bool                 `json:"clear_client_reordered"`
 	ReferenceMedia       *[]ReferenceMediaItem `json:"reference_media"`
+	ExpectedVersion      *int                  `json:"expected_version"`
 }
 
 // ConfirmEstimateInput defines staff payload for confirming timeline estimate and feature roadmap.
@@ -449,4 +537,191 @@ type ListRequestsFilter struct {
 	ToDate           string
 	Offset           int
 	Limit            int
+}
+
+// Consultation represents a discovery consultation session before converting into a project.
+type Consultation struct {
+	ID                  string        `gorm:"primaryKey" json:"id"`
+	OrgID               string        `gorm:"index;not null" json:"org_id"`
+	OrgName             string        `gorm:"-" json:"org_name,omitempty"`
+	ConsultationNumber  int64         `gorm:"not null" json:"consultation_number"`
+	FormattedNumber     string        `gorm:"-" json:"formatted_number"`
+	BusinessProblem     string        `gorm:"not null" json:"business_problem"`
+	DesiredOutcome      string        `gorm:"not null" json:"desired_outcome"`
+	TargetDeadline      string        `gorm:"not null;default:''" json:"target_deadline"`
+	PreferredMode       string        `gorm:"not null;default:'written'" json:"preferred_mode"`
+	PreferredTimeNote   string        `gorm:"not null;default:''" json:"preferred_time_note"`
+	ScheduledNote       string        `gorm:"not null;default:''" json:"scheduled_note"`
+	BriefTitle          string        `gorm:"not null;default:''" json:"brief_title"`
+	BriefSummary        string        `gorm:"not null;default:''" json:"brief_summary"`
+	OpenDecisions       string        `gorm:"not null;default:''" json:"open_decisions"`
+	AcceptanceCriteria  string        `gorm:"not null;default:''" json:"acceptance_criteria"`
+	PreliminaryEstimate string        `gorm:"not null;default:''" json:"preliminary_estimate"`
+	ProposedRoadmapJSON string        `gorm:"column:proposed_roadmap;type:jsonb;not null;default:'[]'" json:"-"`
+	ProposedRoadmap     []RoadmapItem `gorm:"-" json:"proposed_roadmap"`
+	ClientRevisionNote  string        `gorm:"not null;default:''" json:"client_revision_note"`
+	Status              string        `gorm:"not null;default:'requested'" json:"status"`
+	QuotaConsumed       bool          `gorm:"not null;default:false" json:"quota_consumed"`
+	ConvertedRequestID  string        `gorm:"not null;default:''" json:"converted_request_id,omitempty"`
+	RequestedBy         string        `gorm:"not null" json:"requested_by"`
+	RequestedByName     string        `gorm:"not null" json:"requested_by_name"`
+	HandledByName       string        `gorm:"not null;default:''" json:"handled_by_name,omitempty"`
+	CreatedAt           time.Time     `json:"created_at"`
+	UpdatedAt           time.Time     `json:"updated_at"`
+}
+
+func (Consultation) TableName() string {
+	return "bl_consultations"
+}
+
+func (c *Consultation) SyncProposedRoadmapJSON() {
+	if c.ProposedRoadmap == nil {
+		c.ProposedRoadmap = []RoadmapItem{}
+	}
+	raw, err := json.Marshal(c.ProposedRoadmap)
+	if err != nil {
+		c.ProposedRoadmapJSON = "[]"
+		return
+	}
+	c.ProposedRoadmapJSON = string(raw)
+}
+
+func (c *Consultation) AfterFind(tx *gorm.DB) error {
+	if c.FormattedNumber == "" && c.ConsultationNumber > 0 {
+		c.FormattedNumber = fmt.Sprintf("CON-%d", c.ConsultationNumber)
+	}
+	if c.ProposedRoadmap == nil {
+		if c.ProposedRoadmapJSON != "" {
+			var parsed []RoadmapItem
+			if err := json.Unmarshal([]byte(c.ProposedRoadmapJSON), &parsed); err == nil && parsed != nil {
+				c.ProposedRoadmap = parsed
+			} else {
+				c.ProposedRoadmap = []RoadmapItem{}
+			}
+		} else {
+			c.ProposedRoadmap = []RoadmapItem{}
+		}
+	}
+	return nil
+}
+
+// ConsultationQuotaInfo reports monthly and concurrent consultation capacity tied to active slots.
+type ConsultationQuotaInfo struct {
+	Limit       int `json:"limit"`
+	Used        int `json:"used"`
+	Available   int `json:"available"`
+	ActiveCount int `json:"active_count"`
+}
+
+// CreateConsultationInput defines client payload to request a discovery consultation.
+type CreateConsultationInput struct {
+	BusinessProblem   string `json:"business_problem" binding:"required,min=10"`
+	DesiredOutcome    string `json:"desired_outcome" binding:"required,min=5"`
+	TargetDeadline    string `json:"target_deadline"`
+	PreferredMode     string `json:"preferred_mode"`
+	PreferredTimeNote string `json:"preferred_time_note"`
+}
+
+// ScheduleConsultationInput defines staff payload to mark a consultation scheduled.
+type ScheduleConsultationInput struct {
+	ScheduledNote string `json:"scheduled_note"`
+}
+
+// SubmitBriefInput defines staff payload to deliver a structured brief for client approval.
+type SubmitBriefInput struct {
+	BriefTitle          string        `json:"brief_title" binding:"required,min=3,max=120"`
+	BriefSummary        string        `json:"brief_summary" binding:"required,min=10"`
+	OpenDecisions       string        `json:"open_decisions"`
+	AcceptanceCriteria  string        `json:"acceptance_criteria"`
+	PreliminaryEstimate string        `json:"preliminary_estimate" binding:"required,min=2"`
+	ProposedRoadmap     []RoadmapItem `json:"proposed_roadmap"`
+}
+
+// RequestBriefRevisionInput defines client payload to request adjustments on a brief.
+type RequestBriefRevisionInput struct {
+	Note string `json:"note" binding:"required,min=3"`
+}
+
+// ApproveBriefResult returns both the converted consultation and created project.
+type ApproveBriefResult struct {
+	Consultation *Consultation `json:"consultation"`
+	Request      *Request      `json:"request"`
+}
+
+// ListConsultationsFilter filters consultations for client or staff inbox.
+type ListConsultationsFilter struct {
+	OrgID        string
+	Status       string
+	Query        string
+	RealOrgsOnly bool
+	Actionable   bool
+	Offset       int
+	Limit        int
+}
+
+// UpdateRoadmapItemInput defines direct edit payload (client in inbox, or staff status/details).
+type UpdateRoadmapItemInput struct {
+	Title           *string `json:"title"`
+	Description     *string `json:"description"`
+	Kind            *string `json:"kind"`
+	Status          *string `json:"status"`
+	ExpectedVersion *int    `json:"expected_version"`
+}
+
+// ChangeRequest tracks scope/edit/cancellation proposals once a project leaves inbox.
+type ChangeRequest struct {
+	ID                         string     `gorm:"primaryKey" json:"id"`
+	OrgID                      string     `gorm:"index;not null" json:"org_id"`
+	OrgName                    string     `gorm:"-" json:"org_name,omitempty"`
+	RequestID                  string     `gorm:"index;not null" json:"request_id"`
+	RequestTitle               string     `gorm:"-" json:"request_title,omitempty"`
+	TargetType                 string     `gorm:"not null" json:"target_type"`
+	TargetItemID               string     `gorm:"not null;default:''" json:"target_item_id,omitempty"`
+	TargetTitleSnapshot        string     `gorm:"not null;default:''" json:"target_title_snapshot"`
+	CurrentDescriptionSnapshot string     `gorm:"not null;default:''" json:"current_description_snapshot,omitempty"`
+	Action                     string     `gorm:"not null" json:"action"`
+	ProposedTitle              string     `gorm:"not null;default:''" json:"proposed_title,omitempty"`
+	ProposedDescription        string     `gorm:"not null;default:''" json:"proposed_description,omitempty"`
+	ProposedKind               string     `gorm:"not null;default:''" json:"proposed_kind,omitempty"`
+	Reason                     string     `gorm:"not null" json:"reason"`
+	Status                     string     `gorm:"not null;default:'pending'" json:"status"`
+	RequestedBy                string     `gorm:"not null" json:"requested_by"`
+	RequestedByName            string     `gorm:"not null" json:"requested_by_name"`
+	ReviewedBy                 string     `gorm:"not null;default:''" json:"reviewed_by,omitempty"`
+	ReviewedByName             string     `gorm:"not null;default:''" json:"reviewed_by_name,omitempty"`
+	ReviewNote                 string     `gorm:"not null;default:''" json:"review_note,omitempty"`
+	CreatedAt                  time.Time  `json:"created_at"`
+	ReviewedAt                 *time.Time `json:"reviewed_at,omitempty"`
+}
+
+func (ChangeRequest) TableName() string {
+	return "bl_change_requests"
+}
+
+// CreateChangeRequestInput defines client payload to submit a change request.
+type CreateChangeRequestInput struct {
+	TargetType          string `json:"target_type" binding:"required"`
+	TargetItemID        string `json:"target_item_id"`
+	Action              string `json:"action" binding:"required"`
+	ProposedTitle       string `json:"proposed_title"`
+	ProposedDescription string `json:"proposed_description"`
+	ProposedKind        string `json:"proposed_kind"`
+	Reason              string `json:"reason" binding:"required,min=5"`
+}
+
+// ReviewChangeRequestInput defines staff approval/rejection decision.
+type ReviewChangeRequestInput struct {
+	Decision   string `json:"decision" binding:"required"`
+	ReviewNote string `json:"review_note"`
+}
+
+// ListChangeRequestsFilter filters change requests for workspace or developer inbox.
+type ListChangeRequestsFilter struct {
+	OrgID        string
+	RequestID    string
+	Status       string
+	Query        string
+	RealOrgsOnly bool
+	Offset       int
+	Limit        int
 }

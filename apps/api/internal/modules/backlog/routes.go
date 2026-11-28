@@ -37,11 +37,28 @@ func (m *Module) RegisterRoutes(rg *gin.RouterGroup, db *gorm.DB) {
 		requestsGroup.PATCH("/:id", core.RequirePermission(core.PermBacklogCreate), h.UpdateRequest)
 		requestsGroup.PATCH("/:id/roadmap", core.RequirePermission(core.PermBacklogPrioritize), h.UpdateRoadmap)
 		requestsGroup.POST("/:id/roadmap", core.RequirePermission(core.PermBacklogCreate), h.AddRoadmapItem)
+		requestsGroup.PATCH("/:id/roadmap/:itemId", core.RequirePermission(core.PermBacklogCreate), h.UpdateRoadmapItem)
+		requestsGroup.DELETE("/:id/roadmap/:itemId", core.RequirePermission(core.PermBacklogCreate), h.DeleteRoadmapItem)
 		requestsGroup.POST("/:id/roadmap/read", core.RequirePermission(core.PermBacklogRead), h.MarkRoadmapRead)
+		requestsGroup.GET("/:id/change-requests", core.RequirePermission(core.PermBacklogRead), h.ListRequestChangeRequests)
+		requestsGroup.POST("/:id/change-requests", core.RequirePermission(core.PermBacklogCreate), h.CreateChangeRequest)
+		requestsGroup.DELETE("/:id/change-requests/:crId", core.RequirePermission(core.PermBacklogCreate), h.WithdrawChangeRequest)
 		requestsGroup.POST("/:id/transition", core.RequirePermission(core.PermBacklogReview), h.TransitionRequest)
 		requestsGroup.GET("/:id/comments", core.RequirePermission(core.PermBacklogRead), h.ListComments)
 		requestsGroup.POST("/:id/comments", core.RequirePermission(core.PermBacklogRead), h.CreateComment)
 		requestsGroup.GET("/:id/history", core.RequirePermission(core.PermBacklogRead), h.ListStatusHistory)
+	}
+
+	// --- Client Consultation Routes ---
+	consultGroup := rg.Group("/consultations", authMW, orgMW)
+	{
+		consultGroup.GET("/quota", core.RequirePermission(core.PermBacklogRead), h.GetConsultationQuota)
+		consultGroup.GET("", core.RequirePermission(core.PermBacklogRead), h.ListConsultations)
+		consultGroup.POST("", core.RequirePermission(core.PermBacklogCreate), h.CreateConsultation)
+		consultGroup.GET("/:id", core.RequirePermission(core.PermBacklogRead), h.GetConsultation)
+		consultGroup.POST("/:id/approve", core.RequirePermission(core.PermBacklogCreate), h.ApproveConsultationBrief)
+		consultGroup.POST("/:id/revise", core.RequirePermission(core.PermBacklogCreate), h.ReviseConsultationBrief)
+		consultGroup.POST("/:id/cancel", core.RequirePermission(core.PermBacklogCreate), h.CancelConsultation)
 	}
 
 	// --- Staff Backlog Routes ---
@@ -55,8 +72,15 @@ func (m *Module) RegisterRoutes(rg *gin.RouterGroup, db *gorm.DB) {
 		staffGroup.POST("/requests/:id/confirm-estimate", core.RequirePermission(core.PermBacklogApprove), h.StaffConfirmEstimate)
 		staffGroup.PATCH("/requests/:id/roadmap", core.RequirePermission(core.PermBacklogSchedule), h.StaffUpdateRoadmap)
 		staffGroup.POST("/requests/:id/roadmap", core.RequirePermission(core.PermBacklogSchedule), h.StaffAddRoadmapItem)
+		staffGroup.PATCH("/requests/:id/roadmap/:itemId", core.RequirePermission(core.PermBacklogSchedule), h.StaffUpdateRoadmapItem)
 		staffGroup.POST("/requests/:id/transition", core.RequirePermission(core.PermBacklogApprove), h.StaffTransitionRequest)
 		staffGroup.GET("/requests/:id/comments", core.RequirePermission(core.PermBacklogRead), h.StaffListComments)
 		staffGroup.POST("/requests/:id/comments", core.RequirePermission(core.PermBacklogRead), h.StaffCreateComment)
+
+		staffGroup.GET("/change-requests", core.RequirePermission(core.PermBacklogRead), h.StaffListChangeRequests)
+		staffGroup.POST("/change-requests/:id/review", core.RequirePermission(core.PermBacklogApprove), h.StaffReviewChangeRequest)
+		staffGroup.GET("/consultations", core.RequirePermission(core.PermBacklogRead), h.StaffListConsultations)
+		staffGroup.POST("/consultations/:id/schedule", core.RequirePermission(core.PermBacklogApprove), h.StaffScheduleConsultation)
+		staffGroup.POST("/consultations/:id/brief", core.RequirePermission(core.PermBacklogApprove), h.StaffSubmitConsultationBrief)
 	}
 }
