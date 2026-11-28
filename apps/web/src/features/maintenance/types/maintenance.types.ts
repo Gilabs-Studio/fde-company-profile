@@ -1,5 +1,5 @@
 export type HostingType = 'gilabs' | 'client';
-export type MaintenanceTier = 'basic' | 'standard' | 'business' | 'critical';
+export type MaintenanceTier = 'static' | 'basic' | 'standard' | 'business' | 'critical';
 export type AppHealthStatus = 'healthy' | 'attention' | 'incident' | 'maintenance';
 export type AppUptimeStatus = 'up' | 'degraded' | 'down' | 'unknown';
 export type AppLifecycleStatus = 'active' | 'paused' | 'archived';
@@ -16,6 +16,7 @@ export type UpdateLogKind = 'security' | 'version' | 'backup' | 'ssl' | 'inciden
 export interface TierSpec {
   code: MaintenanceTier;
   name: string;
+  billing_cycle: 'yearly' | 'monthly';
   min_monthly_idr: number;
   max_monthly_idr: number;
   default_monthly_idr: number;
@@ -23,6 +24,7 @@ export interface TierSpec {
   included_hours: number;
   examples: string;
   summary: string;
+  features: string[];
 }
 
 export interface ComplexityAssessment {

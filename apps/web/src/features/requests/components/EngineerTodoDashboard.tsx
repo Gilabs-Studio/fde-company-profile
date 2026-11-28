@@ -32,6 +32,7 @@ export interface EngineerTodoDashboardProps {
   updatingRequestId?: string | null;
   onOpenWorkspace?: (request: RequestItem) => void;
   pendingSlot?: React.ReactNode;
+  deploySlot?: React.ReactNode;
   pendingCount?: number;
 }
 
@@ -93,6 +94,7 @@ export function EngineerTodoDashboard({
   updatingRequestId,
   onOpenWorkspace,
   pendingSlot,
+  deploySlot,
   pendingCount = 0,
 }: EngineerTodoDashboardProps) {
   const todayISO = React.useMemo(() => todayJakartaISO(), []);
@@ -253,14 +255,22 @@ export function EngineerTodoDashboard({
   };
 
   return (
-    <div className="w-full max-w-4xl mx-auto py-4 space-y-6">
-      <div className="space-y-0.5">
-        <h1 className="text-xl font-bold tracking-tight text-foreground">
-          Dashboard Engineer
-        </h1>
-        <p className="text-xs text-muted-foreground">
-          Daftar TODO fitur, deadline terdekat, dan pekerjaan yang sedang difokuskan
-        </p>
+    <div className="w-full max-w-6xl mx-auto py-4 space-y-6">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-0.5">
+          <h1 className="text-xl font-bold tracking-tight text-foreground">
+            Dashboard Engineer
+          </h1>
+          <p className="text-xs text-muted-foreground">
+            Daftar TODO fitur, deadline terdekat, antrean deploy, dan pekerjaan yang sedang difokuskan
+          </p>
+        </div>
+        <Link
+          href="/apps"
+          className="inline-flex items-center px-3 py-2 rounded-xl bg-secondary hover:bg-secondary-hover text-xs font-medium text-foreground transition-colors cursor-pointer min-h-[44px] sm:min-h-9"
+        >
+          Buka Aplikasi
+        </Link>
       </div>
 
       {/* 4 Minimalist Summary Cards */}
@@ -310,6 +320,8 @@ export function EngineerTodoDashboard({
       </div>
 
       {pendingSlot}
+
+      {deploySlot}
 
       {isLoading ? (
         <div className="space-y-3">

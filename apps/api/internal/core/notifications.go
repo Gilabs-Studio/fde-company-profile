@@ -19,13 +19,14 @@ import (
 )
 
 const (
-	NotifCategoryChat     = "chat"
-	NotifCategoryRequest  = "request"
-	NotifCategoryAsset    = "asset"
-	NotifCategoryRelease  = "release"
-	NotifCategoryBilling  = "billing"
-	NotifCategoryFeedback = "feedback"
-	NotifCategorySystem   = "system"
+	NotifCategoryChat        = "chat"
+	NotifCategoryRequest     = "request"
+	NotifCategoryAsset       = "asset"
+	NotifCategoryRelease     = "release"
+	NotifCategoryBilling     = "billing"
+	NotifCategoryFeedback    = "feedback"
+	NotifCategoryMaintenance = "maintenance"
+	NotifCategorySystem      = "system"
 )
 
 var ErrNotificationNotFound = errors.New("NOTIFICATION_NOT_FOUND")
@@ -90,7 +91,8 @@ func normalizeNotificationCategory(cat string) string {
 		NotifCategoryAsset,
 		NotifCategoryRelease,
 		NotifCategoryBilling,
-		NotifCategoryFeedback:
+		NotifCategoryFeedback,
+		NotifCategoryMaintenance:
 		return strings.ToLower(strings.TrimSpace(cat))
 	default:
 		return NotifCategorySystem

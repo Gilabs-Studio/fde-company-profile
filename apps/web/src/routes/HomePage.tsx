@@ -2,7 +2,16 @@
 
 import * as React from "react";
 import dynamic from "next/dynamic";
-import { ArrowRight, GripVertical, Plus } from "lucide-react";
+import {
+  ArrowRight,
+  CreditCard,
+  GripVertical,
+  Layers,
+  Plus,
+  Rocket,
+  Server,
+  ShieldCheck,
+} from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { Link, useRouter } from "@/i18n/routing";
 import { AppShell } from "@/components/layout/AppShell";
@@ -22,7 +31,14 @@ import {
   useStaffClientOverviews,
   useSubscription,
 } from "@/features/billing";
-import { useClientDeployRequests } from "@/features/maintenance";
+import {
+  getBillingPeriodSuffix,
+  getTierSpec,
+  useClientApps,
+  useClientDeployRequests,
+  useStaffMaintenance,
+} from "@/features/maintenance";
+import { formatIDR } from "@/shared/lib/format";
 import {
   ClientConsultationsSection,
   ClientOnboardingWizard,
@@ -63,6 +79,14 @@ function HomePageContent() {
     refetch: refetchSub,
   } = useSubscription({ enabled: !isStaff });
   const { requests: clientDeployRequests } = useClientDeployRequests({ enabled: !isStaff });
+  const { apps: clientApps } = useClientApps({ enabled: !isStaff });
+  const staffMaintenance = useStaffMaintenance(
+    { page: 1, per_page: 10 },
+    { enabled: isStaff && !orgParam }
+  );
+  const [projectStatusFilter, setProjectStatusFilter] = React.useState<
+    "all" | "active" | "queued" | "done"
+  >("all");
 
   const { selectedStaffOrgId, setSelectedStaffOrgId, setActiveChannel } = useWorkspaceUIStore();
   const {
@@ -322,13 +346,104 @@ function HomePageContent() {
     }
   };
 
+  const staffActionableDeploys = React.useMemo(
+    () =>
+      (staffMaintenance.deploys || []).filter(
+        (d) =>
+          d.status === "requested" ||
+          d.status === "quoted" ||
+          d.status === "approved"
+      ),
+    [staffMaintenance.deploys]
+  );
+
+  const renderStaffDeployQueue = () => {
+    if (staffActionableDeploys.length === 0) return null;
+    return (
+      <section
+        aria-label="Antrean Pengajuan Deploy"
+        className="rounded-2xl border border-border bg-card overflow-hidden"
+      >
+        <div className="px-5 py-3.5 border-b border-border flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <Rocket className="h-4 w-4 text-info" aria-hidden="true" />
+            <h2 className="text-sm font-semibold text-foreground">
+              Pengajuan Deploy Masuk
+            </h2>
+            <span className="px-2 py-0.5 rounded-full bg-info-subtle text-info text-xs font-semibold tabular-nums">
+              {staffActionableDeploys.length}
+            </span>
+          </div>
+          <Link
+            href="/apps"
+            className="text-xs font-medium text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+          >
+            Kelola semua →
+          </Link>
+        </div>
+
+        <div className="divide-y divide-border/70">
+          {staffActionableDeploys.slice(0, 5).map((dep) => {
+            const tierSpec = dep.quoted_tier ? getTierSpec(dep.quoted_tier) : null;
+            const statusLabel =
+              dep.status === "quoted"
+                ? "Ditawarkan"
+                : dep.status === "approved"
+                ? dep.invoice_status === "paid"
+                  ? "Siap Tayang"
+                  : "Belum Bayar"
+                : "Diminta";
+            const statusClass =
+              dep.status === "quoted"
+                ? "bg-info-subtle text-info"
+                : dep.status === "approved" && dep.invoice_status === "paid"
+                ? "bg-success-subtle text-success"
+                : "bg-warning-subtle text-warning";
+
+            return (
+              <div
+                key={dep.id}
+                className="px-5 py-3 flex flex-wrap items-center justify-between gap-3 hover:bg-surface-raised/50 transition-colors text-xs"
+              >
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-semibold text-foreground truncate">
+                      {dep.app_name}
+                    </span>
+                    <span className={cn("px-2 py-0.5 rounded-full font-medium", statusClass)}>
+                      {statusLabel}
+                    </span>
+                  </div>
+                  <p className="text-muted-foreground truncate">
+                    {dep.org_name_snapshot || "Klien"}
+                    {dep.domain ? ` · ${dep.domain}` : ""}
+                    {tierSpec
+                      ? ` · ${tierSpec.name} (${formatIDR(dep.monthly_price_idr)}${getBillingPeriodSuffix(dep.quoted_tier)})`
+                      : ""}
+                  </p>
+                </div>
+
+                <Link
+                  href="/apps"
+                  className="inline-flex items-center px-3 py-1.5 rounded-lg bg-secondary hover:bg-secondary-hover text-xs font-medium text-foreground transition-colors cursor-pointer"
+                >
+                  Tinjau
+                </Link>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+    );
+  };
+
   if (isStaff && !orgParam) {
     if (isAdmin) {
       return (
         <AppShell
           isStaff
           staffOverviewMode
-          pendingApprovalsCount={0}
+          pendingApprovalsCount={staffActionableDeploys.length}
         >
           <AdminBillingDashboard
             analytics={adminAnalytics.analytics}
@@ -339,6 +454,42 @@ function HomePageContent() {
               setSelectedStaffOrgId(id);
               setActiveChannel("general");
             }}
+            maintenanceCardSlot={
+              <div className="rounded-2xl border border-border bg-card p-5 flex flex-col justify-between gap-4">
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-xs text-muted-foreground">
+                    <span className="font-medium text-foreground">
+                      Deploy &amp; Aplikasi
+                    </span>
+                    <Rocket className="h-4 w-4 text-info" aria-hidden="true" />
+                  </div>
+                  <p className="text-2xl font-bold tracking-tight text-foreground tabular-nums">
+                    {staffActionableDeploys.length}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {staffMaintenance.summary?.total_apps ?? 0} aplikasi dirawat ·{" "}
+                    {staffMaintenance.summary?.total_servers ?? 0} node VPS
+                  </p>
+                </div>
+                <div className="flex items-center justify-between gap-2 pt-3 border-t border-border/60">
+                  <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                    <Server className="h-3.5 w-3.5" aria-hidden="true" />
+                    <span>
+                      {staffActionableDeploys.length > 0
+                        ? "Antrean deploy aktif"
+                        : "Infrastruktur normal"}
+                    </span>
+                  </span>
+                  <Link
+                    href="/apps"
+                    className="inline-flex items-center px-2.5 py-1.5 rounded-lg bg-secondary hover:bg-secondary-hover text-xs font-medium text-foreground transition-colors cursor-pointer"
+                  >
+                    Kelola
+                  </Link>
+                </div>
+              </div>
+            }
+            deployQueueSlot={renderStaffDeployQueue()}
           />
           <StaffClientOverviewList
             embedded
@@ -370,7 +521,8 @@ function HomePageContent() {
     const pendingTotal =
       (pendingMeta?.total ?? pendingRequestEntries.length) +
       staffConsultationsQuery.consultations.length +
-      staffChangesQuery.changeRequests.length;
+      staffChangesQuery.changeRequests.length +
+      staffActionableDeploys.length;
 
     const handleScheduleConsult = async (id: string, note: string) => {
       setMutatingConsultId(id);
@@ -456,6 +608,7 @@ function HomePageContent() {
               }}
             />
           }
+          deploySlot={renderStaffDeployQueue()}
         />
       </AppShell>
     );
@@ -478,6 +631,54 @@ function HomePageContent() {
 
   const isClientEmptyOnboarding = !isStaff && !isLoading && !isError && projects.length === 0;
 
+  const activeClientDeploys = React.useMemo(
+    () =>
+      clientDeployRequests.filter(
+        (d) => d.status !== "live" && d.status !== "cancelled"
+      ),
+    [clientDeployRequests]
+  );
+
+  const clientQuotedDeploysCount = React.useMemo(
+    () => activeClientDeploys.filter((d) => d.status === "quoted").length,
+    [activeClientDeploys]
+  );
+
+  const clientSecurityUpdatesTotal = React.useMemo(
+    () => clientApps.reduce((acc, a) => acc + (a.security_updates_month || 0), 0),
+    [clientApps]
+  );
+
+  const clientSubProgress = React.useMemo(
+    () =>
+      subscription
+        ? computeSubscriptionProgress({
+            status: subscription.status,
+            periodStart: subscription.current_period_start,
+            periodEnd: subscription.current_period_end,
+          })
+        : null,
+    [subscription]
+  );
+
+  const projectCounts = React.useMemo(() => {
+    const active = projects.filter((p) => p.status === "active").length;
+    const done = projects.filter((p) => p.status === "done").length;
+    const queued = projects.length - active - done;
+    return { all: projects.length, active, queued, done };
+  }, [projects]);
+
+  const filteredProjects = React.useMemo(() => {
+    if (isStaff || projectStatusFilter === "all") return projects;
+    if (projectStatusFilter === "active") {
+      return projects.filter((p) => p.status === "active");
+    }
+    if (projectStatusFilter === "done") {
+      return projects.filter((p) => p.status === "done");
+    }
+    return projects.filter((p) => p.status !== "active" && p.status !== "done");
+  }, [isStaff, projectStatusFilter, projects]);
+
   return (
     <AppShell
       isStaff={isStaff}
@@ -496,7 +697,12 @@ function HomePageContent() {
       onReorderProjects={(ids) => void reorderRequests(ids)}
       onCreateProject={handleCreateProject}
     >
-      <div className="w-full max-w-3xl mx-auto py-4 space-y-6">
+      <div
+        className={cn(
+          "w-full mx-auto py-4 space-y-6",
+          isClientEmptyOnboarding ? "max-w-3xl" : "max-w-6xl"
+        )}
+      >
         {/* Minimalist Header (Hidden on client empty state so onboarding sits cleanly without title) */}
         {!isClientEmptyOnboarding && (
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -537,24 +743,146 @@ function HomePageContent() {
               Dashboard
             </h1>
             <p className="text-xs text-muted-foreground">
-              Urutan prioritas pengerjaan &amp; perkiraan estimasi FDE
+              Ringkasan prioritas project, pengajuan deploy, dan status aplikasi aktif
             </p>
           </div>
           )}
 
           {!isStaff && (
-            <Button
-              type="button"
-              variant="default"
-              size="sm"
-              onClick={() => void handleCreateProject()}
-              className="min-h-[44px] sm:min-h-9"
-            >
-              <Plus className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
-              <span>Project Baru</span>
-            </Button>
+            <div className="flex items-center gap-2">
+              <Link
+                href="/apps"
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-secondary hover:bg-secondary-hover text-xs font-medium text-foreground transition-colors cursor-pointer min-h-[44px] sm:min-h-9"
+              >
+                <Rocket className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Buka Aplikasi</span>
+              </Link>
+              <Button
+                type="button"
+                variant="default"
+                size="sm"
+                onClick={() => void handleCreateProject()}
+                className="min-h-[44px] sm:min-h-9"
+              >
+                <Plus className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
+                <span>Project Baru</span>
+              </Button>
+            </div>
           )}
         </div>
+        )}
+
+        {/* Client Top 3-Column Actionable Bento Cards (Reference 2 style) */}
+        {!isStaff && !isClientEmptyOnboarding && (
+          <section
+            aria-label="Ringkasan Workspace"
+            className="grid grid-cols-1 md:grid-cols-3 gap-4"
+          >
+            <div className="rounded-2xl border border-border bg-card p-5 flex flex-col justify-between gap-4">
+              <div className="space-y-1.5">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="font-medium text-foreground">Langganan Aktif</span>
+                  <CreditCard className="h-4 w-4 text-primary" aria-hidden="true" />
+                </div>
+                <p className="text-xl font-bold tracking-tight text-foreground">
+                  {subscription?.plan?.name || "Belum Aktif"}
+                </p>
+                {clientSubProgress ? (
+                  <div className="flex items-center gap-2.5 pt-0.5">
+                    <SegmentedProgress
+                      segments={clientSubProgress.segments}
+                      ariaLabel="Sisa masa langganan"
+                      valueText={`${clientSubProgress.timeLabel}, ${clientSubProgress.segments} dari 5`}
+                    />
+                    <span className="text-xs text-muted-foreground tabular-nums">
+                      {clientSubProgress.timeLabel}
+                    </span>
+                  </div>
+                ) : (
+                  <p className="text-xs text-muted-foreground">
+                    Aktifkan paket untuk mulai mengajukan project
+                  </p>
+                )}
+              </div>
+              <div className="flex items-center justify-between gap-2 pt-3 border-t border-border/60">
+                <span className="text-xs text-muted-foreground">
+                  {projectCounts.active} project berjalan
+                </span>
+                <Link
+                  href="/billing"
+                  className="inline-flex items-center px-2.5 py-1.5 rounded-lg bg-secondary hover:bg-secondary-hover text-xs font-medium text-foreground transition-colors cursor-pointer"
+                >
+                  Kelola Paket
+                </Link>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-border bg-card p-5 flex flex-col justify-between gap-4">
+              <div className="space-y-1">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="font-medium text-foreground">Pengajuan Deploy</span>
+                  <Rocket className="h-4 w-4 text-info" aria-hidden="true" />
+                </div>
+                <p className="text-2xl font-bold tracking-tight text-foreground tabular-nums">
+                  {activeClientDeploys.length}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {clientQuotedDeploysCount > 0
+                    ? `${clientQuotedDeploysCount} penawaran siap disetujui`
+                    : activeClientDeploys.length > 0
+                    ? `${activeClientDeploys[0].app_name} sedang diproses`
+                    : "Belum ada pengajuan deploy aktif"}
+                </p>
+              </div>
+              <div className="flex items-center justify-between gap-2 pt-3 border-t border-border/60">
+                <span className="text-xs text-muted-foreground">
+                  {clientQuotedDeploysCount > 0 ? "Perlu persetujuan" : "Mulai Rp 1 jt/thn"}
+                </span>
+                <Link
+                  href="/apps"
+                  className={cn(
+                    "inline-flex items-center px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer",
+                    clientQuotedDeploysCount > 0
+                      ? "bg-primary hover:bg-primary-hover text-primary-foreground"
+                      : "bg-secondary hover:bg-secondary-hover text-foreground"
+                  )}
+                >
+                  {activeClientDeploys.length > 0 ? "Lihat Antrean" : "Ajukan Deploy"}
+                </Link>
+              </div>
+            </div>
+
+            <div className="rounded-2xl border border-border bg-card p-5 flex flex-col justify-between gap-4">
+              <div className="space-y-1">
+                <div className="flex items-center justify-between gap-2 text-xs">
+                  <span className="font-medium text-foreground">Aplikasi Dirawat</span>
+                  <ShieldCheck className="h-4 w-4 text-success" aria-hidden="true" />
+                </div>
+                <p className="text-2xl font-bold tracking-tight text-foreground tabular-nums">
+                  {clientApps.length}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {clientSecurityUpdatesTotal > 0
+                    ? `${clientSecurityUpdatesTotal} pembaruan keamanan bulan ini`
+                    : clientApps.length > 0
+                    ? "Semua aplikasi dalam pemantauan"
+                    : "Kelola & rawat aplikasi selesai di sini"}
+                </p>
+              </div>
+              <div className="flex items-center justify-between gap-2 pt-3 border-t border-border/60">
+                <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <Layers className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>{projectCounts.done} project selesai</span>
+                </span>
+                <Link
+                  href="/apps"
+                  className="inline-flex items-center px-2.5 py-1.5 rounded-lg bg-secondary hover:bg-secondary-hover text-xs font-medium text-foreground transition-colors cursor-pointer"
+                >
+                  Buka Aplikasi
+                </Link>
+              </div>
+            </div>
+          </section>
         )}
 
         {isStaff && clientPendingEntries.length > 0 && (
@@ -576,233 +904,434 @@ function HomePageContent() {
           />
         )}
 
-        {!isStaff && (
-          <ClientConsultationsSection
-            consultations={clientConsultationsQuery.consultations}
-            onApproveBrief={async (id) => {
-              const res = await clientConsultationsQuery.approveBrief(id);
-              if (res?.request?.id) {
-                setActiveChannel(`req:${res.request.id}`);
-                router.push(`/workspace?request=${res.request.id}`);
-              }
-            }}
-            onReviseBrief={(id, note) => clientConsultationsQuery.reviseBrief({ id, note })}
-            onCancelConsultation={(id) => clientConsultationsQuery.cancelConsultation(id)}
-            isApproving={clientConsultationsQuery.isApproving}
-            isRevising={clientConsultationsQuery.isRevising}
-            isCancelling={clientConsultationsQuery.isCancelling}
-            errorMessage={clientConsultationsQuery.approveError}
-          />
-        )}
-
-        {/* Super Simple Minimalist Priority Queue */}
-        {isLoading ? (
-          <div className="space-y-2.5" aria-busy="true" aria-label="Memuat daftar project">
-            {[0, 1, 2].map((idx) => (
-              <div
-                key={idx}
-                className="threads-container p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-              >
-                <div className="flex items-start gap-3 flex-1 min-w-0">
-                  <Skeleton className="h-6 w-6 rounded-full shrink-0 mt-0.5" />
-                  <div className="space-y-2 flex-1">
-                    <div className="flex items-center gap-2">
-                      <Skeleton className="h-4 w-48 rounded" />
-                      <Skeleton className="h-4 w-20 rounded-full" />
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <Skeleton className="h-4 w-28 rounded-full" />
-                      <Skeleton className="h-3 w-16 rounded" />
-                    </div>
-                  </div>
-                </div>
-                <Skeleton className="h-8 w-20 rounded-lg shrink-0" />
-              </div>
-            ))}
-          </div>
-        ) : isError ? (
-          <div className="threads-container p-8 text-center space-y-3">
-            <p className="text-xs text-destructive">Gagal memuat daftar project.</p>
-            <Button type="button" variant="secondary" size="sm" onClick={() => refetch()}>
-              Coba Lagi
-            </Button>
-          </div>
-        ) : projects.length === 0 ? (
-          isStaff ? (
-            <div className="threads-container p-10 text-center space-y-3">
-              <div className="text-sm font-semibold text-foreground">Belum ada project</div>
-              <p className="text-xs text-muted-foreground">
-                Klien ini belum mengirimkan project baru.
-              </p>
-            </div>
-          ) : (
-            <ClientOnboardingWizard onCreateProject={() => void handleCreateProject()} />
-          )
-        ) : (
-        <>
-          <ol className="space-y-2.5" aria-label="Urutan Prioritas Project">
-            {projects.map((proj: RequestItem, idx: number) => {
-              const roadmapTotal = proj.roadmap_items?.length || 0;
-              const roadmapDone =
-                proj.roadmap_items?.filter((item) => item.done).length || 0;
-              const unreadDone = isStaff
-                ? 0
-                : proj.roadmap_items?.filter((item) => item.done && !item.client_read_at).length || 0;
-              const isDragTarget = dragOverId === proj.id && draggingId !== proj.id;
-              const isActiveLocked = isStaff || proj.status === "active";
-              const displayIdx = (projectPage - 1) * 10 + idx + 1;
-
-              return (
-                <li
-                  key={proj.id}
-                  draggable={!isActiveLocked}
-                  onDragStart={() => {
-                    if (!isActiveLocked) setDraggingId(proj.id);
-                  }}
-                  onDragOver={(e) => {
-                    if (isActiveLocked) return;
-                    e.preventDefault();
-                    if (dragOverId !== proj.id) setDragOverId(proj.id);
-                  }}
-                  onDragLeave={() => {
-                    if (dragOverId === proj.id) setDragOverId(null);
-                  }}
-                  onDrop={(e) => {
-                    e.preventDefault();
-                    if (!isActiveLocked && draggingId) {
-                      void handleReorderIds(draggingId, proj.id);
-                    }
-                    setDraggingId(null);
-                    setDragOverId(null);
-                  }}
-                  onDragEnd={() => {
-                    setDraggingId(null);
-                    setDragOverId(null);
-                  }}
-                  className={cn(
-                    "cv-auto-item threads-container p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 transition-colors",
-                    isDragTarget && "ring-2 ring-focus-ring"
-                  )}
-                >
-                  <div className="flex items-start gap-3 min-w-0">
-                    {!isActiveLocked && (
-                      <button
-                        type="button"
-                        disabled={isReorderingRequests}
-                        onKeyDown={(e) => {
-                          if (e.key === "ArrowUp") {
-                            e.preventDefault();
-                            void handleMoveDelta(idx, -1);
-                          } else if (e.key === "ArrowDown") {
-                            e.preventDefault();
-                            void handleMoveDelta(idx, 1);
-                          }
-                        }}
-                        title="Geser urutan prioritas"
-                        aria-label={`Seret atau tekan panah atas/bawah untuk mengurutkan ${proj.title}`}
-                        aria-roledescription="item dapat diurutkan"
-                        className="drag-handle-touch p-1 -ml-1 text-muted-foreground/50 hover:text-foreground cursor-grab active:cursor-grabbing rounded shrink-0"
-                      >
-                        <GripVertical className="h-4 w-4" aria-hidden="true" />
-                      </button>
-                    )}
-
-                    <span className="h-6 w-6 rounded-full bg-secondary text-foreground text-xs font-semibold flex items-center justify-center shrink-0 tabular-nums mt-0.5">
-                      {displayIdx}
-                    </span>
-
-                    <div className="min-w-0 space-y-1">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Link
-                          href={`/workspace?request=${proj.id}`}
-                          onClick={() => setActiveChannel(`req:${proj.id}`)}
-                          className="text-sm font-semibold text-foreground hover:underline cursor-pointer truncate"
-                        >
-                          {proj.title}
-                        </Link>
-                        <StatusBadge status={proj.status} />
-                        {unreadDone > 0 && (
-                          <span className="px-2 py-0.5 rounded-full bg-success-subtle text-success text-xs font-semibold tabular-nums">
-                            {unreadDone} fitur baru selesai
-                          </span>
-                        )}
-                        {isStaff && proj.client_reordered && (
-                          <span className="px-2 py-0.5 rounded-full bg-warning-subtle text-warning text-xs font-medium">
-                            Urutan diubah klien
-                          </span>
-                        )}
+        {/* Main Asymmetric 12-Col Bento for Client, Clean Full-Width for Staff Client Detail */}
+        <div
+          className={cn(
+            !isStaff && !isClientEmptyOnboarding
+              ? "grid grid-cols-1 lg:grid-cols-12 gap-5 items-start"
+              : "space-y-4"
+          )}
+        >
+          <div className={cn(!isStaff && !isClientEmptyOnboarding && "lg:col-span-8 space-y-4")}>
+            {/* Super Simple Minimalist Priority Queue */}
+            {isLoading ? (
+              <div className="space-y-2.5" aria-busy="true" aria-label="Memuat daftar project">
+                {[0, 1, 2].map((idx) => (
+                  <div
+                    key={idx}
+                    className="threads-container p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                  >
+                    <div className="flex items-start gap-3 flex-1 min-w-0">
+                      <Skeleton className="h-6 w-6 rounded-full shrink-0 mt-0.5" />
+                      <div className="space-y-2 flex-1">
+                        <div className="flex items-center gap-2">
+                          <Skeleton className="h-4 w-48 rounded" />
+                          <Skeleton className="h-4 w-20 rounded-full" />
+                        </div>
+                        <div className="flex items-center gap-2">
+                          <Skeleton className="h-4 w-28 rounded-full" />
+                          <Skeleton className="h-3 w-16 rounded" />
+                        </div>
                       </div>
-
-                      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                        <span
+                    </div>
+                    <Skeleton className="h-8 w-20 rounded-lg shrink-0" />
+                  </div>
+                ))}
+              </div>
+            ) : isError ? (
+              <div className="threads-container p-8 text-center space-y-3">
+                <p className="text-xs text-destructive">Gagal memuat daftar project.</p>
+                <Button type="button" variant="secondary" size="sm" onClick={() => refetch()}>
+                  Coba Lagi
+                </Button>
+              </div>
+            ) : projects.length === 0 ? (
+              isStaff ? (
+                <div className="threads-container p-10 text-center space-y-3">
+                  <div className="text-sm font-semibold text-foreground">Belum ada project</div>
+                  <p className="text-xs text-muted-foreground">
+                    Klien ini belum mengirimkan project baru.
+                  </p>
+                </div>
+              ) : (
+                <ClientOnboardingWizard onCreateProject={() => void handleCreateProject()} />
+              )
+            ) : (
+              <section className="rounded-2xl border border-border bg-card overflow-hidden">
+                {!isStaff && (
+                  <div className="px-5 pt-4 border-b border-border flex flex-wrap items-center justify-between gap-3">
+                    <div
+                      role="tablist"
+                      aria-label="Filter status project"
+                      className="flex items-center gap-4 overflow-x-auto"
+                    >
+                      {(
+                        [
+                          { id: "all", label: "Semua", count: projectCounts.all },
+                          { id: "active", label: "Aktif", count: projectCounts.active },
+                          { id: "queued", label: "Antrean", count: projectCounts.queued },
+                          { id: "done", label: "Selesai", count: projectCounts.done },
+                        ] as const
+                      ).map((tab) => (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          role="tab"
+                          aria-selected={projectStatusFilter === tab.id}
+                          onClick={() => setProjectStatusFilter(tab.id)}
                           className={cn(
-                            "px-2 py-0.5 rounded-full",
-                            proj.confirmed_at && proj.estimated_duration
-                              ? "bg-success-subtle text-success font-medium"
-                              : "bg-warning-subtle text-warning"
+                            "inline-flex items-center gap-1.5 pb-3 text-xs font-medium border-b-2 transition-colors cursor-pointer whitespace-nowrap min-h-[44px]",
+                            projectStatusFilter === tab.id
+                              ? "border-foreground text-foreground font-semibold"
+                              : "border-transparent text-muted-foreground hover:text-foreground"
                           )}
                         >
-                          {proj.confirmed_at && proj.estimated_duration
-                            ? proj.estimated_duration
-                            : "Menunggu perkiraan FDE"}
-                        </span>
-                        <span>•</span>
-                        <span>{proj.ui_style || "normal"}</span>
-                        {roadmapTotal > 0 && (
-                          <>
-                            <span>•</span>
-                            <span className="tabular-nums">
-                              {roadmapDone}/{roadmapTotal} item
-                            </span>
-                          </>
-                        )}
-                      </div>
+                          <span>{tab.label}</span>
+                          <span className="px-1.5 py-0.5 rounded-full bg-secondary text-foreground text-xs tabular-nums">
+                            {tab.count}
+                          </span>
+                        </button>
+                      ))}
                     </div>
                   </div>
+                )}
 
-                  <div className="flex items-center justify-end gap-1.5 shrink-0 pl-9 sm:pl-0">
-                    {!isStaff && proj.status === "done" && (() => {
-                      const dep = clientDeployRequests.find((d) => d.request_ref === proj.id);
-                      const hasActiveDeploy = dep && dep.status !== "cancelled" && dep.status !== "rejected";
-                      return hasActiveDeploy ? (
-                        <Link
-                          href="/apps"
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-secondary hover:bg-secondary-hover text-xs font-medium text-foreground transition-colors cursor-pointer min-h-11 sm:min-h-8"
+                {filteredProjects.length === 0 ? (
+                  <div className="p-8 text-center text-xs text-muted-foreground">
+                    Tidak ada project pada filter status ini.
+                  </div>
+                ) : (
+                  <ol className="divide-y divide-border/70" aria-label="Urutan Prioritas Project">
+                    {filteredProjects.map((proj: RequestItem, idx: number) => {
+                      const roadmapTotal = proj.roadmap_items?.length || 0;
+                      const roadmapDone =
+                        proj.roadmap_items?.filter((item) => item.done).length || 0;
+                      const unreadDone = isStaff
+                        ? 0
+                        : proj.roadmap_items?.filter((item) => item.done && !item.client_read_at).length || 0;
+                      const isDragTarget = dragOverId === proj.id && draggingId !== proj.id;
+                      const isActiveLocked = isStaff || proj.status === "active" || projectStatusFilter !== "all";
+                      const displayIdx = (projectPage - 1) * 10 + idx + 1;
+
+                      return (
+                        <li
+                          key={proj.id}
+                          draggable={!isActiveLocked}
+                          onDragStart={() => {
+                            if (!isActiveLocked) setDraggingId(proj.id);
+                          }}
+                          onDragOver={(e) => {
+                            if (isActiveLocked) return;
+                            e.preventDefault();
+                            if (dragOverId !== proj.id) setDragOverId(proj.id);
+                          }}
+                          onDragLeave={() => {
+                            if (dragOverId === proj.id) setDragOverId(null);
+                          }}
+                          onDrop={(e) => {
+                            e.preventDefault();
+                            if (!isActiveLocked && draggingId) {
+                              void handleReorderIds(draggingId, proj.id);
+                            }
+                            setDraggingId(null);
+                            setDragOverId(null);
+                          }}
+                          onDragEnd={() => {
+                            setDraggingId(null);
+                            setDragOverId(null);
+                          }}
+                          className={cn(
+                            "cv-auto-item px-5 py-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 hover:bg-surface-raised/50 transition-colors",
+                            isDragTarget && "ring-2 ring-focus-ring"
+                          )}
                         >
-                          Lihat Aplikasi
-                        </Link>
-                      ) : (
-                        <Link
-                          href={`/apps?deploy_project=${encodeURIComponent(proj.id)}&title=${encodeURIComponent(proj.title)}`}
-                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-primary hover:bg-primary-hover text-xs font-medium text-primary-foreground transition-colors cursor-pointer min-h-11 sm:min-h-8"
-                        >
-                          Ajukan Deploy
-                        </Link>
+                          <div className="flex items-start gap-3 min-w-0">
+                            {!isActiveLocked && (
+                              <button
+                                type="button"
+                                disabled={isReorderingRequests}
+                                onKeyDown={(e) => {
+                                  if (e.key === "ArrowUp") {
+                                    e.preventDefault();
+                                    void handleMoveDelta(idx, -1);
+                                  } else if (e.key === "ArrowDown") {
+                                    e.preventDefault();
+                                    void handleMoveDelta(idx, 1);
+                                  }
+                                }}
+                                title="Geser urutan prioritas"
+                                aria-label={`Seret atau tekan panah atas/bawah untuk mengurutkan ${proj.title}`}
+                                aria-roledescription="item dapat diurutkan"
+                                className="drag-handle-touch p-1 -ml-1 text-muted-foreground/50 hover:text-foreground cursor-grab active:cursor-grabbing rounded shrink-0"
+                              >
+                                <GripVertical className="h-4 w-4" aria-hidden="true" />
+                              </button>
+                            )}
+
+                            <span className="h-6 w-6 rounded-full bg-secondary text-foreground text-xs font-semibold flex items-center justify-center shrink-0 tabular-nums mt-0.5">
+                              {displayIdx}
+                            </span>
+
+                            <div className="min-w-0 space-y-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <Link
+                                  href={`/workspace?request=${proj.id}`}
+                                  onClick={() => setActiveChannel(`req:${proj.id}`)}
+                                  className="text-sm font-semibold text-foreground hover:underline cursor-pointer truncate"
+                                >
+                                  {proj.title}
+                                </Link>
+                                <StatusBadge status={proj.status} />
+                                {unreadDone > 0 && (
+                                  <span className="px-2 py-0.5 rounded-full bg-success-subtle text-success text-xs font-semibold tabular-nums">
+                                    {unreadDone} fitur baru selesai
+                                  </span>
+                                )}
+                                {isStaff && proj.client_reordered && (
+                                  <span className="px-2 py-0.5 rounded-full bg-warning-subtle text-warning text-xs font-medium">
+                                    Urutan diubah klien
+                                  </span>
+                                )}
+                              </div>
+
+                              <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                                <span
+                                  className={cn(
+                                    "px-2 py-0.5 rounded-full",
+                                    proj.confirmed_at && proj.estimated_duration
+                                      ? "bg-success-subtle text-success font-medium"
+                                      : "bg-warning-subtle text-warning"
+                                  )}
+                                >
+                                  {proj.confirmed_at && proj.estimated_duration
+                                    ? proj.estimated_duration
+                                    : "Menunggu perkiraan FDE"}
+                                </span>
+                                <span>•</span>
+                                <span>{proj.ui_style || "normal"}</span>
+                                {roadmapTotal > 0 && (
+                                  <>
+                                    <span>•</span>
+                                    <span className="tabular-nums">
+                                      {roadmapDone}/{roadmapTotal} item
+                                    </span>
+                                  </>
+                                )}
+                              </div>
+                            </div>
+                          </div>
+
+                          <div className="flex items-center justify-end gap-1.5 shrink-0 pl-9 sm:pl-0">
+                            {!isStaff && proj.status === "done" && (() => {
+                              const dep = clientDeployRequests.find((d) => d.request_ref === proj.id);
+                              const hasActiveDeploy = dep && dep.status !== "cancelled" && dep.status !== "rejected";
+                              return hasActiveDeploy ? (
+                                <Link
+                                  href="/apps"
+                                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-secondary hover:bg-secondary-hover text-xs font-medium text-foreground transition-colors cursor-pointer min-h-11 sm:min-h-8"
+                                >
+                                  Lihat Aplikasi
+                                </Link>
+                              ) : (
+                                <Link
+                                  href={`/apps?deploy_project=${encodeURIComponent(proj.id)}&title=${encodeURIComponent(proj.title)}`}
+                                  className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-primary hover:bg-primary-hover text-xs font-medium text-primary-foreground transition-colors cursor-pointer min-h-11 sm:min-h-8"
+                                >
+                                  Ajukan Deploy
+                                </Link>
+                              );
+                            })()}
+                            <Link
+                              href={`/workspace?request=${proj.id}`}
+                              onClick={() => setActiveChannel(`req:${proj.id}`)}
+                              className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-secondary hover:bg-secondary-hover text-xs font-medium text-foreground transition-colors cursor-pointer min-h-[44px] sm:min-h-8"
+                            >
+                              <span>Buka</span>
+                              <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                            </Link>
+                          </div>
+                        </li>
                       );
-                    })()}
+                    })}
+                  </ol>
+                )}
+
+                <div className="px-5 py-3 border-t border-border/70">
+                  <PaginationBar
+                    page={projectPage}
+                    perPage={10}
+                    total={requestsMeta?.total ?? projects.length}
+                    onPageChange={setProjectPage}
+                    ariaLabel="Halaman Prioritas Project"
+                    itemLabel="project"
+                  />
+                </div>
+              </section>
+            )}
+          </div>
+
+          {/* Right 4-Col Contextual Lane for Client: Deploy Requests, Live Apps, & Consultations */}
+          {!isStaff && !isClientEmptyOnboarding && (
+            <aside aria-label="Pengajuan dan Aplikasi Aktif" className="lg:col-span-4 space-y-4">
+              <div className="rounded-2xl border border-border bg-card overflow-hidden">
+                <div className="px-4 py-3 border-b border-border flex items-center justify-between gap-2">
+                  <h2 className="text-xs font-semibold text-foreground">
+                    Pengajuan Deploy
+                  </h2>
+                  <Link
+                    href="/apps"
+                    className="text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+                  >
+                    Semua →
+                  </Link>
+                </div>
+
+                {activeClientDeploys.length === 0 ? (
+                  <div className="p-4 text-xs text-muted-foreground space-y-2.5">
+                    <p>Belum ada pengajuan deploy aktif. Mulai dari Rp 1 jt/tahun untuk situs statis.</p>
                     <Link
-                      href={`/workspace?request=${proj.id}`}
-                      onClick={() => setActiveChannel(`req:${proj.id}`)}
-                      className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-secondary hover:bg-secondary-hover text-xs font-medium text-foreground transition-colors cursor-pointer min-h-[44px] sm:min-h-8"
+                      href="/apps"
+                      className="inline-flex items-center px-3 py-1.5 rounded-lg bg-secondary hover:bg-secondary-hover text-xs font-medium text-foreground transition-colors cursor-pointer"
                     >
-                      <span>Buka</span>
-                      <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+                      Ajukan Deploy
                     </Link>
                   </div>
-                </li>
-              );
-            })}
-          </ol>
-          <PaginationBar
-            page={projectPage}
-            perPage={10}
-            total={requestsMeta?.total ?? projects.length}
-            onPageChange={setProjectPage}
-            ariaLabel="Halaman Prioritas Project"
-            itemLabel="project"
-          />
-        </>
-        )}
+                ) : (
+                  <ul className="divide-y divide-border/70">
+                    {activeClientDeploys.slice(0, 4).map((dep) => {
+                      const statusLabel =
+                        dep.status === "quoted"
+                          ? "Penawaran Siap"
+                          : dep.status === "approved"
+                          ? dep.invoice_status === "paid"
+                            ? "Siap Tayang"
+                            : "Menunggu Bayar"
+                          : dep.status === "rejected"
+                          ? "Ditolak"
+                          : "Diminta";
+                      const badgeCls =
+                        dep.status === "quoted"
+                          ? "bg-info-subtle text-info"
+                          : dep.status === "approved" && dep.invoice_status === "paid"
+                          ? "bg-success-subtle text-success"
+                          : dep.status === "rejected"
+                          ? "bg-danger-subtle text-danger"
+                          : "bg-warning-subtle text-warning";
+
+                      return (
+                        <li
+                          key={dep.id}
+                          className="px-4 py-3 flex items-center justify-between gap-2 text-xs"
+                        >
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="font-semibold text-foreground truncate">
+                              {dep.app_name}
+                            </div>
+                            <div className="flex items-center gap-1.5">
+                              <span className={cn("px-2 py-0.5 rounded-full font-medium", badgeCls)}>
+                                {statusLabel}
+                              </span>
+                              {dep.domain && (
+                                <span className="text-muted-foreground font-mono truncate">
+                                  {dep.domain}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                          <Link
+                            href={
+                              dep.status === "approved" && dep.invoice_status !== "paid"
+                                ? "/billing?view=history"
+                                : "/apps"
+                            }
+                            className="inline-flex items-center px-2.5 py-1.5 rounded-lg bg-secondary hover:bg-secondary-hover text-xs font-medium text-foreground transition-colors shrink-0 cursor-pointer"
+                          >
+                            {dep.status === "quoted"
+                              ? "Tinjau"
+                              : dep.status === "approved" && dep.invoice_status !== "paid"
+                              ? "Bayar"
+                              : "Detail"}
+                          </Link>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                )}
+              </div>
+
+              {clientApps.length > 0 && (
+                <div className="rounded-2xl border border-border bg-card overflow-hidden">
+                  <div className="px-4 py-3 border-b border-border flex items-center justify-between gap-2">
+                    <h2 className="text-xs font-semibold text-foreground">
+                      Aplikasi Aktif ({clientApps.length})
+                    </h2>
+                    <Link
+                      href="/apps"
+                      className="text-xs text-muted-foreground hover:text-foreground cursor-pointer"
+                    >
+                      Kelola →
+                    </Link>
+                  </div>
+                  <ul className="divide-y divide-border/70">
+                    {clientApps.slice(0, 4).map((app) => (
+                      <li
+                        key={app.id}
+                        className="px-4 py-3 flex items-center justify-between gap-2 text-xs"
+                      >
+                        <div className="min-w-0 space-y-0.5">
+                          <div className="flex items-center gap-1.5">
+                            <span
+                              className={cn(
+                                "h-2 w-2 rounded-full shrink-0",
+                                app.health_status === "healthy"
+                                  ? "bg-success"
+                                  : app.health_status === "incident"
+                                  ? "bg-danger"
+                                  : "bg-warning"
+                              )}
+                            />
+                            <span className="font-semibold text-foreground truncate">
+                              {app.name}
+                            </span>
+                          </div>
+                          <p className="text-muted-foreground">
+                            {app.current_version || "v1.0.0"} ·{" "}
+                            {app.security_updates_month > 0
+                              ? `${app.security_updates_month} patch/bln`
+                              : "Terpantau"}
+                          </p>
+                        </div>
+                        <Link
+                          href="/apps"
+                          className="inline-flex items-center px-2.5 py-1.5 rounded-lg bg-secondary hover:bg-secondary-hover text-xs font-medium text-foreground transition-colors shrink-0 cursor-pointer"
+                        >
+                          Buka
+                        </Link>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              )}
+
+              <ClientConsultationsSection
+                consultations={clientConsultationsQuery.consultations}
+                onApproveBrief={async (id) => {
+                  const res = await clientConsultationsQuery.approveBrief(id);
+                  if (res?.request?.id) {
+                    setActiveChannel(`req:${res.request.id}`);
+                    router.push(`/workspace?request=${res.request.id}`);
+                  }
+                }}
+                onReviseBrief={(id, note) => clientConsultationsQuery.reviseBrief({ id, note })}
+                onCancelConsultation={(id) => clientConsultationsQuery.cancelConsultation(id)}
+                isApproving={clientConsultationsQuery.isApproving}
+                isRevising={clientConsultationsQuery.isRevising}
+                isCancelling={clientConsultationsQuery.isCancelling}
+                errorMessage={clientConsultationsQuery.approveError}
+              />
+            </aside>
+          )}
+        </div>
       </div>
 
       <BillingRequiredModal

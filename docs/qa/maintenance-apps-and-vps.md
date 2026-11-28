@@ -71,3 +71,26 @@ Seluruh pemeriksaan dilakukan terhadap implementasi akhir dan menghasilkan statu
      - `docs/qa/evidence/maintenance-apps-and-vps/client-apps-768-dark.png`
      - `docs/qa/evidence/maintenance-apps-and-vps/client-apps-375-light.png`
      - `docs/qa/evidence/maintenance-apps-and-vps/client-apps-375-dark.png`
+
+## 7. Pembaruan Redesign Dashboard, Notifikasi Aplikasi, & Paket Statis (Rp 1 jt/tahun)
+- **Notifikasi Kategori `Aplikasi` (`maintenance`)**: Seluruh pengajuan deploy, penawaran, persetujuan, penolakan, aktivasi tayang, dan catatan pembaruan kini masuk ke `/notifications` dengan kategori khusus `Aplikasi` (`core.NotifCategoryMaintenance`), badge `APLIKASI`, serta invalidasi realtime pada event `maintenance.updated`.
+- **Redesign Dashboard Seamless Multi-Kolom**:
+  - **Dashboard Admin**: Diperlebar ke `max-w-6xl` dengan baris 3 kartu aksi KPI (`MRR & Klien Aktif`, `Deploy & Aplikasi`, `Pembelian (30 Hari)`), panel `Pengajuan Deploy Masuk` terintegrasi di atas tren 6 bulan, serta daftar klien aktif/belum aktif.
+  - **Dashboard Engineer**: Diperlebar ke `max-w-6xl` dengan integrasi panel `Pengajuan Deploy Masuk` dan tautan cepat ke `/apps`.
+  - **Dashboard Klien**: Diperlebar ke `max-w-6xl` dengan 3 kartu ringkasan aksi (`Langganan Aktif`, `Pengajuan Deploy`, `Aplikasi Dirawat`) serta tata letak asimetris 12-kolom (`Antrean Project` 8 kolom dengan tab filter status `Semua`/`Aktif`/`Antrean`/`Selesai` + panel samping 4 kolom untuk `Pengajuan Deploy`, `Aplikasi Aktif`, dan `Konsultasi`).
+- **Redesign `/apps` Klien & Paket `Statis` (`Rp 1.000.000 / tahun`)**:
+  - Ditambahkan tier terendah `Statis` (`static`, `billing_cycle: "yearly"`, `Rp 1.000.000 / tahun`, khusus website statis) di backend (`domain.go`, `service.go`) dan frontend (`pricing.ts`, `ClientMaintenanceView.tsx`, `StaffMaintenanceView.tsx`).
+  - `/apps` klien menggunakan 3 kartu ringkasan aksi di atas kontainer tab (`Aplikasi`, `Pengajuan`, `Paket`), tabel katalog responsif dengan pencarian + filter status, serta grid kartu paket bergaya `/billing`.
+- **Bukti Screenshot Tambahan (0 console/page error)**:
+  - `docs/qa/evidence/maintenance-apps-and-vps/admin-dashboard-1280-dark.png`
+  - `docs/qa/evidence/maintenance-apps-and-vps/admin-dashboard-1280-light.png`
+  - `docs/qa/evidence/maintenance-apps-and-vps/admin-dashboard-768-dark.png`
+  - `docs/qa/evidence/maintenance-apps-and-vps/staff-notifications-1280-dark.png`
+  - `docs/qa/evidence/maintenance-apps-and-vps/client-dashboard-1280-dark.png`
+  - `docs/qa/evidence/maintenance-apps-and-vps/client-dashboard-1280-light.png`
+  - `docs/qa/evidence/maintenance-apps-and-vps/client-dashboard-375-dark.png`
+  - `docs/qa/evidence/maintenance-apps-and-vps/client-apps-v2-1280-dark.png`
+  - `docs/qa/evidence/maintenance-apps-and-vps/client-apps-v2-1280-light.png`
+  - `docs/qa/evidence/maintenance-apps-and-vps/client-apps-v2-375-dark.png`
+  - `docs/qa/evidence/maintenance-apps-and-vps/client-apps-plans-1280-dark.png`
+  - `docs/qa/evidence/maintenance-apps-and-vps/client-apps-plans-1280-light.png`

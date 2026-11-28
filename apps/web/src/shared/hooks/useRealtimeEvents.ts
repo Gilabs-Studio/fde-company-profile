@@ -108,6 +108,10 @@ export function useRealtimeEvents({
             queryKey: ["maintenance"],
             refetchType: "active",
           });
+          void queryClient.invalidateQueries({
+            queryKey: ["notifications"],
+            refetchType: "active",
+          });
         } else if (parsed.type === "feedback.created" || parsed.type === "feedback.updated") {
           void queryClient.invalidateQueries({
             queryKey: ["feedback"],

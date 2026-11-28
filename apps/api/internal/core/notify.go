@@ -584,6 +584,10 @@ func (n *Notifier) SendPortalNotificationEmail(ctx context.Context, recipient Us
 		badge = "MASUKAN"
 		ctaLabel = "Buka Masukan"
 		intro = "Masukan pengguna baru telah diterima melalui portal."
+	case NotifCategoryMaintenance:
+		badge = "APLIKASI"
+		ctaLabel = "Buka Aplikasi"
+		intro = "Terdapat pembaruan pada pengajuan deploy atau pemeliharaan aplikasi Anda."
 	case NotifCategoryRequest:
 		lowerTitle := strings.ToLower(notif.Title)
 		switch {

@@ -930,6 +930,21 @@ export const MAINTENANCE_CLIENT_DEPLOYS_KEY = ['maintenance', 'client', 'deploys
 export const MAINTENANCE_STAFF_APPS_KEY = ['maintenance', 'staff', 'apps'] as const;
 export const MAINTENANCE_STAFF_DEPLOYS_KEY = ['maintenance', 'staff', 'deploys'] as const;
 export const MAINTENANCE_STAFF_SERVERS_KEY = ['maintenance', 'staff', 'servers'] as const;
+export const getTierSpec = (_code?: string) => ({
+  code: 'basic',
+  name: 'Dasar',
+  billing_cycle: 'monthly' as const,
+  min_monthly_idr: 1000000,
+  max_monthly_idr: 2500000,
+  default_monthly_idr: 1500000,
+  default_setup_idr: 1000000,
+  included_hours: 2,
+  examples: '',
+  summary: '',
+  features: [] as string[],
+});
+export const getBillingPeriodSuffix = (_tier?: string) => '/bln' as const;
+export const getBillingPeriodLabel = (_tier?: string) => 'bulan' as const;
 export const maintenanceService = {
   listClientApps: async (..._args: any[]) => ({ apps: [] as any[], meta: undefined }),
   listClientDeployRequests: async (..._args: any[]) => ({ requests: [] as any[], meta: undefined }),
@@ -944,7 +959,14 @@ export const useMaintenanceSummary = (..._args: any[]) => ({
   isLoading: false,
 });
 export const useClientDeployRequests = (..._args: any[]) => ({
-  requests: [] as Array<{ id: string; request_ref?: string; status: string }>,
+  requests: [] as Array<{
+    id: string;
+    request_ref?: string;
+    status: string;
+    app_name?: string;
+    domain?: string;
+    invoice_status?: string;
+  }>,
   isLoading: false,
   isError: false,
   refetch: () => {},
@@ -966,7 +988,16 @@ export const useClientApps = (..._args: any[]) => ({
   refetch: () => {},
 });
 export const useStaffMaintenance = (..._args: any[]) => ({
-  summary: undefined,
+  summary: undefined as
+    | {
+        total_apps?: number;
+        healthy_apps?: number;
+        attention_apps?: number;
+        pending_deploy_count?: number;
+        total_servers?: number;
+        healthy_servers?: number;
+      }
+    | undefined,
   apps: [] as any[],
   deploys: [] as any[],
   servers: [] as any[],

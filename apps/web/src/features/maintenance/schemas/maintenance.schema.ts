@@ -32,7 +32,7 @@ export const staffAppSchema = z.object({
   repo_url: z.string().trim().max(300, 'URL repositori maksimal 300 karakter.').optional(),
   stack: z.string().trim().max(120, 'Stack maksimal 120 karakter.').optional(),
   hosting_type: z.enum(['gilabs', 'client']),
-  tier: z.enum(['basic', 'standard', 'business', 'critical']),
+  tier: z.enum(['static', 'basic', 'standard', 'business', 'critical']),
   monthly_price_idr: z.coerce.number().min(0, 'Biaya bulanan tidak boleh negatif.'),
   third_party_cost_idr: z.coerce.number().min(0, 'Estimasi pihak ketiga tidak boleh negatif.'),
   included_hours: z.coerce.number().int().min(0, 'Jatah jam tidak boleh negatif.'),

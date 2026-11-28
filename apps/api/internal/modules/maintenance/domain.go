@@ -11,6 +11,7 @@ const (
 	HostingTypeGiLabs = "gilabs"
 	HostingTypeClient = "client"
 
+	TierStatic   = "static"
 	TierBasic    = "basic"
 	TierStandard = "standard"
 	TierBusiness = "business"
@@ -53,6 +54,7 @@ const (
 type TierSpec struct {
 	Code            string `json:"code"`
 	Name            string `json:"name"`
+	BillingCycle    string `json:"billing_cycle"` // "yearly" or "monthly"
 	MinMonthlyIDR   int64  `json:"min_monthly_idr"`
 	MaxMonthlyIDR   int64  `json:"max_monthly_idr"`
 	DefaultMonthly  int64  `json:"default_monthly_idr"`
@@ -62,24 +64,38 @@ type TierSpec struct {
 	Summary         string `json:"summary"`
 }
 
-// GetTierCatalog returns the 4 maintenance tiers aligned with the Rp1jt - Rp17jt/month range.
-// Seluruh angka merupakan estimasi paket bulanan (bukan janji harga final sebelum penawaran).
+// GetTierCatalog returns the 5 maintenance tiers starting from Rp1jt/year for static sites up to Rp17jt/month.
+// Seluruh angka merupakan estimasi paket (bukan janji harga final sebelum penawaran).
 func GetTierCatalog() []TierSpec {
 	return []TierSpec{
 		{
+			Code:            TierStatic,
+			Name:            "Statis",
+			BillingCycle:    "yearly",
+			MinMonthlyIDR:   1000000,
+			MaxMonthlyIDR:   1000000,
+			DefaultMonthly:  1000000,
+			DefaultSetupIDR: 500000,
+			IncludedHours:   2,
+			Examples:        "Landing page statis, company profile, portofolio",
+			Summary:         "Khusus situs statis: pemantauan uptime, perpanjangan SSL otomatis, pengingat domain, dan jatah perbaikan kecil 2 jam/tahun.",
+		},
+		{
 			Code:            TierBasic,
 			Name:            "Dasar",
+			BillingCycle:    "monthly",
 			MinMonthlyIDR:   1000000,
 			MaxMonthlyIDR:   2500000,
 			DefaultMonthly:  1500000,
 			DefaultSetupIDR: 1000000,
 			IncludedHours:   2,
-			Examples:        "Landing page, profil perusahaan",
+			Examples:        "Website dinamis ringan, CMS, blog perusahaan",
 			Summary:         "Pemantauan uptime, pengingat SSL dan domain, pembaruan keamanan berkala, backup, jatah perbaikan kecil 2 jam/bulan.",
 		},
 		{
 			Code:            TierStandard,
 			Name:            "Standar",
+			BillingCycle:    "monthly",
 			MinMonthlyIDR:   3000000,
 			MaxMonthlyIDR:   6000000,
 			DefaultMonthly:  4500000,
@@ -91,6 +107,7 @@ func GetTierCatalog() []TierSpec {
 		{
 			Code:            TierBusiness,
 			Name:            "Bisnis",
+			BillingCycle:    "monthly",
 			MinMonthlyIDR:   7000000,
 			MaxMonthlyIDR:   12000000,
 			DefaultMonthly:  9500000,
@@ -102,6 +119,7 @@ func GetTierCatalog() []TierSpec {
 		{
 			Code:            TierCritical,
 			Name:            "Kritis",
+			BillingCycle:    "monthly",
 			MinMonthlyIDR:   13000000,
 			MaxMonthlyIDR:   17000000,
 			DefaultMonthly:  15000000,

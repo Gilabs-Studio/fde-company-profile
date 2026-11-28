@@ -5,6 +5,7 @@ export type NotificationCategory =
   | "release"
   | "billing"
   | "feedback"
+  | "maintenance"
   | "system";
 
 export interface InAppNotification {

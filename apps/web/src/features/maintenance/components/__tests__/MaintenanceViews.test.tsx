@@ -86,12 +86,18 @@ describe('MaintenanceViews', () => {
     );
 
     expect(screen.getByText('Portal Kasir Nusantara')).toBeTruthy();
-    expect(screen.getByText('3 pembaruan keamanan diterapkan bulan ini')).toBeTruthy();
+    expect(screen.getAllByText('3 pembaruan keamanan diterapkan bulan ini').length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByText(/CVE-/i)).toBeNull();
 
+    fireEvent.click(screen.getByRole('tab', { name: /Pengajuan/i }));
     const approveBtn = screen.getByRole('button', { name: 'Setujui' });
     fireEvent.click(approveBtn);
     expect(onApproveQuote).toHaveBeenCalledWith('dep-1');
+
+    fireEvent.click(screen.getByRole('tab', { name: /Paket/i }));
+    expect(screen.getByText('Statis')).toBeTruthy();
+    expect(screen.getByText('Khusus Static')).toBeTruthy();
+    expect(screen.getByText(/\/ tahun/i)).toBeTruthy();
 
     // Enforce <= 2 words across all rendered buttons
     for (const btn of screen.getAllByRole('button')) {

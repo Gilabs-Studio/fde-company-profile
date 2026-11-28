@@ -21,6 +21,8 @@ export interface AdminBillingDashboardProps {
   isError: boolean;
   onRetry: () => void;
   onSelectClient?: (orgId: string) => void;
+  maintenanceCardSlot?: React.ReactNode;
+  deployQueueSlot?: React.ReactNode;
 }
 
 function formatCompactIDR(value: number): string {
@@ -38,6 +40,8 @@ export function AdminBillingDashboard({
   isError,
   onRetry,
   onSelectClient,
+  maintenanceCardSlot,
+  deployQueueSlot,
 }: AdminBillingDashboardProps) {
   const trend = analytics?.monthly_trend ?? [];
   const buyers = analytics?.recent_buyers ?? [];
@@ -52,27 +56,42 @@ export function AdminBillingDashboard({
   const barWidth = 44;
 
   return (
-    <section className="w-full max-w-4xl mx-auto pt-4 space-y-6" aria-labelledby="admin-dashboard-heading">
-      <div className="space-y-0.5">
-        <h1 id="admin-dashboard-heading" className="text-xl font-bold tracking-tight text-foreground">
-          Dashboard Admin
-        </h1>
-        <p className="text-xs text-muted-foreground">
-          Ringkasan pembelian paket, tren transaksi 6 bulan, dan langganan klien aktif
-        </p>
+    <section className="w-full max-w-6xl mx-auto pt-4 space-y-6" aria-labelledby="admin-dashboard-heading">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="space-y-0.5">
+          <h1 id="admin-dashboard-heading" className="text-xl font-bold tracking-tight text-foreground">
+            Dashboard Admin
+          </h1>
+          <p className="text-xs text-muted-foreground">
+            Ringkasan pendapatan, antrean deploy aplikasi, dan langganan klien aktif
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Link
+            href="/apps"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-secondary hover:bg-secondary-hover text-xs font-medium text-foreground transition-colors cursor-pointer min-h-[44px] sm:min-h-9"
+          >
+            <span>Buka Aplikasi</span>
+          </Link>
+          <Link
+            href="/clients"
+            className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-primary hover:bg-primary-hover text-xs font-medium text-primary-foreground transition-colors cursor-pointer min-h-[44px] sm:min-h-9"
+          >
+            <span>Lihat Klien</span>
+          </Link>
+        </div>
       </div>
 
       {isLoading ? (
         <div className="space-y-4">
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <Skeleton className="h-24 w-full rounded-2xl" />
-            <Skeleton className="h-24 w-full rounded-2xl" />
-            <Skeleton className="h-24 w-full rounded-2xl" />
-            <Skeleton className="h-24 w-full rounded-2xl" />
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <Skeleton className="h-36 w-full rounded-2xl" />
+            <Skeleton className="h-36 w-full rounded-2xl" />
+            <Skeleton className="h-36 w-full rounded-2xl" />
           </div>
-          <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
-            <Skeleton className="h-64 w-full rounded-2xl lg:col-span-3" />
-            <Skeleton className="h-64 w-full rounded-2xl lg:col-span-2" />
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <Skeleton className="h-64 w-full rounded-2xl lg:col-span-7" />
+            <Skeleton className="h-64 w-full rounded-2xl lg:col-span-5" />
           </div>
         </div>
       ) : isError ? (
@@ -84,64 +103,98 @@ export function AdminBillingDashboard({
         </div>
       ) : (
         <>
-          {/* 4 KPI Summary Cards */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-            <div className="rounded-2xl border border-border bg-card p-4 space-y-1.5">
-              <div className="flex items-center justify-between text-xs text-muted-foreground">
-                <span>Klien Aktif</span>
-                <Users className="h-4 w-4 text-primary" aria-hidden="true" />
+          {/* 3-Column Actionable Bento Cards (Reference 2 style) */}
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="rounded-2xl border border-border bg-card p-5 flex flex-col justify-between gap-4">
+              <div className="space-y-1">
+                <div className="flex items-center justify-between text-xs text-muted-foreground">
+                  <span className="font-medium text-foreground">MRR &amp; Klien Aktif</span>
+                  <CreditCard className="h-4 w-4 text-success" aria-hidden="true" />
+                </div>
+                <p className="text-2xl font-bold tracking-tight text-foreground tabular-nums">
+                  {formatIDR(summary?.active_mrr_idr ?? 0)}
+                </p>
+                <p className="text-xs text-muted-foreground">
+                  {summary?.active_clients ?? 0} langganan berjalan
+                </p>
               </div>
-              <p className="text-xl font-bold tracking-tight text-foreground tabular-nums">
-                {summary?.active_clients ?? 0}
-              </p>
-              <p className="text-xs text-muted-foreground">Langganan berjalan</p>
+              <div className="flex items-center justify-between gap-2 pt-3 border-t border-border/60">
+                <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                  <span>Nilai berulang bulanan</span>
+                </span>
+                <Link
+                  href="/clients"
+                  className="inline-flex items-center px-2.5 py-1.5 rounded-lg bg-secondary hover:bg-secondary-hover text-xs font-medium text-foreground transition-colors cursor-pointer"
+                >
+                  Lihat Klien
+                </Link>
+              </div>
             </div>
 
-            <div className="rounded-2xl border border-border bg-card p-4 space-y-1.5">
-              <div className="flex items-center justify-between text-xs text-muted-foreground">
-                <span>MRR Aktif</span>
-                <CreditCard className="h-4 w-4 text-success" aria-hidden="true" />
+            {maintenanceCardSlot ?? (
+              <div className="rounded-2xl border border-border bg-card p-5 flex flex-col justify-between gap-4">
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-xs text-muted-foreground">
+                    <span className="font-medium text-foreground">Klien Aktif</span>
+                    <Users className="h-4 w-4 text-primary" aria-hidden="true" />
+                  </div>
+                  <p className="text-2xl font-bold tracking-tight text-foreground tabular-nums">
+                    {summary?.active_clients ?? 0}
+                  </p>
+                  <p className="text-xs text-muted-foreground">Langganan berjalan</p>
+                </div>
+                <div className="flex items-center justify-between gap-2 pt-3 border-t border-border/60">
+                  <span className="text-xs text-muted-foreground">Pemantauan aktif</span>
+                  <Link
+                    href="/clients"
+                    className="inline-flex items-center px-2.5 py-1.5 rounded-lg bg-secondary hover:bg-secondary-hover text-xs font-medium text-foreground transition-colors cursor-pointer"
+                  >
+                    Buka Klien
+                  </Link>
+                </div>
               </div>
-              <p className="text-xl font-bold tracking-tight text-foreground tabular-nums">
-                {formatIDR(summary?.active_mrr_idr ?? 0)}
-              </p>
-              <p className="text-xs text-muted-foreground">Nilai berulang bulanan</p>
-            </div>
+            )}
 
-            <div className="rounded-2xl border border-border bg-card p-4 space-y-1.5">
-              <div className="flex items-center justify-between text-xs text-muted-foreground">
-                <span>Pembelian (30h)</span>
-                <ShoppingBag className="h-4 w-4 text-info" aria-hidden="true" />
+            <div className="rounded-2xl border border-border bg-card p-5 flex flex-col justify-between gap-4">
+              <div className="space-y-1">
+                <div className="flex items-center justify-between text-xs text-muted-foreground">
+                  <span className="font-medium text-foreground">Pembelian (30 Hari)</span>
+                  <ShoppingBag className="h-4 w-4 text-info" aria-hidden="true" />
+                </div>
+                <p className="text-2xl font-bold tracking-tight text-foreground tabular-nums">
+                  {summary?.purchases_30d ?? 0}
+                </p>
+                <p className="text-xs text-muted-foreground tabular-nums">
+                  {formatIDR(summary?.revenue_30d_idr ?? 0)}
+                </p>
               </div>
-              <p className="text-xl font-bold tracking-tight text-foreground tabular-nums">
-                {summary?.purchases_30d ?? 0}
-              </p>
-              <p className="text-xs text-muted-foreground tabular-nums">
-                {formatIDR(summary?.revenue_30d_idr ?? 0)}
-              </p>
-            </div>
-
-            <div className="rounded-2xl border border-border bg-card p-4 space-y-1.5">
-              <div className="flex items-center justify-between text-xs text-muted-foreground">
-                <span>Segera Berakhir</span>
-                <Clock
-                  className={cn(
-                    "h-4 w-4",
-                    (summary?.expiring_soon_count ?? 0) > 0 ? "text-warning" : "text-muted-foreground"
-                  )}
-                  aria-hidden="true"
-                />
+              <div className="flex items-center justify-between gap-2 pt-3 border-t border-border/60">
+                <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+                  <Clock
+                    className={cn(
+                      "h-3.5 w-3.5",
+                      (summary?.expiring_soon_count ?? 0) > 0 ? "text-warning" : "text-muted-foreground"
+                    )}
+                    aria-hidden="true"
+                  />
+                  <span>{summary?.expiring_soon_count ?? 0} berakhir ≤ 7 hari</span>
+                </span>
+                <Link
+                  href="/clients"
+                  className="inline-flex items-center px-2.5 py-1.5 rounded-lg bg-secondary hover:bg-secondary-hover text-xs font-medium text-foreground transition-colors cursor-pointer"
+                >
+                  Tinjau
+                </Link>
               </div>
-              <p className="text-xl font-bold tracking-tight text-foreground tabular-nums">
-                {summary?.expiring_soon_count ?? 0}
-              </p>
-              <p className="text-xs text-muted-foreground">Sisa masa ≤ 7 hari</p>
             </div>
           </div>
 
+          {deployQueueSlot}
+
           {/* Trend Chart + Recent Buyers */}
-          <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
-            <figure className="lg:col-span-3 rounded-2xl border border-border bg-card p-4 space-y-3">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+            <figure className="lg:col-span-7 rounded-2xl border border-border bg-card p-5 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <div className="space-y-0.5">
                   <h2 className="text-sm font-semibold text-foreground flex items-center gap-1.5">
@@ -235,7 +288,7 @@ export function AdminBillingDashboard({
               </figcaption>
             </figure>
 
-            <div className="lg:col-span-2 rounded-2xl border border-border bg-card p-4 space-y-3">
+            <div className="lg:col-span-5 rounded-2xl border border-border bg-card p-5 space-y-3">
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-sm font-semibold text-foreground">Pembeli Terbaru</h2>
                 <span className="text-xs text-muted-foreground tabular-nums">

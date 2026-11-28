@@ -6,7 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/shared/lib/cn';
 import { formatDateID, formatIDR } from '@/shared/lib/format';
-import { daysUntilDate, getTierSpec } from '../utils/pricing';
+import { daysUntilDate, getBillingPeriodSuffix, getTierSpec } from '../utils/pricing';
 import type { StaffMaintenanceTab } from '../stores/useMaintenanceUIStore';
 import type {
   ServerItem,
@@ -400,6 +400,7 @@ export function StaffMaintenanceView({
                         <td className="px-4 py-3 tabular-nums">
                           <div className="font-medium text-foreground">
                             {tierSpec.name} · {formatIDR(app.monthly_price_idr)}
+                            {getBillingPeriodSuffix(app.tier)}
                           </div>
                           <div className="text-muted-foreground">
                             {app.used_hours}/{app.included_hours} jam
@@ -505,7 +506,8 @@ export function StaffMaintenanceView({
                           {tierSpec ? (
                             <>
                               <div className="font-medium text-foreground">
-                                {tierSpec.name} · {formatIDR(req.monthly_price_idr)}/bln
+                                {tierSpec.name} · {formatIDR(req.monthly_price_idr)}
+                                {getBillingPeriodSuffix(req.quoted_tier)}
                               </div>
                               <div className="text-muted-foreground">
                                 Setup {formatIDR(req.setup_fee_idr)}

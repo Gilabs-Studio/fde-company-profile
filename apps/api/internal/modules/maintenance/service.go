@@ -92,6 +92,8 @@ func normalizeHostingType(v string) string {
 
 func normalizeTier(v string) string {
 	switch strings.ToLower(strings.TrimSpace(v)) {
+	case TierStatic:
+		return TierStatic
 	case TierStandard:
 		return TierStandard
 	case TierBusiness:
@@ -370,12 +372,23 @@ func (s *Service) CreateDeployRequest(
 	core.EmitNotificationToStaff(ctx, s.repo.DB(), orgID, userID, false, core.EmitNotificationInput{
 		OrgID:           orgID,
 		OrgNameSnapshot: orgName,
-		Category:        core.NotifCategoryRequest,
+		Category:        core.NotifCategoryMaintenance,
 		GroupKey:        "maintenance:deploy:" + req.ID,
 		Title:           "Pengajuan deploy baru: " + appName,
 		BodyPreview:     fmt.Sprintf("%s mengajukan deploy & maintenance untuk %s.", orgName, appName),
 		TargetURL:       "/apps",
 		ActorName:       actorName,
+	})
+	core.EmitNotificationToOrgMembers(ctx, s.repo.DB(), orgID, "", core.EmitNotificationInput{
+		OrgID:           orgID,
+		OrgNameSnapshot: orgName,
+		Category:        core.NotifCategoryMaintenance,
+		GroupKey:        "maintenance:deploy:" + req.ID,
+		Title:           "Pengajuan deploy diterima: " + appName,
+		BodyPreview:     fmt.Sprintf("Pengajuan deploy %s sedang ditinjau tim GiLabs untuk penawaran paket.", appName),
+		TargetURL:       "/apps",
+		ActorName:       actorName,
+		SkipEmail:       true,
 	})
 	core.DefaultEventHub().PublishOrgAndStaff(orgID, "maintenance.updated", map[string]any{"deploy_request_id": req.ID, "status": req.Status})
 
@@ -455,7 +468,7 @@ func (s *Service) ApproveDeployQuote(
 	core.EmitNotificationToStaff(ctx, s.repo.DB(), orgID, userID, false, core.EmitNotificationInput{
 		OrgID:           orgID,
 		OrgNameSnapshot: req.OrgNameSnapshot,
-		Category:        core.NotifCategoryBilling,
+		Category:        core.NotifCategoryMaintenance,
 		GroupKey:        "maintenance:deploy:" + req.ID,
 		Title:           "Penawaran deploy disetujui: " + req.AppName,
 		BodyPreview:     fmt.Sprintf("Klien menyetujui paket %s. Tagihan %s diterbitkan.", tierLabel, req.InvoiceNumberSnapshot),
@@ -832,7 +845,7 @@ func (s *Service) LogAppUpdate(
 	core.EmitNotificationToOrgMembers(ctx, s.repo.DB(), app.OrgID, staffID, core.EmitNotificationInput{
 		OrgID:           app.OrgID,
 		OrgNameSnapshot: app.OrgNameSnapshot,
-		Category:        core.NotifCategoryRelease,
+		Category:        core.NotifCategoryMaintenance,
 		GroupKey:        "maintenance:app:" + app.ID,
 		Title:           "Pembaruan aplikasi: " + app.Name,
 		BodyPreview:     summary,
@@ -994,13 +1007,17 @@ func (s *Service) SubmitDeployQuote(
 		_ = s.audit.Log(ctx, nil, &req.OrgID, &staffID, "MAINTENANCE_DEPLOY_QUOTE", "deploy_request", req.ID, details, ip, ua)
 	}
 
+	periodUnit := "bulan"
+	if tier == TierStatic {
+		periodUnit = "tahun"
+	}
 	core.EmitNotificationToOrgMembers(ctx, s.repo.DB(), req.OrgID, staffID, core.EmitNotificationInput{
 		OrgID:           req.OrgID,
 		OrgNameSnapshot: req.OrgNameSnapshot,
-		Category:        core.NotifCategoryBilling,
+		Category:        core.NotifCategoryMaintenance,
 		GroupKey:        "maintenance:deploy:" + req.ID,
 		Title:           "Penawaran deploy siap ditinjau: " + req.AppName,
-		BodyPreview:     fmt.Sprintf("Paket %s · %s/bulan", spec.Name, core.FormatRupiahID(monthly)),
+		BodyPreview:     fmt.Sprintf("Paket %s · %s/%s", spec.Name, core.FormatRupiahID(monthly), periodUnit),
 		TargetURL:       "/apps",
 		ActorName:       staffName,
 		SkipEmail:       true,
@@ -1038,7 +1055,7 @@ func (s *Service) RejectDeployRequest(ctx context.Context, id, staffID, staffNam
 	core.EmitNotificationToOrgMembers(ctx, s.repo.DB(), req.OrgID, staffID, core.EmitNotificationInput{
 		OrgID:           req.OrgID,
 		OrgNameSnapshot: req.OrgNameSnapshot,
-		Category:        core.NotifCategoryRequest,
+		Category:        core.NotifCategoryMaintenance,
 		GroupKey:        "maintenance:deploy:" + req.ID,
 		Title:           "Pengajuan deploy ditolak: " + req.AppName,
 		BodyPreview:     note,
@@ -1187,7 +1204,7 @@ func (s *Service) ActivateDeployRequest(
 	core.EmitNotificationToOrgMembers(ctx, s.repo.DB(), req.OrgID, staffID, core.EmitNotificationInput{
 		OrgID:           req.OrgID,
 		OrgNameSnapshot: req.OrgNameSnapshot,
-		Category:        core.NotifCategoryRelease,
+		Category:        core.NotifCategoryMaintenance,
 		GroupKey:        "maintenance:app:" + app.ID,
 		Title:           "Aplikasi resmi tayang: " + app.Name,
 		BodyPreview:     "Aplikasi aktif dipantau di menu Aplikasi.",

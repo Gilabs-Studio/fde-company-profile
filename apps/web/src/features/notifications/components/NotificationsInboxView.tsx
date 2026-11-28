@@ -12,6 +12,7 @@ import {
   Package,
   RotateCcw,
   Search,
+  Server,
 } from "lucide-react";
 import { Link } from "@/i18n/routing";
 import { Button } from "@/components/ui/button";
@@ -100,6 +101,11 @@ const CATEGORY_META: Record<
     icon: MessageSquareText,
     badgeClass: "bg-info-subtle text-info",
   },
+  maintenance: {
+    label: "Aplikasi",
+    icon: Server,
+    badgeClass: "bg-info-subtle text-info",
+  },
   system: {
     label: "Sistem",
     icon: Bell,
@@ -167,6 +173,7 @@ export function NotificationsInboxView({
     if (!isStaff) {
       base.push({ id: "release", label: "Rilis" });
     }
+    base.push({ id: "maintenance", label: "Aplikasi" });
     base.push({ id: "billing", label: "Tagihan" });
     if (isAdmin) {
       base.push({ id: "feedback", label: "Masukan" });
