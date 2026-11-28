@@ -94,6 +94,54 @@
 
 :root {
   color-scheme: dark;
+
+  /* Landing Page Theme-Independent Tokens (selalu gelap di Hero & tetap putih di Target Showcase) */
+  --landing-dark-bg: #101010;
+  --landing-dark-surface: #161617;
+  --landing-dark-surface-raised: #1c1c1e;
+  --landing-dark-surface-sunken: #0b0b0c;
+  --landing-dark-ink: #f3f5f7;
+  --landing-dark-ink-muted: #a1a1aa;
+  --landing-dark-ink-subtle: #71717a;
+  --landing-dark-border: #262729;
+  --landing-dark-border-strong: #3a3c40;
+  --landing-dark-primary: #f3f5f7;
+  --landing-dark-primary-hover: #e2e4e8;
+  --landing-dark-primary-fg: #101010;
+  --landing-dark-secondary: #1c1c1e;
+  --landing-dark-secondary-hover: #252629;
+  --landing-dark-pill-bg: rgba(255, 255, 255, 0.08);
+  --landing-dark-pill-border: rgba(255, 255, 255, 0.22);
+  --landing-dark-header-bg: rgba(16, 16, 16, 0.84);
+  --landing-dark-header-border: rgba(255, 255, 255, 0.1);
+
+  --landing-white-bg: #fafafa;
+  --landing-white-surface: #ffffff;
+  --landing-white-surface-sunken: #f1f2f4;
+  --landing-white-ink: #101010;
+  --landing-white-ink-muted: #52565e;
+  --landing-white-ink-subtle: #6b7280;
+  --landing-white-border: #e4e5e8;
+  --landing-white-border-strong: #c8cad0;
+  --landing-white-primary: #101010;
+  --landing-white-primary-hover: #27272a;
+  --landing-white-primary-fg: #ffffff;
+  --landing-white-secondary: #f1f2f4;
+  --landing-white-secondary-hover: #e7e8eb;
+  --landing-white-success: #15803d;
+  --landing-white-warning: #b45309;
+  --landing-white-accent-blue: #2563eb;
+  --landing-white-accent-blue-fg: #ffffff;
+  --landing-white-header-bg: rgba(250, 250, 250, 0.88);
+  --landing-white-header-border: rgba(16, 16, 16, 0.1);
+
+  /* Triangle Mosaic & Chromatic Fringe Canvas Tokens */
+  --landing-tri-white: #fafafa;
+  --landing-tri-silver: #b8bcc4;
+  --landing-tri-charcoal: #222326;
+  --landing-tri-red: #ff2e4c;
+  --landing-tri-green: #24ff72;
+  --landing-tri-blue: #2c76ff;
 }
 
 :root[data-theme="dark"] {

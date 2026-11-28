@@ -1,3 +1,28 @@
+import type * as React from "react";
+
+export type LandingHeaderSurface = "hero" | "dark" | "light";
+
+export interface HeroScrollRefs {
+  shellRef: React.RefObject<HTMLDivElement | null>;
+  stickyStageRef: React.RefObject<HTMLDivElement | null>;
+  pinZoneRef: React.RefObject<HTMLDivElement | null>;
+  showcaseBoxRef: React.RefObject<HTMLDivElement | null>;
+  canvasRef: React.RefObject<HTMLCanvasElement | null>;
+  heroInitialRef: React.RefObject<HTMLDivElement | null>;
+  cueRef: React.RefObject<HTMLButtonElement | null>;
+  desc0Ref: React.RefObject<HTMLParagraphElement | null>;
+  desc1Ref: React.RefObject<HTMLParagraphElement | null>;
+}
+
+export interface LandingHeroSequenceState {
+  refs: HeroScrollRefs;
+  headerSurface: LandingHeaderSurface;
+  reducedMotion: boolean;
+  heroActive: boolean;
+  showcaseInteractive: boolean;
+  scrollToStoryStart: () => void;
+}
+
 export type LandingPlanCode = "starter" | "growth" | "scale";
 
 export interface ApiPublicPlan {

@@ -1,0 +1,339 @@
+"use client";
+
+import * as React from "react";
+import type {
+  HeroScrollRefs,
+  LandingHeaderSurface,
+  LandingHeroSequenceState,
+} from "../types/landing.types";
+import {
+  buildTriangleGrid,
+  clamp01,
+  computeHeroTimeline,
+  computeTriangleClipPath,
+  drawTriangleRingOverlay,
+  type TriangleGrid,
+  type TrianglePalette,
+} from "../utils/triangleReveal.utils";
+
+export type { HeroScrollRefs, LandingHeaderSurface, LandingHeroSequenceState };
+
+const DEFAULT_PALETTE: TrianglePalette = {
+  white: "white",
+  silver: "silver",
+  charcoal: "dimgray",
+  red: "red",
+  green: "lime",
+  blue: "blue",
+};
+
+function readTrianglePalette(el: HTMLElement | null): TrianglePalette {
+  if (!el || typeof window === "undefined") return DEFAULT_PALETTE;
+  const styles = window.getComputedStyle(el);
+  const pick = (token: string, fallback: string) => {
+    const value = styles.getPropertyValue(token).trim();
+    return value || fallback;
+  };
+  return {
+    white: pick("--landing-tri-white", DEFAULT_PALETTE.white),
+    silver: pick("--landing-tri-silver", DEFAULT_PALETTE.silver),
+    charcoal: pick("--landing-tri-charcoal", DEFAULT_PALETTE.charcoal),
+    red: pick("--landing-tri-red", DEFAULT_PALETTE.red),
+    green: pick("--landing-tri-green", DEFAULT_PALETTE.green),
+    blue: pick("--landing-tri-blue", DEFAULT_PALETTE.blue),
+  };
+}
+
+export function useLandingHeroSequence(): LandingHeroSequenceState {
+  const shellRef = React.useRef<HTMLDivElement | null>(null);
+  const stickyStageRef = React.useRef<HTMLDivElement | null>(null);
+  const pinZoneRef = React.useRef<HTMLDivElement | null>(null);
+  const showcaseBoxRef = React.useRef<HTMLDivElement | null>(null);
+  const canvasRef = React.useRef<HTMLCanvasElement | null>(null);
+  const heroInitialRef = React.useRef<HTMLDivElement | null>(null);
+  const cueRef = React.useRef<HTMLButtonElement | null>(null);
+  const desc0Ref = React.useRef<HTMLParagraphElement | null>(null);
+  const desc1Ref = React.useRef<HTMLParagraphElement | null>(null);
+
+  const [reducedMotion, setReducedMotion] = React.useState(false);
+  const [headerSurface, setHeaderSurface] = React.useState<LandingHeaderSurface>("hero");
+  const [heroActive, setHeroActive] = React.useState(true);
+  const [showcaseInteractive, setShowcaseInteractive] = React.useState(false);
+
+  React.useEffect(() => {
+    if (typeof window === "undefined" || typeof window.matchMedia !== "function") {
+      return;
+    }
+    const mq = window.matchMedia("(prefers-reduced-motion: reduce)");
+    setReducedMotion(mq.matches);
+    const onChange = (e: MediaQueryListEvent) => setReducedMotion(e.matches);
+    mq.addEventListener("change", onChange);
+    return () => mq.removeEventListener("change", onChange);
+  }, []);
+
+  React.useEffect(() => {
+    const shell = shellRef.current;
+    const stickyStage = stickyStageRef.current;
+    const pinZone = pinZoneRef.current;
+    const showcaseBox = showcaseBoxRef.current;
+    const canvas = canvasRef.current;
+
+    if (!shell || !stickyStage || !pinZone || !showcaseBox) {
+      return;
+    }
+
+    if (reducedMotion) {
+      showcaseBox.style.clipPath = "none";
+      showcaseBox.style.visibility = "visible";
+      showcaseBox.style.pointerEvents = "auto";
+      setShowcaseInteractive(true);
+      setHeroActive(true);
+
+      const handleReducedScroll = () => {
+        const y = window.scrollY;
+        const boxRect = showcaseBox.getBoundingClientRect();
+        if (y <= 24) {
+          setHeaderSurface("hero");
+        } else if (boxRect.top <= 72 && boxRect.bottom > 72) {
+          setHeaderSurface("light");
+        } else {
+          setHeaderSurface("dark");
+        }
+      };
+
+      handleReducedScroll();
+      window.addEventListener("scroll", handleReducedScroll, { passive: true });
+      return () => window.removeEventListener("scroll", handleReducedScroll);
+    }
+
+    let grid: TriangleGrid = buildTriangleGrid(window.innerWidth, window.innerHeight);
+    let palette: TrianglePalette = readTrianglePalette(shell);
+    let lastClipPath = "";
+    let lastHeaderSurface: LandingHeaderSurface = "hero";
+    let lastHeroActive = true;
+    let lastShowcaseInteractive = false;
+    let rafId = 0;
+    let ambientActive = false;
+    let isShellVisible = true;
+    let currentRevealProgress = 0;
+    let currentShimmer = 0;
+
+    const syncCanvasSize = () => {
+      if (!canvas) return;
+      const width = Math.max(1, stickyStage.clientWidth || window.innerWidth);
+      const height = Math.max(1, stickyStage.clientHeight || window.innerHeight);
+      const dpr = Math.min(2, window.devicePixelRatio || 1);
+
+      canvas.width = Math.round(width * dpr);
+      canvas.height = Math.round(height * dpr);
+
+      const ctx = canvas.getContext("2d");
+      if (ctx) {
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      }
+
+      grid = buildTriangleGrid(width, height);
+      palette = readTrianglePalette(shell);
+      lastClipPath = "";
+    };
+
+    syncCanvasSize();
+
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      resizeObserver = new ResizeObserver(() => {
+        syncCanvasSize();
+        scheduleFrame();
+      });
+      resizeObserver.observe(stickyStage);
+    }
+
+    let intersectionObserver: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== "undefined") {
+      intersectionObserver = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries) {
+            if (entry.target === shell) {
+              isShellVisible = entry.isIntersecting;
+              if (isShellVisible) scheduleFrame();
+            }
+          }
+        },
+        { threshold: 0 }
+      );
+      intersectionObserver.observe(shell);
+    }
+
+    const applyFrame = (nowMs: number) => {
+      rafId = 0;
+
+      const shellRect = shell.getBoundingClientRect();
+      const pinZoneRect = pinZone.getBoundingClientRect();
+      const boxRect = showcaseBox.getBoundingClientRect();
+
+      const totalTravelBeforePin = Math.max(1, pinZoneRect.top - shellRect.top);
+      const heroDescProgress = clamp01(
+        (totalTravelBeforePin - pinZoneRect.top) / totalTravelBeforePin
+      );
+
+      const stickyTravel = Math.max(1, pinZone.offsetHeight - showcaseBox.offsetHeight);
+      const revealProgress =
+        pinZoneRect.top <= 0 ? clamp01((-pinZoneRect.top) / stickyTravel) : 0;
+
+      currentRevealProgress = revealProgress;
+
+      const timeline = computeHeroTimeline(heroDescProgress, revealProgress);
+      currentShimmer = timeline.preRevealShimmer;
+
+      stickyStage.style.setProperty("--hero-video-scale", timeline.videoScale.toFixed(4));
+
+      if (heroInitialRef.current) {
+        heroInitialRef.current.style.setProperty("--hero-exit-y", `${timeline.heroExitY.toFixed(1)}px`);
+        heroInitialRef.current.style.setProperty(
+          "--hero-exit-opacity",
+          timeline.heroExitOpacity.toFixed(3)
+        );
+        heroInitialRef.current.style.setProperty(
+          "--hero-exit-blur",
+          `${timeline.heroExitBlurPx.toFixed(2)}px`
+        );
+        heroInitialRef.current.dataset.hidden = timeline.heroHidden ? "true" : "false";
+      }
+
+      if (cueRef.current) {
+        cueRef.current.style.setProperty("--hero-cue-opacity", timeline.cueOpacity.toFixed(3));
+        cueRef.current.dataset.hidden = timeline.cueHidden ? "true" : "false";
+      }
+
+      const descRefs = [desc0Ref.current, desc1Ref.current];
+      for (let i = 0; i < 2; i++) {
+        const el = descRefs[i];
+        const state = timeline.descriptions[i];
+        if (!el || !state) continue;
+        el.style.setProperty("--desc-opacity", state.opacity.toFixed(3));
+        el.style.setProperty("--desc-blur", `${state.blurPx.toFixed(2)}px`);
+        el.style.setProperty("--desc-scale", state.scale.toFixed(4));
+      }
+
+      // Showcase visibility & triangle mosaic clip-path
+      if (revealProgress <= 0.002) {
+        showcaseBox.style.visibility = "hidden";
+        showcaseBox.style.pointerEvents = "none";
+        if (lastClipPath !== "hidden") {
+          showcaseBox.style.clipPath = "polygon(50% 50%, 50% 50%, 50% 50%)";
+          lastClipPath = "hidden";
+        }
+      } else {
+        showcaseBox.style.visibility = "visible";
+        showcaseBox.style.pointerEvents = revealProgress >= 0.9 ? "auto" : "none";
+        const nextClip = computeTriangleClipPath(grid, revealProgress);
+        if (nextClip !== lastClipPath) {
+          showcaseBox.style.clipPath = nextClip;
+          lastClipPath = nextClip;
+        }
+      }
+
+      // Draw animated triangle mosaic & RGB chromatic ring on canvas
+      if (canvas) {
+        const ctx = canvas.getContext("2d");
+        if (ctx) {
+          drawTriangleRingOverlay(
+            ctx,
+            grid,
+            palette,
+            revealProgress,
+            timeline.preRevealShimmer,
+            nowMs / 1000
+          );
+        }
+      }
+
+      // Synchronize lightweight discrete UI states only on threshold changes
+      const nextHeroActive = heroDescProgress < 0.16 && isShellVisible;
+      if (nextHeroActive !== lastHeroActive) {
+        lastHeroActive = nextHeroActive;
+        setHeroActive(nextHeroActive);
+      }
+
+      const nextInteractive = revealProgress >= 0.9;
+      if (nextInteractive !== lastShowcaseInteractive) {
+        lastShowcaseInteractive = nextInteractive;
+        setShowcaseInteractive(nextInteractive);
+      }
+
+      let nextSurface: LandingHeaderSurface = "hero";
+      if (revealProgress < 0.88) {
+        nextSurface = "hero";
+      } else if (boxRect.top <= 72 && boxRect.bottom > 72) {
+        nextSurface = "light";
+      } else {
+        nextSurface = "dark";
+      }
+
+      if (nextSurface !== lastHeaderSurface) {
+        lastHeaderSurface = nextSurface;
+        setHeaderSurface(nextSurface);
+      }
+
+      // Continue subtle shimmer/glitch animation loop ONLY while actively in triangle zone & visible
+      const needsAmbientLoop =
+        isShellVisible &&
+        ((currentShimmer > 0.02 && currentRevealProgress < 0.995) ||
+          (currentRevealProgress > 0.002 && currentRevealProgress < 0.995));
+
+      ambientActive = needsAmbientLoop;
+      if (ambientActive) {
+        rafId = window.requestAnimationFrame(applyFrame);
+      }
+    };
+
+    const scheduleFrame = () => {
+      if (rafId !== 0) return;
+      rafId = window.requestAnimationFrame(applyFrame);
+    };
+
+    const onScrollOrResize = () => {
+      scheduleFrame();
+    };
+
+    scheduleFrame();
+    window.addEventListener("scroll", onScrollOrResize, { passive: true });
+    window.addEventListener("resize", syncCanvasSize, { passive: true });
+
+    return () => {
+      if (rafId !== 0) window.cancelAnimationFrame(rafId);
+      window.removeEventListener("scroll", onScrollOrResize);
+      window.removeEventListener("resize", syncCanvasSize);
+      resizeObserver?.disconnect();
+      intersectionObserver?.disconnect();
+    };
+  }, [reducedMotion]);
+
+  const scrollToStoryStart = React.useCallback(() => {
+    const stickyStage = stickyStageRef.current;
+    const stageH = stickyStage?.clientHeight || window.innerHeight;
+    window.scrollTo({
+      top: Math.round(stageH * 0.55),
+      behavior: reducedMotion ? "auto" : "smooth",
+    });
+  }, [reducedMotion]);
+
+  return {
+    refs: {
+      shellRef,
+      stickyStageRef,
+      pinZoneRef,
+      showcaseBoxRef,
+      canvasRef,
+      heroInitialRef,
+      cueRef,
+      desc0Ref,
+      desc1Ref,
+    },
+    headerSurface,
+    reducedMotion,
+    heroActive,
+    showcaseInteractive,
+    scrollToStoryStart,
+  };
+}

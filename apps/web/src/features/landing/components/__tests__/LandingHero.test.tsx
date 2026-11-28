@@ -1,0 +1,121 @@
+// @vitest-environment jsdom
+import * as React from "react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { HeroCategoryPill } from "../HeroCategoryPill";
+import { LandingView } from "../LandingView";
+import type { LandingPlan } from "../../types/landing.types";
+
+vi.mock("@/i18n/routing", () => ({
+  Link: ({
+    href,
+    children,
+    ...props
+  }: React.AnchorHTMLAttributes<HTMLAnchorElement> & { href: string }) => (
+    <a href={href} {...props}>
+      {children}
+    </a>
+  ),
+}));
+
+const MOCK_PLANS: LandingPlan[] = [
+  {
+    code: "starter",
+    name: "Starter",
+    priceIDR: 1700000,
+    capacityLabel: "1 task aktif",
+    targetCustomer: "Bisnis berkembang",
+    positioning: "Untuk website dan internal tools ringan",
+    description: "Paket dasar untuk website dan tools internal",
+    features: ["1 task aktif paralel"],
+    specs: [{ label: "Kapasitas", value: "1 task aktif paralel" }],
+    scopeNote: "Website dan internal tools ringan",
+    ctaLabel: "Pilih Starter",
+    ctaHref: "/checkout?plan=starter",
+  },
+];
+
+beforeEach(() => {
+  vi.useFakeTimers();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
+  cleanup();
+});
+
+describe("HeroCategoryPill & LandingView hero layout", () => {
+  it("cycles Indonesian app categories inside the hero pill and supports click pause", () => {
+    render(<HeroCategoryPill active={true} reducedMotion={false} />);
+
+    expect(screen.getByText("Sistem ERP")).toBeTruthy();
+
+    act(() => {
+      vi.advanceTimersByTime(2600);
+    });
+    expect(screen.getByText("Aplikasi CRM")).toBeTruthy();
+    // Both exiting and entering full badge capsules coexist during the 500ms crossfade
+    expect(document.querySelectorAll(".hero-pill-badge").length).toBe(2);
+
+    act(() => {
+      vi.advanceTimersByTime(2600);
+    });
+    expect(screen.getByText("Sistem Kasir POS")).toBeTruthy();
+
+    const pillBtn = screen.getByRole("button");
+    fireEvent.click(pillBtn);
+    expect(pillBtn.getAttribute("aria-pressed")).toBe("true");
+
+    act(() => {
+      vi.advanceTimersByTime(5200);
+    });
+    expect(screen.getByText("Sistem Kasir POS")).toBeTruthy();
+  });
+
+  it("keeps static category when prefers-reduced-motion is enabled", () => {
+    render(<HeroCategoryPill active={true} reducedMotion={true} />);
+    expect(screen.getByText("Sistem ERP")).toBeTruthy();
+
+    act(() => {
+      vi.advanceTimersByTime(6000);
+    });
+    expect(screen.getByText("Sistem ERP")).toBeTruthy();
+  });
+
+  it("renders centered hero title, 1 CTA button, 2 scroll descriptions, and white showcase surface", () => {
+    const { container } = render(
+      <LandingView plans={MOCK_PLANS} isAuthenticated={false} user={null} />
+    );
+
+    expect(
+      screen.getByRole("heading", {
+        level: 1,
+        name: "Bangun aplikasi dengan tim engineering berlangganan",
+      })
+    ).toBeTruthy();
+
+    const ctaLinks = screen.getAllByRole("link", { name: "Mulai berlangganan" });
+    expect(ctaLinks.length).toBeGreaterThanOrEqual(2); // 1 in Hero, 1 in Closing CTA
+    expect(screen.queryByRole("link", { name: /Lihat paket & kapasitas/i })).toBeNull();
+
+    expect(
+      screen.getByText("Dari website dan internal tools hingga aplikasi custom dan sistem ERP.")
+    ).toBeTruthy();
+    expect(
+      screen.queryByText("Pilih kapasitas pengerjaan sesuai kebutuhan bisnis Anda.")
+    ).toBeNull();
+    expect(
+      screen.getByText("Seluruh kode sumber, database, dan data 100% milik Anda.")
+    ).toBeTruthy();
+
+    const whiteShowcase = container.querySelector(".landing-surface-white");
+    expect(whiteShowcase).not.toBeNull();
+    expect(whiteShowcase?.querySelector("#demo")).not.toBeNull();
+
+    // Triangle canvas sits directly in .hero-opening-shell (pinned at top: 0, never inside .showcase-pin-zone)
+    const shell = container.querySelector(".hero-opening-shell");
+    const pinZone = container.querySelector(".showcase-pin-zone");
+    expect(shell?.firstElementChild?.classList.contains("triangle-ring-canvas")).toBe(true);
+    expect(pinZone?.querySelector(".triangle-ring-canvas")).toBeNull();
+  });
+});

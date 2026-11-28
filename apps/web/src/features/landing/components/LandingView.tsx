@@ -5,13 +5,15 @@ import { LayoutDashboard, LogOut, Menu, X } from "lucide-react";
 import { Link } from "@/i18n/routing";
 import { cn } from "@/shared/lib/cn";
 import { formatIDR } from "@/shared/lib/format";
-import type { LandingPlan } from "../types/landing.types";
+import type { LandingHeroSequenceState, LandingPlan } from "../types/landing.types";
+import { HeroOpeningSection } from "./HeroOpeningSection";
 import { RequestShowcase } from "./RequestShowcase";
 import { OwnershipSection } from "./OwnershipSection";
 import { FaqSection } from "./FaqSection";
 
 export interface LandingViewProps {
   plans: LandingPlan[];
+  heroSequence?: LandingHeroSequenceState;
   isAuthenticated: boolean;
   user?: { name: string; email: string } | null;
   onLogout?: () => Promise<void> | void;
@@ -93,23 +95,40 @@ const NAV_LINKS = [
   { href: "#faq", label: "FAQ" },
 ];
 
-export function LandingView({ plans, isAuthenticated, user, onLogout }: LandingViewProps) {
+export function LandingView({
+  plans,
+  heroSequence,
+  isAuthenticated,
+  user,
+  onLogout,
+}: LandingViewProps) {
   const capabilitiesRef = React.useRef<HTMLDivElement | null>(null);
   const menuRef = React.useRef<HTMLDivElement | null>(null);
   const mobileNavRef = React.useRef<HTMLDivElement | null>(null);
+  const fallbackShellRef = React.useRef<HTMLDivElement | null>(null);
+  const fallbackStickyStageRef = React.useRef<HTMLDivElement | null>(null);
+  const fallbackPinZoneRef = React.useRef<HTMLDivElement | null>(null);
+  const fallbackShowcaseBoxRef = React.useRef<HTMLDivElement | null>(null);
+  const fallbackCanvasRef = React.useRef<HTMLCanvasElement | null>(null);
+  const fallbackHeroInitialRef = React.useRef<HTMLDivElement | null>(null);
+  const fallbackCueRef = React.useRef<HTMLButtonElement | null>(null);
+  const fallbackDesc0Ref = React.useRef<HTMLParagraphElement | null>(null);
+  const fallbackDesc1Ref = React.useRef<HTMLParagraphElement | null>(null);
+
   const [capabilitiesVisible, setCapabilitiesVisible] = React.useState(false);
-  const [isScrolled, setIsScrolled] = React.useState(false);
+  const [fallbackScrolled, setFallbackScrolled] = React.useState(false);
   const [menuOpen, setMenuOpen] = React.useState(false);
   const [mobileNavOpen, setMobileNavOpen] = React.useState(false);
 
   React.useEffect(() => {
+    if (heroSequence) return;
     const handleScroll = () => {
-      setIsScrolled(window.scrollY > 24);
+      setFallbackScrolled(window.scrollY > 24);
     };
     handleScroll();
     window.addEventListener("scroll", handleScroll, { passive: true });
     return () => window.removeEventListener("scroll", handleScroll);
-  }, []);
+  }, [heroSequence]);
 
   React.useEffect(() => {
     if (!menuOpen && !mobileNavOpen) return;
@@ -159,6 +178,27 @@ export function LandingView({ plans, isAuthenticated, user, onLogout }: LandingV
   }, []);
 
   const primaryHref = isAuthenticated ? "/checkout" : "/signup";
+  const headerSurface = heroSequence?.headerSurface ?? (fallbackScrolled ? "dark" : "hero");
+  const isCompactHeader = headerSurface !== "hero";
+
+  const activeSequence: LandingHeroSequenceState = heroSequence ?? {
+    refs: {
+      shellRef: fallbackShellRef,
+      stickyStageRef: fallbackStickyStageRef,
+      pinZoneRef: fallbackPinZoneRef,
+      showcaseBoxRef: fallbackShowcaseBoxRef,
+      canvasRef: fallbackCanvasRef,
+      heroInitialRef: fallbackHeroInitialRef,
+      cueRef: fallbackCueRef,
+      desc0Ref: fallbackDesc0Ref,
+      desc1Ref: fallbackDesc1Ref,
+    },
+    headerSurface,
+    reducedMotion: true,
+    heroActive: true,
+    showcaseInteractive: true,
+    scrollToStoryStart: () => {},
+  };
 
   const handleLogout = async () => {
     setMenuOpen(false);
@@ -167,7 +207,7 @@ export function LandingView({ plans, isAuthenticated, user, onLogout }: LandingV
   };
 
   return (
-    <div className="relative min-h-screen bg-background text-foreground flex flex-col overflow-x-clip">
+    <div className="landing-root relative min-h-screen bg-background text-foreground flex flex-col overflow-x-clip">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:px-4 focus:py-2 focus:rounded-xl focus:bg-primary focus:text-primary-foreground focus:text-xs focus:font-medium"
@@ -175,7 +215,7 @@ export function LandingView({ plans, isAuthenticated, user, onLogout }: LandingV
         Langsung ke konten utama
       </a>
 
-      {/* Persistent subtle silk curtain backdrop (overlapped by the Hero image at the top) */}
+      {/* Persistent subtle silk curtain backdrop (for dark sections below RequestShowcase) */}
       <div className="fixed inset-0 pointer-events-none z-0 opacity-20" aria-hidden="true">
         <img
           src="/images/black_silk_curtain_bg.webp"
@@ -190,19 +230,15 @@ export function LandingView({ plans, isAuthenticated, user, onLogout }: LandingV
         <div className="absolute inset-0 bg-linear-to-b from-background/60 via-background/90 to-background" />
       </div>
 
-      {/* Sticky Top Navbar (transparent at page top, frosted surface on scroll) */}
+      {/* Sticky Top Navbar (adapts smoothly across dark hero, white showcase, and dark sections) */}
       <header
-        className={cn(
-          "fixed top-0 inset-x-0 z-40 transition-colors duration-200 border-b",
-          isScrolled
-            ? "bg-background/85 backdrop-blur-md border-border/40"
-            : "bg-transparent border-transparent"
-        )}
+        data-surface={headerSurface}
+        className="landing-header fixed top-0 inset-x-0 z-40 border-b"
       >
         <div
           className={cn(
             "w-full max-w-6xl mx-auto px-6 sm:px-10 lg:px-12 flex items-center justify-between gap-4 transition-all duration-200",
-            isScrolled ? "py-3.5 sm:py-4" : "py-5 sm:py-6"
+            isCompactHeader ? "py-3.5 sm:py-4" : "py-5 sm:py-6"
           )}
         >
           <Link href="/" className="flex items-center gap-3 cursor-pointer min-h-11">
@@ -374,53 +410,17 @@ export function LandingView({ plans, isAuthenticated, user, onLogout }: LandingV
       </header>
 
       <main id="main-content" tabIndex={-1} className="flex-1 flex flex-col">
-      {/* HERO SECTION */}
-      <section className="relative z-10 w-full min-h-screen flex flex-col justify-end">
-        {/* Top ~80% Hero Background Image with progressive transparency over silk curtain */}
-        <div className="hero-bg-layer" aria-hidden="true">
-          <img
-            src="https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?auto=format&fit=crop&w=1920&h=1080&q=85"
-            alt=""
-            width={1920}
-            height={1080}
-            fetchPriority="high"
-            className="hero-bg-image"
-          />
-          <div className="hero-top-vignette" />
-        </div>
-
-        {/* Hero main content positioned across the progressive transparency overlap */}
-        <div className="relative z-10 w-full max-w-6xl mx-auto px-6 sm:px-10 lg:px-12 pb-14 sm:pb-20 pt-28 sm:pt-32 flex-1 flex flex-col justify-end">
-          <div className="w-full flex flex-col lg:flex-row items-start lg:items-end justify-between gap-8 lg:gap-12">
-            <div className="max-w-2xl space-y-4">
-              <h1 className="landing-title-hero text-4xl sm:text-5xl lg:text-6xl text-foreground">
-                Software bisnis siap pakai dengan satu biaya bulanan
-              </h1>
-              <p className="text-sm sm:text-base text-muted-foreground leading-relaxed max-w-xl">
-                Dari website dan internal tools hingga custom applications dan ERP. Pilih kapasitas pengerjaan sesuai kebutuhan, kode dan data 100% milik Anda.
-              </p>
-            </div>
-
-            <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 shrink-0 w-full sm:w-auto">
-              <Link
-                href={primaryHref}
-                className="inline-flex items-center justify-center min-h-11 px-6 py-3 rounded-full bg-primary text-primary-foreground hover:bg-primary-hover text-sm font-normal transition-colors cursor-pointer"
-              >
-                Mulai berlangganan
-              </Link>
-              <a
-                href="#harga"
-                className="inline-flex items-center justify-center min-h-11 px-6 py-3 rounded-full border border-border-strong bg-surface-raised/85 hover:bg-secondary text-foreground text-sm font-normal transition-colors cursor-pointer"
-              >
-                Lihat paket &amp; kapasitas
-              </a>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* SECTION: Kirim Permintaan (Gambar 1 format: Grid 2 header + bottom photo with progressive fade) */}
-      <RequestShowcase />
+      {/* HERO OPENING SEQUENCE + TRIANGLE MOSAIC REVEAL INTO WHITE REQUEST SHOWCASE */}
+      <HeroOpeningSection
+        primaryHref={primaryHref}
+        refs={activeSequence.refs}
+        reducedMotion={activeSequence.reducedMotion}
+        heroActive={activeSequence.heroActive}
+        showcaseInteractive={activeSequence.showcaseInteractive}
+        onScrollCueClick={activeSequence.scrollToStoryStart}
+      >
+        <RequestShowcase />
+      </HeroOpeningSection>
 
       {/* SECTION: Kemampuan (Gambar 2 format: Long-form Grid 1 title + 3-col architectural grid) */}
       <section

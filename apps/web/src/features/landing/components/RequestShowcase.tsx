@@ -133,7 +133,7 @@ export function RequestShowcase() {
     <section
       id="demo"
       aria-label="Simulasi Permintaan ke Hasil Aplikasi"
-      className="relative z-10 py-16 sm:py-24 w-full max-w-6xl mx-auto px-6 sm:px-10 lg:px-12"
+      className="relative z-10 pt-24 pb-20 sm:pt-28 sm:pb-28 w-full max-w-6xl mx-auto px-6 sm:px-10 lg:px-12"
     >
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-12 items-start mb-10 sm:mb-14">
         <div className="lg:col-span-5">
