@@ -50,7 +50,6 @@ import {
   maintenanceService,
   useMaintenanceSummary,
 } from "@/features/maintenance";
-import { releasesService } from "@/features/releases";
 import {
   NewProjectChoiceModal,
   requestService,
@@ -117,7 +116,6 @@ const PORTAL_ROUTE_PREFIXES = [
   "/billing",
   "/team",
   "/account",
-  "/releases",
   "/requests",
   "/feedback",
   "/notifications",
@@ -545,11 +543,6 @@ const AppShellFrame = React.memo(function AppShellFrame({
           queryKey: ["team", "members"],
           queryFn: () => teamService.getTeam(),
         });
-      } else if (navId === "releases" && !isStaff) {
-        void queryClient.prefetchQuery({
-          queryKey: ["releases", { scope: "client" }, 1, 10],
-          queryFn: () => releasesService.list({ scope: "client" }, 1, 10),
-        });
       } else if (navId === "notifications") {
         void queryClient.prefetchQuery({
           queryKey: NOTIFICATION_SUMMARY_KEY,
@@ -861,14 +854,6 @@ const AppShellFrame = React.memo(function AppShellFrame({
                 >
                   <Users className="h-4 w-4 text-muted-foreground" />
                   <span>Team</span>
-                </Link>
-                <Link
-                  href="/releases"
-                  onClick={() => setIsMobileMenuOpen(false)}
-                  className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-foreground hover:bg-muted/60 cursor-pointer"
-                >
-                  <Package className="h-4 w-4 text-muted-foreground" />
-                  <span>Rilis</span>
                 </Link>
                 <Link
                   href="/account"

@@ -1,7 +1,5 @@
 import { LandingPage } from "@/routes/LandingPage";
 import { RequestsPage } from "@/routes/RequestsPage";
-import { ReleasesPage } from "@/routes/releases/ReleasesPage";
-import { ReleaseDetailPage } from "@/routes/releases/ReleaseDetailPage";
 import { BillingPage } from "@/routes/BillingPage";
 import { HomePage } from "@/routes/HomePage";
 import { SchedulePage } from "@/routes/SchedulePage";
@@ -30,8 +28,6 @@ export const routes = [
   { path: "apps/:id", element: AppDetailPage },
   { path: "requests", element: RequestsPage },
   { path: "backlog", element: RequestsPage },
-  { path: "releases", element: ReleasesPage },
-  { path: "releases/:id", element: ReleaseDetailPage },
   { path: "billing", element: BillingPage },
   { path: "team", element: TeamPage },
   { path: "account", element: AccountPage },

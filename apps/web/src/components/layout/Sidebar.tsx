@@ -686,22 +686,6 @@ export const Sidebar = React.memo(function Sidebar({
             </Link>
 
             <Link
-              href="/releases"
-              onMouseEnter={() => onPrefetchNav?.("releases", "/releases")}
-              onClick={() => setIsProfileOpen(false)}
-              role="menuitem"
-              className={cn(
-                "flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs transition-colors cursor-pointer",
-                pathname.startsWith("/releases")
-                  ? "bg-muted text-foreground font-semibold"
-                  : "text-foreground hover:bg-muted/60"
-              )}
-            >
-              <Package className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-              <span>Rilis</span>
-            </Link>
-
-            <Link
               href="/account"
               onClick={() => setIsProfileOpen(false)}
               role="menuitem"

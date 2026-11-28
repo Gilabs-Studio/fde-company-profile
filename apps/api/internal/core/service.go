@@ -27,6 +27,11 @@ var (
 	ErrInvalidWhatsApp                      = errors.New("INVALID_WHATSAPP")
 	ErrSecurityNotificationCannotBeDisabled = errors.New("SECURITY_NOTIFICATION_CANNOT_BE_DISABLED")
 	ErrInvalidNotificationKey               = errors.New("INVALID_NOTIFICATION_KEY")
+	ErrUserSuspended                        = errors.New("AUTH_USER_SUSPENDED")
+	ErrStaffNotFound                        = errors.New("STAFF_NOT_FOUND")
+	ErrInvalidStaffRole                     = errors.New("INVALID_STAFF_ROLE")
+	ErrCannotModifySelf                     = errors.New("STAFF_CANNOT_MODIFY_SELF")
+	ErrLastAdminProtected                   = errors.New("STAFF_LAST_ADMIN_PROTECTED")
 )
 
 // Service provides high-level business logic for authentication, tenant, and team administration.
@@ -342,6 +347,10 @@ func (s *Service) LoginWithContact(ctx context.Context, email, password, whatsap
 		return nil, nil, "", "", ErrInvalidCredentials
 	}
 
+	if user.Status == UserStatusSuspended {
+		return nil, nil, "", "", ErrUserSuspended
+	}
+
 	valid, err := VerifyPassword(password, user.PasswordHash)
 	if err != nil || !valid {
 		s.rateLimiter.RecordFailure("ip:" + ip)
@@ -463,6 +472,10 @@ func (s *Service) AuthenticateToken(ctx context.Context, rawToken string) (*Sess
 		if err != nil || user == nil {
 			return nil, nil, nil, "", ErrInvalidCredentials
 		}
+	}
+
+	if user.Status == UserStatusSuspended {
+		return nil, nil, nil, "", ErrUserSuspended
 	}
 
 	// Determine organization and role
@@ -1206,62 +1219,79 @@ func (s *Service) SyncDevUser(ctx context.Context, seed DevUserSeed) (*User, err
 
 // GetNotificationPreferences returns the full catalog of notification options and current user states.
 func (s *Service) GetNotificationPreferences(ctx context.Context, userID string) ([]NotificationPreferenceDTO, error) {
-	catalog := []struct {
+	type prefCatalogItem struct {
 		Key         string
 		Label       string
 		Description string
 		Category    string
 		IsSecurity  bool
-	}{
-		{
-			Key:         PrefKeyRequestStatus,
-			Label:       "Project, Konsultasi & Perubahan",
-			Description: "Notifikasi email saat ada project baru, pembaruan estimasi/fitur, brief konsultasi, atau change request.",
-			Category:    "backlog",
-			IsSecurity:  false,
-		},
-		{
-			Key:         PrefKeyWorkspaceChat,
-			Label:       "Diskusi & Berkas Workspace",
-			Description: "Notifikasi email saat terdapat pesan baru yang belum dibaca atau berkas baru diunggah di workspace.",
-			Category:    "workspace",
-			IsSecurity:  false,
-		},
-		{
-			Key:         PrefKeyReleasePublished,
-			Label:       "Penerbitan Catatan Rilis",
-			Description: "Notifikasi email mingguan saat catatan rilis baru diterbitkan untuk organisasi Anda.",
-			Category:    "delivery",
-			IsSecurity:  false,
-		},
-		{
-			Key:         PrefKeyInvoiceCreated,
-			Label:       "Tagihan Baru Diterbitkan",
-			Description: "Notifikasi email saat faktur tagihan langganan baru diterbitkan.",
-			Category:    "billing",
-			IsSecurity:  false,
-		},
-		{
-			Key:         PrefKeyPaymentReviewed,
-			Label:       "Hasil Tinjauan Pembayaran",
-			Description: "Notifikasi email saat bukti pembayaran tagihan Anda dikonfirmasi atau ditolak oleh staf.",
-			Category:    "billing",
-			IsSecurity:  false,
-		},
-		{
-			Key:         PrefKeyAuthInvite,
-			Label:       "Undangan Organisasi & Tim",
-			Description: "Email keamanan penting saat Anda diundang ke sebuah organisasi (tidak dapat dimatikan).",
-			Category:    "security",
-			IsSecurity:  true,
-		},
-		{
-			Key:         PrefKeyPasswordReset,
-			Label:       "Atur Ulang Kata Sandi Akun",
-			Description: "Email keamanan untuk verifikasi pengaturan ulang kata sandi akun (tidak dapat dimatikan).",
-			Category:    "security",
-			IsSecurity:  true,
-		},
+	}
+
+	itemFeedback := prefCatalogItem{
+		Key:         PrefKeyFeedback,
+		Label:       "Masukan & Keluhan Pengguna",
+		Description: "Notifikasi email saat klien atau tim mengirim masukan atau keluhan portal.",
+		Category:    "feedback",
+		IsSecurity:  false,
+	}
+	itemRequest := prefCatalogItem{
+		Key:         PrefKeyRequestStatus,
+		Label:       "Project, Konsultasi & Perubahan",
+		Description: "Notifikasi email saat ada project baru, pembaruan estimasi/fitur, brief konsultasi, atau change request.",
+		Category:    "backlog",
+		IsSecurity:  false,
+	}
+	itemChat := prefCatalogItem{
+		Key:         PrefKeyWorkspaceChat,
+		Label:       "Diskusi & Berkas Workspace",
+		Description: "Notifikasi email saat terdapat pesan baru yang belum dibaca atau berkas baru diunggah di workspace.",
+		Category:    "workspace",
+		IsSecurity:  false,
+	}
+	itemRelease := prefCatalogItem{
+		Key:         PrefKeyReleasePublished,
+		Label:       "Penerbitan Catatan Rilis",
+		Description: "Notifikasi email mingguan saat catatan rilis baru diterbitkan untuk organisasi Anda.",
+		Category:    "delivery",
+		IsSecurity:  false,
+	}
+	itemInvoice := prefCatalogItem{
+		Key:         PrefKeyInvoiceCreated,
+		Label:       "Tagihan Baru Diterbitkan",
+		Description: "Notifikasi email saat faktur tagihan langganan baru diterbitkan.",
+		Category:    "billing",
+		IsSecurity:  false,
+	}
+	itemPayment := prefCatalogItem{
+		Key:         PrefKeyPaymentReviewed,
+		Label:       "Hasil Tinjauan Pembayaran",
+		Description: "Notifikasi email saat bukti pembayaran tagihan Anda dikonfirmasi atau ditolak oleh staf.",
+		Category:    "billing",
+		IsSecurity:  false,
+	}
+	itemInvite := prefCatalogItem{
+		Key:         PrefKeyAuthInvite,
+		Label:       "Undangan Organisasi & Tim",
+		Description: "Email keamanan penting saat Anda diundang ke sebuah organisasi (tidak dapat dimatikan).",
+		Category:    "security",
+		IsSecurity:  true,
+	}
+	itemReset := prefCatalogItem{
+		Key:         PrefKeyPasswordReset,
+		Label:       "Atur Ulang Kata Sandi Akun",
+		Description: "Email keamanan untuk verifikasi pengaturan ulang kata sandi akun (tidak dapat dimatikan).",
+		Category:    "security",
+		IsSecurity:  true,
+	}
+
+	user, _ := s.repo.FindUserByID(ctx, userID)
+	var catalog []prefCatalogItem
+	if user != nil && user.StaffRole == StaffRoleAdmin {
+		catalog = []prefCatalogItem{itemFeedback, itemInvoice, itemPayment, itemInvite, itemReset}
+	} else if user != nil && user.StaffRole == StaffRoleEngineer {
+		catalog = []prefCatalogItem{itemRequest, itemChat, itemRelease, itemInvite, itemReset}
+	} else {
+		catalog = []prefCatalogItem{itemRequest, itemChat, itemInvoice, itemPayment, itemInvite, itemReset}
 	}
 
 	userPrefs, err := s.repo.GetNotificationPrefs(ctx, userID)
@@ -1309,6 +1339,7 @@ func (s *Service) UpdateNotificationPreference(ctx context.Context, userID, key 
 		PrefKeyReleasePublished: true,
 		PrefKeyInvoiceCreated:   true,
 		PrefKeyPaymentReviewed:  true,
+		PrefKeyFeedback:         true,
 		PrefKeyAuthInvite:       true,
 		PrefKeyPasswordReset:    true,
 	}

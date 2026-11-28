@@ -24,6 +24,7 @@ const (
 	PrefKeyReleasePublished = "release_published"
 	PrefKeyInvoiceCreated   = "invoice_created"
 	PrefKeyPaymentReviewed  = "payment_reviewed"
+	PrefKeyFeedback         = "feedback_received"
 	PrefKeyAuthInvite       = "auth_invite"
 	PrefKeyPasswordReset    = "password_reset"
 )
@@ -43,8 +44,6 @@ func DetectPrefKey(subject string) string {
 		return PrefKeyAuthInvite
 	case strings.Contains(s, "chat") || strings.Contains(s, "balasan") || strings.Contains(s, "asset") || strings.Contains(s, "berkas"):
 		return PrefKeyWorkspaceChat
-	case strings.Contains(s, "rilis") || strings.Contains(s, "release"):
-		return PrefKeyReleasePublished
 	case strings.Contains(s, "pembayaran") || strings.Contains(s, "payment"):
 		return PrefKeyPaymentReviewed
 	case strings.Contains(s, "tagihan") || strings.Contains(s, "invoice"):
@@ -61,14 +60,14 @@ func PrefKeyForNotification(category, title string) string {
 	switch normalizeNotificationCategory(category) {
 	case NotifCategoryChat, NotifCategoryAsset:
 		return PrefKeyWorkspaceChat
-	case NotifCategoryRelease:
-		return PrefKeyReleasePublished
 	case NotifCategoryBilling:
 		lower := strings.ToLower(title)
 		if strings.Contains(lower, "pembayaran") || strings.Contains(lower, "bukti") {
 			return PrefKeyPaymentReviewed
 		}
 		return PrefKeyInvoiceCreated
+	case NotifCategoryFeedback:
+		return PrefKeyFeedback
 	default:
 		return PrefKeyRequestStatus
 	}
@@ -431,6 +430,40 @@ func (n *Notifier) SendInvite(ctx context.Context, to string, orgName string, ro
 	n.SendWithKey(ctx, to, PrefKeyAuthInvite, subject, text, htmlBody)
 }
 
+// SendStaffWelcomeEmail sends an onboarding notification email to a newly registered internal staff/developer account
+// without embedding plaintext passwords.
+func (n *Notifier) SendStaffWelcomeEmail(ctx context.Context, to string, name string, staffRole string, loginURL string) {
+	roleLabel := "Engineer / Developer"
+	if staffRole == StaffRoleAdmin {
+		roleLabel = "Administrator Sistem"
+	}
+	if strings.TrimSpace(loginURL) == "" {
+		loginURL = "/login"
+	}
+
+	subject := "Akun Tim Internal GiLabs Portal Telah Dibuat"
+	text, htmlBody := RenderExclusiveEmail(ExclusiveEmailSpec{
+		Preheader:      fmt.Sprintf("Akun %s Anda di GiLabs Portal telah aktif.", roleLabel),
+		CategoryBadge:  "AKUN STAF",
+		Eyebrow:        "Tim Internal · GiLabs Portal",
+		Headline:       "Selamat Bergabung di Tim GiLabs",
+		RecipientName:  name,
+		RecipientEmail: to,
+		IntroParagraphs: []string{
+			fmt.Sprintf("Administrator telah mendaftarkan akun internal Anda di GiLabs Portal dengan peran %s. Gunakan email Anda dan kata sandi yang diberikan secara terpisah untuk masuk.", roleLabel),
+		},
+		MetaRows: []EmailMetaRow{
+			{Label: "Email Akun", Value: to, Mono: true},
+			{Label: "Peran", Value: roleLabel},
+		},
+		CTALabel:   "Masuk ke Portal",
+		CTAURL:     loginURL,
+		Footnote:   "Demi keamanan, segera ubah kata sandi Anda melalui menu Pengaturan setelah berhasil masuk.",
+		IsSecurity: true,
+	})
+	n.SendWithKey(ctx, to, PrefKeyAuthInvite, subject, text, htmlBody)
+}
+
 // SendRequestStatusUpdate notifies a recipient of a project/request status transition.
 func (n *Notifier) SendRequestStatusUpdate(ctx context.Context, to string, name string, reqNumber int, title, fromStatus, toStatus, actorName, notes string) {
 	subject := fmt.Sprintf("Pembaruan Status Request #%d: %s", reqNumber, title)
@@ -459,30 +492,6 @@ func (n *Notifier) SendRequestStatusUpdate(ctx context.Context, to string, name 
 		CTAURL:       "/requests",
 	})
 	n.SendWithKey(ctx, to, PrefKeyRequestStatus, subject, text, htmlBody)
-}
-
-// SendReleasePublished notifies org owners when a weekly release is published.
-func (n *Notifier) SendReleasePublished(ctx context.Context, to string, name string, releaseTitle, periodStr, summary string) {
-	subject := fmt.Sprintf("Catatan Rilis Baru: %s", releaseTitle)
-	text, htmlBody := RenderExclusiveEmail(ExclusiveEmailSpec{
-		Preheader:      fmt.Sprintf("Catatan rilis %s (%s) telah diterbitkan.", releaseTitle, periodStr),
-		CategoryBadge:  "RILIS",
-		Eyebrow:        "Laporan Deliverable · GiLabs",
-		Headline:       releaseTitle,
-		RecipientName:  name,
-		RecipientEmail: to,
-		IntroParagraphs: []string{
-			fmt.Sprintf("Catatan rilis baru \"%s\" untuk periode %s telah diterbitkan oleh tim rekayasa GiLabs.", releaseTitle, periodStr),
-		},
-		MetaRows: []EmailMetaRow{
-			{Label: "Periode Rilis", Value: periodStr},
-		},
-		CalloutLabel: "Ringkasan Rilis",
-		CalloutBody:  summary,
-		CTALabel:     "Lihat Rilis",
-		CTAURL:       "/releases",
-	})
-	n.SendWithKey(ctx, to, PrefKeyReleasePublished, subject, text, htmlBody)
 }
 
 // SendInvoiceCreated notifies client owners when a new subscription invoice is issued.

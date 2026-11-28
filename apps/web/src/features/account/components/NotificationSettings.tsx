@@ -23,10 +23,6 @@ const PREF_LABELS: Record<string, { label: string; description: string }> = {
     label: "Diskusi & Berkas Workspace",
     description: "Email saat ada pesan diskusi baru belum terbaca atau berkas project diunggah.",
   },
-  release_published: {
-    label: "Catatan Rilis Baru",
-    description: "Ringkasan deliverable mingguan yang dirilis ke production.",
-  },
   invoice_created: {
     label: "Tagihan Baru",
     description: "Pemberitahuan saat invoice bulanan diterbitkan.",

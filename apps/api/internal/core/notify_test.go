@@ -228,19 +228,18 @@ func TestEmailTemplates_UnifiedToneAndFormatting(t *testing.T) {
 	ctx := context.Background()
 	_, _, _, mailer, notifier := setupNotifyTestDB(t)
 
-	// Send all 6 email types and verify unified tone
+	// Send all 5 email types and verify unified tone
 	notifier.SendPasswordReset(ctx, "a@gilabs.id", "User A", "https://app.gilabs.id/reset")
 	notifier.SendInvite(ctx, "b@gilabs.id", "PT Maju Terus", core.RoleClientOwner, "https://app.gilabs.id/invite")
 	notifier.SendRequestStatusUpdate(ctx, "c@gilabs.id", "User C", 101, "Fitur Ekspor PDF", "active", "in_review", "Staf QA", "Silakan review")
-	notifier.SendReleasePublished(ctx, "d@gilabs.id", "User D", "Rilis Minggu 48", "24 Nov - 30 Nov 2026", "Perbaikan performa dashboard")
 	notifier.SendInvoiceCreated(ctx, "e@gilabs.id", "User E", "INV/2026/11/001", 7500000, "Nov 2026")
 	notifier.SendPaymentReviewed(ctx, "f@gilabs.id", "User F", "INV/2026/11/001", true, "")
 	notifier.SendPaymentReviewed(ctx, "g@gilabs.id", "User G", "INV/2026/11/002", false, "Bukti transfer buram")
 
 	time.Sleep(100 * time.Millisecond)
 
-	if mailer.Count() != 7 {
-		t.Fatalf("expected 7 emails sent, got %d", mailer.Count())
+	if mailer.Count() != 6 {
+		t.Fatalf("expected 6 emails sent, got %d", mailer.Count())
 	}
 
 	for i, m := range mailer.Mails {
