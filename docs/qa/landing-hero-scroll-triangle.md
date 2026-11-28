@@ -13,8 +13,9 @@
      2. `"Pilih kapasitas pengerjaan sesuai kebutuhan bisnis Anda."`
      3. `"Seluruh kode sumber, database, dan data 100% milik Anda."`
 
-3. **Triangle Mosaic Opening & Hardcoded White Showcase (`RequestShowcase.tsx`, `tokens.css`, `base.css`)**:
-   - Meletakkan `<canvas class="triangle-ring-canvas">` langsung di awal `.hero-opening-shell` (`sticky top-0`, `margin-bottom: -100svh`, `z-30`) sehingga kemunculan *fade-in* jaring segitiga pra-pembukaan (`preRevealShimmer`) berada persis di titik tengah vertikal `(50%, 50%)` yang sama dengan teks deskripsi (tidak bergeser naik dari bawah), lalu membuka section `RequestShowcase` (`#demo`) melalui `clip-path: path(...)` segitiga sama sisi (`computeTriangleClipPath`) bersama gelombang mozaik monokrom & aksen chromatic aberration RGB (`drawTriangleRingOverlay`).
+3. **Triangle Mosaic Opening & Minimalist Synchronized White Showcase (`RequestShowcase.tsx`, `tokens.css`, `base.css`)**:
+   - Meletakkan `<canvas class="triangle-ring-canvas">` langsung di awal `.hero-opening-shell` (`sticky top-0`, `margin-bottom: -100svh`, `z-30`) sehingga kemunculan *fade-in* jaring segitiga pra-pembukaan (`preRevealShimmer`) berada persis di titik tengah vertikal `(50%, 50%)` yang sama dengan teks deskripsi, lalu membuka section `RequestShowcase` (`#demo`) melalui `clip-path: path(...)` segitiga sama sisi (`computeTriangleClipPath`) bersama gelombang mozaik monokrom & aksen chromatic aberration RGB (`drawTriangleRingOverlay`).
+   - Mempertahankan layout minimalis 2-kartu *overlap* yang dipusatkan secara vertikal (`min-h-svh flex flex-col justify-center`): kartu kiri berjalan otomatis dari **Tambah Fitur** lalu bertransformasi (`layoutId`) ke **Jadwal Gantt**, sementara kartu kanan menampilkan screenshot aplikasi asli ukuran penuh `1600 × 900` (`pos-floor-layout.webp`, `visit-planner-map.webp`, `sales-overview-analytics.webp`, `crm-deal-pipeline.webp`) dengan efek *progressive bottom transparency* (`mask-image`) yang menunggu kedua animasi kartu kiri selesai sebelum tampil tajam secara sinkron.
    - Menambahkan token tema independen pada `tokens.css` (`.landing-root` gelap dan `.landing-surface-white` putih `#fafafa`) serta adaptasi warna header (`landing-header[data-surface="hero|dark|light"]`) agar tampilan landing page konsisten di mode `dark` maupun `light`.
 
 ## 2. Modern Web Guidance Consulted

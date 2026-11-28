@@ -129,7 +129,11 @@
   --landing-white-secondary: #f1f2f4;
   --landing-white-secondary-hover: #e7e8eb;
   --landing-white-success: #15803d;
+  --landing-white-success-subtle: rgba(21, 128, 61, 0.11);
   --landing-white-warning: #b45309;
+  --landing-white-warning-subtle: rgba(180, 83, 9, 0.11);
+  --landing-white-info: #0284c7;
+  --landing-white-info-subtle: rgba(2, 132, 199, 0.11);
   --landing-white-accent-blue: #2563eb;
   --landing-white-accent-blue-fg: #ffffff;
   --landing-white-header-bg: rgba(250, 250, 250, 0.88);

@@ -99,13 +99,13 @@ describe("HeroCategoryPill & LandingView hero layout", () => {
     expect(screen.queryByRole("link", { name: /Lihat paket & kapasitas/i })).toBeNull();
 
     expect(
-      screen.getByText("Dari website dan internal tools hingga aplikasi custom dan sistem ERP.")
+      screen.getByText(/Dari website dan internal tools hingga aplikasi custom dan sistem ERP/)
     ).toBeTruthy();
     expect(
-      screen.queryByText("Pilih kapasitas pengerjaan sesuai kebutuhan bisnis Anda.")
+      screen.queryByText(/Pilih kapasitas pengerjaan sesuai kebutuhan bisnis Anda/)
     ).toBeNull();
     expect(
-      screen.getByText("Seluruh kode sumber, database, dan data 100% milik Anda.")
+      screen.getByText(/Seluruh kode sumber, database, dan data 100% milik Anda/)
     ).toBeTruthy();
 
     const whiteShowcase = container.querySelector(".landing-surface-white");
@@ -117,5 +117,15 @@ describe("HeroCategoryPill & LandingView hero layout", () => {
     const pinZone = container.querySelector(".showcase-pin-zone");
     expect(shell?.firstElementChild?.classList.contains("triangle-ring-canvas")).toBe(true);
     expect(pinZone?.querySelector(".triangle-ring-canvas")).toBeNull();
+
+    // Minimalist overlapping RequestShowcase renders left card (compose -> Gantt) and full 1600x900 right screenshot
+    expect(screen.getByText("Sistem Kasir & Denah Outlet")).toBeTruthy();
+    expect(container.querySelector(".showcase-thread-card")).not.toBeNull();
+    const fullImg = container.querySelector(
+      '.showcase-deliver-card img[src="/images/showcase/pos-floor-layout.webp"]'
+    );
+    expect(fullImg).not.toBeNull();
+    expect(fullImg?.getAttribute("width")).toBe("1600");
+    expect(fullImg?.getAttribute("height")).toBe("900");
   });
 });
