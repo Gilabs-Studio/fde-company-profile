@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -79,6 +80,7 @@ type EmitNotificationInput struct {
 	BodyPreview     string
 	TargetURL       string
 	ActorName       string
+	SkipEmail       bool
 }
 
 func normalizeNotificationCategory(cat string) string {
@@ -119,8 +121,13 @@ func newNotificationUUID() string {
 
 // UpsertInAppNotification creates a notification or increments an existing unread grouped notification.
 func (r *Repository) UpsertInAppNotification(ctx context.Context, notif *InAppNotification) (*InAppNotification, error) {
+	res, _, err := r.upsertInAppNotificationWithState(ctx, notif)
+	return res, err
+}
+
+func (r *Repository) upsertInAppNotificationWithState(ctx context.Context, notif *InAppNotification) (*InAppNotification, bool, error) {
 	if notif == nil {
-		return nil, nil
+		return nil, false, nil
 	}
 	now := time.Now().UTC()
 	notif.Category = normalizeNotificationCategory(notif.Category)
@@ -136,6 +143,7 @@ func (r *Repository) UpsertInAppNotification(ctx context.Context, notif *InAppNo
 	notif.ActorName = strings.TrimSpace(notif.ActorName)
 
 	var result *InAppNotification
+	createdNewUnread := false
 	err := r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if notif.GroupKey != "" {
 			var existing InAppNotification
@@ -171,6 +179,7 @@ func (r *Repository) UpsertInAppNotification(ctx context.Context, notif *InAppNo
 				}
 				existing.UpdatedAt = now
 				result = &existing
+				createdNewUnread = false
 				return nil
 			} else if !errors.Is(findErr, gorm.ErrRecordNotFound) {
 				return findErr
@@ -191,12 +200,13 @@ func (r *Repository) UpsertInAppNotification(ctx context.Context, notif *InAppNo
 		}
 		created := *notif
 		result = &created
+		createdNewUnread = true
 		return nil
 	})
 	if err != nil {
-		return nil, err
+		return nil, false, err
 	}
-	return result, nil
+	return result, createdNewUnread, nil
 }
 
 func (r *Repository) ListNotifications(ctx context.Context, recipientUserID string, filter NotificationFilter) ([]InAppNotification, int64, error) {
@@ -373,8 +383,71 @@ func resolveOrgNameSnapshot(ctx context.Context, gormDB *gorm.DB, orgID, provide
 	return strings.TrimSpace(name)
 }
 
-// EmitNotificationToOrgMembers persists an in-app notification for every member of orgID (except excludeUserID)
-// and broadcasts a compact SSE event to the organization stream.
+func (r *Repository) findActiveUsersByIDs(ctx context.Context, ids []string) map[string]User {
+	out := make(map[string]User, len(ids))
+	if len(ids) == 0 {
+		return out
+	}
+	var users []User
+	if err := r.db.WithContext(ctx).
+		Where("id IN ? AND deleted_at IS NULL", ids).
+		Find(&users).Error; err != nil {
+		return out
+	}
+	for _, u := range users {
+		out[u.ID] = u
+	}
+	return out
+}
+
+const chatEmailBurstCooldown = 2 * time.Minute
+
+var (
+	emailCooldownMu  sync.Mutex
+	recentEmailByKey = make(map[string]time.Time)
+)
+
+// ResetEmailCooldownsForTest clears the in-memory burst cooldown cache between tests.
+func ResetEmailCooldownsForTest() {
+	emailCooldownMu.Lock()
+	defer emailCooldownMu.Unlock()
+	recentEmailByKey = make(map[string]time.Time)
+}
+
+func cooldownKey(recipientUserID, orgID string) string {
+	return recipientUserID + "|" + orgID
+}
+
+func shouldDispatchEmailForNotification(input EmitNotificationInput, persisted *InAppNotification, createdNewUnread bool) bool {
+	if input.SkipEmail || persisted == nil {
+		return false
+	}
+
+	now := time.Now().UTC()
+	key := cooldownKey(persisted.RecipientUserID, persisted.OrgID)
+
+	emailCooldownMu.Lock()
+	defer emailCooldownMu.Unlock()
+
+	// Anti-spam edge trigger + burst coalescing for live chat:
+	// 1. Only dispatch when transitioning 0 -> 1 unread in that chat group.
+	// 2. Suppress chat emails if the same recipient already received an activity email for this org
+	//    within the last 2 minutes (e.g. feature completion + proof chat message in one flow).
+	if persisted.Category == NotifCategoryChat {
+		if !createdNewUnread {
+			return false
+		}
+		if last, ok := recentEmailByKey[key]; ok && now.Sub(last) < chatEmailBurstCooldown {
+			return false
+		}
+	}
+
+	recentEmailByKey[key] = now
+	return true
+}
+
+// EmitNotificationToOrgMembers persists an in-app notification for every member of orgID (except excludeUserID),
+// broadcasts a compact SSE event to the organization stream, and dispatches an email via Notifier/Resend.
 func EmitNotificationToOrgMembers(ctx context.Context, gormDB *gorm.DB, orgID, excludeUserID string, input EmitNotificationInput) {
 	orgID = strings.TrimSpace(orgID)
 	if gormDB == nil || orgID == "" {
@@ -391,13 +464,15 @@ func EmitNotificationToOrgMembers(ctx context.Context, gormDB *gorm.DB, orgID, e
 		return
 	}
 
+	usersByID := repo.findActiveUsersByIDs(ctx, userIDs)
+	notifier := GetDefaultNotifier(gormDB)
 	orgName := resolveOrgNameSnapshot(ctx, gormDB, orgID, input.OrgNameSnapshot)
 	delivered := 0
 	for _, uid := range userIDs {
 		if uid == "" || uid == excludeUserID {
 			continue
 		}
-		_, upsertErr := repo.UpsertInAppNotification(ctx, &InAppNotification{
+		persisted, createdNewUnread, upsertErr := repo.upsertInAppNotificationWithState(ctx, &InAppNotification{
 			RecipientUserID: uid,
 			OrgID:           orgID,
 			OrgNameSnapshot: orgName,
@@ -417,6 +492,11 @@ func EmitNotificationToOrgMembers(ctx context.Context, gormDB *gorm.DB, orgID, e
 			continue
 		}
 		delivered++
+		if notifier != nil && shouldDispatchEmailForNotification(input, persisted, createdNewUnread) {
+			if recipient, ok := usersByID[uid]; ok {
+				notifier.SendPortalNotificationEmail(ctx, recipient, persisted)
+			}
+		}
 	}
 
 	if delivered > 0 {
@@ -428,8 +508,8 @@ func EmitNotificationToOrgMembers(ctx context.Context, gormDB *gorm.DB, orgID, e
 	}
 }
 
-// EmitNotificationToStaff persists an in-app notification for staff users (or admins only) except excludeUserID
-// and broadcasts a compact SSE event to staff streams.
+// EmitNotificationToStaff persists an in-app notification for staff users (or admins only) except excludeUserID,
+// broadcasts a compact SSE event to staff streams, and dispatches an email via Notifier/Resend.
 func EmitNotificationToStaff(ctx context.Context, gormDB *gorm.DB, orgID, excludeUserID string, adminOnly bool, input EmitNotificationInput) {
 	if gormDB == nil {
 		return
@@ -446,13 +526,15 @@ func EmitNotificationToStaff(ctx context.Context, gormDB *gorm.DB, orgID, exclud
 		return
 	}
 
+	usersByID := repo.findActiveUsersByIDs(ctx, staffIDs)
+	notifier := GetDefaultNotifier(gormDB)
 	orgName := resolveOrgNameSnapshot(ctx, gormDB, orgID, input.OrgNameSnapshot)
 	delivered := 0
 	for _, uid := range staffIDs {
 		if uid == "" || uid == excludeUserID {
 			continue
 		}
-		_, upsertErr := repo.UpsertInAppNotification(ctx, &InAppNotification{
+		persisted, createdNewUnread, upsertErr := repo.upsertInAppNotificationWithState(ctx, &InAppNotification{
 			RecipientUserID: uid,
 			OrgID:           orgID,
 			OrgNameSnapshot: orgName,
@@ -471,6 +553,11 @@ func EmitNotificationToStaff(ctx context.Context, gormDB *gorm.DB, orgID, exclud
 			continue
 		}
 		delivered++
+		if notifier != nil && shouldDispatchEmailForNotification(input, persisted, createdNewUnread) {
+			if recipient, ok := usersByID[uid]; ok {
+				notifier.SendPortalNotificationEmail(ctx, recipient, persisted)
+			}
+		}
 	}
 
 	if delivered > 0 {

@@ -1215,9 +1215,16 @@ func (s *Service) GetNotificationPreferences(ctx context.Context, userID string)
 	}{
 		{
 			Key:         PrefKeyRequestStatus,
-			Label:       "Pembaruan Status Request",
-			Description: "Notifikasi email saat status request atau revisi backlog Anda diperbarui oleh tim rekayasa.",
+			Label:       "Project, Konsultasi & Perubahan",
+			Description: "Notifikasi email saat ada project baru, pembaruan estimasi/fitur, brief konsultasi, atau change request.",
 			Category:    "backlog",
+			IsSecurity:  false,
+		},
+		{
+			Key:         PrefKeyWorkspaceChat,
+			Label:       "Diskusi & Berkas Workspace",
+			Description: "Notifikasi email saat terdapat pesan baru yang belum dibaca atau berkas baru diunggah di workspace.",
+			Category:    "workspace",
 			IsSecurity:  false,
 		},
 		{
@@ -1298,6 +1305,7 @@ func (s *Service) UpdateNotificationPreference(ctx context.Context, userID, key 
 
 	validKeys := map[string]bool{
 		PrefKeyRequestStatus:    true,
+		PrefKeyWorkspaceChat:    true,
 		PrefKeyReleasePublished: true,
 		PrefKeyInvoiceCreated:   true,
 		PrefKeyPaymentReviewed:  true,

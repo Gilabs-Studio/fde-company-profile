@@ -33,7 +33,7 @@ export interface StaffInboxHubProps {
     requestId: string,
     payload: ConfirmEstimatePayload
   ) => Promise<unknown> | void;
-  onScheduleConsultation: (id: string, note: string) => Promise<unknown> | void;
+  onScheduleConsultation?: (id: string, note: string) => Promise<unknown> | void;
   onSubmitBrief: (id: string, payload: SubmitBriefPayload) => Promise<unknown> | void;
   onReviewChangeRequest: (
     crId: string,
@@ -311,7 +311,6 @@ export function StaffInboxHub({
                   isExpanded={expandedId === item.id}
                   isMutating={mutatingConsultationId === item.id}
                   onToggle={() => setExpandedId((prev) => (prev === item.id ? null : item.id))}
-                  onSchedule={onScheduleConsultation}
                   onSubmitBrief={onSubmitBrief}
                 />
               ))}
@@ -452,14 +451,12 @@ function ConsultationInboxRow({
   isExpanded,
   isMutating,
   onToggle,
-  onSchedule,
   onSubmitBrief,
 }: {
   item: ConsultationItem;
   isExpanded: boolean;
   isMutating: boolean;
   onToggle: () => void;
-  onSchedule: (id: string, note: string) => Promise<unknown> | void;
   onSubmitBrief: (id: string, payload: SubmitBriefPayload) => Promise<unknown> | void;
 }) {
   const [schedNote, setSchedNote] = React.useState(item.scheduled_note || "");
@@ -486,6 +483,7 @@ function ConsultationInboxRow({
       .filter((it) => it.title.trim().length >= 2)
       .map((it, idx) => ({ ...it, priority_order: idx + 1, done: false }));
     await onSubmitBrief(item.id, {
+      scheduled_note: schedNote.trim() || undefined,
       brief_title: briefTitle.trim(),
       brief_summary: briefSummary.trim(),
       open_decisions: openDecisions.trim(),
@@ -541,31 +539,15 @@ function ConsultationInboxRow({
             )}
           </div>
 
-          {item.status !== "brief_ready" && (
-            <div className="flex flex-col sm:flex-row gap-2">
-              <Input
-                aria-label="Catatan jadwal konsultasi"
-                placeholder="Jadwal / link meeting / catatan awal..."
-                value={schedNote}
-                onChange={(e) => setSchedNote(e.target.value)}
-                className="flex-1"
-              />
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                isLoading={isMutating}
-                onClick={() => void onSchedule(item.id, schedNote)}
-                className="min-h-[44px] sm:min-h-8 shrink-0"
-              >
-                Jadwalkan
-              </Button>
-            </div>
-          )}
-
-          <form onSubmit={handleSaveBrief} className="space-y-2.5 pt-2 border-t border-border/40">
+          <form onSubmit={handleSaveBrief} className="space-y-2.5 pt-1">
             <div className="font-semibold text-foreground">Susun Brief Resmi</div>
             {err && <p role="alert" className="text-destructive">{err}</p>}
+            <Input
+              aria-label="Catatan jadwal konsultasi"
+              placeholder="Jadwal / link meeting (opsional)..."
+              value={schedNote}
+              onChange={(e) => setSchedNote(e.target.value)}
+            />
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
               <Input
                 aria-label="Judul project brief"

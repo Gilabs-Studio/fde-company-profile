@@ -312,4 +312,68 @@ func TestResendMailer_SendMailAndEnvSelection(t *testing.T) {
 	if _, ok := core.NewMailerFromEnv(nil).(*core.ResendMailer); !ok {
 		t.Errorf("expected ResendMailer when RESEND_API_KEY is set")
 	}
+
+	// Default live ResendMailer skips reserved @example.com seed addresses without hitting network
+	liveMailer := core.NewResendMailer("re_dummy_no_network", "GiLabs Portal <noreply@gilabs.id>", nil)
+	if err := liveMailer.SendMail(context.Background(), "admin@example.com", "Test Seed", "Halo", "<p>Halo</p>"); err != nil {
+		t.Errorf("expected reserved @example.com address to be safely skipped on live baseURL, got: %v", err)
+	}
+}
+
+func TestExclusiveEmailTemplate_CraftSecurityAndFormatting(t *testing.T) {
+	if got := core.FormatRupiahID(7500000); got != "Rp7.500.000" {
+		t.Errorf("expected Rp7.500.000, got %s", got)
+	}
+	if got := core.FormatRupiahID(0); got != "Rp0" {
+		t.Errorf("expected Rp0, got %s", got)
+	}
+	if got := core.FormatRupiahID(125000000); got != "Rp125.000.000" {
+		t.Errorf("expected Rp125.000.000, got %s", got)
+	}
+
+	t.Setenv("APP_BASE_URL", "https://app.gilabs.id")
+	if got := core.ResolvePortalURL("javascript:alert(1)"); got != "https://app.gilabs.id/dashboard" {
+		t.Errorf("expected unsafe URL scheme to fallback to /dashboard, got %s", got)
+	}
+	if got := core.ResolvePortalURL("/workspace?request=123"); got != "https://app.gilabs.id/workspace?request=123" {
+		t.Errorf("unexpected resolved portal URL: %s", got)
+	}
+
+	txt, htmlOut := core.RenderExclusiveEmail(core.ExclusiveEmailSpec{
+		Preheader:      "Ringkasan inbox aman <script>bad()</script>",
+		CategoryBadge:  "TAGIHAN",
+		Eyebrow:        "PT Nusantara · GiLabs Portal",
+		Headline:       "Tagihan INV-01 <img src=x onerror=alert(1)>",
+		RecipientName:  "Budi <script>xss</script>",
+		RecipientEmail: "budi@nusantara.co.id",
+		IntroParagraphs: []string{
+			"Tagihan sebesar " + core.FormatRupiahID(7500000) + " siap ditinjau.",
+		},
+		MetaRows: []core.EmailMetaRow{
+			{Label: "Total Tagihan", Value: core.FormatRupiahID(7500000), Mono: true},
+		},
+		CalloutLabel: "Catatan",
+		CalloutBody:  "Baris 1\nBaris 2 <b>escaped</b>",
+		CTALabel:     "Lihat Tagihan",
+		CTAURL:       "/billing",
+	})
+
+	if !strings.Contains(htmlOut, "<!DOCTYPE html>") || !strings.Contains(htmlOut, `<html lang="id"`) {
+		t.Errorf("expected HTML5 doctype and lang=id attribute")
+	}
+	if !strings.Contains(htmlOut, `<meta name="color-scheme" content="light dark">`) {
+		t.Errorf("expected light dark color-scheme meta tag")
+	}
+	if !strings.Contains(htmlOut, `role="presentation"`) {
+		t.Errorf("expected presentation tables for email client layout")
+	}
+	if strings.Contains(htmlOut, "<script>xss</script>") || strings.Contains(htmlOut, "<img src=x onerror=alert(1)>") {
+		t.Fatalf("expected all user strings to be HTML-escaped, found raw unescaped tag in output")
+	}
+	if !strings.Contains(htmlOut, "Rp7.500.000") || !strings.Contains(txt, "Rp7.500.000") {
+		t.Errorf("expected formatted Rupiah in both HTML and plain text")
+	}
+	if !strings.Contains(htmlOut, "https://app.gilabs.id/billing") {
+		t.Errorf("expected resolved CTA link to /billing")
+	}
 }

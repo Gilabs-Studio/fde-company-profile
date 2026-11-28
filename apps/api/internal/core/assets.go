@@ -276,6 +276,9 @@ func (s *AssetService) UploadAsset(ctx context.Context, input UploadAssetInput) 
 		BodyPreview:     notifPreview,
 		TargetURL:       "/assets",
 		ActorName:       asset.UploadedByName,
+		// Only standalone source-code deliveries send their own email; feature proofs & references
+		// accompany request/chat updates so skipping avoids duplicate Resend emails.
+		SkipEmail: asset.Category != AssetCategorySourceCode,
 	}
 	if input.IsStaff {
 		EmitNotificationToOrgMembers(ctx, s.db, asset.OrgID, input.UploaderID, notifInput)

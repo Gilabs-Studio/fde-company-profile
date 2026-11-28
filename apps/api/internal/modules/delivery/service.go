@@ -326,23 +326,13 @@ func (s *service) PublishRelease(ctx context.Context, staffUserID, orgID, id str
 		}, ip, ua)
 	}
 
-	// 2. Kirim notifikasi email ke seluruh client_owner (tidak ke client_member)
+	// 2. Kirim notifikasi email eksklusif ke seluruh client_owner (tidak ke client_member)
 	if s.notifier != nil {
 		owners, err := s.repo.FindOrgOwners(ctx, current.OrgID)
 		if err == nil && len(owners) > 0 {
-			subject := fmt.Sprintf("Catatan Rilis Baru: %s", current.Title)
 			periodStr := fmt.Sprintf("%s s/d %s", current.PeriodStart.Format("02 Jan 2006"), current.PeriodEnd.Format("02 Jan 2006"))
-
 			for _, owner := range owners {
-				textBody := fmt.Sprintf(
-					"Halo %s,\n\nCatatan rilis baru \"%s\" untuk periode %s telah diterbitkan oleh tim rekayasa GiLabs.\n\nRingkasan Rilis:\n%s\n\nSilakan masuk ke portal GiLabs (app.gilabs.id) untuk melihat rincian item pekerjaan yang telah dirilis.\n\nSalam,\nTim GiLabs",
-					owner.Name, current.Title, periodStr, current.Summary,
-				)
-				htmlBody := fmt.Sprintf(
-					"<p>Halo <strong>%s</strong>,</p><p>Catatan rilis baru <strong>%s</strong> untuk periode %s telah diterbitkan oleh tim rekayasa GiLabs.</p><blockquote>%s</blockquote><p>Silakan masuk ke portal GiLabs untuk melihat rincian item pekerjaan yang telah dirilis.</p><p>Salam,<br>Tim GiLabs</p>",
-					owner.Name, current.Title, periodStr, current.Summary,
-				)
-				s.notifier.Send(ctx, owner.Email, subject, textBody, htmlBody)
+				s.notifier.SendReleasePublished(ctx, owner.Email, owner.Name, current.Title, periodStr, current.Summary)
 			}
 		}
 	}
@@ -355,6 +345,7 @@ func (s *service) PublishRelease(ctx context.Context, staffUserID, orgID, id str
 		BodyPreview: current.Summary,
 		TargetURL:   "/releases/" + current.ID,
 		ActorName:   "Tim GiLabs",
+		SkipEmail:   true,
 	})
 
 	return published, nil

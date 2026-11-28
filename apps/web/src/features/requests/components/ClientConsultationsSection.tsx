@@ -25,6 +25,26 @@ const STATUS_META: Record<string, { label: string; className: string }> = {
   cancelled: { label: "Dibatalkan", className: "bg-secondary text-muted-foreground" },
 };
 
+function renderNoteWithLinks(text: string): React.ReactNode {
+  const parts = text.split(/(https?:\/\/[^\s]+)/gi);
+  return parts.map((part, idx) => {
+    if (/^https?:\/\/[^\s]+$/i.test(part)) {
+      return (
+        <a
+          key={idx}
+          href={part}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="text-info underline underline-offset-2 break-all hover:opacity-80 cursor-pointer"
+        >
+          {part}
+        </a>
+      );
+    }
+    return <React.Fragment key={idx}>{part}</React.Fragment>;
+  });
+}
+
 export function ClientConsultationsSection({
   consultations,
   onApproveBrief,
@@ -115,7 +135,7 @@ export function ClientConsultationsSection({
                 <p className="text-sm font-medium text-foreground truncate">
                   {item.brief_title || item.business_problem}
                 </p>
-                {item.scheduled_note && item.status === "scheduled" && (
+                {item.scheduled_note && (
                   <p className="text-xs text-info truncate">{item.scheduled_note}</p>
                 )}
               </div>
@@ -177,6 +197,15 @@ export function ClientConsultationsSection({
                 {selectedBrief.preliminary_estimate} (belum final)
               </span>
             </div>
+
+            {selectedBrief.scheduled_note && (
+              <div className="rounded-xl border border-info/30 bg-info-subtle px-3 py-2.5 space-y-1">
+                <div className="font-semibold text-foreground">Jadwal &amp; Tautan Diskusi</div>
+                <p className="text-foreground/90 leading-relaxed whitespace-pre-wrap break-words">
+                  {renderNoteWithLinks(selectedBrief.scheduled_note)}
+                </p>
+              </div>
+            )}
 
             <div className="space-y-1">
               <div className="font-semibold text-foreground">Ringkasan Solusi</div>

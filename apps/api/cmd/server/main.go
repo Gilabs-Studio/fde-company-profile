@@ -190,6 +190,7 @@ func runServe(args []string) {
 	notifier := core.NewNotifier(mailer, l)
 	rateLimiter := core.NewRateLimiter(5, 15*time.Minute, 15*time.Minute)
 	coreSvc := core.NewService(coreRepo, coreAudit, coreNumbering, coreOrgs, notifier, rateLimiter)
+	core.SetDefaultNotifier(notifier)
 
 	if err := bootstrapDatabase(context.Background(), l, cfg, gormDB, sqlDB, coreSvc); err != nil {
 		l.Error("Database bootstrap failed", slog.Any("error", err))

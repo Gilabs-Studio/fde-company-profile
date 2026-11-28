@@ -243,6 +243,7 @@ export interface CreateConsultationPayload {
 }
 
 export interface SubmitBriefPayload {
+  scheduled_note?: string;
   brief_title: string;
   brief_summary: string;
   open_decisions?: string;

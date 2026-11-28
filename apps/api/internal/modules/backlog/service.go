@@ -1396,27 +1396,10 @@ func (s *service) TransitionStatus(ctx context.Context, orgID, id string, input 
 		}
 	}
 
-	// Dispatch notification post-commit to request creator
-	if s.notifier != nil && req.RequestedBy != "" {
-		creatorEmail, err := s.repo.FindUserEmailByID(ctx, req.RequestedBy)
-		if err == nil && creatorEmail != "" {
-			subject := fmt.Sprintf("Pembaruan Status Request #%d: %s", req.RequestNumber, req.Title)
-			text := fmt.Sprintf(
-				"Halo %s,\n\nStatus request Anda \"%s\" (#%d) telah diperbarui dari %s menjadi %s oleh %s.\nCatatan: %s\n\nSalam,\nTim GiLabs",
-				req.RequestedByName, req.Title, req.RequestNumber, fromStatus, toStatus, actorName, input.Notes,
-			)
-			html := fmt.Sprintf(
-				"<p>Halo <strong>%s</strong>,</p><p>Status request Anda <strong>\"%s\" (#%d)</strong> telah diperbarui dari <code>%s</code> menjadi <code>%s</code> oleh %s.</p><p><strong>Catatan:</strong> %s</p><p>Salam,<br>Tim GiLabs</p>",
-				req.RequestedByName, req.Title, req.RequestNumber, fromStatus, toStatus, actorName, input.Notes,
-			)
-			s.notifier.Send(ctx, creatorEmail, subject, text, html)
-		}
-	}
-
 	req.AfterFind(nil)
 	publishRequestUpdated(req)
 
-	transitionPreview := fmt.Sprintf("Status berubah dari %s ke %s", fromStatus, toStatus)
+	transitionPreview := fmt.Sprintf("Status berubah dari %s ke %s", core.HumanizeRequestStatus(fromStatus), core.HumanizeRequestStatus(toStatus))
 	if strings.TrimSpace(input.Notes) != "" {
 		transitionPreview = transitionPreview + " — " + strings.TrimSpace(input.Notes)
 	}
@@ -2021,6 +2004,9 @@ func (s *service) SubmitConsultationBrief(ctx context.Context, id, staffID, staf
 		items[i].SyncItemStatus()
 	}
 
+	if sched := strings.TrimSpace(input.ScheduledNote); sched != "" {
+		c.ScheduledNote = sched
+	}
 	c.BriefTitle = title
 	c.BriefSummary = summary
 	c.OpenDecisions = strings.TrimSpace(input.OpenDecisions)

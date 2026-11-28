@@ -11,6 +11,7 @@ import (
 	"net/smtp"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"gorm.io/gorm"
@@ -19,6 +20,7 @@ import (
 // Notification preference keys
 const (
 	PrefKeyRequestStatus    = "request_status"
+	PrefKeyWorkspaceChat    = "workspace_chat"
 	PrefKeyReleasePublished = "release_published"
 	PrefKeyInvoiceCreated   = "invoice_created"
 	PrefKeyPaymentReviewed  = "payment_reviewed"
@@ -39,17 +41,56 @@ func DetectPrefKey(subject string) string {
 		return PrefKeyPasswordReset
 	case strings.Contains(s, "undangan") || strings.Contains(s, "invite"):
 		return PrefKeyAuthInvite
-	case strings.Contains(s, "request") || strings.Contains(s, "permintaan"):
-		return PrefKeyRequestStatus
+	case strings.Contains(s, "chat") || strings.Contains(s, "balasan") || strings.Contains(s, "asset") || strings.Contains(s, "berkas"):
+		return PrefKeyWorkspaceChat
 	case strings.Contains(s, "rilis") || strings.Contains(s, "release"):
 		return PrefKeyReleasePublished
-	case strings.Contains(s, "tagihan") || strings.Contains(s, "invoice"):
-		return PrefKeyInvoiceCreated
 	case strings.Contains(s, "pembayaran") || strings.Contains(s, "payment"):
 		return PrefKeyPaymentReviewed
+	case strings.Contains(s, "tagihan") || strings.Contains(s, "invoice"):
+		return PrefKeyInvoiceCreated
+	case strings.Contains(s, "request") || strings.Contains(s, "permintaan") || strings.Contains(s, "konsultasi") || strings.Contains(s, "brief") || strings.Contains(s, "project"):
+		return PrefKeyRequestStatus
 	default:
 		return PrefKeyRequestStatus
 	}
+}
+
+// PrefKeyForNotification maps an InAppNotification category/title to the corresponding user preference key.
+func PrefKeyForNotification(category, title string) string {
+	switch normalizeNotificationCategory(category) {
+	case NotifCategoryChat, NotifCategoryAsset:
+		return PrefKeyWorkspaceChat
+	case NotifCategoryRelease:
+		return PrefKeyReleasePublished
+	case NotifCategoryBilling:
+		lower := strings.ToLower(title)
+		if strings.Contains(lower, "pembayaran") || strings.Contains(lower, "bukti") {
+			return PrefKeyPaymentReviewed
+		}
+		return PrefKeyInvoiceCreated
+	default:
+		return PrefKeyRequestStatus
+	}
+}
+
+// isReservedDummyEmail returns true for RFC 2606 example/reserved domains used by local dev seeds
+// so live Resend API calls never bounce against @example.com addresses.
+func isReservedDummyEmail(addr string) bool {
+	lower := strings.ToLower(strings.TrimSpace(addr))
+	at := strings.LastIndex(lower, "@")
+	if at <= 0 || at == len(lower)-1 {
+		return true
+	}
+	domain := lower[at+1:]
+	switch domain {
+	case "example.com", "example.org", "example.net", "localhost":
+		return true
+	}
+	return strings.HasSuffix(domain, ".example") ||
+		strings.HasSuffix(domain, ".invalid") ||
+		strings.HasSuffix(domain, ".local") ||
+		strings.HasSuffix(domain, ".test")
 }
 
 // Mailer defines the contract for sending emails.
@@ -114,6 +155,8 @@ func (m *SMTPMailer) SendMail(_ context.Context, to string, subject string, body
 	return smtp.SendMail(addr, auth, m.from, []string{to}, msg)
 }
 
+const defaultResendBaseURL = "https://api.resend.com"
+
 // ResendMailer sends transactional emails using the Resend REST API.
 type ResendMailer struct {
 	apiKey     string
@@ -131,7 +174,7 @@ func NewResendMailer(apiKey, from string, logger *slog.Logger) *ResendMailer {
 	return &ResendMailer{
 		apiKey:  strings.TrimSpace(apiKey),
 		from:    strings.TrimSpace(from),
-		baseURL: "https://api.resend.com",
+		baseURL: defaultResendBaseURL,
 		httpClient: &http.Client{
 			Timeout: 10 * time.Second,
 		},
@@ -150,6 +193,16 @@ func NewResendMailerWithBaseURL(apiKey, from, baseURL string, logger *slog.Logge
 
 // SendMail dispatches an email via Resend POST /emails.
 func (m *ResendMailer) SendMail(ctx context.Context, to string, subject string, bodyText string, bodyHTML string) error {
+	if m.baseURL == defaultResendBaseURL && isReservedDummyEmail(to) {
+		if m.logger != nil {
+			m.logger.Info("Resend email skipped for reserved dummy/seed address",
+				slog.String("to", to),
+				slog.String("subject", subject),
+			)
+		}
+		return nil
+	}
+
 	payload := map[string]any{
 		"from":    m.from,
 		"to":      []string{to},
@@ -222,6 +275,36 @@ type Notifier struct {
 	auditLogger EmailAuditLogger
 }
 
+var (
+	defaultNotifierMu sync.RWMutex
+	defaultNotifier   *Notifier
+)
+
+// SetDefaultNotifier registers the process-wide Notifier used by EmitNotificationToOrgMembers and EmitNotificationToStaff.
+func SetDefaultNotifier(n *Notifier) {
+	defaultNotifierMu.Lock()
+	defer defaultNotifierMu.Unlock()
+	defaultNotifier = n
+}
+
+// GetDefaultNotifier returns the registered Notifier or lazily constructs one backed by gormDB.
+func GetDefaultNotifier(gormDB *gorm.DB) *Notifier {
+	defaultNotifierMu.RLock()
+	n := defaultNotifier
+	defaultNotifierMu.RUnlock()
+	if n != nil {
+		return n
+	}
+	if gormDB == nil {
+		return nil
+	}
+	l := slog.Default()
+	built := NewNotifier(NewMailerFromEnv(l), l)
+	built.SetPreferencesChecker(NewRepository(gormDB))
+	built.SetAuditLogger(NewAuditRecorder(gormDB, l))
+	return built
+}
+
 // NewNotifier creates a new Notifier.
 func NewNotifier(mailer Mailer, logger *slog.Logger) *Notifier {
 	return &Notifier{mailer: mailer, logger: logger}
@@ -245,7 +328,7 @@ func (n *Notifier) Send(ctx context.Context, to string, subject string, bodyText
 
 // SendWithKey dispatches an email notification while respecting user preferences for the specified key.
 func (n *Notifier) SendWithKey(ctx context.Context, to string, prefKey string, subject string, bodyText string, bodyHTML string) {
-	if n.mailer == nil {
+	if n == nil || n.mailer == nil || strings.TrimSpace(to) == "" {
 		return
 	}
 
@@ -291,20 +374,31 @@ func (n *Notifier) SendWithKey(ctx context.Context, to string, prefKey string, s
 	}()
 }
 
-// --- Standardized Email Dispatchers (Unified Tone & Format) ---
+// --- Standardized Exclusive Email Dispatchers ---
 
 // SendPasswordReset sends a password reset email in Indonesian (Security Email: cannot be disabled).
 func (n *Notifier) SendPasswordReset(ctx context.Context, to string, name string, resetURL string) {
 	subject := "Atur Ulang Kata Sandi GiLabs Portal"
-	text := fmt.Sprintf(
-		"Halo %s,\n\nKami menerima permintaan untuk mengatur ulang kata sandi akun GiLabs Portal Anda. Silakan klik tautan di bawah ini untuk melanjutkan:\n\n%s\n\nTautan ini hanya berlaku selama 1 jam. Jika Anda tidak meminta pengaturan ulang ini, abaikan email ini.\n\nSalam,\nTim GiLabs",
-		name, resetURL,
-	)
-	html := fmt.Sprintf(
-		"<p>Halo <strong>%s</strong>,</p><p>Kami menerima permintaan untuk mengatur ulang kata sandi akun GiLabs Portal Anda. Silakan klik tautan berikut untuk melanjutkan:</p><p><a href=\"%s\">Atur Ulang Kata Sandi</a></p><p>Tautan ini hanya berlaku selama 1 jam. Jika Anda tidak meminta pengaturan ulang ini, abaikan email ini.</p><p>Salam,<br>Tim GiLabs</p>",
-		name, resetURL,
-	)
-	n.SendWithKey(ctx, to, PrefKeyPasswordReset, subject, text, html)
+	text, htmlBody := RenderExclusiveEmail(ExclusiveEmailSpec{
+		Preheader:      "Permintaan pengaturan ulang kata sandi akun GiLabs Portal Anda.",
+		CategoryBadge:  "KEAMANAN",
+		Eyebrow:        "Keamanan Akun · GiLabs Portal",
+		Headline:       "Atur Ulang Kata Sandi",
+		RecipientName:  name,
+		RecipientEmail: to,
+		IntroParagraphs: []string{
+			"Kami menerima permintaan untuk mengatur ulang kata sandi akun GiLabs Portal Anda. Gunakan tombol di bawah ini untuk membuat kata sandi baru.",
+		},
+		MetaRows: []EmailMetaRow{
+			{Label: "Akun", Value: to, Mono: true},
+			{Label: "Masa Berlaku", Value: "1 Jam"},
+		},
+		CTALabel:   "Atur Sandi",
+		CTAURL:     resetURL,
+		Footnote:   "Tautan ini hanya berlaku selama 1 jam. Jika Anda tidak meminta pengaturan ulang ini, abaikan email ini dan kata sandi Anda tetap aman.",
+		IsSecurity: true,
+	})
+	n.SendWithKey(ctx, to, PrefKeyPasswordReset, subject, text, htmlBody)
 }
 
 // SendInvite sends an organization invitation email in Indonesian (Security Email: cannot be disabled).
@@ -315,79 +409,238 @@ func (n *Notifier) SendInvite(ctx context.Context, to string, orgName string, ro
 	}
 
 	subject := fmt.Sprintf("Undangan Bergabung ke %s di GiLabs Portal", orgName)
-	text := fmt.Sprintf(
-		"Halo,\n\nAnda telah diundang untuk bergabung ke organisasi %s sebagai %s di GiLabs Portal.\n\nSilakan klik tautan berikut untuk menerima undangan:\n\n%s\n\nTautan ini berlaku selama 7 hari.\n\nSalam,\nTim GiLabs",
-		orgName, roleLabel, inviteURL,
-	)
-	html := fmt.Sprintf(
-		"<p>Halo,</p><p>Anda telah diundang untuk bergabung ke organisasi <strong>%s</strong> sebagai <strong>%s</strong> di GiLabs Portal.</p><p><a href=\"%s\">Terima Undangan</a></p><p>Tautan ini berlaku selama 7 hari.</p><p>Salam,<br>Tim GiLabs</p>",
-		orgName, roleLabel, inviteURL,
-	)
-	n.SendWithKey(ctx, to, PrefKeyAuthInvite, subject, text, html)
+	text, htmlBody := RenderExclusiveEmail(ExclusiveEmailSpec{
+		Preheader:      fmt.Sprintf("Anda diundang bergabung ke %s sebagai %s di GiLabs Portal.", orgName, roleLabel),
+		CategoryBadge:  "UNDANGAN",
+		Eyebrow:        orgName + " · GiLabs Portal",
+		Headline:       "Undangan Bergabung ke " + orgName,
+		RecipientEmail: to,
+		IntroParagraphs: []string{
+			fmt.Sprintf("Anda telah diundang untuk berkolaborasi bersama ruang kerja organisasi %s sebagai %s di GiLabs Portal.", orgName, roleLabel),
+		},
+		MetaRows: []EmailMetaRow{
+			{Label: "Organisasi", Value: orgName},
+			{Label: "Peran Akses", Value: roleLabel},
+			{Label: "Masa Berlaku", Value: "7 Hari"},
+		},
+		CTALabel:   "Terima Undangan",
+		CTAURL:     inviteURL,
+		Footnote:   "Tautan undangan ini berlaku selama 7 hari sejak diterbitkan.",
+		IsSecurity: true,
+	})
+	n.SendWithKey(ctx, to, PrefKeyAuthInvite, subject, text, htmlBody)
 }
 
-// SendRequestStatusUpdate notifies request creator of status transition.
+// SendRequestStatusUpdate notifies a recipient of a project/request status transition.
 func (n *Notifier) SendRequestStatusUpdate(ctx context.Context, to string, name string, reqNumber int, title, fromStatus, toStatus, actorName, notes string) {
 	subject := fmt.Sprintf("Pembaruan Status Request #%d: %s", reqNumber, title)
-	text := fmt.Sprintf(
-		"Halo %s,\n\nStatus request Anda \"%s\" (#%d) telah diperbarui dari %s menjadi %s oleh %s.\nCatatan: %s\n\nSalam,\nTim GiLabs",
-		name, title, reqNumber, fromStatus, toStatus, actorName, notes,
-	)
-	html := fmt.Sprintf(
-		"<p>Halo <strong>%s</strong>,</p><p>Status request Anda <strong>\"%s\" (#%d)</strong> telah diperbarui dari <code>%s</code> menjadi <code>%s</code> oleh %s.</p><p><strong>Catatan:</strong> %s</p><p>Salam,<br>Tim GiLabs</p>",
-		name, title, reqNumber, fromStatus, toStatus, actorName, notes,
-	)
-	n.SendWithKey(ctx, to, PrefKeyRequestStatus, subject, text, html)
+	meta := []EmailMetaRow{
+		{Label: "Referensi", Value: fmt.Sprintf("#%d — %s", reqNumber, title), Mono: false},
+		{Label: "Perubahan Status", Value: fmt.Sprintf("%s → %s", HumanizeRequestStatus(fromStatus), HumanizeRequestStatus(toStatus))},
+	}
+	if strings.TrimSpace(actorName) != "" {
+		meta = append(meta, EmailMetaRow{Label: "Diperbarui Oleh", Value: actorName})
+	}
+
+	text, htmlBody := RenderExclusiveEmail(ExclusiveEmailSpec{
+		Preheader:      fmt.Sprintf("Request #%d (%s) beralih ke %s.", reqNumber, title, HumanizeRequestStatus(toStatus)),
+		CategoryBadge:  "PROJECT",
+		Eyebrow:        fmt.Sprintf("Request #%d · GiLabs Portal", reqNumber),
+		Headline:       title,
+		RecipientName:  name,
+		RecipientEmail: to,
+		IntroParagraphs: []string{
+			fmt.Sprintf("Status project \"%s\" (#%d) telah diperbarui dari %s menjadi %s oleh %s.", title, reqNumber, HumanizeRequestStatus(fromStatus), HumanizeRequestStatus(toStatus), actorName),
+		},
+		MetaRows:     meta,
+		CalloutLabel: "Catatan Pembaruan",
+		CalloutBody:  notes,
+		CTALabel:     "Lihat Project",
+		CTAURL:       "/requests",
+	})
+	n.SendWithKey(ctx, to, PrefKeyRequestStatus, subject, text, htmlBody)
 }
 
 // SendReleasePublished notifies org owners when a weekly release is published.
 func (n *Notifier) SendReleasePublished(ctx context.Context, to string, name string, releaseTitle, periodStr, summary string) {
 	subject := fmt.Sprintf("Catatan Rilis Baru: %s", releaseTitle)
-	text := fmt.Sprintf(
-		"Halo %s,\n\nCatatan rilis baru \"%s\" untuk periode %s telah diterbitkan oleh tim rekayasa GiLabs.\n\nRingkasan Rilis:\n%s\n\nSilakan masuk ke portal GiLabs (app.gilabs.id) untuk melihat rincian item pekerjaan yang telah dirilis.\n\nSalam,\nTim GiLabs",
-		name, releaseTitle, periodStr, summary,
-	)
-	html := fmt.Sprintf(
-		"<p>Halo <strong>%s</strong>,</p><p>Catatan rilis baru <strong>%s</strong> untuk periode %s telah diterbitkan oleh tim rekayasa GiLabs.</p><blockquote>%s</blockquote><p>Silakan masuk ke portal GiLabs untuk melihat rincian item pekerjaan yang telah dirilis.</p><p>Salam,<br>Tim GiLabs</p>",
-		name, releaseTitle, periodStr, summary,
-	)
-	n.SendWithKey(ctx, to, PrefKeyReleasePublished, subject, text, html)
+	text, htmlBody := RenderExclusiveEmail(ExclusiveEmailSpec{
+		Preheader:      fmt.Sprintf("Catatan rilis %s (%s) telah diterbitkan.", releaseTitle, periodStr),
+		CategoryBadge:  "RILIS",
+		Eyebrow:        "Laporan Deliverable · GiLabs",
+		Headline:       releaseTitle,
+		RecipientName:  name,
+		RecipientEmail: to,
+		IntroParagraphs: []string{
+			fmt.Sprintf("Catatan rilis baru \"%s\" untuk periode %s telah diterbitkan oleh tim rekayasa GiLabs.", releaseTitle, periodStr),
+		},
+		MetaRows: []EmailMetaRow{
+			{Label: "Periode Rilis", Value: periodStr},
+		},
+		CalloutLabel: "Ringkasan Rilis",
+		CalloutBody:  summary,
+		CTALabel:     "Lihat Rilis",
+		CTAURL:       "/releases",
+	})
+	n.SendWithKey(ctx, to, PrefKeyReleasePublished, subject, text, htmlBody)
 }
 
 // SendInvoiceCreated notifies client owners when a new subscription invoice is issued.
 func (n *Notifier) SendInvoiceCreated(ctx context.Context, to string, name string, invoiceNumber string, total int64, periodStr string) {
+	formattedTotal := FormatRupiahID(total)
 	subject := fmt.Sprintf("Tagihan Baru Diterbitkan: %s", invoiceNumber)
-	text := fmt.Sprintf(
-		"Halo %s,\n\nTagihan %s untuk periode %s sebesar Rp%d telah diterbitkan. Silakan masuk ke GiLabs Portal untuk memeriksa rincian tagihan dan melakukan pembayaran.\n\nSalam,\nTim GiLabs",
-		name, invoiceNumber, periodStr, total,
-	)
-	html := fmt.Sprintf(
-		"<p>Halo <strong>%s</strong>,</p><p>Tagihan <strong>%s</strong> sebesar <strong>Rp%d</strong> untuk periode %s telah diterbitkan.</p><p>Silakan masuk ke GiLabs Portal untuk memeriksa rincian tagihan Anda.</p><p>Salam,<br>Tim GiLabs</p>",
-		name, invoiceNumber, total, periodStr,
-	)
-	n.SendWithKey(ctx, to, PrefKeyInvoiceCreated, subject, text, html)
+	text, htmlBody := RenderExclusiveEmail(ExclusiveEmailSpec{
+		Preheader:      fmt.Sprintf("Tagihan %s sebesar %s untuk periode %s telah diterbitkan.", invoiceNumber, formattedTotal, periodStr),
+		CategoryBadge:  "TAGIHAN",
+		Eyebrow:        "Billing & Langganan · GiLabs",
+		Headline:       "Tagihan " + invoiceNumber,
+		WorkspaceName:  "Tagihan Langganan",
+		ReferenceCode:  invoiceNumber,
+		RecipientName:  name,
+		RecipientEmail: to,
+		IntroParagraphs: []string{
+			fmt.Sprintf("Tagihan langganan %s sebesar %s untuk periode %s telah diterbitkan dan siap ditinjau di portal.", invoiceNumber, formattedTotal, periodStr),
+		},
+		MetaRows: []EmailMetaRow{
+			{Label: "Nomor Faktur", Value: invoiceNumber, Mono: true},
+			{Label: "Periode", Value: periodStr},
+			{Label: "Total Tagihan", Value: formattedTotal, Mono: true},
+		},
+		CTALabel: "Lihat Tagihan",
+		CTAURL:   "/billing",
+	})
+	n.SendWithKey(ctx, to, PrefKeyInvoiceCreated, subject, text, htmlBody)
 }
 
 // SendPaymentReviewed notifies client owner when a payment is confirmed or rejected.
 func (n *Notifier) SendPaymentReviewed(ctx context.Context, to string, name string, invoiceNumber string, confirmed bool, note string) {
-	var subject, statusText, actionText string
+	var subject, headline, intro, statusLabel, calloutLabel, calloutBody string
 	if confirmed {
 		subject = fmt.Sprintf("Pembayaran Tagihan Dikonfirmasi: %s", invoiceNumber)
-		statusText = "telah dikonfirmasi oleh tim keuangan GiLabs"
-		actionText = "Periode langganan Anda telah berhasil diperpanjang."
+		headline = "Pembayaran Dikonfirmasi"
+		statusLabel = "Terkonfirmasi · Aktif"
+		intro = fmt.Sprintf("Pembayaran untuk tagihan %s telah diverifikasi oleh tim keuangan GiLabs. Periode langganan organisasi Anda telah diperpanjang.", invoiceNumber)
 	} else {
 		subject = fmt.Sprintf("Pembayaran Tagihan Ditolak: %s", invoiceNumber)
-		statusText = "ditolak oleh tim keuangan GiLabs"
-		actionText = fmt.Sprintf("Alasan: %s\nSilakan unggah kembali bukti pembayaran yang valid melalui GiLabs Portal.", note)
+		headline = "Verifikasi Pembayaran Memerlukan Tindak Lanjut"
+		statusLabel = "Perlu Unggah Ulang"
+		intro = fmt.Sprintf("Bukti pembayaran untuk tagihan %s belum dapat dikonfirmasi. Silakan unggah kembali bukti pembayaran yang sesuai melalui portal.", invoiceNumber)
+		calloutLabel = "Catatan Tim Keuangan"
+		calloutBody = note
 	}
 
-	text := fmt.Sprintf(
-		"Halo %s,\n\nPembayaran untuk tagihan %s %s.\n%s\n\nSalam,\nTim GiLabs",
-		name, invoiceNumber, statusText, actionText,
-	)
-	html := fmt.Sprintf(
-		"<p>Halo <strong>%s</strong>,</p><p>Pembayaran untuk tagihan <strong>%s</strong> %s.</p><p>%s</p><p>Salam,<br>Tim GiLabs</p>",
-		name, invoiceNumber, statusText, strings.ReplaceAll(actionText, "\n", "<br>"),
-	)
-	n.SendWithKey(ctx, to, PrefKeyPaymentReviewed, subject, text, html)
+	text, htmlBody := RenderExclusiveEmail(ExclusiveEmailSpec{
+		Preheader:       intro,
+		CategoryBadge:   "PEMBAYARAN",
+		Eyebrow:         "Verifikasi Pembayaran · GiLabs",
+		Headline:        headline,
+		RecipientName:   name,
+		RecipientEmail:  to,
+		IntroParagraphs: []string{intro},
+		MetaRows: []EmailMetaRow{
+			{Label: "Nomor Faktur", Value: invoiceNumber, Mono: true},
+			{Label: "Status Verifikasi", Value: statusLabel},
+		},
+		CalloutLabel: calloutLabel,
+		CalloutBody:  calloutBody,
+		CTALabel:     "Lihat Tagihan",
+		CTAURL:       "/billing",
+	})
+	n.SendWithKey(ctx, to, PrefKeyPaymentReviewed, subject, text, htmlBody)
+}
+
+// SendPortalNotificationEmail renders and dispatches an exclusive email for an InAppNotification
+// so both clients and engineers stay synchronized across every portal milestone.
+func (n *Notifier) SendPortalNotificationEmail(ctx context.Context, recipient User, notif *InAppNotification) {
+	if n == nil || notif == nil || strings.TrimSpace(recipient.Email) == "" {
+		return
+	}
+
+	cat := normalizeNotificationCategory(notif.Category)
+	prefKey := PrefKeyForNotification(cat, notif.Title)
+
+	badge := "PORTAL"
+	ctaLabel := "Buka Portal"
+	intro := "Terdapat pembaruan baru yang memerlukan perhatian Anda di ruang kerja GiLabs Portal."
+
+	switch cat {
+	case NotifCategoryChat:
+		badge = "WORKSPACE"
+		ctaLabel = "Buka Chat"
+		intro = "Ada pesan diskusi baru di ruang kerja project Anda."
+	case NotifCategoryAsset:
+		badge = "BERKAS"
+		ctaLabel = "Lihat Berkas"
+		intro = "Berkas atau deliverable project baru telah diunggah ke ruang kerja."
+	case NotifCategoryRelease:
+		badge = "RILIS"
+		ctaLabel = "Lihat Rilis"
+		intro = "Catatan rilis terbaru telah diterbitkan untuk organisasi Anda."
+	case NotifCategoryBilling:
+		badge = "TAGIHAN"
+		ctaLabel = "Lihat Tagihan"
+		intro = "Terdapat pembaruan status tagihan atau pembayaran langganan."
+	case NotifCategoryFeedback:
+		badge = "MASUKAN"
+		ctaLabel = "Buka Masukan"
+		intro = "Masukan pengguna baru telah diterima melalui portal."
+	case NotifCategoryRequest:
+		lowerTitle := strings.ToLower(notif.Title)
+		switch {
+		case strings.Contains(lowerTitle, "brief"):
+			badge = "KONSULTASI"
+			ctaLabel = "Tinjau Brief"
+			intro = "Dokumen brief konsultasi telah diperbarui dan siap ditinjau."
+		case strings.Contains(lowerTitle, "konsultasi"):
+			badge = "KONSULTASI"
+			ctaLabel = "Buka Konsultasi"
+			intro = "Terdapat pembaruan pada sesi konsultasi pemetaan kebutuhan."
+		case strings.Contains(lowerTitle, "perubahan") || strings.Contains(lowerTitle, "change"):
+			badge = "PERUBAHAN"
+			ctaLabel = "Tinjau Perubahan"
+			intro = "Terdapat pembaruan pengajuan perubahan lingkup project (Change Request)."
+		default:
+			badge = "PROJECT"
+			ctaLabel = "Lihat Project"
+			intro = "Terdapat pembaruan progres atau jadwal pengerjaan project."
+		}
+	}
+
+	eyebrow := "GiLabs Portal"
+	if strings.TrimSpace(notif.OrgNameSnapshot) != "" {
+		eyebrow = notif.OrgNameSnapshot + " · GiLabs Portal"
+	}
+
+	var meta []EmailMetaRow
+	if strings.TrimSpace(notif.OrgNameSnapshot) != "" {
+		meta = append(meta, EmailMetaRow{Label: "Organisasi", Value: notif.OrgNameSnapshot})
+	}
+	if strings.TrimSpace(notif.ActorName) != "" {
+		meta = append(meta, EmailMetaRow{Label: "Oleh", Value: notif.ActorName})
+	}
+
+	subject := notif.Title
+	if strings.TrimSpace(notif.OrgNameSnapshot) != "" && strings.TrimSpace(recipient.StaffRole) != "" && !strings.Contains(subject, notif.OrgNameSnapshot) {
+		subject = fmt.Sprintf("[%s] %s", notif.OrgNameSnapshot, notif.Title)
+	}
+
+	text, htmlBody := RenderExclusiveEmail(ExclusiveEmailSpec{
+		Preheader:       truncateRunes(notif.BodyPreview, 120),
+		CategoryBadge:   badge,
+		Eyebrow:         eyebrow,
+		Headline:        notif.Title,
+		WorkspaceName:   notif.OrgNameSnapshot,
+		ReferenceCode:   strings.ToUpper(badge),
+		RecipientName:   recipient.Name,
+		RecipientEmail:  recipient.Email,
+		IntroParagraphs: []string{intro},
+		MetaRows:        meta,
+		CalloutLabel:    "Rincian",
+		CalloutBody:     notif.BodyPreview,
+		CTALabel:        ctaLabel,
+		CTAURL:          notif.TargetURL,
+		Timestamp:       notif.UpdatedAt,
+	})
+
+	n.SendWithKey(ctx, recipient.Email, prefKey, subject, text, htmlBody)
 }

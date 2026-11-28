@@ -629,6 +629,7 @@ type ScheduleConsultationInput struct {
 
 // SubmitBriefInput defines staff payload to deliver a structured brief for client approval.
 type SubmitBriefInput struct {
+	ScheduledNote       string        `json:"scheduled_note"`
 	BriefTitle          string        `json:"brief_title" binding:"required,min=3,max=120"`
 	BriefSummary        string        `json:"brief_summary" binding:"required,min=10"`
 	OpenDecisions       string        `json:"open_decisions"`

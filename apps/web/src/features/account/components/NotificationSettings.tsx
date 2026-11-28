@@ -16,8 +16,12 @@ export interface NotificationSettingsProps {
 
 const PREF_LABELS: Record<string, { label: string; description: string }> = {
   request_status: {
-    label: "Pembaruan Status Request",
-    description: "Notifikasi saat request berpindah tahap pengerjaan atau review.",
+    label: "Project, Konsultasi & Perubahan",
+    description: "Email saat ada project baru, pembaruan jadwal/fitur, brief konsultasi, atau change request.",
+  },
+  workspace_chat: {
+    label: "Diskusi & Berkas Workspace",
+    description: "Email saat ada pesan diskusi baru belum terbaca atau berkas project diunggah.",
   },
   release_published: {
     label: "Catatan Rilis Baru",

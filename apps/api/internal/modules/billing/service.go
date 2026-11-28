@@ -453,22 +453,14 @@ func (s *Service) SendInvoice(ctx context.Context, invoiceID, staffID, ip, ua st
 	inv.Status = InvoiceStatusSent
 	inv.IssuedAt = &now
 
-	// Kirim email notifikasi ke seluruh client_owner organisasi
+	// Kirim email notifikasi eksklusif ke seluruh client_owner organisasi
+	periodStr := fmt.Sprintf("%s s/d %s", inv.PeriodStart.Format("02 Jan 2006"), inv.PeriodEnd.Format("02 Jan 2006"))
 	if s.notifier != nil && s.coreRepo != nil {
 		members, err := s.coreRepo.ListMembers(ctx, inv.OrgID)
 		if err == nil {
 			for _, m := range members {
 				if m.Role == core.RoleClientOwner && m.User != nil {
-					subject := fmt.Sprintf("Tagihan Baru Diterbitkan: %s", inv.Number)
-					text := fmt.Sprintf(
-						"Halo %s,\n\nTagihan %s untuk periode %s s/d %s sebesar Rp%d telah diterbitkan. Silakan masuk ke GiLabs Portal untuk melihat rincian dan melakukan konfirmasi pembayaran.\n\nSalam,\nTim GiLabs",
-						m.User.Name, inv.Number, inv.PeriodStart.Format("02 Jan 2006"), inv.PeriodEnd.Format("02 Jan 2006"), inv.Total,
-					)
-					html := fmt.Sprintf(
-						"<p>Halo <strong>%s</strong>,</p><p>Tagihan <strong>%s</strong> sebesar <strong>Rp%d</strong> telah diterbitkan.</p><p>Silakan masuk ke GiLabs Portal untuk memeriksa rincian tagihan Anda.</p><p>Salam,<br>Tim GiLabs</p>",
-						m.User.Name, inv.Number, inv.Total,
-					)
-					s.notifier.Send(ctx, m.User.Email, subject, text, html)
+					s.notifier.SendInvoiceCreated(ctx, m.User.Email, m.User.Name, inv.Number, inv.Total, periodStr)
 				}
 			}
 		}
@@ -479,9 +471,10 @@ func (s *Service) SendInvoice(ctx context.Context, invoiceID, staffID, ip, ua st
 		Category:    core.NotifCategoryBilling,
 		GroupKey:    "billing:inv:" + inv.ID,
 		Title:       "Tagihan baru diterbitkan: " + inv.Number,
-		BodyPreview: fmt.Sprintf("Total tagihan Rp%d untuk periode %s s/d %s", inv.Total, inv.PeriodStart.Format("02 Jan 2006"), inv.PeriodEnd.Format("02 Jan 2006")),
+		BodyPreview: fmt.Sprintf("Total tagihan %s untuk periode %s", core.FormatRupiahID(inv.Total), periodStr),
 		TargetURL:   "/billing",
 		ActorName:   "Tim Keuangan GiLabs",
+		SkipEmail:   true,
 	})
 
 	return inv, nil
@@ -600,7 +593,7 @@ func (s *Service) UploadPaymentProof(
 		Category:    core.NotifCategoryBilling,
 		GroupKey:    "billing:pay:" + payment.ID,
 		Title:       "Bukti pembayaran baru diunggah",
-		BodyPreview: fmt.Sprintf("Tagihan %s sebesar Rp%d menunggu konfirmasi.", inv.Number, amount),
+		BodyPreview: fmt.Sprintf("Tagihan %s sebesar %s menunggu konfirmasi.", inv.Number, core.FormatRupiahID(amount)),
 		TargetURL:   "/clients/" + orgID,
 		ActorName:   "Klien",
 	})
@@ -714,6 +707,7 @@ func (s *Service) ConfirmPayment(
 		return nil, err
 	}
 
+	s.notifyOrgOwnersPaymentReviewed(ctx, payment.OrgID, inv.Number, true, "")
 	core.EmitNotificationToOrgMembers(ctx, s.repo.DB(), payment.OrgID, staffID, core.EmitNotificationInput{
 		OrgID:       payment.OrgID,
 		Category:    core.NotifCategoryBilling,
@@ -722,9 +716,25 @@ func (s *Service) ConfirmPayment(
 		BodyPreview: "Pembayaran telah diverifikasi dan periode langganan diperpanjang.",
 		TargetURL:   "/billing",
 		ActorName:   reviewerSnapshot,
+		SkipEmail:   true,
 	})
 
 	return payment, nil
+}
+
+func (s *Service) notifyOrgOwnersPaymentReviewed(ctx context.Context, orgID, invoiceNumber string, confirmed bool, note string) {
+	if s.notifier == nil || s.coreRepo == nil || strings.TrimSpace(invoiceNumber) == "" {
+		return
+	}
+	members, err := s.coreRepo.ListMembers(ctx, orgID)
+	if err != nil {
+		return
+	}
+	for _, m := range members {
+		if m.Role == core.RoleClientOwner && m.User != nil {
+			s.notifier.SendPaymentReviewed(ctx, m.User.Email, m.User.Name, invoiceNumber, confirmed, note)
+		}
+	}
 }
 
 func (s *Service) RejectPayment(
@@ -776,6 +786,7 @@ func (s *Service) RejectPayment(
 	if invNumber != "" {
 		title = "Pembayaran ditolak: " + invNumber
 	}
+	s.notifyOrgOwnersPaymentReviewed(ctx, payment.OrgID, invNumber, false, note)
 	core.EmitNotificationToOrgMembers(ctx, s.repo.DB(), payment.OrgID, staffID, core.EmitNotificationInput{
 		OrgID:       payment.OrgID,
 		Category:    core.NotifCategoryBilling,
@@ -784,6 +795,7 @@ func (s *Service) RejectPayment(
 		BodyPreview: "Alasan: " + note,
 		TargetURL:   "/billing",
 		ActorName:   reviewerSnapshot,
+		SkipEmail:   true,
 	})
 
 	return payment, nil

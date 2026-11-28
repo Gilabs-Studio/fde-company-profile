@@ -85,7 +85,7 @@ const changeRequests: ChangeRequestItem[] = [
 describe("StaffInboxHub", () => {
   it("menampilkan 3 tab ringkas, filter klien, dan aksi cepat pada perubahan & konsultasi", () => {
     const onReview = vi.fn();
-    const onSchedule = vi.fn();
+    const onSubmitBrief = vi.fn();
 
     render(
       <StaffInboxHub
@@ -93,8 +93,7 @@ describe("StaffInboxHub", () => {
         consultations={consultations}
         changeRequests={changeRequests}
         onConfirmEstimate={vi.fn()}
-        onScheduleConsultation={onSchedule}
-        onSubmitBrief={vi.fn()}
+        onSubmitBrief={onSubmitBrief}
         onReviewChangeRequest={onReview}
       />
     );
@@ -109,10 +108,31 @@ describe("StaffInboxHub", () => {
     fireEvent.click(screen.getByRole("button", { name: "Terima perubahan Cetak Struk" }));
     expect(onReview).toHaveBeenCalledWith("cr-1", "approved", "");
 
-    // Switch to Konsultasi tab & expand
+    // Switch to Konsultasi tab & expand — no separate Jadwalkan button; schedule is unified in Kirim Brief
     fireEvent.click(screen.getByRole("tab", { name: "Konsultasi (1)" }));
     fireEvent.click(screen.getByRole("button", { name: /Stok antar gudang sering selisih/i }));
-    fireEvent.click(screen.getByRole("button", { name: "Jadwalkan" }));
-    expect(onSchedule).toHaveBeenCalledWith("con-1", "");
+    expect(screen.queryByRole("button", { name: "Jadwalkan" })).toBeNull();
+
+    fireEvent.change(screen.getByLabelText("Catatan jadwal konsultasi"), {
+      target: { value: "Meet Senin 10:00 WIB" },
+    });
+    fireEvent.change(screen.getByLabelText("Judul project brief"), {
+      target: { value: "Sinkronisasi Stok Gudang" },
+    });
+    fireEvent.change(screen.getByLabelText("Perkiraan awal"), {
+      target: { value: "2 minggu" },
+    });
+    fireEvent.change(screen.getByLabelText("Ringkasan brief"), {
+      target: { value: "Menyatukan pencatatan stok antar gudang secara real-time." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Kirim Brief" }));
+    expect(onSubmitBrief).toHaveBeenCalledWith(
+      "con-1",
+      expect.objectContaining({
+        scheduled_note: "Meet Senin 10:00 WIB",
+        brief_title: "Sinkronisasi Stok Gudang",
+        preliminary_estimate: "2 minggu",
+      })
+    );
   });
 });
