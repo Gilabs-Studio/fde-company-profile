@@ -152,6 +152,7 @@ type UploadAssetInput struct {
 	UploaderName             string
 	UploaderRole             string
 	IsStaff                  bool
+	SkipNotification         bool
 }
 
 // AssetService manages asset uploads, tenant-isolated reads, and automatic expiration sweeping.
@@ -267,23 +268,25 @@ func (s *AssetService) UploadAsset(ctx context.Context, input UploadAssetInput) 
 	if asset.Note != "" {
 		notifPreview = asset.OriginalName + " — " + asset.Note
 	}
-	notifInput := EmitNotificationInput{
-		OrgID:           asset.OrgID,
-		OrgNameSnapshot: asset.OrgNameSnapshot,
-		Category:        NotifCategoryAsset,
-		GroupKey:        "asset:" + asset.OrgID,
-		Title:           notifTitle,
-		BodyPreview:     notifPreview,
-		TargetURL:       "/assets",
-		ActorName:       asset.UploadedByName,
-		// Only standalone source-code deliveries send their own email; feature proofs & references
-		// accompany request/chat updates so skipping avoids duplicate Resend emails.
-		SkipEmail: asset.Category != AssetCategorySourceCode,
-	}
-	if input.IsStaff {
-		EmitNotificationToOrgMembers(ctx, s.db, asset.OrgID, input.UploaderID, notifInput)
-	} else {
-		EmitNotificationToStaff(ctx, s.db, asset.OrgID, input.UploaderID, false, notifInput)
+	if !input.SkipNotification {
+		notifInput := EmitNotificationInput{
+			OrgID:           asset.OrgID,
+			OrgNameSnapshot: asset.OrgNameSnapshot,
+			Category:        NotifCategoryAsset,
+			GroupKey:        "asset:" + asset.OrgID,
+			Title:           notifTitle,
+			BodyPreview:     notifPreview,
+			TargetURL:       "/assets",
+			ActorName:       asset.UploadedByName,
+			// Only standalone source-code deliveries send their own email; feature proofs & references
+			// accompany request/chat updates so skipping avoids duplicate Resend emails.
+			SkipEmail: asset.Category != AssetCategorySourceCode,
+		}
+		if input.IsStaff {
+			EmitNotificationToOrgMembers(ctx, s.db, asset.OrgID, input.UploaderID, notifInput)
+		} else {
+			EmitNotificationToStaff(ctx, s.db, asset.OrgID, input.UploaderID, false, notifInput)
+		}
 	}
 
 	return asset, nil
@@ -765,6 +768,7 @@ func (h *AssetHandler) ClientUpload(c *gin.Context) {
 		UploaderName:         userName,
 		UploaderRole:         "client",
 		IsStaff:              false,
+		SkipNotification:     strings.EqualFold(strings.TrimSpace(c.PostForm("skip_notification")), "true"),
 	})
 	if err != nil {
 		h.handleUploadError(c, err)

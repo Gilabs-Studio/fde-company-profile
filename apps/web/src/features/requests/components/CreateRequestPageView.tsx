@@ -34,6 +34,8 @@ export interface CreateRequestPageSubmitValues {
 }
 
 export interface CreateRequestPageViewProps {
+  initialTitle?: string;
+  initialKind?: RequestKind;
   initialDescription?: string;
   onSwitchToConsult?: (draftText: string) => void;
   onSubmit: (values: CreateRequestPageSubmitValues) => Promise<unknown> | void;
@@ -126,6 +128,8 @@ const PALETTE_PRESETS: Array<{
 ];
 
 export function CreateRequestPageView({
+  initialTitle = "",
+  initialKind,
   initialDescription = "",
   onSwitchToConsult,
   onSubmit,
@@ -133,8 +137,10 @@ export function CreateRequestPageView({
   isLoading,
   errorMessage,
 }: CreateRequestPageViewProps) {
-  const [projectChoice, setProjectChoice] = React.useState<string>(PROJECT_PRESET_OPTIONS[0]);
-  const [customProjectTitle, setCustomProjectTitle] = React.useState("");
+  const [projectChoice, setProjectChoice] = React.useState<string>(() =>
+    initialTitle ? OTHER_PROJECT_VALUE : PROJECT_PRESET_OPTIONS[0]
+  );
+  const [customProjectTitle, setCustomProjectTitle] = React.useState(initialTitle);
   const [priority, setPriority] = React.useState<RequestPriority>("normal");
   const [description, setDescription] = React.useState(initialDescription);
   const [isDescFocused, setIsDescFocused] = React.useState(false);
@@ -150,11 +156,31 @@ export function CreateRequestPageView({
   const referenceInputRef = React.useRef<HTMLInputElement>(null);
 
   const [roadmapItems, setRoadmapItems] = React.useState<RoadmapItem[]>(() => [
-    createDefaultConsultationFeature(),
+    initialKind === "bug"
+      ? {
+          id: "default-bug-report",
+          title: initialTitle || "Perbaikan Kendala Aplikasi",
+          kind: "bug",
+          description: initialDescription || "Pelaporan masalah aplikasi produksi.",
+          priority_order: 1,
+          done: false,
+        }
+      : initialKind === "improvement"
+      ? {
+          id: "default-improvement-request",
+          title: initialTitle || "Permintaan Penyesuaian Fitur",
+          kind: "improvement",
+          description: initialDescription || "Permintaan perubahan pada aplikasi aktif.",
+          priority_order: 1,
+          done: false,
+        }
+      : createDefaultConsultationFeature(),
   ]);
   const [isFeatureModalOpen, setIsFeatureModalOpen] = React.useState(false);
   const [draftFeatureTitle, setDraftFeatureTitle] = React.useState("");
-  const [draftFeatureKind, setDraftFeatureKind] = React.useState<RequestKind>("feature");
+  const [draftFeatureKind, setDraftFeatureKind] = React.useState<RequestKind>(
+    initialKind ?? "feature"
+  );
   const [draftFeatureDesc, setDraftFeatureDesc] = React.useState("");
   const [draftFeatureErr, setDraftFeatureErr] = React.useState<string | null>(null);
   const [draggingFeatureIdx, setDraggingFeatureIdx] = React.useState<number | null>(null);

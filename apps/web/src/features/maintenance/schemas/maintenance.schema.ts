@@ -9,6 +9,8 @@ export const createDeployRequestSchema = z.object({
     .min(2, 'Nama aplikasi minimal 2 karakter.')
     .max(120, 'Nama aplikasi maksimal 120 karakter.'),
   hosting_type: z.enum(['gilabs', 'client']),
+  requested_tier: z.enum(['static', 'basic', 'standard', 'business', 'critical']).optional(),
+  requested_spec: z.string().trim().max(160, 'Spesifikasi maksimal 160 karakter.').optional(),
   domain: z.string().trim().max(200, 'Domain maksimal 200 karakter.').optional(),
   target_go_live_date: z.string().optional(),
   emergency_contact: z
@@ -48,13 +50,33 @@ export const staffAppSchema = z.object({
 });
 
 export const updateLogSchema = z.object({
-  kind: z.enum(['security', 'version', 'backup', 'ssl', 'incident']),
+  kind: z.enum(['feature', 'improvement', 'bugfix', 'security', 'version', 'backup', 'ssl', 'incident']),
   version_label: z.string().trim().max(60).optional(),
   summary: z
     .string()
     .trim()
     .min(4, 'Ringkasan pembaruan minimal 4 karakter.')
     .max(500, 'Ringkasan maksimal 500 karakter.'),
+});
+
+export const createAppTicketSchema = z.object({
+  kind: z.enum(['bug', 'improvement']),
+  title: z
+    .string()
+    .trim()
+    .min(3, 'Judul minimal 3 karakter.')
+    .max(160, 'Judul maksimal 160 karakter.'),
+  description: z.string().trim().max(2000, 'Deskripsi maksimal 2000 karakter.').optional(),
+});
+
+export const resolveAppTicketSchema = z.object({
+  kind: z.enum(['feature', 'improvement', 'bugfix', 'security', 'version', 'backup', 'ssl', 'incident']),
+  version_label: z.string().trim().max(60).optional(),
+  summary: z
+    .string()
+    .trim()
+    .min(4, 'Catatan penyelesaian minimal 4 karakter.')
+    .max(500, 'Catatan maksimal 500 karakter.'),
 });
 
 export const serverSchema = z.object({

@@ -4,6 +4,7 @@ import { useForm } from 'react-hook-form';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
+import { NumericInput } from '@/components/ui/numeric-input';
 import { serverSchema } from '../schemas/maintenance.schema';
 import type { SaveServerPayload, ServerItem } from '../types/maintenance.types';
 
@@ -40,6 +41,8 @@ export function StaffVpsModal({
     register,
     handleSubmit,
     reset,
+    watch,
+    setValue,
     formState: { errors, isDirty },
   } = useForm<SaveServerPayload>({
     resolver: zodResolver(serverSchema),
@@ -181,7 +184,13 @@ export function StaffVpsModal({
             <label htmlFor={costId} className="block text-xs font-medium text-foreground">
               Biaya/Bulan (Rp)
             </label>
-            <Input id={costId} type="number" min={0} {...register('monthly_cost_idr')} />
+            <NumericInput
+              id={costId}
+              value={Number(watch('monthly_cost_idr') ?? 0)}
+              onValueChange={(val) =>
+                setValue('monthly_cost_idr', val, { shouldDirty: true })
+              }
+            />
           </div>
           <div className="space-y-1">
             <label htmlFor={statusId} className="block text-xs font-medium text-foreground">

@@ -382,4 +382,69 @@ func TestMaintenanceFullLifecycleAndTenantIsolation(t *testing.T) {
 	if wIsoDep.Code != http.StatusNotFound {
 		t.Fatalf("expected 404 for cross-tenant deploy cancel, got %d", wIsoDep.Code)
 	}
+
+	// 9. Feature update log, client maintenance ticket + media attachment, staff resolve -> timeline, and paginated updates
+	wFeat := doReq("POST", "/api/v1/staff/maintenance/apps/"+appID+"/updates", staffToken, map[string]any{
+		"kind":          "feature",
+		"version_label": "v1.3.0",
+		"summary":       "Penambahan modul ekspor laporan bulanan.",
+	})
+	if wFeat.Code != http.StatusCreated {
+		t.Fatalf("log feature update failed (%d): %s", wFeat.Code, wFeat.Body.String())
+	}
+
+	wTkt := doReq("POST", "/api/v1/maintenance/apps/"+appID+"/tickets", ownerAToken, map[string]any{
+		"kind":        "bug",
+		"title":       "Tombol cetak struk tidak merespons",
+		"description": "Saat klik cetak di Safari iOS, dialog print tidak muncul.",
+		"attachments": []map[string]any{
+			{"asset_id": "ast-1", "name": "screenshot.webp", "mime_type": "image/webp", "size_bytes": 12040},
+		},
+	})
+	if wTkt.Code != http.StatusCreated {
+		t.Fatalf("create client ticket failed (%d): %s", wTkt.Code, wTkt.Body.String())
+	}
+	var tktResp struct {
+		Data maintenance.AppTicketView `json:"data"`
+	}
+	_ = json.Unmarshal(wTkt.Body.Bytes(), &tktResp)
+	if tktResp.Data.ID == "" || len(tktResp.Data.Attachments) != 1 {
+		t.Fatalf("unexpected ticket response: %+v", tktResp.Data)
+	}
+
+	// Cross-tenant ticket creation & updates list must return 404
+	if wIsoTkt := doReq("GET", "/api/v1/maintenance/apps/"+appID+"/updates?page=1&per_page=2", ownerBToken, nil); wIsoTkt.Code != http.StatusNotFound {
+		t.Fatalf("expected 404 for cross-tenant updates pagination, got %d", wIsoTkt.Code)
+	}
+
+	// Staff resolves ticket -> automatically logs update to app timeline
+	wRes := doReq("POST", "/api/v1/staff/maintenance/tickets/"+tktResp.Data.ID+"/resolve", staffToken, map[string]any{
+		"kind":          "bugfix",
+		"version_label": "v1.3.1",
+		"summary":       "Perbaikan kompatibilitas cetak struk pada Safari iOS.",
+	})
+	if wRes.Code != http.StatusOK {
+		t.Fatalf("resolve ticket failed (%d): %s", wRes.Code, wRes.Body.String())
+	}
+
+	// Paginated timeline endpoint returns server-side page 1 of 2 items with meta.total >= 4
+	wPage := doReq("GET", "/api/v1/maintenance/apps/"+appID+"/updates?page=1&per_page=2", ownerAToken, nil)
+	if wPage.Code != http.StatusOK {
+		t.Fatalf("paginated updates failed (%d): %s", wPage.Code, wPage.Body.String())
+	}
+	var pageResp struct {
+		Data []maintenance.UpdateLog `json:"data"`
+		Meta struct {
+			Page    int   `json:"page"`
+			PerPage int   `json:"per_page"`
+			Total   int64 `json:"total"`
+		} `json:"meta"`
+	}
+	_ = json.Unmarshal(wPage.Body.Bytes(), &pageResp)
+	if len(pageResp.Data) != 2 || pageResp.Meta.Total < 4 {
+		t.Fatalf("expected 2 items on page 1 and total >= 4, got len=%d total=%d", len(pageResp.Data), pageResp.Meta.Total)
+	}
+	if pageResp.Data[0].Kind != "bugfix" || pageResp.Data[0].VersionLabel != "v1.3.1" {
+		t.Fatalf("expected latest timeline entry to be resolved ticket bugfix v1.3.1, got %+v", pageResp.Data[0])
+	}
 }

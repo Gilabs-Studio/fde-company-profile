@@ -94,3 +94,64 @@ Seluruh pemeriksaan dilakukan terhadap implementasi akhir dan menghasilkan statu
   - `docs/qa/evidence/maintenance-apps-and-vps/client-apps-v2-375-dark.png`
   - `docs/qa/evidence/maintenance-apps-and-vps/client-apps-plans-1280-dark.png`
   - `docs/qa/evidence/maintenance-apps-and-vps/client-apps-plans-1280-light.png`
+
+## 8. Pembaruan UI Lean Klien, Pricing Tier 0..4, NumericInput, & Halaman Detail `/apps/[id]`
+- **Komponen Boilerplate `NumericInput`** (`apps/web/src/components/ui/numeric-input.tsx`):
+  - Digunakan pada input nominal Rupiah di `StaffQuoteDeployModal.tsx`, `StaffAppFormModal.tsx`, dan `StaffVpsModal.tsx` dengan format pemisah ribuan titik (`Intl.NumberFormat('id-ID')`, contoh `1.500.000` dan `8.500.000`) serta emit integer bersih via `onValueChange`.
+- **Pricing 5 Tier Baru (`Tier 0` s/d `Tier 4`) & Pilihan Paket/Spek Klien**:
+  - `Tier 0` (`static`): `Static / Perpanjangan Tahunan`, `Rp 450.000 - Rp 1.500.000 / tahun` (`Khusus Static`).
+  - `Tier 1` (`basic`): `Web Dinamis UMKM`, `Rp 275.000 - Rp 1.000.000 / bulan`.
+  - `Tier 2` (`standard`): `Aplikasi Bisnis Menengah`, `Rp 1.500.000 - Rp 5.000.000 / bulan` (`Populer`).
+  - `Tier 3` (`business`): `Sistem Operasional Aktif`, `Rp 5.000.000 - Rp 12.000.000 / bulan`.
+  - `Tier 4` (`critical`): `Enterprise & Mission-Critical`, `Rp 12.000.000 - Rp 25.000.000+ / bulan`.
+  - `RequestDeployModal` memungkinkan klien memilih `requested_tier` dan `requested_spec` (`Static / Ringan`, `VPS Ringan 2vCPU/4GB`, `VPS Menengah 4vCPU/8GB`, `VPS Bisnis 8vCPU/16GB`, `Cluster / Enterprise`, `Server Milik Klien / Custom`), tersimpan di tabel `mt_deploy_requests` (migrasi `00002_deploy_requested_spec.sql`) dan tampil pada modal `StaffQuoteDeployModal`.
+- **Perbaikan Bug Navigasi `Lapor Masalah` & `Minta Ubah`**:
+  - Tombol diubah menjadi `<Link>` deklaratif ke `/requests/new?mode=self&kind=bug&title=...&draft=...` dan `/requests/new?mode=self&kind=improvement&title=...&draft=...`.
+  - `CreateRequestPageView.tsx` & `RequestsPage.tsx` membaca `initialTitle` dan `initialKind` sehingga judul serta draf deskripsi langsung terisi otomatis saat berpindah ke `/requests/new` tanpa tertinggal di `/apps`.
+- **UI Klien Super Lean & Halaman Detail `/apps/[id]` Berbasis Release Changelog Timeline**:
+  - `ClientMaintenanceView.tsx` disederhanakan: tidak ada kartu KPI metrik di atas halaman, tidak ada kotak pencarian, dan tidak ada filter status. Hanya tajuk, tab (`Aplikasi`, `Pengajuan`, `Paket`), daftar baris aplikasi ringkas, dan kartu paket `Tier 0..4`.
+  - Halaman `/apps/[id]` (`AppDetailPage.tsx` + `AppDetailView.tsx`) menampilkan ringkasan aplikasi dan linimasa vertikal `Riwayat Pemeliharaan & Rilis` (tanggal di kiri, garis vertikal + titik, versi & judul, deskripsi, serta pil kategori berwarna).
+  - Staf masuk dari `Kelola` di `StaffMaintenanceView` atau `Detail` di `/apps/[id]` dengan akses tombol `Edit` dan `Catat Update`. Klien hanya memiliki akses baca-saja dengan tombol `Buka Situs`, `Lapor Masalah`, dan `Minta Ubah`.
+- **Verifikasi Ulang Penuh**:
+  - `go test ./internal ./internal/core ./internal/modules/maintenance ./internal/modules/billing`: lulus (exit 0).
+  - `pnpm --filter web typecheck`: lulus.
+  - `pnpm --filter web test:run`: 26 file uji, 102 tes lulus (`MaintenanceViews.test.tsx` memverifikasi tampilan lean klien, link `Detail`/`Lapor Masalah`/`Minta Ubah`, Tier 0..4, `NumericInput` `1.500.000`, dan read-only `AppDetailView`).
+  - `pnpm --filter web build`, `pnpm check:semantic-css`, `pnpm check:boundaries`, `node scripts/verify-module-removal.mjs maintenance`: seluruhnya lulus.
+  - `pnpm qa:api`: 74/74 request, 242/242 assertion lulus terhadap API Go + PostgreSQL lokal.
+  - Browser QA live (`chrome-devtools-mcp` & Puppeteer): verified 0 console error, `Lapor Masalah` -> `/requests/new?mode=self&kind=bug...` (prefilled), `Minta Ubah` -> `/requests/new?mode=self&kind=improvement...` (prefilled), Staf `Kelola` -> `/apps/[id]`, `NumericInput` live formatting `1.500.000`, serta 0 horizontal overflow di semua viewport.
+  - **Bukti Screenshot Terbaru (v3, 375px / 768px / 1280px, Light & Dark)**:
+    - `docs/qa/evidence/maintenance-apps-and-vps/client-apps-v3-1280-dark.png`
+    - `docs/qa/evidence/maintenance-apps-and-vps/client-apps-v3-1280-light.png`
+    - `docs/qa/evidence/maintenance-apps-and-vps/client-apps-v3-375-dark.png`
+    - `docs/qa/evidence/maintenance-apps-and-vps/client-apps-v3-plans-1280-dark.png`
+    - `docs/qa/evidence/maintenance-apps-and-vps/client-apps-v3-plans-1280-light.png`
+    - `docs/qa/evidence/maintenance-apps-and-vps/app-detail-client-1280-dark.png`
+    - `docs/qa/evidence/maintenance-apps-and-vps/app-detail-client-1280-light.png`
+    - `docs/qa/evidence/maintenance-apps-and-vps/app-detail-375-dark.png`
+    - `docs/qa/evidence/maintenance-apps-and-vps/staff-apps-v3-1280-dark.png`
+    - `docs/qa/evidence/maintenance-apps-and-vps/app-detail-staff-1280-dark.png`
+    - `docs/qa/evidence/maintenance-apps-and-vps/app-detail-staff-768-light.png`
+
+## 9. Pembaruan Opsi Update Fitur, Halaman Lapor/Minta Ubah Mandiri + Media, Inbox Engineer -> Timeline, & Infinite Loading
+- **Opsi Update Fitur di `Catat Update` (`StaffLogUpdateModal` & Backend `maintenance`)**:
+  - Jenis log diperluas menjadi 8 kategori: `feature` (`Fitur Baru`), `improvement` (`Peningkatan`), `bugfix` (`Perbaikan Bug`), `security` (`Keamanan`), `version` (`Rilis Versi`), `backup` (`Backup`), `ssl` (`SSL & Domain`), dan `incident` (`Insiden`).
+- **Halaman Mandiri Minimalis `/apps/[id]/report` + Upload Media Format Asset**:
+  - Aksi `Lapor Masalah` (`/apps/[id]/report?kind=bug`) dan `Minta Ubah` (`/apps/[id]/report?kind=improvement`) kini menuju halaman form minimalis khusus tanpa panel preview (`ClientAppReportView.tsx` + `AppReportPage.tsx`).
+  - Mendukung unggah lampiran media (`PNG, JPG, WebP, PDF`, maks. 5 berkas) menggunakan pipeline kompresi WebP HD (`compressImageToHDWebP`) dan endpoint `POST /api/v1/assets` (`category: client_reference`) tanpa melanggar batas fitur.
+  - Tabel baru `mt_app_tickets` (migrasi `00003_app_tickets.sql`) menyimpan tiket aplikasi beserta `attachments_json` dengan isolasi tenant penuh (`TenantScope`).
+- **Alur Seamless Inbox Dashboard Engineer -> Tombol `Selesaikan` -> Timeline**:
+  - Tiket klien otomatis muncul pada komponen `StaffAppTicketsInbox` di Dashboard Engineer (serta Dashboard Admin dan `/apps/[id]` staf) lengkap dengan tautan lampiran media.
+  - Tombol `Selesaikan` membuka `StaffResolveTicketModal` (kategori timeline, label versi, catatan selesai). Saat disubmit (`POST /api/v1/staff/maintenance/tickets/:id/resolve`), sistem secara atomik menandai tiket selesai, membuat entri baru pada `mt_update_logs`, memperbarui `current_version`, serta mengirim notifikasi ke klien.
+- **Server-Side Infinite Loading pada Timeline `/apps/[id]`**:
+  - Endpoint terpaginasi `GET /api/v1/maintenance/apps/:id/updates?page=&per_page=` dan `GET /api/v1/staff/maintenance/apps/:id/updates?page=&per_page=` terhubung ke `useAppUpdatesInfinite` (`useInfiniteQuery`) + `IntersectionObserver` + tombol `Muat Lagi` di `AppDetailView.tsx`.
+- **Verifikasi Akhir (Tanpa Commit)**:
+  - `go test ./internal ./internal/modules/maintenance`: lulus (termasuk tes pembuatan tiket + lampiran, resolve -> timeline otomatis, paginasi timeline, dan isolasi lintas tenant 404).
+  - `pnpm --filter web typecheck`, `pnpm --filter web test:run` (26 file / 102 tes), `pnpm --filter web build`, `pnpm check:semantic-css`, `pnpm check:boundaries`, `node scripts/verify-module-removal.mjs maintenance`: seluruhnya lulus.
+  - `pnpm qa:api`: 74/74 request, 242/242 assertion lulus.
+  - Browser QA Live (`chrome-devtools-mcp` & Puppeteer): verified 0 console error, alur penuh Klien `/apps/[id]/report?kind=bug` -> `Laporan Sedang Diproses` -> Inbox `Dashboard Engineer` -> klik `Selesaikan` -> otomatis muncul di `Riwayat Pemeliharaan & Rilis` (`v2.4.2 Perbaikan Bug`), serta 0 horizontal overflow.
+  - **Bukti Screenshot v4**:
+    - `docs/qa/evidence/maintenance-apps-and-vps/client-app-report-1280-dark.png`
+    - `docs/qa/evidence/maintenance-apps-and-vps/client-app-report-1280-light.png`
+    - `docs/qa/evidence/maintenance-apps-and-vps/client-app-report-375-dark.png`
+    - `docs/qa/evidence/maintenance-apps-and-vps/engineer-dashboard-tickets-1280-dark.png`
+    - `docs/qa/evidence/maintenance-apps-and-vps/engineer-dashboard-tickets-1280-light.png`

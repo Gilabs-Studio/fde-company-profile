@@ -151,6 +151,16 @@ function CreateRequestPageContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const modeParam = searchParams.get("mode");
+  const titleParam = searchParams.get("title") || "";
+  const kindParamRaw = searchParams.get("kind") || "";
+  const initialKindParam =
+    kindParamRaw === "bug" ||
+    kindParamRaw === "improvement" ||
+    kindParamRaw === "integration" ||
+    kindParamRaw === "feature" ||
+    kindParamRaw === "question"
+      ? kindParamRaw
+      : undefined;
   const draftParam = searchParams.get("draft") || "";
   const { user, organization } = useSession();
   const isStaff = Boolean(user?.staff_role);
@@ -316,6 +326,8 @@ function CreateRequestPageContent() {
         />
       ) : (
         <CreateRequestPageView
+          initialTitle={titleParam}
+          initialKind={initialKindParam}
           initialDescription={draftParam}
           onSwitchToConsult={(draftText) =>
             router.push(

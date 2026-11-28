@@ -2,6 +2,7 @@ import * as React from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
+import { NumericInput } from '@/components/ui/numeric-input';
 import { formatDateID, formatIDR } from '@/shared/lib/format';
 import {
   MAINTENANCE_TIER_CATALOG,
@@ -111,7 +112,11 @@ export function StaffQuoteDeployModal({
     setReadyDocs(Boolean(deployRequest.ready_docs));
 
     const rec = computeComplexityRecommendation(initAssess);
-    const tier = (deployRequest.quoted_tier || rec.recommendedTier) as MaintenanceTier;
+    const tier = (
+      deployRequest.quoted_tier ||
+      deployRequest.requested_tier ||
+      rec.recommendedTier
+    ) as MaintenanceTier;
     const spec = getTierSpec(tier);
     setQuotedTier(tier);
     setSetupFee(String(deployRequest.setup_fee_idr || spec.default_setup_idr));
@@ -214,6 +219,21 @@ export function StaffQuoteDeployModal({
             <div className="text-muted-foreground">Kontak Darurat</div>
             <div className="text-foreground truncate">{deployRequest.emergency_contact || '-'}</div>
           </div>
+          {(deployRequest.requested_tier || deployRequest.requested_spec) && (
+            <div className="sm:col-span-3 pt-1 border-t border-border/50 text-foreground flex flex-wrap gap-3">
+              {deployRequest.requested_tier && (
+                <span>
+                  Pilihan paket klien:{' '}
+                  <strong>{getTierSpec(deployRequest.requested_tier).name}</strong>
+                </span>
+              )}
+              {deployRequest.requested_spec && (
+                <span>
+                  Spek diminta: <strong>{deployRequest.requested_spec}</strong>
+                </span>
+              )}
+            </div>
+          )}
           {deployRequest.client_note && (
             <div className="sm:col-span-3 pt-1 border-t border-border/50 text-muted-foreground">
               Catatan klien: {deployRequest.client_note}
@@ -391,45 +411,39 @@ export function StaffQuoteDeployModal({
                 >
                   {MAINTENANCE_TIER_CATALOG.map((t) => (
                     <option key={t.code} value={t.code}>
-                      {t.name}
+                      {t.tier_label} · {t.name}
                     </option>
                   ))}
                 </select>
               </div>
               <div className="space-y-1">
                 <label htmlFor={setupId} className="block text-xs font-medium text-foreground">
-                  Setup Sekali
+                  Setup Sekali (Rp)
                 </label>
-                <Input
+                <NumericInput
                   id={setupId}
-                  type="number"
-                  min={0}
-                  value={setupFee}
-                  onChange={(e) => setSetupFee(e.target.value)}
+                  value={Number(setupFee) || 0}
+                  onValueChange={(val) => setSetupFee(String(val))}
                 />
               </div>
               <div className="space-y-1">
                 <label htmlFor={monthlyId} className="block text-xs font-medium text-foreground">
-                  Bulanan (Rp)
+                  {quotedTier === 'static' ? 'Tahunan (Rp)' : 'Bulanan (Rp)'}
                 </label>
-                <Input
+                <NumericInput
                   id={monthlyId}
-                  type="number"
-                  min={0}
-                  value={monthlyPrice}
-                  onChange={(e) => setMonthlyPrice(e.target.value)}
+                  value={Number(monthlyPrice) || 0}
+                  onValueChange={(val) => setMonthlyPrice(String(val))}
                 />
               </div>
               <div className="space-y-1">
                 <label htmlFor={thirdId} className="block text-xs font-medium text-foreground">
-                  Pihak Ketiga
+                  Pihak Ketiga (Rp)
                 </label>
-                <Input
+                <NumericInput
                   id={thirdId}
-                  type="number"
-                  min={0}
-                  value={thirdPartyEst}
-                  onChange={(e) => setThirdPartyEst(e.target.value)}
+                  value={Number(thirdPartyEst) || 0}
+                  onValueChange={(val) => setThirdPartyEst(String(val))}
                 />
               </div>
               <div className="space-y-1">

@@ -1,10 +1,12 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { maintenanceService } from '../services/maintenance.service';
 import type {
   ActivateDeployPayload,
+  CreateAppTicketPayload,
   CreateDeployRequestPayload,
   CreateStaffAppPayload,
   CreateUpdateLogPayload,
+  ResolveAppTicketPayload,
   SaveServerPayload,
   SubmitDeployQuotePayload,
   UpdateStaffAppPayload,
@@ -16,6 +18,8 @@ export const MAINTENANCE_CLIENT_DEPLOYS_KEY = ['maintenance', 'client', 'deploys
 export const MAINTENANCE_STAFF_APPS_KEY = ['maintenance', 'staff', 'apps'] as const;
 export const MAINTENANCE_STAFF_DEPLOYS_KEY = ['maintenance', 'staff', 'deploys'] as const;
 export const MAINTENANCE_STAFF_SERVERS_KEY = ['maintenance', 'staff', 'servers'] as const;
+export const MAINTENANCE_UPDATES_KEY = ['maintenance', 'updates'] as const;
+export const MAINTENANCE_TICKETS_KEY = ['maintenance', 'tickets'] as const;
 
 export function useMaintenanceSummary(isStaff: boolean, options?: { enabled?: boolean }) {
   const clientQuery = useQuery({
@@ -41,6 +45,29 @@ export function useMaintenanceSummary(isStaff: boolean, options?: { enabled?: bo
     staffSummary: staffQuery.data,
     badgeCount,
     isLoading: isStaff ? staffQuery.isLoading : clientQuery.isLoading,
+  };
+}
+
+export function useAppDetail(id: string, isStaff: boolean, options?: { enabled?: boolean }) {
+  const clientQuery = useQuery({
+    queryKey: [...MAINTENANCE_CLIENT_APPS_KEY, 'detail', id],
+    queryFn: () => maintenanceService.getClientApp(id),
+    enabled: !isStaff && Boolean(id) && (options?.enabled ?? true),
+    staleTime: 20_000,
+  });
+
+  const staffQuery = useQuery({
+    queryKey: [...MAINTENANCE_STAFF_APPS_KEY, 'detail', id],
+    queryFn: () => maintenanceService.getStaffApp(id),
+    enabled: isStaff && Boolean(id) && (options?.enabled ?? true),
+    staleTime: 20_000,
+  });
+
+  return {
+    app: isStaff ? staffQuery.data ?? null : clientQuery.data ?? null,
+    isLoading: isStaff ? staffQuery.isLoading : clientQuery.isLoading,
+    isError: isStaff ? staffQuery.isError : clientQuery.isError,
+    refetch: isStaff ? staffQuery.refetch : clientQuery.refetch,
   };
 }
 
@@ -271,5 +298,104 @@ export function useStaffMaintenance(
       (createServerMutation.error instanceof Error ? createServerMutation.error.message : null) ||
       (updateServerMutation.error instanceof Error ? updateServerMutation.error.message : null) ||
       (deleteServerMutation.error instanceof Error ? deleteServerMutation.error.message : null),
+  };
+}
+
+export function useAppUpdatesInfinite(
+  appId: string,
+  isStaff: boolean,
+  options?: { enabled?: boolean; perPage?: number }
+) {
+  const perPage = options?.perPage ?? 10;
+  const query = useInfiniteQuery({
+    queryKey: [...MAINTENANCE_UPDATES_KEY, isStaff ? 'staff' : 'client', appId, perPage],
+    initialPageParam: 1,
+    queryFn: ({ pageParam }) =>
+      maintenanceService.listAppUpdates(appId, isStaff, pageParam, perPage),
+    getNextPageParam: (lastPage, allPages) => {
+      const loaded = allPages.reduce((sum, p) => sum + p.items.length, 0);
+      const total = lastPage.meta?.total ?? loaded;
+      return loaded < total ? allPages.length + 1 : undefined;
+    },
+    enabled: Boolean(appId) && (options?.enabled ?? true),
+    staleTime: 20_000,
+  });
+
+  const updates = query.data ? query.data.pages.flatMap((p) => p.items) : [];
+  const total = query.data?.pages[0]?.meta?.total ?? updates.length;
+
+  return {
+    updates,
+    total,
+    isLoading: query.isLoading,
+    isError: query.isError,
+    hasNextPage: Boolean(query.hasNextPage),
+    isFetchingNextPage: query.isFetchingNextPage,
+    fetchNextPage: query.fetchNextPage,
+    refetch: query.refetch,
+  };
+}
+
+export function useClientAppTickets(appId: string, options?: { enabled?: boolean }) {
+  const queryClient = useQueryClient();
+
+  const query = useQuery({
+    queryKey: [...MAINTENANCE_TICKETS_KEY, 'client', appId],
+    queryFn: () => maintenanceService.listClientAppTickets(appId, 1, 20),
+    enabled: Boolean(appId) && (options?.enabled ?? true),
+    staleTime: 20_000,
+  });
+
+  const createMutation = useMutation({
+    mutationFn: (payload: CreateAppTicketPayload) =>
+      maintenanceService.createClientAppTicket(appId, payload),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['maintenance'] });
+    },
+  });
+
+  return {
+    tickets: query.data?.tickets ?? [],
+    isLoading: query.isLoading,
+    isError: query.isError,
+    refetch: query.refetch,
+    createTicket: createMutation.mutateAsync,
+    isCreating: createMutation.isPending,
+    createError: createMutation.error instanceof Error ? createMutation.error.message : null,
+    uploadMedia: maintenanceService.uploadTicketMedia,
+  };
+}
+
+export function useStaffAppTickets(
+  params: { status?: string; app_id?: string; page?: number; per_page?: number } = { status: 'open' },
+  options?: { enabled?: boolean }
+) {
+  const queryClient = useQueryClient();
+
+  const query = useQuery({
+    queryKey: [...MAINTENANCE_TICKETS_KEY, 'staff', params],
+    queryFn: () => maintenanceService.listStaffAppTickets(params),
+    enabled: options?.enabled ?? true,
+    staleTime: 15_000,
+  });
+
+  const resolveMutation = useMutation({
+    mutationFn: ({ ticketId, payload }: { ticketId: string; payload: ResolveAppTicketPayload }) =>
+      maintenanceService.resolveStaffAppTicket(ticketId, payload),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ['maintenance'] });
+      void queryClient.invalidateQueries({ queryKey: ['notifications'] });
+    },
+  });
+
+  return {
+    tickets: query.data?.tickets ?? [],
+    meta: query.data?.meta,
+    isLoading: query.isLoading,
+    isError: query.isError,
+    refetch: query.refetch,
+    resolveTicket: resolveMutation.mutateAsync,
+    isResolving: resolveMutation.isPending,
+    resolveError: resolveMutation.error instanceof Error ? resolveMutation.error.message : null,
   };
 }

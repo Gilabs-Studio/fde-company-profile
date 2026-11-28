@@ -1,19 +1,25 @@
-import { apiClient } from '@/shared/lib/apiClient';
+import { apiClient, type ApiMeta } from '@/shared/lib/apiClient';
+import { compressImageToHDWebP } from '@/shared/lib/mediaCompression';
 import type {
   ActivateDeployPayload,
+  AppTicket,
   ApproveDeployResult,
   ClientApp,
   ClientDeployRequest,
   ClientMaintenanceSummary,
+  CreateAppTicketPayload,
   CreateDeployRequestPayload,
   CreateStaffAppPayload,
   CreateUpdateLogPayload,
+  ResolveAppTicketPayload,
+  ResolveAppTicketResult,
   SaveServerPayload,
   ServerItem,
   StaffApp,
   StaffDeployRequest,
   StaffMaintenanceSummary,
   SubmitDeployQuotePayload,
+  TicketAttachment,
   TierSpec,
   UpdateLog,
   UpdateStaffAppPayload,
@@ -41,6 +47,11 @@ export const maintenanceService = {
       params: { page, per_page: perPage },
     });
     return { apps: res.data ?? [], meta: res.meta };
+  },
+
+  getClientApp: async (id: string): Promise<ClientApp> => {
+    const res = await apiClient<ClientApp>(`/api/v1/maintenance/apps/${encodeURIComponent(id)}`);
+    return res.data;
   },
 
   listClientDeployRequests: async (page = 1, perPage = 20) => {
@@ -107,6 +118,11 @@ export const maintenanceService = {
       },
     });
     return { apps: res.data ?? [], meta: res.meta };
+  },
+
+  getStaffApp: async (id: string): Promise<StaffApp> => {
+    const res = await apiClient<StaffApp>(`/api/v1/staff/maintenance/apps/${encodeURIComponent(id)}`);
+    return res.data;
   },
 
   createStaffApp: async (payload: CreateStaffAppPayload): Promise<StaffApp> => {
@@ -242,5 +258,107 @@ export const maintenanceService = {
     await apiClient(`/api/v1/staff/maintenance/servers/${encodeURIComponent(id)}`, {
       method: 'DELETE',
     });
+  },
+
+  listAppUpdates: async (
+    appId: string,
+    isStaff: boolean,
+    page = 1,
+    perPage = 10
+  ): Promise<{ items: UpdateLog[]; meta?: ApiMeta }> => {
+    const endpoint = isStaff
+      ? `/api/v1/staff/maintenance/apps/${encodeURIComponent(appId)}/updates`
+      : `/api/v1/maintenance/apps/${encodeURIComponent(appId)}/updates`;
+    const res = await apiClient<UpdateLog[]>(endpoint, {
+      params: { page, per_page: perPage },
+    });
+    return { items: res.data ?? [], meta: res.meta };
+  },
+
+  uploadTicketMedia: async (file: File, appName?: string): Promise<TicketAttachment> => {
+    const prepared = await compressImageToHDWebP(file);
+    const formData = new FormData();
+    formData.append('file', prepared.file);
+    formData.append('category', 'client_reference');
+    formData.append('skip_notification', 'true');
+    if (appName) {
+      formData.append('note', `Lampiran laporan aplikasi ${appName}`);
+    }
+    const res = await apiClient<{
+      id: string;
+      original_name: string;
+      mime_type: string;
+      size_bytes: number;
+    }>('/api/v1/assets', {
+      method: 'POST',
+      body: formData,
+    });
+    return {
+      asset_id: res.data.id,
+      name: res.data.original_name || prepared.file.name,
+      mime_type: res.data.mime_type || prepared.file.type,
+      size_bytes: res.data.size_bytes ?? prepared.file.size,
+    };
+  },
+
+  getTicketAttachmentUrl: (assetId: string, isStaff: boolean): string => {
+    return isStaff
+      ? `/api/v1/staff/assets/${encodeURIComponent(assetId)}/content`
+      : `/api/v1/assets/${encodeURIComponent(assetId)}/content`;
+  },
+
+  createClientAppTicket: async (
+    appId: string,
+    payload: CreateAppTicketPayload
+  ): Promise<AppTicket> => {
+    const res = await apiClient<AppTicket>(
+      `/api/v1/maintenance/apps/${encodeURIComponent(appId)}/tickets`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    );
+    return res.data;
+  },
+
+  listClientAppTickets: async (
+    appId: string,
+    page = 1,
+    perPage = 20
+  ): Promise<{ tickets: AppTicket[]; meta?: ApiMeta }> => {
+    const res = await apiClient<AppTicket[]>(
+      `/api/v1/maintenance/apps/${encodeURIComponent(appId)}/tickets`,
+      { params: { page, per_page: perPage } }
+    );
+    return { tickets: res.data ?? [], meta: res.meta };
+  },
+
+  listStaffAppTickets: async (
+    params: { status?: string; app_id?: string; org_id?: string; page?: number; per_page?: number } = {}
+  ): Promise<{ tickets: AppTicket[]; meta?: ApiMeta }> => {
+    const res = await apiClient<AppTicket[]>('/api/v1/staff/maintenance/tickets', {
+      params: {
+        status: params.status && params.status !== 'all' ? params.status : undefined,
+        app_id: params.app_id || undefined,
+        org_id: params.org_id || undefined,
+        page: params.page ?? 1,
+        per_page: params.per_page ?? 20,
+      },
+    });
+    return { tickets: res.data ?? [], meta: res.meta };
+  },
+
+  resolveStaffAppTicket: async (
+    ticketId: string,
+    payload: ResolveAppTicketPayload
+  ): Promise<ResolveAppTicketResult> => {
+    const res = await apiClient<ResolveAppTicketResult>(
+      `/api/v1/staff/maintenance/tickets/${encodeURIComponent(ticketId)}/resolve`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    );
+    return res.data;
   },
 };

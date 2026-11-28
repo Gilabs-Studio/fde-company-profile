@@ -3,6 +3,7 @@ import { HardDrive, Layers, Plus, Rocket, Search, Server } from 'lucide-react';
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Link } from '@/i18n/routing';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/shared/lib/cn';
 import { formatDateID, formatIDR } from '@/shared/lib/format';
@@ -39,7 +40,7 @@ export interface StaffMaintenanceViewProps {
   onRetryServers: () => void;
   serverError?: string | null;
   onOpenAddApp: () => void;
-  onEditApp: (app: StaffApp) => void;
+  onEditApp?: (app: StaffApp) => void;
   onOpenLogUpdate: (app: StaffApp) => void;
   onOpenReviewDeploy: (req: StaffDeployRequest) => void;
   onOpenAddServer: () => void;
@@ -124,7 +125,6 @@ export function StaffMaintenanceView({
   onRetryServers,
   serverError,
   onOpenAddApp,
-  onEditApp,
   onOpenLogUpdate,
   onOpenReviewDeploy,
   onOpenAddServer,
@@ -352,7 +352,12 @@ export function StaffMaintenanceView({
                               <Avatar name={app.name} size="sm" className="rounded-lg shrink-0" />
                             )}
                             <div className="min-w-0">
-                              <div className="font-semibold text-foreground">{app.name}</div>
+                              <Link
+                                href={`/apps/${app.id}`}
+                                className="font-semibold text-foreground hover:text-primary hover:underline cursor-pointer"
+                              >
+                                {app.name}
+                              </Link>
                               <div className="text-muted-foreground">
                                 {app.org_name_snapshot || '-'}
                               </div>
@@ -416,14 +421,12 @@ export function StaffMaintenanceView({
                             >
                               Catat Update
                             </Button>
-                            <Button
-                              type="button"
-                              size="sm"
-                              variant="outline"
-                              onClick={() => onEditApp(app)}
+                            <Link
+                              href={`/apps/${app.id}`}
+                              className="inline-flex items-center justify-center rounded-md border border-border/70 bg-transparent px-3 text-xs font-medium text-foreground hover:bg-secondary/70 min-h-8 transition-colors cursor-pointer"
                             >
                               Kelola
-                            </Button>
+                            </Link>
                           </div>
                         </td>
                       </tr>

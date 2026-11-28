@@ -157,6 +157,12 @@ func normalizeServerStatus(v string) string {
 
 func normalizeUpdateKind(v string) string {
 	switch strings.ToLower(strings.TrimSpace(v)) {
+	case UpdateKindFeature:
+		return UpdateKindFeature
+	case UpdateKindImprovement:
+		return UpdateKindImprovement
+	case UpdateKindBugfix:
+		return UpdateKindBugfix
 	case UpdateKindSecurity:
 		return UpdateKindSecurity
 	case UpdateKindVersion:
@@ -213,6 +219,8 @@ func toClientDeployView(req DeployRequest, invoiceStatus string) ClientDeployReq
 		RequestTitleSnapshot:  req.RequestTitleSnapshot,
 		AppName:               req.AppName,
 		HostingType:           req.HostingType,
+		RequestedTier:         req.RequestedTier,
+		RequestedSpec:         req.RequestedSpec,
 		Domain:                req.Domain,
 		TargetGoLiveDate:      req.TargetGoLiveDate,
 		EmergencyContact:      req.EmergencyContact,
@@ -280,7 +288,7 @@ func (s *Service) GetClientApp(ctx context.Context, orgID, id string) (*ClientAp
 	if err != nil {
 		return nil, err
 	}
-	logsMap, err := s.repo.ListRecentUpdateLogsByAppIDs(ctx, []string{app.ID}, 10)
+	logsMap, err := s.repo.ListRecentUpdateLogsByAppIDs(ctx, []string{app.ID}, 50)
 	if err != nil {
 		return nil, err
 	}
@@ -342,6 +350,11 @@ func (s *Service) CreateDeployRequest(
 	orgName := s.resolveOrgName(ctx, orgID)
 	now := time.Now().UTC()
 
+	reqTier := ""
+	if strings.TrimSpace(input.RequestedTier) != "" {
+		reqTier = normalizeTier(input.RequestedTier)
+	}
+
 	req := DeployRequest{
 		ID:                   newUUID(),
 		OrgID:                orgID,
@@ -350,6 +363,8 @@ func (s *Service) CreateDeployRequest(
 		RequestTitleSnapshot: strings.TrimSpace(input.RequestTitleSnapshot),
 		AppName:              appName,
 		HostingType:          normalizeHostingType(input.HostingType),
+		RequestedTier:        reqTier,
+		RequestedSpec:        strings.TrimSpace(input.RequestedSpec),
 		Domain:               strings.TrimSpace(input.Domain),
 		TargetGoLiveDate:     goLiveDate,
 		EmergencyContact:     strings.TrimSpace(input.EmergencyContact),
@@ -567,6 +582,37 @@ func (s *Service) ListStaffApps(ctx context.Context, filter AppFilter) ([]StaffA
 		views[i] = v
 	}
 	return views, total, nil
+}
+
+func (s *Service) GetStaffApp(ctx context.Context, id string) (*StaffAppView, error) {
+	app, err := s.repo.GetAppByID(ctx, "", id)
+	if err != nil {
+		return nil, err
+	}
+	logsMap, err := s.repo.ListRecentUpdateLogsByAppIDs(ctx, []string{app.ID}, 50)
+	if err != nil {
+		return nil, err
+	}
+	secCounts, err := s.repo.CountMonthlySecurityUpdates(ctx, []string{app.ID}, jakartaMonthStartUTC(time.Now().UTC()))
+	if err != nil {
+		return nil, err
+	}
+	app.SecurityUpdatesMonth = secCounts[app.ID]
+	updates := logsMap[app.ID]
+	if updates == nil {
+		updates = []UpdateLog{}
+	}
+	view := StaffAppView{
+		App:           *app,
+		RecentUpdates: updates,
+	}
+	if app.ServerID != "" {
+		if srv, err := s.repo.GetServerByID(ctx, app.ServerID); err == nil {
+			view.ServerName = srv.Name
+			view.ServerIP = srv.IPAddress
+		}
+	}
+	return &view, nil
 }
 
 func (s *Service) CreateStaffApp(ctx context.Context, staffID string, input CreateAppInput, ip, ua string) (*StaffAppView, error) {
@@ -812,7 +858,10 @@ func (s *Service) LogAppUpdate(
 		switch kind {
 		case UpdateKindSecurity:
 			app.LastSecurityUpdateAt = &now
-		case UpdateKindVersion:
+			if logEntry.VersionLabel != "" {
+				app.CurrentVersion = logEntry.VersionLabel
+			}
+		case UpdateKindVersion, UpdateKindFeature, UpdateKindImprovement, UpdateKindBugfix:
 			if logEntry.VersionLabel != "" {
 				app.CurrentVersion = logEntry.VersionLabel
 			}
@@ -1391,4 +1440,305 @@ func (s *Service) DeleteServer(ctx context.Context, id, staffID, ip, ua string) 
 	}
 	core.DefaultEventHub().PublishStaff("maintenance.updated", "", map[string]any{"server_id": id})
 	return nil
+}
+
+func normalizeTicketKind(v string) string {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case TicketKindBug:
+		return TicketKindBug
+	case TicketKindImprovement:
+		return TicketKindImprovement
+	default:
+		return ""
+	}
+}
+
+func toAppTicketView(t AppTicket) AppTicketView {
+	var attachments []TicketAttachment
+	if strings.TrimSpace(t.AttachmentsJSON) != "" {
+		_ = json.Unmarshal([]byte(t.AttachmentsJSON), &attachments)
+	}
+	if attachments == nil {
+		attachments = []TicketAttachment{}
+	}
+	return AppTicketView{
+		ID:                  t.ID,
+		OrgID:               t.OrgID,
+		AppID:               t.AppID,
+		AppNameSnapshot:     t.AppNameSnapshot,
+		OrgNameSnapshot:     t.OrgNameSnapshot,
+		Kind:                t.Kind,
+		Title:               t.Title,
+		Description:         t.Description,
+		Attachments:         attachments,
+		Status:              t.Status,
+		ReporterName:        t.ReporterName,
+		ResolvedByName:      t.ResolvedByName,
+		ResolutionNote:      t.ResolutionNote,
+		ResolvedUpdateLogID: t.ResolvedUpdateLogID,
+		ResolvedAt:          t.ResolvedAt,
+		CreatedAt:           t.CreatedAt,
+		UpdatedAt:           t.UpdatedAt,
+	}
+}
+
+func (s *Service) ListClientAppUpdates(ctx context.Context, orgID, appID string, offset, limit int) ([]UpdateLog, int64, error) {
+	if _, err := s.repo.GetAppByID(ctx, orgID, appID); err != nil {
+		return nil, 0, err
+	}
+	items, total, err := s.repo.ListUpdateLogsPaginated(ctx, orgID, appID, offset, limit)
+	if err != nil {
+		return nil, 0, err
+	}
+	if items == nil {
+		items = []UpdateLog{}
+	}
+	return items, total, nil
+}
+
+func (s *Service) ListStaffAppUpdates(ctx context.Context, appID string, offset, limit int) ([]UpdateLog, int64, error) {
+	if _, err := s.repo.GetAppByID(ctx, "", appID); err != nil {
+		return nil, 0, err
+	}
+	items, total, err := s.repo.ListUpdateLogsPaginated(ctx, "", appID, offset, limit)
+	if err != nil {
+		return nil, 0, err
+	}
+	if items == nil {
+		items = []UpdateLog{}
+	}
+	return items, total, nil
+}
+
+func (s *Service) CreateClientAppTicket(
+	ctx context.Context,
+	orgID, appID, userID, actorName string,
+	input CreateAppTicketInput,
+	ip, ua string,
+) (*AppTicketView, error) {
+	kind := normalizeTicketKind(input.Kind)
+	title := strings.TrimSpace(input.Title)
+	if kind == "" || title == "" {
+		return nil, ErrInvalidInput
+	}
+
+	app, err := s.repo.GetAppByID(ctx, orgID, appID)
+	if err != nil {
+		return nil, err
+	}
+
+	attachments := input.Attachments
+	if len(attachments) > 6 {
+		attachments = attachments[:6]
+	}
+	if attachments == nil {
+		attachments = []TicketAttachment{}
+	}
+	attBytes, _ := json.Marshal(attachments)
+
+	now := time.Now().UTC()
+	ticket := AppTicket{
+		ID:              newUUID(),
+		OrgID:           app.OrgID,
+		AppID:           app.ID,
+		AppNameSnapshot: app.Name,
+		OrgNameSnapshot: app.OrgNameSnapshot,
+		Kind:            kind,
+		Title:           title,
+		Description:     strings.TrimSpace(input.Description),
+		AttachmentsJSON: string(attBytes),
+		Status:          TicketStatusOpen,
+		ReporterUserID:  userID,
+		ReporterName:    actorName,
+		CreatedAt:       now,
+		UpdatedAt:       now,
+	}
+
+	if err := s.repo.CreateAppTicket(ctx, &ticket); err != nil {
+		return nil, err
+	}
+
+	if s.audit != nil {
+		details, _ := json.Marshal(map[string]any{"kind": kind, "app_id": app.ID, "title": title})
+		_ = s.audit.Log(ctx, nil, &orgID, &userID, "MAINTENANCE_TICKET_CREATE", "app_ticket", ticket.ID, details, ip, ua)
+	}
+
+	label := "Laporan masalah"
+	if kind == TicketKindImprovement {
+		label = "Permintaan perubahan"
+	}
+	bodyPreview := title
+	if len(attachments) > 0 {
+		bodyPreview = fmt.Sprintf("%s (+%d lampiran)", title, len(attachments))
+	}
+	core.EmitNotificationToStaff(ctx, s.repo.DB(), app.OrgID, userID, false, core.EmitNotificationInput{
+		OrgID:           app.OrgID,
+		OrgNameSnapshot: app.OrgNameSnapshot,
+		Category:        core.NotifCategoryMaintenance,
+		GroupKey:        "maintenance:ticket:" + ticket.ID,
+		Title:           label + " baru: " + app.Name,
+		BodyPreview:     bodyPreview,
+		TargetURL:       "/apps/" + app.ID,
+		ActorName:       actorName,
+		SkipEmail:       true,
+	})
+	core.DefaultEventHub().PublishOrgAndStaff(app.OrgID, "maintenance.updated", map[string]any{"app_id": app.ID, "ticket_id": ticket.ID})
+
+	view := toAppTicketView(ticket)
+	return &view, nil
+}
+
+func (s *Service) ListClientAppTickets(ctx context.Context, orgID, appID string, offset, limit int) ([]AppTicketView, int64, error) {
+	if _, err := s.repo.GetAppByID(ctx, orgID, appID); err != nil {
+		return nil, 0, err
+	}
+	rows, total, err := s.repo.ListAppTickets(ctx, AppTicketFilter{
+		OrgID:  orgID,
+		AppID:  appID,
+		Offset: offset,
+		Limit:  limit,
+	})
+	if err != nil {
+		return nil, 0, err
+	}
+	out := make([]AppTicketView, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, toAppTicketView(row))
+	}
+	return out, total, nil
+}
+
+func (s *Service) ListStaffAppTickets(ctx context.Context, filter AppTicketFilter) ([]AppTicketView, int64, error) {
+	rows, total, err := s.repo.ListAppTickets(ctx, filter)
+	if err != nil {
+		return nil, 0, err
+	}
+	out := make([]AppTicketView, 0, len(rows))
+	for _, row := range rows {
+		out = append(out, toAppTicketView(row))
+	}
+	return out, total, nil
+}
+
+func (s *Service) ResolveStaffAppTicket(
+	ctx context.Context,
+	ticketID, staffID, actorName string,
+	input ResolveAppTicketInput,
+	ip, ua string,
+) (*ResolveAppTicketResult, error) {
+	summary := strings.TrimSpace(input.Summary)
+	if summary == "" {
+		return nil, ErrInvalidInput
+	}
+
+	ticket, err := s.repo.GetAppTicketByID(ctx, "", ticketID)
+	if err != nil {
+		return nil, err
+	}
+	if ticket.Status == TicketStatusResolved {
+		return nil, ErrInvalidTransition
+	}
+
+	app, err := s.repo.GetAppByID(ctx, "", ticket.AppID)
+	if err != nil {
+		return nil, err
+	}
+
+	kind := normalizeUpdateKind(input.Kind)
+	if kind == "" {
+		if ticket.Kind == TicketKindImprovement {
+			kind = UpdateKindImprovement
+		} else {
+			kind = UpdateKindBugfix
+		}
+	}
+
+	now := time.Now().UTC()
+	verLabel := strings.TrimSpace(input.VersionLabel)
+	if verLabel == "" {
+		verLabel = app.CurrentVersion
+	}
+
+	logEntry := UpdateLog{
+		ID:           newUUID(),
+		OrgID:        app.OrgID,
+		AppID:        app.ID,
+		Kind:         kind,
+		VersionLabel: verLabel,
+		Summary:      summary,
+		ActorName:    actorName,
+		CreatedAt:    now,
+	}
+
+	err = s.repo.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := s.repo.CreateUpdateLog(ctx, tx, &logEntry); err != nil {
+			return err
+		}
+
+		ticket.Status = TicketStatusResolved
+		ticket.ResolvedByName = actorName
+		ticket.ResolutionNote = summary
+		ticket.ResolvedUpdateLogID = logEntry.ID
+		ticket.ResolvedAt = &now
+		ticket.UpdatedAt = now
+		if err := s.repo.UpdateAppTicket(ctx, tx, ticket); err != nil {
+			return err
+		}
+
+		switch kind {
+		case UpdateKindSecurity:
+			app.LastSecurityUpdateAt = &now
+			if verLabel != "" {
+				app.CurrentVersion = verLabel
+			}
+		case UpdateKindVersion, UpdateKindFeature, UpdateKindImprovement, UpdateKindBugfix:
+			if verLabel != "" {
+				app.CurrentVersion = verLabel
+			}
+			app.LastDeployedAt = &now
+		case UpdateKindBackup:
+			app.LastBackupAt = &now
+		}
+		app.UpdatedAt = now
+		if err := s.repo.UpdateApp(ctx, tx, app); err != nil {
+			return err
+		}
+
+		if s.audit != nil {
+			details, _ := json.Marshal(map[string]any{
+				"ticket_id":     ticket.ID,
+				"update_log_id": logEntry.ID,
+				"kind":          kind,
+				"version_label": verLabel,
+			})
+			_ = s.audit.Log(ctx, tx, &app.OrgID, &staffID, "MAINTENANCE_TICKET_RESOLVE", "app_ticket", ticket.ID, details, ip, ua)
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	if secCounts, err := s.repo.CountMonthlySecurityUpdates(ctx, []string{app.ID}, jakartaMonthStartUTC(now)); err == nil {
+		app.SecurityUpdatesMonth = secCounts[app.ID]
+		_ = s.repo.UpdateApp(ctx, nil, app)
+	}
+
+	core.EmitNotificationToOrgMembers(ctx, s.repo.DB(), app.OrgID, staffID, core.EmitNotificationInput{
+		OrgID:           app.OrgID,
+		OrgNameSnapshot: app.OrgNameSnapshot,
+		Category:        core.NotifCategoryMaintenance,
+		GroupKey:        "maintenance:app:" + app.ID,
+		Title:           "Selesai ditangani: " + app.Name,
+		BodyPreview:     summary,
+		TargetURL:       "/apps/" + app.ID,
+		ActorName:       actorName,
+		SkipEmail:       true,
+	})
+	core.DefaultEventHub().PublishOrgAndStaff(app.OrgID, "maintenance.updated", map[string]any{"app_id": app.ID, "ticket_id": ticket.ID})
+
+	return &ResolveAppTicketResult{
+		Ticket:    toAppTicketView(*ticket),
+		UpdateLog: logEntry,
+	}, nil
 }

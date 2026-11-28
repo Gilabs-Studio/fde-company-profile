@@ -17,6 +17,7 @@ import {
   useMaintenanceUIStore,
   useStaffMaintenance,
   type ClientApp,
+  type MaintenanceTier,
   type ServerItem,
   type StaffApp,
   type StaffDeployRequest,
@@ -65,6 +66,7 @@ function AppsPageContent() {
   const [isDeployModalOpen, setIsDeployModalOpen] = React.useState(false);
   const [prefillProjectId, setPrefillProjectId] = React.useState('');
   const [prefillProjectTitle, setPrefillProjectTitle] = React.useState('');
+  const [prefillTier, setPrefillTier] = React.useState<MaintenanceTier>('basic');
 
   React.useEffect(() => {
     if (!isStaff && deployProjectParam) {
@@ -214,16 +216,6 @@ function AppsPageContent() {
     );
   }
 
-  const handleReportIssue = (app: ClientApp) => {
-    const draft = `Laporan masalah aplikasi ${app.name} (${app.current_version}): `;
-    router.push(`/requests/new?mode=self&draft=${encodeURIComponent(draft)}`);
-  };
-
-  const handleRequestChange = (app: ClientApp) => {
-    const draft = `Permintaan perubahan aplikasi ${app.name}: `;
-    router.push(`/requests/new?mode=self&draft=${encodeURIComponent(draft)}`);
-  };
-
   return (
     <AppShell>
       <ClientMaintenanceView
@@ -238,9 +230,10 @@ function AppsPageContent() {
           void clientAppsQuery.refetch();
           void clientDeploysQuery.refetch();
         }}
-        onOpenRequestDeploy={() => {
+        onOpenRequestDeploy={(tier) => {
           setPrefillProjectId('');
           setPrefillProjectTitle('');
+          setPrefillTier(tier ?? 'basic');
           setIsDeployModalOpen(true);
         }}
         onApproveQuote={(id) => {
@@ -254,8 +247,6 @@ function AppsPageContent() {
           void clientDeploysQuery.cancelRequest(id);
         }}
         onPayInvoice={() => router.push('/billing?view=history')}
-        onReportIssue={handleReportIssue}
-        onRequestChange={handleRequestChange}
       />
 
       <RequestDeployModal
@@ -264,6 +255,7 @@ function AppsPageContent() {
         doneProjects={doneProjects}
         initialProjectId={prefillProjectId}
         initialProjectTitle={prefillProjectTitle}
+        initialTier={prefillTier}
         onSubmit={(payload) => clientDeploysQuery.createDeployRequest(payload)}
         isSubmitting={clientDeploysQuery.isCreating}
         errorMessage={clientDeploysQuery.createError}

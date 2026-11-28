@@ -4,8 +4,13 @@ import { useForm } from 'react-hook-form';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
+import { NumericInput } from '@/components/ui/numeric-input';
 import { staffAppSchema } from '../schemas/maintenance.schema';
-import { MAINTENANCE_TIER_CATALOG, getTierSpec } from '../utils/pricing';
+import {
+  MAINTENANCE_TIER_CATALOG,
+  getBillingPeriodLabel,
+  getTierSpec,
+} from '../utils/pricing';
 import type {
   CreateStaffAppPayload,
   MaintenanceTier,
@@ -97,6 +102,7 @@ export function StaffAppFormModal({
     register,
     handleSubmit,
     reset,
+    watch,
     setValue,
     formState: { errors, isDirty },
   } = useForm<AppFormValues>({
@@ -350,22 +356,34 @@ export function StaffAppFormModal({
             >
               {MAINTENANCE_TIER_CATALOG.map((t) => (
                 <option key={t.code} value={t.code}>
-                  {t.name}
+                  {t.tier_label} · {t.name}
                 </option>
               ))}
             </select>
           </div>
           <div className="space-y-1">
             <label htmlFor={priceId} className="block text-xs font-medium text-foreground">
-              Tarif/Bulan (Rp)
+              Tarif/{getBillingPeriodLabel(watch('tier')) === 'tahun' ? 'Thn' : 'Bln'} (Rp)
             </label>
-            <Input id={priceId} type="number" min={0} {...register('monthly_price_idr')} />
+            <NumericInput
+              id={priceId}
+              value={Number(watch('monthly_price_idr') ?? 0)}
+              onValueChange={(val) =>
+                setValue('monthly_price_idr', val, { shouldDirty: true })
+              }
+            />
           </div>
           <div className="space-y-1">
             <label htmlFor={thirdPartyId} className="block text-xs font-medium text-foreground">
               Pihak Ketiga (Rp)
             </label>
-            <Input id={thirdPartyId} type="number" min={0} {...register('third_party_cost_idr')} />
+            <NumericInput
+              id={thirdPartyId}
+              value={Number(watch('third_party_cost_idr') ?? 0)}
+              onValueChange={(val) =>
+                setValue('third_party_cost_idr', val, { shouldDirty: true })
+              }
+            />
           </div>
           <div className="space-y-1">
             <label htmlFor={incHoursId} className="block text-xs font-medium text-foreground">

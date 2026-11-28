@@ -32,11 +32,14 @@ import {
   useSubscription,
 } from "@/features/billing";
 import {
+  StaffAppTicketsInbox,
   getBillingPeriodSuffix,
   getTierSpec,
   useClientApps,
   useClientDeployRequests,
+  useStaffAppTickets,
   useStaffMaintenance,
+  type AppTicket,
 } from "@/features/maintenance";
 import { formatIDR } from "@/shared/lib/format";
 import {
@@ -65,6 +68,10 @@ const BillingRequiredModal = dynamic(
   () => import("@/features/requests").then((m) => m.BillingRequiredModal),
   { ssr: false }
 );
+const StaffResolveTicketModal = dynamic(
+  () => import("@/features/maintenance").then((m) => m.StaffResolveTicketModal),
+  { ssr: false }
+);
 
 function HomePageContent() {
   const router = useRouter();
@@ -84,6 +91,11 @@ function HomePageContent() {
     { page: 1, per_page: 10 },
     { enabled: isStaff && !orgParam }
   );
+  const staffAppTickets = useStaffAppTickets(
+    { status: "open", page: 1, per_page: 20 },
+    { enabled: isStaff && !orgParam }
+  );
+  const [resolvingAppTicket, setResolvingAppTicket] = React.useState<AppTicket | null>(null);
   const [projectStatusFilter, setProjectStatusFilter] = React.useState<
     "all" | "active" | "queued" | "done"
   >("all");
@@ -358,8 +370,20 @@ function HomePageContent() {
   );
 
   const renderStaffDeployQueue = () => {
-    if (staffActionableDeploys.length === 0) return null;
+    const hasDeploys = staffActionableDeploys.length > 0;
+    const hasTickets = staffAppTickets.tickets.length > 0;
+    if (!hasDeploys && !hasTickets) return null;
+
     return (
+      <div className="space-y-4">
+        {hasTickets && (
+          <StaffAppTicketsInbox
+            tickets={staffAppTickets.tickets}
+            onResolve={(ticket) => setResolvingAppTicket(ticket)}
+          />
+        )}
+
+        {hasDeploys && (
       <section
         aria-label="Antrean Pengajuan Deploy"
         className="rounded-2xl border border-border bg-card overflow-hidden"
@@ -434,6 +458,19 @@ function HomePageContent() {
           })}
         </div>
       </section>
+        )}
+
+        <StaffResolveTicketModal
+          isOpen={Boolean(resolvingAppTicket)}
+          onClose={() => setResolvingAppTicket(null)}
+          ticket={resolvingAppTicket}
+          onSubmit={(ticketId, payload) =>
+            staffAppTickets.resolveTicket({ ticketId, payload })
+          }
+          isSubmitting={staffAppTickets.isResolving}
+          errorMessage={staffAppTickets.resolveError}
+        />
+      </div>
     );
   };
 
@@ -522,7 +559,8 @@ function HomePageContent() {
       (pendingMeta?.total ?? pendingRequestEntries.length) +
       staffConsultationsQuery.consultations.length +
       staffChangesQuery.changeRequests.length +
-      staffActionableDeploys.length;
+      staffActionableDeploys.length +
+      staffAppTickets.tickets.length;
 
     const handleScheduleConsult = async (id: string, note: string) => {
       setMutatingConsultId(id);

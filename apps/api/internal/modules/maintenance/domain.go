@@ -43,11 +43,20 @@ const (
 	DeployStatusRejected  = "rejected"
 	DeployStatusCancelled = "cancelled"
 
-	UpdateKindSecurity = "security"
-	UpdateKindVersion  = "version"
-	UpdateKindBackup   = "backup"
-	UpdateKindSSL      = "ssl"
-	UpdateKindIncident = "incident"
+	UpdateKindFeature     = "feature"
+	UpdateKindImprovement = "improvement"
+	UpdateKindBugfix      = "bugfix"
+	UpdateKindSecurity    = "security"
+	UpdateKindVersion     = "version"
+	UpdateKindBackup      = "backup"
+	UpdateKindSSL         = "ssl"
+	UpdateKindIncident    = "incident"
+
+	TicketKindBug         = "bug"
+	TicketKindImprovement = "improvement"
+
+	TicketStatusOpen     = "open"
+	TicketStatusResolved = "resolved"
 )
 
 // TierSpec describes one hypothetical maintenance tier shown in the catalog and used by complexity recommendations.
@@ -64,69 +73,69 @@ type TierSpec struct {
 	Summary         string `json:"summary"`
 }
 
-// GetTierCatalog returns the 5 maintenance tiers starting from Rp1jt/year for static sites up to Rp17jt/month.
+// GetTierCatalog returns the 5 maintenance tiers from Tier 0 (Static Rp 450rb - Rp 1,5jt/year) up to Tier 4 (Enterprise Rp 12jt - Rp 25jt+/month).
 // Seluruh angka merupakan estimasi paket (bukan janji harga final sebelum penawaran).
 func GetTierCatalog() []TierSpec {
 	return []TierSpec{
 		{
 			Code:            TierStatic,
-			Name:            "Statis",
+			Name:            "Statis / Tahunan",
 			BillingCycle:    "yearly",
-			MinMonthlyIDR:   1000000,
-			MaxMonthlyIDR:   1000000,
-			DefaultMonthly:  1000000,
+			MinMonthlyIDR:   450000,
+			MaxMonthlyIDR:   1500000,
+			DefaultMonthly:  900000,
 			DefaultSetupIDR: 500000,
 			IncludedHours:   2,
-			Examples:        "Landing page statis, company profile, portofolio",
-			Summary:         "Khusus situs statis: pemantauan uptime, perpanjangan SSL otomatis, pengingat domain, dan jatah perbaikan kecil 2 jam/tahun.",
+			Examples:        "Landing page, company profile statis, portofolio",
+			Summary:         "Perpanjangan domain & hosting statis, SSL otomatis, monitoring uptime dasar, perbaikan/ganti teks ringan.",
 		},
 		{
 			Code:            TierBasic,
-			Name:            "Dasar",
+			Name:            "Web Dinamis UMKM",
 			BillingCycle:    "monthly",
-			MinMonthlyIDR:   1000000,
-			MaxMonthlyIDR:   2500000,
-			DefaultMonthly:  1500000,
-			DefaultSetupIDR: 1000000,
-			IncludedHours:   2,
-			Examples:        "Website dinamis ringan, CMS, blog perusahaan",
-			Summary:         "Pemantauan uptime, pengingat SSL dan domain, pembaruan keamanan berkala, backup, jatah perbaikan kecil 2 jam/bulan.",
+			MinMonthlyIDR:   275000,
+			MaxMonthlyIDR:   1000000,
+			DefaultMonthly:  650000,
+			DefaultSetupIDR: 750000,
+			IncludedHours:   3,
+			Examples:        "WordPress aktif, web custom ringan, katalog produk",
+			Summary:         "Update CMS/plugin/dependensi, backup mingguan/bulanan, uptime & SSL monitoring, perbaikan bug ringan, update konten berkala.",
 		},
 		{
 			Code:            TierStandard,
-			Name:            "Standar",
+			Name:            "Aplikasi Bisnis Menengah",
 			BillingCycle:    "monthly",
-			MinMonthlyIDR:   3000000,
-			MaxMonthlyIDR:   6000000,
-			DefaultMonthly:  4500000,
-			DefaultSetupIDR: 2000000,
-			IncludedHours:   6,
-			Examples:        "Website dinamis, aplikasi 1-2 modul",
-			Summary:         "Patch bulanan terjadwal, pemantauan error, uji restore berkala, jatah penyesuaian 6 jam/bulan.",
+			MinMonthlyIDR:   1500000,
+			MaxMonthlyIDR:   5000000,
+			DefaultMonthly:  3000000,
+			DefaultSetupIDR: 1500000,
+			IncludedHours:   8,
+			Examples:        "Toko online, sistem booking, web app custom 1-3 modul, dashboard internal",
+			Summary:         "Backup harian + uji restore, patch keamanan berkala, monitoring error, jatah 4-15 jam dev/bulan, SLA respon hari kerja (4-24 jam), laporan bulanan.",
 		},
 		{
 			Code:            TierBusiness,
-			Name:            "Bisnis",
+			Name:            "Sistem Operasional Aktif",
 			BillingCycle:    "monthly",
-			MinMonthlyIDR:   7000000,
+			MinMonthlyIDR:   5000000,
 			MaxMonthlyIDR:   12000000,
-			DefaultMonthly:  9500000,
-			DefaultSetupIDR: 3500000,
-			IncludedHours:   12,
-			Examples:        "POS, CRM, HRIS, integrasi pihak ketiga",
-			Summary:         "Respons insiden terprioritas, laporan bulanan, jatah penyesuaian 12 jam/bulan.",
+			DefaultMonthly:  7500000,
+			DefaultSetupIDR: 3000000,
+			IncludedHours:   20,
+			Examples:        "POS, CRM, HRIS, aplikasi transaksi harian, integrasi API/payment",
+			Summary:         "Monitoring 24/7, backup harian ke cloud terpisah, pemeriksaan kerentanan rutin, jatah 15-25 jam dev/bulan, SLA respon cepat (1-4 jam), dukungan prioritas.",
 		},
 		{
 			Code:            TierCritical,
-			Name:            "Kritis",
+			Name:            "Enterprise & Mission-Critical",
 			BillingCycle:    "monthly",
-			MinMonthlyIDR:   13000000,
-			MaxMonthlyIDR:   17000000,
+			MinMonthlyIDR:   12000000,
+			MaxMonthlyIDR:   25000000,
 			DefaultMonthly:  15000000,
 			DefaultSetupIDR: 5000000,
-			IncludedHours:   20,
-			Examples:        "ERP kompleks, data sensitif",
-			Summary:         "Pemantauan ketat, jendela rilis terjadwal, jalur eskalasi, jatah penyesuaian 20 jam/bulan.",
+			IncludedHours:   35,
+			Examples:        "ERP kompleks, multi-cabang, trafik tinggi, data sensitif/compliance",
+			Summary:         "SLA tertulis (uptime 99.9%, respon <1 jam untuk insiden kritis), 30-40 jam dev/bulan, dedicated PM/engineer, staging & jendela rilis terjadwal, disaster recovery, siaga akhir pekan.",
 		},
 	}
 }
@@ -315,6 +324,8 @@ type DeployRequest struct {
 	RequestTitleSnapshot  string               `gorm:"not null;default:''" json:"request_title_snapshot"`
 	AppName               string               `gorm:"not null" json:"app_name"`
 	HostingType           string               `gorm:"not null;default:'gilabs'" json:"hosting_type"`
+	RequestedTier         string               `gorm:"column:requested_tier;not null;default:''" json:"requested_tier"`
+	RequestedSpec         string               `gorm:"column:requested_spec;not null;default:''" json:"requested_spec"`
 	Domain                string               `gorm:"not null;default:''" json:"domain"`
 	TargetGoLiveDate      *time.Time           `gorm:"type:date" json:"target_go_live_date,omitempty"`
 	EmergencyContact      string               `gorm:"not null;default:''" json:"emergency_contact"`
@@ -410,6 +421,8 @@ type ClientDeployRequestView struct {
 	RequestTitleSnapshot  string     `json:"request_title_snapshot,omitempty"`
 	AppName               string     `json:"app_name"`
 	HostingType           string     `json:"hosting_type"`
+	RequestedTier         string     `json:"requested_tier,omitempty"`
+	RequestedSpec         string     `json:"requested_spec,omitempty"`
 	Domain                string     `json:"domain,omitempty"`
 	TargetGoLiveDate      *time.Time `json:"target_go_live_date,omitempty"`
 	EmergencyContact      string     `json:"emergency_contact,omitempty"`
@@ -478,6 +491,8 @@ type CreateDeployRequestInput struct {
 	RequestTitleSnapshot string `json:"request_title_snapshot"`
 	AppName              string `json:"app_name" binding:"required"`
 	HostingType          string `json:"hosting_type"`
+	RequestedTier        string `json:"requested_tier"`
+	RequestedSpec        string `json:"requested_spec"`
 	Domain               string `json:"domain"`
 	TargetGoLiveDate     string `json:"target_go_live_date"`
 	EmergencyContact     string `json:"emergency_contact"`
@@ -607,4 +622,74 @@ type UpdateServerInput struct {
 	MonthlyCostIDR *int64  `json:"monthly_cost_idr"`
 	Status         *string `json:"status"`
 	Notes          *string `json:"notes"`
+}
+
+// TicketAttachment stores lightweight metadata referencing an uploaded core_assets media item.
+type TicketAttachment struct {
+	AssetID   string `json:"asset_id"`
+	Name      string `json:"name"`
+	MimeType  string `json:"mime_type"`
+	SizeBytes int64  `json:"size_bytes"`
+}
+
+// AppTicket represents a client bug report or change request for a maintained app.
+type AppTicket struct {
+	ID                  string     `gorm:"primaryKey;column:id" json:"id"`
+	OrgID               string     `gorm:"column:org_id;not null;index" json:"org_id"`
+	AppID               string     `gorm:"column:app_id;not null;index" json:"app_id"`
+	AppNameSnapshot     string     `gorm:"column:app_name_snapshot;not null;default:''" json:"app_name_snapshot"`
+	OrgNameSnapshot     string     `gorm:"column:org_name_snapshot;not null;default:''" json:"org_name_snapshot"`
+	Kind                string     `gorm:"column:kind;not null;default:'bug'" json:"kind"`
+	Title               string     `gorm:"column:title;not null" json:"title"`
+	Description         string     `gorm:"column:description;not null;default:''" json:"description"`
+	AttachmentsJSON     string     `gorm:"column:attachments_json;type:jsonb;not null;default:'[]'" json:"-"`
+	Status              string     `gorm:"column:status;not null;default:'open'" json:"status"`
+	ReporterUserID      string     `gorm:"column:reporter_user_id;not null;default:''" json:"reporter_user_id"`
+	ReporterName        string     `gorm:"column:reporter_name;not null;default:''" json:"reporter_name"`
+	ResolvedByName      string     `gorm:"column:resolved_by_name;not null;default:''" json:"resolved_by_name"`
+	ResolutionNote      string     `gorm:"column:resolution_note;not null;default:''" json:"resolution_note"`
+	ResolvedUpdateLogID string     `gorm:"column:resolved_update_log_id;not null;default:''" json:"resolved_update_log_id"`
+	ResolvedAt          *time.Time `gorm:"column:resolved_at" json:"resolved_at,omitempty"`
+	CreatedAt           time.Time  `gorm:"column:created_at;autoCreateTime" json:"created_at"`
+	UpdatedAt           time.Time  `gorm:"column:updated_at;autoUpdateTime" json:"updated_at"`
+}
+
+func (AppTicket) TableName() string { return "mt_app_tickets" }
+
+type AppTicketView struct {
+	ID                  string             `json:"id"`
+	OrgID               string             `json:"org_id"`
+	AppID               string             `json:"app_id"`
+	AppNameSnapshot     string             `json:"app_name_snapshot"`
+	OrgNameSnapshot     string             `json:"org_name_snapshot"`
+	Kind                string             `json:"kind"`
+	Title               string             `json:"title"`
+	Description         string             `json:"description"`
+	Attachments         []TicketAttachment `json:"attachments"`
+	Status              string             `json:"status"`
+	ReporterName        string             `json:"reporter_name"`
+	ResolvedByName      string             `json:"resolved_by_name,omitempty"`
+	ResolutionNote      string             `json:"resolution_note,omitempty"`
+	ResolvedUpdateLogID string             `json:"resolved_update_log_id,omitempty"`
+	ResolvedAt          *time.Time         `json:"resolved_at,omitempty"`
+	CreatedAt           time.Time          `json:"created_at"`
+	UpdatedAt           time.Time          `json:"updated_at"`
+}
+
+type CreateAppTicketInput struct {
+	Kind        string             `json:"kind" binding:"required"`
+	Title       string             `json:"title" binding:"required"`
+	Description string             `json:"description"`
+	Attachments []TicketAttachment `json:"attachments"`
+}
+
+type ResolveAppTicketInput struct {
+	Kind         string `json:"kind"`
+	VersionLabel string `json:"version_label"`
+	Summary      string `json:"summary" binding:"required"`
+}
+
+type ResolveAppTicketResult struct {
+	Ticket    AppTicketView `json:"ticket"`
+	UpdateLog UpdateLog     `json:"update_log"`
 }

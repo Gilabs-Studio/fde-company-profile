@@ -53,9 +53,9 @@ const moduleConfigMap = {
   maintenance: {
     backendMod: 'maintenance',
     frontendFeature: 'maintenance',
-    routeFiles: ['AppsPage.tsx'],
-    routePaths: ['apps'],
-    routerComponents: ['AppsPage'],
+    routeFiles: ['AppsPage.tsx', 'AppDetailPage.tsx', 'AppReportPage.tsx'],
+    routePaths: ['apps', 'apps/:id', 'apps/:id/report'],
+    routerComponents: ['AppsPage', 'AppDetailPage', 'AppReportPage'],
     navIds: ['apps'],
   },
 };
@@ -980,6 +980,42 @@ export const useClientDeployRequests = (..._args: any[]) => ({
   isCancelling: false,
   cancelError: null as string | null,
 });
+export const useAppDetail = (..._args: any[]) => ({
+  app: null as any,
+  isLoading: false,
+  isError: false,
+  refetch: () => {},
+});
+export const useAppUpdatesInfinite = (..._args: any[]) => ({
+  updates: [] as any[],
+  total: 0,
+  isLoading: false,
+  isError: false,
+  hasNextPage: false,
+  isFetchingNextPage: false,
+  fetchNextPage: async () => ({}),
+  refetch: () => {},
+});
+export const useClientAppTickets = (..._args: any[]) => ({
+  tickets: [] as any[],
+  isLoading: false,
+  isError: false,
+  refetch: () => {},
+  createTicket: async (_p?: any) => ({}),
+  isCreating: false,
+  createError: null as string | null,
+  uploadMedia: async (_f?: any, _n?: any) => ({ asset_id: '', name: '', mime_type: '', size_bytes: 0 }),
+});
+export const useStaffAppTickets = (..._args: any[]) => ({
+  tickets: [] as any[],
+  meta: undefined,
+  isLoading: false,
+  isError: false,
+  refetch: () => {},
+  resolveTicket: async (_p?: any) => ({}),
+  isResolving: false,
+  resolveError: null as string | null,
+});
 export const useClientApps = (..._args: any[]) => ({
   apps: [] as any[],
   meta: undefined,
@@ -1005,6 +1041,11 @@ export const useStaffMaintenance = (..._args: any[]) => ({
 export const useMaintenanceUIStore = () => ({});
 export const ClientMaintenanceView = (_props: Record<string, any>) => null;
 export const StaffMaintenanceView = (_props: Record<string, any>) => null;
+export type AppTicket = any;
+export const AppDetailView = (_props: Record<string, any>) => null;
+export const ClientAppReportView = (_props: Record<string, any>) => null;
+export const StaffAppTicketsInbox = (_props: { tickets: any[]; onResolve: (ticket: any) => void; title?: string }) => null;
+export const StaffResolveTicketModal = (_props: { isOpen: boolean; onClose: () => void; ticket: any; defaultVersion?: string; onSubmit: (ticketId: string, payload: any) => Promise<unknown>; isSubmitting?: boolean; errorMessage?: string | null }) => null;
 export const RequestDeployModal = (_props: Record<string, any>) => null;
 export const StaffAppFormModal = (_props: Record<string, any>) => null;
 export const StaffLogUpdateModal = (_props: Record<string, any>) => null;

@@ -30,6 +30,14 @@ type DeployRequestFilter struct {
 	Limit  int
 }
 
+type AppTicketFilter struct {
+	OrgID  string
+	AppID  string
+	Status string
+	Offset int
+	Limit  int
+}
+
 type Repository interface {
 	DB() *gorm.DB
 
@@ -52,7 +60,14 @@ type Repository interface {
 	// Update Logs
 	CreateUpdateLog(ctx context.Context, tx *gorm.DB, logEntry *UpdateLog) error
 	ListRecentUpdateLogsByAppIDs(ctx context.Context, appIDs []string, perAppLimit int) (map[string][]UpdateLog, error)
+	ListUpdateLogsPaginated(ctx context.Context, orgID, appID string, offset, limit int) ([]UpdateLog, int64, error)
 	CountMonthlySecurityUpdates(ctx context.Context, appIDs []string, sinceUTC time.Time) (map[string]int, error)
+
+	// App Tickets (Client Issue / Change Requests)
+	CreateAppTicket(ctx context.Context, ticket *AppTicket) error
+	GetAppTicketByID(ctx context.Context, orgID, id string) (*AppTicket, error)
+	ListAppTickets(ctx context.Context, filter AppTicketFilter) ([]AppTicket, int64, error)
+	UpdateAppTicket(ctx context.Context, tx *gorm.DB, ticket *AppTicket) error
 
 	// Servers (VPS)
 	CreateServer(ctx context.Context, srv *Server) error
@@ -435,4 +450,84 @@ func (r *repository) DeleteServer(ctx context.Context, id string) error {
 		return ErrNotFound
 	}
 	return nil
+}
+
+func (r *repository) ListUpdateLogsPaginated(ctx context.Context, orgID, appID string, offset, limit int) ([]UpdateLog, int64, error) {
+	var items []UpdateLog
+	var total int64
+
+	q := r.db.WithContext(ctx).Model(&UpdateLog{}).Where("app_id = ?", appID)
+	if orgID != "" {
+		q = q.Scopes(db.TenantScope(orgID))
+	}
+	if err := q.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	if limit <= 0 {
+		limit = 10
+	}
+	if limit > 50 {
+		limit = 50
+	}
+	if err := q.Order("created_at DESC, id DESC").Offset(offset).Limit(limit).Find(&items).Error; err != nil {
+		return nil, 0, err
+	}
+	return items, total, nil
+}
+
+func (r *repository) CreateAppTicket(ctx context.Context, ticket *AppTicket) error {
+	return r.db.WithContext(ctx).Create(ticket).Error
+}
+
+func (r *repository) GetAppTicketByID(ctx context.Context, orgID, id string) (*AppTicket, error) {
+	var ticket AppTicket
+	q := r.db.WithContext(ctx).Model(&AppTicket{})
+	if orgID != "" {
+		q = q.Scopes(db.TenantScope(orgID))
+	}
+	if err := q.First(&ticket, "id = ?", id).Error; err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrNotFound
+		}
+		return nil, err
+	}
+	return &ticket, nil
+}
+
+func (r *repository) ListAppTickets(ctx context.Context, filter AppTicketFilter) ([]AppTicket, int64, error) {
+	var items []AppTicket
+	var total int64
+
+	q := r.db.WithContext(ctx).Model(&AppTicket{})
+	if filter.OrgID != "" {
+		q = q.Scopes(db.TenantScope(filter.OrgID))
+	}
+	if filter.AppID != "" {
+		q = q.Where("app_id = ?", filter.AppID)
+	}
+	if filter.Status != "" && filter.Status != "all" {
+		q = q.Where("status = ?", filter.Status)
+	}
+	if err := q.Count(&total).Error; err != nil {
+		return nil, 0, err
+	}
+	limit := filter.Limit
+	if limit <= 0 {
+		limit = 20
+	}
+	if limit > 100 {
+		limit = 100
+	}
+	if err := q.Order("created_at DESC, id DESC").Offset(filter.Offset).Limit(limit).Find(&items).Error; err != nil {
+		return nil, 0, err
+	}
+	return items, total, nil
+}
+
+func (r *repository) UpdateAppTicket(ctx context.Context, tx *gorm.DB, ticket *AppTicket) error {
+	target := r.db
+	if tx != nil {
+		target = tx
+	}
+	return target.WithContext(ctx).Save(ticket).Error
 }

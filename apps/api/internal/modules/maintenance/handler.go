@@ -196,6 +196,16 @@ func (h *Handler) StaffListApps(c *gin.Context) {
 	httpx.Ok(c, items, &httpx.Meta{Page: p.Page, PerPage: p.PerPage, Total: total})
 }
 
+func (h *Handler) StaffGetApp(c *gin.Context) {
+	id := c.Param("id")
+	item, err := h.svc.GetStaffApp(c.Request.Context(), id)
+	if err != nil {
+		h.handleServiceError(c, err, "Aplikasi tidak ditemukan.", "Application not found.")
+		return
+	}
+	httpx.Ok(c, item, nil)
+}
+
 func (h *Handler) StaffCreateApp(c *gin.Context) {
 	staffID, _, _ := getActorInfo(c)
 	var input CreateAppInput
@@ -383,4 +393,90 @@ func (h *Handler) StaffDeleteServer(c *gin.Context) {
 		return
 	}
 	httpx.Ok(c, gin.H{"deleted": true}, nil)
+}
+
+func (h *Handler) ClientListAppUpdates(c *gin.Context) {
+	orgID := c.GetString(core.ContextKeyOrgID)
+	appID := c.Param("id")
+	p := httpx.ParsePagination(c)
+	items, total, err := h.svc.ListClientAppUpdates(c.Request.Context(), orgID, appID, p.Offset(), p.PerPage)
+	if err != nil {
+		h.handleServiceError(c, err, "Gagal memuat riwayat pembaruan.", "Failed to load update logs.")
+		return
+	}
+	httpx.Ok(c, items, &httpx.Meta{Page: p.Page, PerPage: p.PerPage, Total: total})
+}
+
+func (h *Handler) StaffListAppUpdates(c *gin.Context) {
+	appID := c.Param("id")
+	p := httpx.ParsePagination(c)
+	items, total, err := h.svc.ListStaffAppUpdates(c.Request.Context(), appID, p.Offset(), p.PerPage)
+	if err != nil {
+		h.handleServiceError(c, err, "Gagal memuat riwayat pembaruan.", "Failed to load update logs.")
+		return
+	}
+	httpx.Ok(c, items, &httpx.Meta{Page: p.Page, PerPage: p.PerPage, Total: total})
+}
+
+func (h *Handler) ClientCreateAppTicket(c *gin.Context) {
+	orgID := c.GetString(core.ContextKeyOrgID)
+	userID, _, actorName := getActorInfo(c)
+	appID := c.Param("id")
+	var input CreateAppTicketInput
+	if err := c.ShouldBindJSON(&input); err != nil {
+		httpx.BadRequest(c, httpx.ErrCodeValidationFailed,
+			"Jenis laporan dan judul wajib diisi.", "Ticket kind and title are required.", nil)
+		return
+	}
+	item, err := h.svc.CreateClientAppTicket(c.Request.Context(), orgID, appID, userID, actorName, input, c.ClientIP(), c.Request.UserAgent())
+	if err != nil {
+		h.handleServiceError(c, err, "Gagal mengirim laporan aplikasi.", "Failed to submit application ticket.")
+		return
+	}
+	httpx.Created(c, item)
+}
+
+func (h *Handler) ClientListAppTickets(c *gin.Context) {
+	orgID := c.GetString(core.ContextKeyOrgID)
+	appID := c.Param("id")
+	p := httpx.ParsePagination(c)
+	items, total, err := h.svc.ListClientAppTickets(c.Request.Context(), orgID, appID, p.Offset(), p.PerPage)
+	if err != nil {
+		h.handleServiceError(c, err, "Gagal memuat daftar laporan.", "Failed to load application tickets.")
+		return
+	}
+	httpx.Ok(c, items, &httpx.Meta{Page: p.Page, PerPage: p.PerPage, Total: total})
+}
+
+func (h *Handler) StaffListAppTickets(c *gin.Context) {
+	p := httpx.ParsePagination(c)
+	items, total, err := h.svc.ListStaffAppTickets(c.Request.Context(), AppTicketFilter{
+		OrgID:  c.Query("org_id"),
+		AppID:  c.Query("app_id"),
+		Status: c.Query("status"),
+		Offset: p.Offset(),
+		Limit:  p.PerPage,
+	})
+	if err != nil {
+		httpx.InternalServerError(c, "Gagal memuat inbox tiket aplikasi.", "Failed to load application tickets.")
+		return
+	}
+	httpx.Ok(c, items, &httpx.Meta{Page: p.Page, PerPage: p.PerPage, Total: total})
+}
+
+func (h *Handler) StaffResolveAppTicket(c *gin.Context) {
+	staffID, _, actorName := getActorInfo(c)
+	ticketID := c.Param("id")
+	var input ResolveAppTicketInput
+	if err := c.ShouldBindJSON(&input); err != nil {
+		httpx.BadRequest(c, httpx.ErrCodeValidationFailed,
+			"Catatan penyelesaian wajib diisi.", "Resolution summary is required.", nil)
+		return
+	}
+	result, err := h.svc.ResolveStaffAppTicket(c.Request.Context(), ticketID, staffID, actorName, input, c.ClientIP(), c.Request.UserAgent())
+	if err != nil {
+		h.handleServiceError(c, err, "Gagal menyelesaikan tiket aplikasi.", "Failed to resolve application ticket.")
+		return
+	}
+	httpx.Ok(c, result, nil)
 }

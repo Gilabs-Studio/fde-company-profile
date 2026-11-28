@@ -8,6 +8,7 @@ import { SchedulePage } from "@/routes/SchedulePage";
 import { WorkspacePage } from "@/routes/WorkspacePage";
 import { AssetsPage } from "@/routes/AssetsPage";
 import { AppsPage } from "@/routes/AppsPage";
+import { AppDetailPage } from "@/routes/AppDetailPage";
 import { ClientsPage } from "@/routes/ClientsPage";
 import { ClientDetailPage } from "@/routes/ClientDetailPage";
 import { TeamPage } from "@/routes/TeamPage";
@@ -26,6 +27,7 @@ export const routes = [
   { path: "workspace", element: WorkspacePage },
   { path: "assets", element: AssetsPage },
   { path: "apps", element: AppsPage },
+  { path: "apps/:id", element: AppDetailPage },
   { path: "requests", element: RequestsPage },
   { path: "backlog", element: RequestsPage },
   { path: "releases", element: ReleasesPage },

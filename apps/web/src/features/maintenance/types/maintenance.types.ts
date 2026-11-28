@@ -11,17 +11,76 @@ export type DeployRequestStatus =
   | 'live'
   | 'rejected'
   | 'cancelled';
-export type UpdateLogKind = 'security' | 'version' | 'backup' | 'ssl' | 'incident';
+export type UpdateLogKind =
+  | 'feature'
+  | 'improvement'
+  | 'bugfix'
+  | 'security'
+  | 'version'
+  | 'backup'
+  | 'ssl'
+  | 'incident';
+
+export type AppTicketKind = 'bug' | 'improvement';
+export type AppTicketStatus = 'open' | 'resolved';
+
+export interface TicketAttachment {
+  asset_id: string;
+  name: string;
+  mime_type: string;
+  size_bytes: number;
+}
+
+export interface AppTicket {
+  id: string;
+  org_id: string;
+  app_id: string;
+  app_name_snapshot: string;
+  org_name_snapshot: string;
+  kind: AppTicketKind;
+  title: string;
+  description: string;
+  attachments: TicketAttachment[];
+  status: AppTicketStatus;
+  reporter_name: string;
+  resolved_by_name?: string;
+  resolution_note?: string;
+  resolved_update_log_id?: string;
+  resolved_at?: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface CreateAppTicketPayload {
+  kind: AppTicketKind;
+  title: string;
+  description?: string;
+  attachments?: TicketAttachment[];
+}
+
+export interface ResolveAppTicketPayload {
+  kind?: UpdateLogKind;
+  version_label?: string;
+  summary: string;
+}
+
+export interface ResolveAppTicketResult {
+  ticket: AppTicket;
+  update_log: UpdateLog;
+}
 
 export interface TierSpec {
   code: MaintenanceTier;
+  tier_label: string;
   name: string;
   billing_cycle: 'yearly' | 'monthly';
   min_monthly_idr: number;
   max_monthly_idr: number;
+  is_open_ended_max?: boolean;
   default_monthly_idr: number;
   default_setup_idr: number;
   included_hours: number;
+  hours_label: string;
   examples: string;
   summary: string;
   features: string[];
@@ -96,6 +155,8 @@ export interface ClientDeployRequest {
   request_title_snapshot?: string;
   app_name: string;
   hosting_type: HostingType;
+  requested_tier?: MaintenanceTier;
+  requested_spec?: string;
   domain?: string;
   target_go_live_date?: string | null;
   emergency_contact?: string;
@@ -175,6 +236,8 @@ export interface CreateDeployRequestPayload {
   request_title_snapshot?: string;
   app_name: string;
   hosting_type: HostingType;
+  requested_tier?: MaintenanceTier;
+  requested_spec?: string;
   domain?: string;
   target_go_live_date?: string;
   emergency_contact?: string;

@@ -37,6 +37,9 @@ func (m *Module) RegisterRoutes(rg *gin.RouterGroup, db *gorm.DB) {
 		clientGroup.GET("/summary", h.ClientSummary)
 		clientGroup.GET("/apps", h.ClientListApps)
 		clientGroup.GET("/apps/:id", h.ClientGetApp)
+		clientGroup.GET("/apps/:id/updates", h.ClientListAppUpdates)
+		clientGroup.GET("/apps/:id/tickets", h.ClientListAppTickets)
+		clientGroup.POST("/apps/:id/tickets", reqPermMW, h.ClientCreateAppTicket)
 		clientGroup.GET("/deploy-requests", h.ClientListDeployRequests)
 		clientGroup.POST("/deploy-requests", reqPermMW, h.ClientCreateDeployRequest)
 		clientGroup.POST("/deploy-requests/:id/approve", reqPermMW, h.ClientApproveDeployRequest)
@@ -48,9 +51,14 @@ func (m *Module) RegisterRoutes(rg *gin.RouterGroup, db *gorm.DB) {
 	{
 		staffGroup.GET("/summary", h.StaffSummary)
 		staffGroup.GET("/apps", h.StaffListApps)
+		staffGroup.GET("/apps/:id", h.StaffGetApp)
+		staffGroup.GET("/apps/:id/updates", h.StaffListAppUpdates)
 		staffGroup.POST("/apps", h.StaffCreateApp)
 		staffGroup.PATCH("/apps/:id", h.StaffUpdateApp)
 		staffGroup.POST("/apps/:id/updates", h.StaffLogAppUpdate)
+
+		staffGroup.GET("/tickets", h.StaffListAppTickets)
+		staffGroup.POST("/tickets/:id/resolve", h.StaffResolveAppTicket)
 
 		staffGroup.GET("/deploy-requests", h.StaffListDeployRequests)
 		staffGroup.PATCH("/deploy-requests/:id/readiness", h.StaffUpdateDeployReadiness)

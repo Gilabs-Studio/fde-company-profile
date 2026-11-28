@@ -73,6 +73,9 @@ export function StaffLogUpdateModal({
               Jenis Aktivitas
             </label>
             <select id={kindId} {...register('kind')} className="native-select w-full">
+              <option value="feature">Fitur Baru</option>
+              <option value="improvement">Peningkatan</option>
+              <option value="bugfix">Perbaikan Bug</option>
               <option value="security">Pembaruan Keamanan</option>
               <option value="version">Rilis Versi</option>
               <option value="backup">Uji Backup</option>

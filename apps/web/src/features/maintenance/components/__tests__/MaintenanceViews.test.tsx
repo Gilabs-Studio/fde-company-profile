@@ -4,6 +4,10 @@ import { describe, it, expect, vi, afterEach } from 'vitest';
 import { render, screen, fireEvent, cleanup } from '@testing-library/react';
 import { ClientMaintenanceView } from '../ClientMaintenanceView';
 import { StaffMaintenanceView } from '../StaffMaintenanceView';
+import { AppDetailView } from '../AppDetailView';
+import { ClientAppReportView } from '../ClientAppReportView';
+import { StaffAppTicketsInbox } from '../StaffAppTicketsInbox';
+import { NumericInput } from '@/components/ui/numeric-input';
 import { computeComplexityRecommendation } from '../../utils/pricing';
 import type { ClientApp, ClientDeployRequest, ServerItem, StaffApp, StaffDeployRequest } from '../../types/maintenance.types';
 
@@ -66,7 +70,7 @@ const sampleQuotedDeploy: ClientDeployRequest = {
 };
 
 describe('MaintenanceViews', () => {
-  it('merender tampilan klien ramah non-teknis tanpa CVE mentah dan tombol <= 2 kata', () => {
+  it('merender tampilan klien lean tanpa metrik/search/filter, link Lapor/Ubah valid, dan pricing Tier 0..4', () => {
     const onApproveQuote = vi.fn();
     render(
       <ClientMaintenanceView
@@ -80,14 +84,25 @@ describe('MaintenanceViews', () => {
         onApproveQuote={onApproveQuote}
         onCancelDeploy={vi.fn()}
         onPayInvoice={vi.fn()}
-        onReportIssue={vi.fn()}
-        onRequestChange={vi.fn()}
       />
     );
 
     expect(screen.getByText('Portal Kasir Nusantara')).toBeTruthy();
     expect(screen.getAllByText('3 pembaruan keamanan diterapkan bulan ini').length).toBeGreaterThanOrEqual(1);
     expect(screen.queryByText(/CVE-/i)).toBeNull();
+    // Lean UI: no search box or status filter pills
+    expect(screen.queryByRole('searchbox')).toBeNull();
+    expect(screen.queryByPlaceholderText(/Cari/i)).toBeNull();
+
+    // Direct declarative navigation links (bug fix verification)
+    const detailLink = screen.getByRole('link', { name: 'Detail' });
+    expect(detailLink.getAttribute('href')).toBe('/apps/app-1');
+
+    const issueLink = screen.getByRole('link', { name: 'Lapor Masalah' });
+    expect(issueLink.getAttribute('href')).toBe('/apps/app-1/report?kind=bug');
+
+    const changeLink = screen.getByRole('link', { name: 'Minta Ubah' });
+    expect(changeLink.getAttribute('href')).toBe('/apps/app-1/report?kind=improvement');
 
     fireEvent.click(screen.getByRole('tab', { name: /Pengajuan/i }));
     const approveBtn = screen.getByRole('button', { name: 'Setujui' });
@@ -95,8 +110,10 @@ describe('MaintenanceViews', () => {
     expect(onApproveQuote).toHaveBeenCalledWith('dep-1');
 
     fireEvent.click(screen.getByRole('tab', { name: /Paket/i }));
-    expect(screen.getByText('Statis')).toBeTruthy();
+    expect(screen.getByText('Tier 0')).toBeTruthy();
+    expect(screen.getByText('Static / Perpanjangan Tahunan')).toBeTruthy();
     expect(screen.getByText('Khusus Static')).toBeTruthy();
+    expect(screen.getByText(/Rp\s*450\.000\s*-\s*Rp\s*1\.500\.000/i)).toBeTruthy();
     expect(screen.getByText(/\/ tahun/i)).toBeTruthy();
 
     // Enforce <= 2 words across all rendered buttons
@@ -104,6 +121,90 @@ describe('MaintenanceViews', () => {
       const words = (btn.textContent || '').trim().split(/\s+/).filter(Boolean);
       expect(words.length).toBeLessThanOrEqual(2);
     }
+  });
+
+  it('memformat angka NumericInput dengan pemisah ribuan titik dan merender timeline detail aplikasi', () => {
+    const onValueChange = vi.fn();
+    render(<NumericInput aria-label="Tarif Bulanan" value={1500000} onValueChange={onValueChange} />);
+    const numEl = screen.getByLabelText('Tarif Bulanan') as HTMLInputElement;
+    expect(numEl.value).toBe('1.500.000');
+    fireEvent.change(numEl, { target: { value: '2.500.000' } });
+    expect(onValueChange).toHaveBeenCalledWith(2500000);
+
+    const onLoadMore = vi.fn();
+    render(
+      <AppDetailView
+        app={sampleClientApps[0]}
+        isStaff={false}
+        isLoading={false}
+        isError={false}
+        onRetry={vi.fn()}
+        updates={[
+          {
+            id: 'log-feat',
+            org_id: 'org-1',
+            app_id: 'app-1',
+            kind: 'feature',
+            version_label: 'v1.5.0',
+            summary: 'Penambahan fitur ekspor laporan PDF.',
+            actor_name: 'Engineer GiLabs',
+            created_at: '2026-11-28T08:00:00Z',
+          },
+          ...sampleClientApps[0].recent_updates,
+        ]}
+        totalUpdates={12}
+        hasMoreUpdates
+        onLoadMoreUpdates={onLoadMore}
+      />
+    );
+    expect(screen.getByLabelText('Riwayat Pemeliharaan & Rilis')).toBeTruthy();
+    expect(screen.getByText('Masalah & Perubahan')).toBeTruthy();
+    expect(screen.getAllByText('Fitur Baru').length).toBeGreaterThanOrEqual(1);
+    expect(screen.getByText(/Pembaruan paket keamanan/i)).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Edit' })).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Muat Lagi' }));
+    expect(onLoadMore).toHaveBeenCalledTimes(1);
+
+    cleanup();
+
+    const onResolve = vi.fn();
+    render(
+      <>
+        <ClientAppReportView
+          app={sampleClientApps[0]}
+          initialKind="bug"
+          isLoading={false}
+          isError={false}
+          onRetry={vi.fn()}
+          onUploadMedia={vi.fn()}
+          onSubmit={vi.fn()}
+        />
+        <StaffAppTicketsInbox
+          tickets={[
+            {
+              id: 'tkt-1',
+              org_id: 'org-1',
+              app_id: 'app-1',
+              app_name_snapshot: 'Portal Kasir Nusantara',
+              org_name_snapshot: 'PT Nusantara',
+              kind: 'bug',
+              title: 'Tombol cetak tidak merespons',
+              description: 'Terjadi di Safari iOS',
+              attachments: [],
+              status: 'open',
+              reporter_name: 'Pemilik',
+              created_at: '2026-11-28T08:00:00Z',
+              updated_at: '2026-11-28T08:00:00Z',
+            },
+          ]}
+          onResolve={onResolve}
+        />
+      </>
+    );
+    expect(screen.getByText('Lampiran Media (Opsional)')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Selesaikan' }));
+    expect(onResolve).toHaveBeenCalledTimes(1);
   });
 
   it('merender tab inventaris, pengajuan, dan server VPS staf serta menghitung skor kompleksitas', () => {

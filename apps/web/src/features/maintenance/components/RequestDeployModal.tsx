@@ -4,8 +4,10 @@ import { useForm } from 'react-hook-form';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Modal } from '@/components/ui/modal';
+import { formatIDR } from '@/shared/lib/format';
 import { createDeployRequestSchema } from '../schemas/maintenance.schema';
-import type { CreateDeployRequestPayload } from '../types/maintenance.types';
+import { CLIENT_SPEC_PRESETS, MAINTENANCE_TIER_CATALOG } from '../utils/pricing';
+import type { CreateDeployRequestPayload, MaintenanceTier } from '../types/maintenance.types';
 
 export interface DoneProjectOption {
   id: string;
@@ -18,6 +20,7 @@ export interface RequestDeployModalProps {
   doneProjects?: DoneProjectOption[];
   initialProjectId?: string;
   initialProjectTitle?: string;
+  initialTier?: MaintenanceTier;
   onSubmit: (payload: CreateDeployRequestPayload) => Promise<unknown>;
   isSubmitting?: boolean;
   errorMessage?: string | null;
@@ -29,12 +32,15 @@ export function RequestDeployModal({
   doneProjects = [],
   initialProjectId = '',
   initialProjectTitle = '',
+  initialTier = 'basic',
   onSubmit,
   isSubmitting = false,
   errorMessage,
 }: RequestDeployModalProps) {
   const projectSelectId = React.useId();
   const appNameId = React.useId();
+  const tierId = React.useId();
+  const specId = React.useId();
   const domainId = React.useId();
   const dateId = React.useId();
   const contactId = React.useId();
@@ -54,6 +60,8 @@ export function RequestDeployModal({
       request_title_snapshot: initialProjectTitle,
       app_name: initialProjectTitle,
       hosting_type: 'gilabs',
+      requested_tier: initialTier,
+      requested_spec: CLIENT_SPEC_PRESETS[1],
       domain: '',
       target_go_live_date: '',
       emergency_contact: '',
@@ -68,13 +76,16 @@ export function RequestDeployModal({
         request_title_snapshot: initialProjectTitle,
         app_name: initialProjectTitle,
         hosting_type: 'gilabs',
+        requested_tier: initialTier,
+        requested_spec:
+          initialTier === 'static' ? CLIENT_SPEC_PRESETS[0] : CLIENT_SPEC_PRESETS[1],
         domain: '',
         target_go_live_date: '',
         emergency_contact: '',
         client_note: '',
       });
     }
-  }, [initialProjectId, initialProjectTitle, isOpen, reset]);
+  }, [initialProjectId, initialProjectTitle, initialTier, isOpen, reset]);
 
   const selectedRef = watch('request_ref') || '';
 
@@ -97,8 +108,9 @@ export function RequestDeployModal({
       isOpen={isOpen}
       onClose={onClose}
       title="Ajukan Deploy"
-      description="Isi detail singkat untuk penawaran deploy dan paket maintenance bulanan."
+      description="Pilih paket maintenance, spesifikasi kapasitas, dan informasi domain aplikasi Anda."
       preventCloseWhenDirty={isDirty}
+      className="max-w-xl"
     >
       <form onSubmit={handleSubmit(submitForm)} className="space-y-4" noValidate>
         {doneProjects.length > 0 && (
@@ -138,6 +150,49 @@ export function RequestDeployModal({
               {errors.app_name.message}
             </p>
           )}
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="space-y-1.5">
+            <label htmlFor={tierId} className="block text-xs font-medium text-foreground">
+              Paket Maintenance
+            </label>
+            <select
+              id={tierId}
+              {...register('requested_tier')}
+              className="native-select w-full"
+            >
+              {MAINTENANCE_TIER_CATALOG.map((t) => {
+                const suffix = t.billing_cycle === 'yearly' ? '/thn' : '/bln';
+                const maxText = t.is_open_ended_max
+                  ? `${formatIDR(t.max_monthly_idr)}+`
+                  : formatIDR(t.max_monthly_idr);
+                return (
+                  <option key={t.code} value={t.code}>
+                    {t.tier_label} · {t.name} ({formatIDR(t.min_monthly_idr)} - {maxText}
+                    {suffix})
+                  </option>
+                );
+              })}
+            </select>
+          </div>
+
+          <div className="space-y-1.5">
+            <label htmlFor={specId} className="block text-xs font-medium text-foreground">
+              Pilihan Spesifikasi / Kapasitas
+            </label>
+            <select
+              id={specId}
+              {...register('requested_spec')}
+              className="native-select w-full"
+            >
+              {CLIENT_SPEC_PRESETS.map((preset) => (
+                <option key={preset} value={preset}>
+                  {preset}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
 
         <fieldset className="space-y-1.5">
@@ -213,7 +268,7 @@ export function RequestDeployModal({
           <textarea
             id={noteId}
             rows={3}
-            placeholder="Kebutuhan khusus atau akses server..."
+            placeholder="Kebutuhan kapasitas khusus, trafik, atau akses server..."
             className="w-full rounded-xl border border-border bg-surface-raised px-3 py-2 text-xs text-foreground placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-focus-ring"
             {...register('client_note')}
           />
