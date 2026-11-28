@@ -1,0 +1,59 @@
+meta {
+  name: Staff Create VPS
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/api/v1/staff/maintenance/servers
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{mtStaffToken}}
+}
+
+headers {
+  X-Requested-With: app
+}
+
+body:json {
+  {
+    "name": "qa-vps-node",
+    "provider": "Biznet Gio",
+    "region": "Jakarta",
+    "ip_address": "103.10.20.99",
+    "vcpu": 4,
+    "ram_gb": 8,
+    "disk_gb": 100,
+    "os_info": "Ubuntu 24.04",
+    "monthly_cost_idr": 450000,
+    "status": "healthy"
+  }
+}
+
+script:pre-request {
+  req.setBody({
+    name: "qa-vps-" + Math.floor(Math.random() * 100000),
+    provider: "Biznet Gio",
+    region: "Jakarta",
+    ip_address: "103.10.20.99",
+    vcpu: 4,
+    ram_gb: 8,
+    disk_gb: 100,
+    os_info: "Ubuntu 24.04",
+    monthly_cost_idr: 450000,
+    status: "healthy"
+  });
+}
+
+vars:post-response {
+  mtServerId: res.body.data.id
+}
+
+assert {
+  res.status: eq 201
+  res.body.success: eq true
+  res.body.data.id: isDefined
+}

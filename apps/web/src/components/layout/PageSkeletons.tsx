@@ -434,3 +434,28 @@ export function NotificationsPageSkeleton() {
     </div>
   );
 }
+
+export function AppsPageSkeleton() {
+  return (
+    <div className="w-full max-w-4xl mx-auto py-4 space-y-5" aria-busy="true" aria-label="Memuat halaman aplikasi">
+      <div className="flex items-center justify-between gap-3">
+        <div className="space-y-2">
+          <Skeleton className="h-7 w-36 rounded-lg" />
+          <Skeleton className="h-3.5 w-72 rounded" />
+        </div>
+        <Skeleton className="h-9 w-32 rounded-xl" />
+      </div>
+      <div className="space-y-3">
+        {[0, 1].map((i) => (
+          <div key={i} className="threads-container p-5 space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <Skeleton className="h-5 w-48 rounded" />
+              <Skeleton className="h-6 w-20 rounded-full" />
+            </div>
+            <Skeleton className="h-14 w-full rounded-xl" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}

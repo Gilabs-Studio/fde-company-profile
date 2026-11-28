@@ -1,0 +1,30 @@
+meta {
+  name: Client A Approve Quote Issues Invoice
+  type: http
+  seq: 9
+}
+
+post {
+  url: {{baseUrl}}/api/v1/maintenance/deploy-requests/{{mtDeployId}}/approve
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{mtClientAToken}}
+}
+
+headers {
+  X-Requested-With: app
+}
+
+vars:post-response {
+  mtInvoiceId: res.body.data.invoice_id
+}
+
+assert {
+  res.status: eq 200
+  res.body.success: eq true
+  res.body.data.deploy_request.status: eq approved
+  res.body.data.invoice_id: isDefined
+}

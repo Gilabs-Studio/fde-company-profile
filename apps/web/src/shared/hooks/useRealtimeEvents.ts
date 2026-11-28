@@ -103,6 +103,11 @@ export function useRealtimeEvents({
             queryKey: ["assets"],
             refetchType: "active",
           });
+        } else if (parsed.type === "maintenance.updated") {
+          void queryClient.invalidateQueries({
+            queryKey: ["maintenance"],
+            refetchType: "active",
+          });
         } else if (parsed.type === "feedback.created" || parsed.type === "feedback.updated") {
           void queryClient.invalidateQueries({
             queryKey: ["feedback"],

@@ -1,0 +1,32 @@
+meta {
+  name: Client A Login For Approve
+  type: http
+  seq: 8
+}
+
+post {
+  url: {{baseUrl}}/api/v1/auth/login
+  body: json
+  auth: none
+}
+
+headers {
+  X-Requested-With: app
+}
+
+body:json {
+  {
+    "email": "{{mtClientAEmail}}",
+    "password": "ClientPassword12345"
+  }
+}
+
+vars:post-response {
+  mtClientAToken: res.body.data.token
+}
+
+assert {
+  res.status: eq 200
+  res.body.success: eq true
+  res.body.data.token: isDefined
+}

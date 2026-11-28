@@ -6,6 +6,7 @@ import (
 	"gilabs.id/portal/api/internal/modules/backlog"
 	"gilabs.id/portal/api/internal/modules/billing"
 	"gilabs.id/portal/api/internal/modules/delivery"
+	"gilabs.id/portal/api/internal/modules/maintenance"
 	"gilabs.id/portal/api/internal/modules/workspace"
 	"gilabs.id/portal/api/internal/platform/module"
 )
@@ -49,5 +50,6 @@ func init() {
 	Register(billing.New())
 	Register(backlog.New())
 	Register(delivery.New())
+	Register(maintenance.New())
 	Register(workspace.New())
 }

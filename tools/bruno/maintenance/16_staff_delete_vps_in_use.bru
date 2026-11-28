@@ -1,0 +1,25 @@
+meta {
+  name: Staff Delete In Use VPS Rejected
+  type: http
+  seq: 16
+}
+
+delete {
+  url: {{baseUrl}}/api/v1/staff/maintenance/servers/{{mtServerId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{mtStaffToken}}
+}
+
+headers {
+  X-Requested-With: app
+}
+
+assert {
+  res.status: eq 400
+  res.body.success: eq false
+  res.body.error.code: eq VALIDATION_FAILED
+}

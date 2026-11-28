@@ -50,6 +50,14 @@ const moduleConfigMap = {
     routerComponents: ['WorkspacePage'],
     navIds: ['workspace'],
   },
+  maintenance: {
+    backendMod: 'maintenance',
+    frontendFeature: 'maintenance',
+    routeFiles: ['AppsPage.tsx'],
+    routePaths: ['apps'],
+    routerComponents: ['AppsPage'],
+    navIds: ['apps'],
+  },
 };
 
 const config = moduleConfigMap[moduleId] || {
@@ -915,6 +923,62 @@ export const useWorkspaceOrgs = (..._args: any[]) => ({
   isError: false,
   refetch: () => {},
 });
+
+export const MAINTENANCE_SUMMARY_KEY = ['maintenance', 'summary'] as const;
+export const MAINTENANCE_CLIENT_APPS_KEY = ['maintenance', 'client', 'apps'] as const;
+export const MAINTENANCE_CLIENT_DEPLOYS_KEY = ['maintenance', 'client', 'deploys'] as const;
+export const MAINTENANCE_STAFF_APPS_KEY = ['maintenance', 'staff', 'apps'] as const;
+export const MAINTENANCE_STAFF_DEPLOYS_KEY = ['maintenance', 'staff', 'deploys'] as const;
+export const MAINTENANCE_STAFF_SERVERS_KEY = ['maintenance', 'staff', 'servers'] as const;
+export const maintenanceService = {
+  listClientApps: async (..._args: any[]) => ({ apps: [] as any[], meta: undefined }),
+  listClientDeployRequests: async (..._args: any[]) => ({ requests: [] as any[], meta: undefined }),
+  listStaffApps: async (..._args: any[]) => ({ apps: [] as any[], meta: undefined }),
+  getClientSummary: async (..._args: any[]) => ({ active_apps_count: 0, quoted_requests_count: 0, pending_requests_count: 0 }),
+  getStaffSummary: async (..._args: any[]) => ({ total_apps: 0, healthy_apps: 0, attention_apps: 0, pending_deploy_count: 0, total_servers: 0, healthy_servers: 0 }),
+};
+export const useMaintenanceSummary = (..._args: any[]) => ({
+  clientSummary: undefined,
+  staffSummary: undefined,
+  badgeCount: 0,
+  isLoading: false,
+});
+export const useClientDeployRequests = (..._args: any[]) => ({
+  requests: [] as Array<{ id: string; request_ref?: string; status: string }>,
+  isLoading: false,
+  isError: false,
+  refetch: () => {},
+  createDeployRequest: async (_p?: any) => ({}),
+  isCreating: false,
+  createError: null as string | null,
+  approveQuote: async (_id?: string) => ({}),
+  isApproving: false,
+  approveError: null as string | null,
+  cancelRequest: async (_id?: string) => ({}),
+  isCancelling: false,
+  cancelError: null as string | null,
+});
+export const useClientApps = (..._args: any[]) => ({
+  apps: [] as any[],
+  meta: undefined,
+  isLoading: false,
+  isError: false,
+  refetch: () => {},
+});
+export const useStaffMaintenance = (..._args: any[]) => ({
+  summary: undefined,
+  apps: [] as any[],
+  deploys: [] as any[],
+  servers: [] as any[],
+});
+export const useMaintenanceUIStore = () => ({});
+export const ClientMaintenanceView = (_props: Record<string, any>) => null;
+export const StaffMaintenanceView = (_props: Record<string, any>) => null;
+export const RequestDeployModal = (_props: Record<string, any>) => null;
+export const StaffAppFormModal = (_props: Record<string, any>) => null;
+export const StaffLogUpdateModal = (_props: Record<string, any>) => null;
+export const StaffQuoteDeployModal = (_props: Record<string, any>) => null;
+export const StaffVpsModal = (_props: Record<string, any>) => null;
 
 export default {};
 `;

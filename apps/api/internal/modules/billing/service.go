@@ -315,10 +315,16 @@ func (s *Service) CreateInvoice(
 		}
 		invoiceNumber := fmt.Sprintf("INV-%d-%04d", now.Year(), seq)
 
+		invoiceKind := InvoiceKindSubscription
+		if input.InvoiceKind == InvoiceKindMaintenance {
+			invoiceKind = InvoiceKindMaintenance
+		}
+
 		inv = Invoice{
 			ID:          invID.String(),
 			OrgID:       orgID,
 			Number:      invoiceNumber,
+			InvoiceKind: invoiceKind,
 			PeriodStart: input.PeriodStart,
 			PeriodEnd:   input.PeriodEnd,
 			Total:       total,
@@ -582,9 +588,11 @@ func (s *Service) UploadPaymentProof(
 	})
 	_ = s.coreAudit.Log(ctx, nil, &orgID, &userID, "BILLING_PAYMENT_UPLOAD", "payment", payment.ID, details, ip, ua)
 
-	if sub, sErr := s.repo.GetSubscriptionByOrgID(ctx, orgID); sErr == nil && sub != nil && sub.Status == SubscriptionStatusPending {
-		if confirmed, cErr := s.ConfirmPayment(ctx, payment.ID, "Auto Confirmation", userID, ip, ua); cErr == nil && confirmed != nil {
-			return confirmed, nil
+	if inv.InvoiceKind != InvoiceKindMaintenance {
+		if sub, sErr := s.repo.GetSubscriptionByOrgID(ctx, orgID); sErr == nil && sub != nil && sub.Status == SubscriptionStatusPending {
+			if confirmed, cErr := s.ConfirmPayment(ctx, payment.ID, "Auto Confirmation", userID, ip, ua); cErr == nil && confirmed != nil {
+				return confirmed, nil
+			}
 		}
 	}
 
@@ -664,33 +672,35 @@ func (s *Service) ConfirmPayment(
 			return err
 		}
 
-		// 3. Perpanjang periode langganan satu bulan kalender
-		sub, err := s.repo.GetSubscriptionByOrgID(ctx, payment.OrgID)
-		if err != nil && !errors.Is(err, ErrNotFound) {
-			return err
-		}
-
-		if sub != nil {
-			// Jika subscription sudah ada: perpanjang dari current_period_end (atau period_start invoice jika pertama kali)
-			baseDate := sub.CurrentPeriodEnd
-			if baseDate.Before(inv.PeriodStart) {
-				baseDate = inv.PeriodStart
-			}
-
-			newEnd := AddCalendarMonth(baseDate)
-			if sub.Status == SubscriptionStatusPending {
-				sub.CurrentPeriodStart = now
-				newEnd = AddCalendarMonth(now)
-			}
-			if sub.Plan != nil && sub.Plan.ActiveSlots > 0 {
-				_ = s.coreOrgs.SetActiveSlotLimit(ctx, tx, payment.OrgID, sub.Plan.ActiveSlots)
-			}
-			sub.CurrentPeriodEnd = newEnd
-			sub.Status = SubscriptionStatusActive
-			sub.UpdatedAt = now
-
-			if err := s.repo.UpsertSubscription(ctx, tx, sub); err != nil {
+		// 3. Perpanjang periode langganan satu bulan kalender (khusus tagihan langganan engineering, bukan maintenance)
+		if inv.InvoiceKind != InvoiceKindMaintenance {
+			sub, err := s.repo.GetSubscriptionByOrgID(ctx, payment.OrgID)
+			if err != nil && !errors.Is(err, ErrNotFound) {
 				return err
+			}
+
+			if sub != nil {
+				// Jika subscription sudah ada: perpanjang dari current_period_end (atau period_start invoice jika pertama kali)
+				baseDate := sub.CurrentPeriodEnd
+				if baseDate.Before(inv.PeriodStart) {
+					baseDate = inv.PeriodStart
+				}
+
+				newEnd := AddCalendarMonth(baseDate)
+				if sub.Status == SubscriptionStatusPending {
+					sub.CurrentPeriodStart = now
+					newEnd = AddCalendarMonth(now)
+				}
+				if sub.Plan != nil && sub.Plan.ActiveSlots > 0 {
+					_ = s.coreOrgs.SetActiveSlotLimit(ctx, tx, payment.OrgID, sub.Plan.ActiveSlots)
+				}
+				sub.CurrentPeriodEnd = newEnd
+				sub.Status = SubscriptionStatusActive
+				sub.UpdatedAt = now
+
+				if err := s.repo.UpsertSubscription(ctx, tx, sub); err != nil {
+					return err
+				}
 			}
 		}
 
@@ -1062,28 +1072,30 @@ func (s *Service) HandleXenditWebhook(
 			return err
 		}
 
-		sub, err := s.repo.GetSubscriptionByOrgID(ctx, inv.OrgID)
-		if err != nil && !errors.Is(err, ErrNotFound) {
-			return err
-		}
-		if sub != nil {
-			if sub.Status == SubscriptionStatusPending {
-				sub.CurrentPeriodStart = now
-				sub.CurrentPeriodEnd = AddCalendarMonth(now)
-			} else {
-				baseDate := sub.CurrentPeriodEnd
-				if baseDate.Before(inv.PeriodStart) {
-					baseDate = inv.PeriodStart
-				}
-				sub.CurrentPeriodEnd = AddCalendarMonth(baseDate)
-			}
-			sub.Status = SubscriptionStatusActive
-			sub.UpdatedAt = now
-			if err := s.repo.UpsertSubscription(ctx, tx, sub); err != nil {
+		if inv.InvoiceKind != InvoiceKindMaintenance {
+			sub, err := s.repo.GetSubscriptionByOrgID(ctx, inv.OrgID)
+			if err != nil && !errors.Is(err, ErrNotFound) {
 				return err
 			}
-			if plan, pErr := s.repo.GetPlanByID(ctx, sub.PlanID); pErr == nil && plan.ActiveSlots > 0 {
-				_ = s.coreOrgs.SetActiveSlotLimit(ctx, tx, inv.OrgID, plan.ActiveSlots)
+			if sub != nil {
+				if sub.Status == SubscriptionStatusPending {
+					sub.CurrentPeriodStart = now
+					sub.CurrentPeriodEnd = AddCalendarMonth(now)
+				} else {
+					baseDate := sub.CurrentPeriodEnd
+					if baseDate.Before(inv.PeriodStart) {
+						baseDate = inv.PeriodStart
+					}
+					sub.CurrentPeriodEnd = AddCalendarMonth(baseDate)
+				}
+				sub.Status = SubscriptionStatusActive
+				sub.UpdatedAt = now
+				if err := s.repo.UpsertSubscription(ctx, tx, sub); err != nil {
+					return err
+				}
+				if plan, pErr := s.repo.GetPlanByID(ctx, sub.PlanID); pErr == nil && plan.ActiveSlots > 0 {
+					_ = s.coreOrgs.SetActiveSlotLimit(ctx, tx, inv.OrgID, plan.ActiveSlots)
+				}
 			}
 		}
 
@@ -1272,4 +1284,134 @@ func (s *Service) RejectOrgSubscription(
 		_ = s.coreAudit.Log(ctx, tx, &orgID, &staffID, "BILLING_SUBSCRIPTION_REJECT", "subscription", sub.ID, details, ip, ua)
 		return nil
 	})
+}
+
+// IssueMaintenanceQuoteInvoice issues a sent maintenance invoice (invoice_kind = 'maintenance')
+// without mutating the organization's engineering subscription.
+func (s *Service) IssueMaintenanceQuoteInvoice(
+	ctx context.Context,
+	orgID, payerEmail, actorUserID, ip, ua string,
+	items []core.MaintenanceInvoiceItem,
+) (*core.MaintenanceInvoiceResult, error) {
+	if orgID == "" || len(items) == 0 {
+		return nil, errors.New("maintenance invoice requires orgID and at least one item")
+	}
+
+	now := time.Now().UTC()
+	periodEnd := AddCalendarMonth(now)
+	dueDate := now.AddDate(0, 0, 3)
+
+	var total int64
+	invUID, _ := uuid.NewV7()
+	invItems := make([]InvoiceItem, 0, len(items))
+	for _, it := range items {
+		qty := it.Qty
+		if qty < 1 {
+			qty = 1
+		}
+		unitPrice := it.UnitPrice
+		if unitPrice < 0 {
+			unitPrice = 0
+		}
+		amount := int64(qty) * unitPrice
+		total += amount
+		itemUID, _ := uuid.NewV7()
+		invItems = append(invItems, InvoiceItem{
+			ID:          itemUID.String(),
+			InvoiceID:   invUID.String(),
+			Description: strings.TrimSpace(it.Description),
+			Qty:         qty,
+			UnitPrice:   unitPrice,
+			Amount:      amount,
+			CreatedAt:   now,
+			UpdatedAt:   now,
+		})
+	}
+
+	var savedInv Invoice
+	err := s.repo.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		seq, err := s.coreNumbering.Next(ctx, tx, "INV", orgID)
+		if err != nil {
+			return fmt.Errorf("generating maintenance invoice number: %w", err)
+		}
+		invNumber := fmt.Sprintf("INV-%d-%04d", now.Year(), seq)
+		savedInv = Invoice{
+			ID:          invUID.String(),
+			OrgID:       orgID,
+			Number:      invNumber,
+			InvoiceKind: InvoiceKindMaintenance,
+			PeriodStart: now,
+			PeriodEnd:   periodEnd,
+			Total:       total,
+			Status:      InvoiceStatusSent,
+			DueDate:     dueDate,
+			IssuedAt:    &now,
+			CreatedAt:   now,
+			UpdatedAt:   now,
+		}
+		if err := s.repo.CreateInvoiceWithItems(ctx, tx, &savedInv, invItems); err != nil {
+			return fmt.Errorf("creating maintenance invoice: %w", err)
+		}
+		details, _ := json.Marshal(map[string]any{
+			"number":       invNumber,
+			"invoice_kind": InvoiceKindMaintenance,
+			"total":        total,
+		})
+		_ = s.coreAudit.Log(ctx, tx, &orgID, &actorUserID, "BILLING_MAINTENANCE_INVOICE_CREATE", "invoice", savedInv.ID, details, ip, ua)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+
+	var paymentURL string
+	if s.xendit != nil && s.xendit.IsConfigured() {
+		xenditRes, xErr := s.xendit.CreateInvoice(ctx, XenditCreateInvoiceParams{
+			ExternalID:  savedInv.Number,
+			Amount:      savedInv.Total,
+			Description: fmt.Sprintf("Tagihan Deploy & Maintenance GiLabs (%s)", savedInv.Number),
+			PayerEmail:  payerEmail,
+			InvoiceID:   savedInv.ID,
+			OrgID:       orgID,
+		})
+		if xErr == nil {
+			_ = s.repo.UpdateInvoiceXenditFields(ctx, savedInv.ID, xenditRes.ID, xenditRes.InvoiceURL)
+			paymentURL = xenditRes.InvoiceURL
+		}
+	}
+
+	periodStr := fmt.Sprintf("%s s/d %s", savedInv.PeriodStart.Format("02 Jan 2006"), savedInv.PeriodEnd.Format("02 Jan 2006"))
+	if s.notifier != nil && s.coreRepo != nil {
+		if members, mErr := s.coreRepo.ListMembers(ctx, orgID); mErr == nil {
+			for _, m := range members {
+				if m.Role == core.RoleClientOwner && m.User != nil {
+					s.notifier.SendInvoiceCreated(ctx, m.User.Email, m.User.Name, savedInv.Number, savedInv.Total, periodStr)
+				}
+			}
+		}
+	}
+
+	return &core.MaintenanceInvoiceResult{
+		InvoiceID:     savedInv.ID,
+		InvoiceNumber: savedInv.Number,
+		TotalIDR:      savedInv.Total,
+		Status:        savedInv.Status,
+		PaymentURL:    paymentURL,
+	}, nil
+}
+
+// GetInvoiceStatusForOrg returns the latest status of an invoice scoped to orgID.
+func (s *Service) GetInvoiceStatusForOrg(ctx context.Context, orgID, invoiceID string) (string, error) {
+	if orgID == "" || invoiceID == "" {
+		return "", nil
+	}
+	s.SyncPendingXenditInvoices(ctx, orgID)
+	inv, err := s.repo.ClientGetInvoice(ctx, orgID, invoiceID)
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return "", nil
+		}
+		return "", err
+	}
+	return inv.Status, nil
 }

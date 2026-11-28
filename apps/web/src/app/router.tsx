@@ -7,6 +7,7 @@ import { HomePage } from "@/routes/HomePage";
 import { SchedulePage } from "@/routes/SchedulePage";
 import { WorkspacePage } from "@/routes/WorkspacePage";
 import { AssetsPage } from "@/routes/AssetsPage";
+import { AppsPage } from "@/routes/AppsPage";
 import { ClientsPage } from "@/routes/ClientsPage";
 import { ClientDetailPage } from "@/routes/ClientDetailPage";
 import { TeamPage } from "@/routes/TeamPage";
@@ -24,6 +25,7 @@ export const routes = [
   { path: "clients/:id", element: ClientDetailPage },
   { path: "workspace", element: WorkspacePage },
   { path: "assets", element: AssetsPage },
+  { path: "apps", element: AppsPage },
   { path: "requests", element: RequestsPage },
   { path: "backlog", element: RequestsPage },
   { path: "releases", element: ReleasesPage },

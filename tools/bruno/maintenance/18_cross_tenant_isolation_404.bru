@@ -1,0 +1,25 @@
+meta {
+  name: Client B Cross Tenant Isolation 404
+  type: http
+  seq: 18
+}
+
+get {
+  url: {{baseUrl}}/api/v1/maintenance/apps/{{mtAppId}}
+  body: none
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{mtClientBToken}}
+}
+
+headers {
+  X-Requested-With: app
+}
+
+assert {
+  res.status: eq 404
+  res.body.success: eq false
+  res.body.error.code: eq NOT_FOUND
+}

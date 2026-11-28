@@ -1,0 +1,31 @@
+meta {
+  name: Staff Activate Blocked Unpaid Invoice
+  type: http
+  seq: 13
+}
+
+post {
+  url: {{baseUrl}}/api/v1/staff/maintenance/deploy-requests/{{mtDeployId}}/activate
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{mtStaffToken}}
+}
+
+headers {
+  X-Requested-With: app
+}
+
+body:json {
+  {
+    "server_id": "{{mtServerId}}"
+  }
+}
+
+assert {
+  res.status: eq 400
+  res.body.success: eq false
+  res.body.error.code: eq VALIDATION_FAILED
+}

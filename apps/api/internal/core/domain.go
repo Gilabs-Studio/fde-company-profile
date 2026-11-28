@@ -42,6 +42,9 @@ const (
 	PermBacklogApprove    = "backlog:approve"
 	PermBacklogSchedule   = "backlog:schedule"
 	PermBillingManage     = "billing:manage"
+	PermMaintenanceRead    = "maintenance:read"
+	PermMaintenanceRequest = "maintenance:request"
+	PermMaintenanceManage  = "maintenance:manage"
 )
 
 // PermissionsForRole returns the list of permissions granted to a given staff role and client role.
@@ -63,6 +66,8 @@ func PermissionsForRole(staffRole string, clientRole string) []string {
 		permsMap[PermBacklogApprove] = true
 		permsMap[PermBacklogSchedule] = true
 		permsMap[PermBillingManage] = true
+		permsMap[PermMaintenanceRead] = true
+		permsMap[PermMaintenanceManage] = true
 	case StaffRoleEngineer:
 		permsMap[PermStaffAccess] = true
 		permsMap[PermStaffAuditRead] = true
@@ -71,6 +76,8 @@ func PermissionsForRole(staffRole string, clientRole string) []string {
 		permsMap[PermBacklogRead] = true
 		permsMap[PermBacklogApprove] = true
 		permsMap[PermBacklogSchedule] = true
+		permsMap[PermMaintenanceRead] = true
+		permsMap[PermMaintenanceManage] = true
 	}
 
 	switch clientRole {
@@ -85,6 +92,8 @@ func PermissionsForRole(staffRole string, clientRole string) []string {
 		permsMap[PermBacklogPrioritize] = true
 		permsMap[PermBacklogReview] = true
 		permsMap[PermBillingManage] = true
+		permsMap[PermMaintenanceRead] = true
+		permsMap[PermMaintenanceRequest] = true
 	case RoleClientMember:
 		permsMap[PermOrgRead] = true
 		permsMap[PermTeamRead] = true
@@ -92,6 +101,8 @@ func PermissionsForRole(staffRole string, clientRole string) []string {
 		permsMap[PermBacklogCreate] = true
 		permsMap[PermBacklogPrioritize] = true
 		permsMap[PermBacklogReview] = true
+		permsMap[PermMaintenanceRead] = true
+		permsMap[PermMaintenanceRequest] = true
 	}
 
 	res := make([]string, 0, len(permsMap))

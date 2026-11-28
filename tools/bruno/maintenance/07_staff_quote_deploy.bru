@@ -1,0 +1,48 @@
+meta {
+  name: Staff Quote Deploy Request
+  type: http
+  seq: 7
+}
+
+post {
+  url: {{baseUrl}}/api/v1/staff/maintenance/deploy-requests/{{mtDeployId}}/quote
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{mtStaffToken}}
+}
+
+headers {
+  X-Requested-With: app
+}
+
+body:json {
+  {
+    "assessment": {
+      "module_level": "3_5",
+      "integration_level": "1_2",
+      "sensitive_data": false,
+      "user_scale": "medium",
+      "uptime_need": "extended"
+    },
+    "ready_backup": true,
+    "ready_monitoring": true,
+    "ready_security": false,
+    "ready_docs": true,
+    "quoted_tier": "standard",
+    "setup_fee_idr": 2000000,
+    "monthly_price_idr": 4500000,
+    "third_party_est_idr": 300000,
+    "included_hours": 6,
+    "staff_quote_note": "Termasuk backup harian."
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.success: eq true
+  res.body.data.status: eq quoted
+  res.body.data.quoted_tier: eq standard
+}

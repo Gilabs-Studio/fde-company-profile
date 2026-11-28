@@ -1,0 +1,39 @@
+meta {
+  name: Client A Create Deploy Request
+  type: http
+  seq: 5
+}
+
+post {
+  url: {{baseUrl}}/api/v1/maintenance/deploy-requests
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{mtClientAToken}}
+}
+
+headers {
+  X-Requested-With: app
+}
+
+body:json {
+  {
+    "app_name": "Portal Kasir Alpha",
+    "hosting_type": "gilabs",
+    "domain": "kasir.alpha.id",
+    "emergency_contact": "081234567890",
+    "client_note": "Siap tayang minggu depan."
+  }
+}
+
+vars:post-response {
+  mtDeployId: res.body.data.id
+}
+
+assert {
+  res.status: eq 201
+  res.body.success: eq true
+  res.body.data.status: eq requested
+}

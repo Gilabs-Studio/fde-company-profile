@@ -30,6 +30,12 @@ const (
 	SubscriptionStatusNone    = "none"
 )
 
+// Jenis Invoice
+const (
+	InvoiceKindSubscription = "subscription"
+	InvoiceKindMaintenance  = "maintenance"
+)
+
 // Status Invoice
 const (
 	InvoiceStatusDraft = "draft"
@@ -85,6 +91,7 @@ type Invoice struct {
 	ID               string     `gorm:"primaryKey" json:"id"`
 	OrgID            string     `gorm:"not null;index" json:"org_id"`
 	Number           string     `gorm:"not null;index" json:"number"`
+	InvoiceKind      string     `gorm:"column:invoice_kind;not null;default:'subscription'" json:"invoice_kind"`
 	PeriodStart      time.Time  `gorm:"not null" json:"period_start"`
 	PeriodEnd        time.Time  `gorm:"not null" json:"period_end"`
 	Total            int64      `gorm:"not null" json:"total"`
@@ -232,6 +239,7 @@ type CreateInvoiceItemInput struct {
 }
 
 type CreateInvoiceInput struct {
+	InvoiceKind string                   `json:"invoice_kind,omitempty"`
 	PeriodStart time.Time                `json:"period_start" binding:"required"`
 	PeriodEnd   time.Time                `json:"period_end" binding:"required"`
 	DueDate     time.Time                `json:"due_date" binding:"required"`

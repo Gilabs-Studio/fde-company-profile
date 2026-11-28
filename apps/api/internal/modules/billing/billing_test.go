@@ -727,3 +727,82 @@ func TestStaffGetBillingAnalytics_RoleAndData(t *testing.T) {
 		t.Fatalf("expected buyer %s in recent_buyers, got %+v", orgName, envelope.Data.RecentBuyers)
 	}
 }
+
+func TestIssueMaintenanceQuoteInvoice_DoesNotMutateSubscription(t *testing.T) {
+	gormDB, _ := setupTestDB(t)
+	svc, repo, _, coreOrgs, _ := setupTestServices(t, gormDB)
+	ctx := context.Background()
+
+	orgID := "org_mt_bill_" + uuid.NewString()[:8]
+	userID := "usr_mt_bill_" + uuid.NewString()[:8]
+	now := time.Now().UTC()
+	if err := gormDB.Exec(
+		"INSERT INTO core_orgs (id, name, slug, status, active_slot_limit, created_at, updated_at) VALUES (?, 'Org MT Bill', ?, 'active', 1, ?, ?)",
+		orgID, "org-mt-bill-"+uuid.NewString()[:6], now, now,
+	).Error; err != nil {
+		t.Fatalf("insert org: %v", err)
+	}
+	if err := gormDB.Exec(
+		"INSERT INTO core_users (id, email, name, password_hash, staff_role, created_at, updated_at) VALUES (?, ?, 'Owner MT', 'hash', '', ?, ?)",
+		userID, "own_mt_"+uuid.NewString()[:6]+"@example.com", now, now,
+	).Error; err != nil {
+		t.Fatalf("insert user: %v", err)
+	}
+	if err := gormDB.Exec(
+		"INSERT INTO core_memberships (id, user_id, org_id, role, created_at, updated_at) VALUES (?, ?, ?, 'client_owner', ?, ?)",
+		"mem_"+uuid.NewString()[:8], userID, orgID, now, now,
+	).Error; err != nil {
+		t.Fatalf("insert membership: %v", err)
+	}
+
+	// Assign an active engineering subscription and capture its period_end
+	subBefore, err := svc.AssignSubscription(ctx, orgID, billing.AssignSubscriptionInput{
+		PlanID: billing.PlanCodeStarter,
+	}, "staff_test", "127.0.0.1", "go-test")
+	if err != nil {
+		t.Fatalf("AssignSubscription failed: %v", err)
+	}
+	_ = coreOrgs
+
+	// Issue a maintenance quote invoice and mark it paid via UploadPaymentProof + ConfirmPayment
+	res, err := svc.IssueMaintenanceQuoteInvoice(ctx, orgID, "own@example.com", userID, "127.0.0.1", "go-test", []core.MaintenanceInvoiceItem{
+		{Description: "Biaya Setup & Deploy: App A", Qty: 1, UnitPrice: 1000000},
+		{Description: "Maintenance Paket Dasar: App A (1 Bulan)", Qty: 1, UnitPrice: 1500000},
+	})
+	if err != nil {
+		t.Fatalf("IssueMaintenanceQuoteInvoice failed: %v", err)
+	}
+	if res.TotalIDR != 2500000 || res.Status != billing.InvoiceStatusSent {
+		t.Fatalf("unexpected maintenance invoice result: %+v", res)
+	}
+
+	inv, err := repo.ClientGetInvoice(ctx, orgID, res.InvoiceID)
+	if err != nil {
+		t.Fatalf("ClientGetInvoice failed: %v", err)
+	}
+	if inv.InvoiceKind != billing.InvoiceKindMaintenance {
+		t.Fatalf("expected invoice_kind='maintenance', got %q", inv.InvoiceKind)
+	}
+
+	pngHeader := []byte{0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00, 0x00, 0x00, 0x0D}
+	pay, err := svc.UploadPaymentProof(ctx, orgID, inv.ID, inv.Total, bytes.NewReader(pngHeader), "proof.png", userID, "127.0.0.1", "go-test")
+	if err != nil {
+		t.Fatalf("UploadPaymentProof failed: %v", err)
+	}
+	if _, err := svc.ConfirmPayment(ctx, pay.ID, "Staff Admin", "staff_test", "127.0.0.1", "go-test"); err != nil {
+		t.Fatalf("ConfirmPayment failed: %v", err)
+	}
+
+	status, err := svc.GetInvoiceStatusForOrg(ctx, orgID, inv.ID)
+	if err != nil || status != billing.InvoiceStatusPaid {
+		t.Fatalf("expected paid invoice status, got %q (err=%v)", status, err)
+	}
+
+	subAfter, err := repo.GetSubscriptionByOrgID(ctx, orgID)
+	if err != nil {
+		t.Fatalf("GetSubscriptionByOrgID failed: %v", err)
+	}
+	if subAfter.CurrentPeriodEnd.Unix() != subBefore.CurrentPeriodEnd.Unix() {
+		t.Fatalf("maintenance invoice payment mutated subscription period_end: before=%v after=%v", subBefore.CurrentPeriodEnd, subAfter.CurrentPeriodEnd)
+	}
+}

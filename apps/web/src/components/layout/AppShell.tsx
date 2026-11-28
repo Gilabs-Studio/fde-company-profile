@@ -43,6 +43,13 @@ import {
   notificationService,
   useNotificationSummary,
 } from "@/features/notifications";
+import {
+  MAINTENANCE_CLIENT_APPS_KEY,
+  MAINTENANCE_CLIENT_DEPLOYS_KEY,
+  MAINTENANCE_STAFF_APPS_KEY,
+  maintenanceService,
+  useMaintenanceSummary,
+} from "@/features/maintenance";
 import { releasesService } from "@/features/releases";
 import {
   NewProjectChoiceModal,
@@ -105,6 +112,7 @@ const PORTAL_ROUTE_PREFIXES = [
   "/workspace",
   "/schedule",
   "/assets",
+  "/apps",
   "/clients",
   "/billing",
   "/team",
@@ -390,6 +398,10 @@ const AppShellFrame = React.memo(function AppShellFrame({
     enabled: Boolean(sessionUser),
   });
 
+  const { badgeCount: maintenanceBadgeCount } = useMaintenanceSummary(isStaff, {
+    enabled: Boolean(sessionUser),
+  });
+
   const resolvedPendingCount =
     pendingApprovalsCountProp ??
     (isStaff ? fetchedPendingMeta?.total ?? fetchedPendingRequests.length : 0);
@@ -495,6 +507,22 @@ const AppShellFrame = React.memo(function AppShellFrame({
               isStaff
             ),
         });
+      } else if (navId === "apps") {
+        if (isStaff) {
+          void queryClient.prefetchQuery({
+            queryKey: [...MAINTENANCE_STAFF_APPS_KEY, { q: "", health: "all", page: 1, per_page: 50 }],
+            queryFn: () => maintenanceService.listStaffApps({ page: 1, per_page: 50 }),
+          });
+        } else {
+          void queryClient.prefetchQuery({
+            queryKey: MAINTENANCE_CLIENT_APPS_KEY,
+            queryFn: () => maintenanceService.listClientApps(1, 50),
+          });
+          void queryClient.prefetchQuery({
+            queryKey: MAINTENANCE_CLIENT_DEPLOYS_KEY,
+            queryFn: () => maintenanceService.listClientDeployRequests(1, 50),
+          });
+        }
       } else if (navId === "clients" && isStaff) {
         void queryClient.prefetchQuery({
           queryKey: [...STAFF_ORGS_KEY, { real_orgs: true, page: 1, per_page: 100 }],
@@ -721,6 +749,7 @@ const AppShellFrame = React.memo(function AppShellFrame({
         pendingApprovalsCount={resolvedPendingCount}
         unreadFeedbackCount={feedbackSummary.unread_count}
         unreadNotificationsCount={notificationSummary.unread_count}
+        maintenanceBadgeCount={maintenanceBadgeCount}
         sidebarProjectFilter={sidebarProjectFilter}
         onSidebarProjectFilterChange={setSidebarProjectFilter}
         onToggleStarProject={toggleStarProject}

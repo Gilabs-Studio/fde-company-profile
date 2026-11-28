@@ -1,0 +1,32 @@
+meta {
+  name: Maintenance Staff Login
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/api/v1/auth/login
+  body: json
+  auth: none
+}
+
+headers {
+  X-Requested-With: app
+}
+
+body:json {
+  {
+    "email": "staff@gilabs.id",
+    "password": "StaffPassword12345"
+  }
+}
+
+vars:post-response {
+  mtStaffToken: res.body.data.token
+}
+
+assert {
+  res.status: eq 200
+  res.body.success: eq true
+  res.body.data.token: isDefined
+}

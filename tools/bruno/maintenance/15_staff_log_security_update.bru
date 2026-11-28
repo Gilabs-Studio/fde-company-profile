@@ -1,0 +1,33 @@
+meta {
+  name: Staff Log Security Update
+  type: http
+  seq: 15
+}
+
+post {
+  url: {{baseUrl}}/api/v1/staff/maintenance/apps/{{mtAppId}}/updates
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{mtStaffToken}}
+}
+
+headers {
+  X-Requested-With: app
+}
+
+body:json {
+  {
+    "kind": "security",
+    "version_label": "v1.0.1",
+    "summary": "Pembaruan keamanan TLS dan dependensi runtime."
+  }
+}
+
+assert {
+  res.status: eq 201
+  res.body.success: eq true
+  res.body.data.kind: eq security
+}

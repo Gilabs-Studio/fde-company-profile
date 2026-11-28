@@ -22,6 +22,7 @@ import {
   useStaffClientOverviews,
   useSubscription,
 } from "@/features/billing";
+import { useClientDeployRequests } from "@/features/maintenance";
 import {
   ClientConsultationsSection,
   ClientOnboardingWizard,
@@ -61,6 +62,7 @@ function HomePageContent() {
     subscription,
     refetch: refetchSub,
   } = useSubscription({ enabled: !isStaff });
+  const { requests: clientDeployRequests } = useClientDeployRequests({ enabled: !isStaff });
 
   const { selectedStaffOrgId, setSelectedStaffOrgId, setActiveChannel } = useWorkspaceUIStore();
   const {
@@ -759,6 +761,25 @@ function HomePageContent() {
                   </div>
 
                   <div className="flex items-center justify-end gap-1.5 shrink-0 pl-9 sm:pl-0">
+                    {!isStaff && proj.status === "done" && (() => {
+                      const dep = clientDeployRequests.find((d) => d.request_ref === proj.id);
+                      const hasActiveDeploy = dep && dep.status !== "cancelled" && dep.status !== "rejected";
+                      return hasActiveDeploy ? (
+                        <Link
+                          href="/apps"
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-secondary hover:bg-secondary-hover text-xs font-medium text-foreground transition-colors cursor-pointer min-h-11 sm:min-h-8"
+                        >
+                          Lihat Aplikasi
+                        </Link>
+                      ) : (
+                        <Link
+                          href={`/apps?deploy_project=${encodeURIComponent(proj.id)}&title=${encodeURIComponent(proj.title)}`}
+                          className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-primary hover:bg-primary-hover text-xs font-medium text-primary-foreground transition-colors cursor-pointer min-h-11 sm:min-h-8"
+                        >
+                          Ajukan Deploy
+                        </Link>
+                      );
+                    })()}
                     <Link
                       href={`/workspace?request=${proj.id}`}
                       onClick={() => setActiveChannel(`req:${proj.id}`)}

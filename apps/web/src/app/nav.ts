@@ -4,6 +4,7 @@ import {
   FolderArchive,
   LayoutDashboard,
   CreditCard,
+  Server,
   Users,
   Settings,
 } from "lucide-react";
@@ -37,6 +38,13 @@ export const clientNavigationConfig: NavItem[] = [
     title: "Asset",
     href: "/assets",
     icon: FolderArchive,
+    section: "main",
+  },
+  {
+    id: "apps",
+    title: "Aplikasi",
+    href: "/apps",
+    icon: Server,
     section: "main",
   },
   {

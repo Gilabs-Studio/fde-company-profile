@@ -38,6 +38,8 @@ const defaultClientOwnerPermissions = [
   'delivery:read',
   'billing:read',
   'billing:manage',
+  'maintenance:read',
+  'maintenance:request',
   'team:read',
   'team:invite',
   'team:manage',
@@ -253,7 +255,7 @@ export const SessionProvider: React.FC<SessionProviderProps> = ({
           break;
         case 'staff_engineer':
           staffRole = 'staff_engineer';
-          newPerms = ['staff:access', 'staff:audit:read', 'org:read', 'team:read', 'backlog:create'];
+          newPerms = ['staff:access', 'staff:audit:read', 'org:read', 'team:read', 'backlog:create', 'maintenance:read', 'maintenance:manage'];
           break;
         case 'client_owner':
           staffRole = null;
@@ -261,7 +263,7 @@ export const SessionProvider: React.FC<SessionProviderProps> = ({
           break;
         case 'client_member':
           staffRole = null;
-          newPerms = ['org:read', 'team:read', 'backlog:create', 'backlog:review'];
+          newPerms = ['org:read', 'team:read', 'backlog:create', 'backlog:review', 'maintenance:read', 'maintenance:request'];
           break;
       }
 

@@ -18,6 +18,7 @@ import {
   Plus,
   RefreshCw,
   Search,
+  Server,
   Settings,
   Star,
   Sun,
@@ -59,6 +60,7 @@ export const navItems: NavItem[] = [
   { id: "dashboard", label: "Dashboard", href: "/dashboard", icon: LayoutGrid },
   { id: "schedule", label: "Timeline", href: "/schedule", icon: CalendarRange },
   { id: "assets", label: "Asset", href: "/assets", icon: FolderArchive },
+  { id: "apps", label: "Aplikasi", href: "/apps", icon: Server },
   { id: "billing", label: "Billing", href: "/billing", icon: CreditCard },
   { id: "team", label: "Team", href: "/team", icon: Users },
   { id: "account", label: "Pengaturan", href: "/account", icon: Settings },
@@ -70,6 +72,7 @@ export const staffPrimaryNavItems: NavItem[] = [
   { id: "schedule", label: "Scheduler", href: "/schedule", icon: CalendarRange },
   { id: "clients", label: "Klien", href: "/clients", icon: Users },
   { id: "assets", label: "Master Asset", href: "/assets", icon: FolderArchive },
+  { id: "apps", label: "Aplikasi", href: "/apps", icon: Server },
 ];
 
 export const adminPrimaryNavItems: NavItem[] = [
@@ -82,6 +85,7 @@ export const clientPrimaryNavItems: NavItem[] = [
   { id: "notifications", label: "Notifikasi", href: "/notifications", icon: Bell },
   { id: "schedule", label: "Timeline", href: "/schedule", icon: CalendarRange },
   { id: "assets", label: "Asset", href: "/assets", icon: FolderArchive },
+  { id: "apps", label: "Aplikasi", href: "/apps", icon: Server },
 ];
 
 const STAFF_FILTER_OPTIONS: Array<{ id: SidebarProjectFilterMode; label: string }> = [
@@ -112,6 +116,7 @@ export interface SidebarProps {
   pendingApprovalsCount?: number;
   unreadFeedbackCount?: number;
   unreadNotificationsCount?: number;
+  maintenanceBadgeCount?: number;
   sidebarProjectFilter?: SidebarProjectFilterMode;
   onSidebarProjectFilterChange?: (mode: SidebarProjectFilterMode) => void;
   onToggleStarProject?: (projectId: string) => void;
@@ -138,6 +143,7 @@ export const Sidebar = React.memo(function Sidebar({
   pendingApprovalsCount = 0,
   unreadFeedbackCount = 0,
   unreadNotificationsCount = 0,
+  maintenanceBadgeCount = 0,
   sidebarProjectFilter = "all",
   onSidebarProjectFilterChange,
   onToggleStarProject,
@@ -313,6 +319,7 @@ export const Sidebar = React.memo(function Sidebar({
             const showStaffBadge = item.id === "dashboard" && isStaff && pendingApprovalsCount > 0;
             const showFeedbackBadge = item.id === "admin-feedback" && isAdmin && unreadFeedbackCount > 0;
             const showNotifBadge = item.id === "notifications" && unreadNotificationsCount > 0;
+            const showAppsBadge = item.id === "apps" && maintenanceBadgeCount > 0;
 
             return (
               <Link
@@ -330,6 +337,14 @@ export const Sidebar = React.memo(function Sidebar({
               >
                 <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span className="truncate">{item.label}</span>
+                {showAppsBadge && (
+                  <span
+                    className="ml-auto px-1.5 py-0.5 rounded-full bg-info-subtle text-info text-xs font-semibold tabular-nums"
+                    aria-label={`${maintenanceBadgeCount} pembaruan aplikasi`}
+                  >
+                    {maintenanceBadgeCount}
+                  </span>
+                )}
                 {showNotifBadge && (
                   <span
                     className="ml-auto px-1.5 py-0.5 rounded-full bg-info-subtle text-info text-xs font-semibold tabular-nums"

@@ -23,6 +23,7 @@ func (m *Module) RegisterRoutes(rg *gin.RouterGroup, db *gorm.DB) {
 	coreSvc := core.NewService(coreRepo, coreAudit, coreNumbering, coreOrgs, notifier, nil)
 
 	svc := NewService(repo, store, coreOrgs, coreNumbering, coreAudit, coreRepo, notifier)
+	core.RegisterMaintenanceBillingHooks(svc.IssueMaintenanceQuoteInvoice, svc.GetInvoiceStatusForOrg)
 	h := NewHandler(svc)
 
 	authMW := core.RequireAuth(coreSvc)

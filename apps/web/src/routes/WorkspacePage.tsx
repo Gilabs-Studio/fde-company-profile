@@ -8,6 +8,7 @@ import { AppShell } from "@/components/layout/AppShell";
 import { WorkspacePageSkeleton } from "@/components/layout/PageSkeletons";
 import { useSession } from "@/app/session";
 import { useSubscription } from "@/features/billing";
+import { useClientDeployRequests } from "@/features/maintenance";
 import { assetsService, useUploadAsset } from "@/features/assets";
 import {
   NewProjectChoiceModal,
@@ -56,6 +57,7 @@ function WorkspacePageContent() {
   const { user, organization } = useSession();
   const isStaff = Boolean(user?.staff_role);
   const { subscription, isLoading: isSubLoading } = useSubscription({ enabled: !isStaff });
+  const { requests: clientDeployRequests } = useClientDeployRequests({ enabled: !isStaff });
 
   const {
     activeChannel,
@@ -632,6 +634,20 @@ function WorkspacePageContent() {
           changeRequestsQuery.createError ||
           changeRequestsQuery.reviewError
         }
+        deployStatus={
+          selectedRequest
+            ? clientDeployRequests.find((d) => d.request_ref === selectedRequest.id)?.status
+            : undefined
+        }
+        onRequestDeploy={
+          !isStaff && selectedRequest
+            ? () =>
+                router.push(
+                  `/apps?deploy_project=${encodeURIComponent(selectedRequest.id)}&title=${encodeURIComponent(selectedRequest.title)}`
+                )
+            : undefined
+        }
+        onOpenApps={!isStaff ? () => router.push("/apps") : undefined}
       />
 
       <BillingRequiredModal

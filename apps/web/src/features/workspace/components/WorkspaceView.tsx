@@ -161,6 +161,9 @@ export interface WorkspaceViewProps {
   ) => Promise<unknown> | void;
   isMutatingChange?: boolean;
   changeError?: string | null;
+  deployStatus?: string;
+  onRequestDeploy?: () => void;
+  onOpenApps?: () => void;
 }
 
 const KIND_OPTIONS = [
@@ -343,6 +346,9 @@ export function WorkspaceView({
   onReviewChangeRequest,
   isMutatingChange = false,
   changeError,
+  deployStatus,
+  onRequestDeploy,
+  onOpenApps,
 }: WorkspaceViewProps) {
   const [composerText, setComposerText] = React.useState("");
   const [composerError, setComposerError] = React.useState<string | null>(null);
@@ -1450,6 +1456,30 @@ export function WorkspaceView({
                 <PackageCheck className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
                 <span>Deliver Source Code</span>
               </Button>
+            )}
+
+            {!isStaff && selectedRequest.status === "done" && (onRequestDeploy || onOpenApps) && (
+              deployStatus && deployStatus !== "cancelled" && deployStatus !== "rejected" ? (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => onOpenApps?.()}
+                  className="min-h-11 sm:min-h-9 shrink-0"
+                >
+                  Lihat Aplikasi
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  variant="default"
+                  size="sm"
+                  onClick={() => onRequestDeploy?.()}
+                  className="min-h-11 sm:min-h-9 shrink-0"
+                >
+                  Ajukan Deploy
+                </Button>
+              )
             )}
           </div>
         </div>

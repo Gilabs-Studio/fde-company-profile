@@ -1,0 +1,31 @@
+meta {
+  name: Staff Complete Readiness
+  type: http
+  seq: 12
+}
+
+patch {
+  url: {{baseUrl}}/api/v1/staff/maintenance/deploy-requests/{{mtDeployId}}/readiness
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{mtStaffToken}}
+}
+
+headers {
+  X-Requested-With: app
+}
+
+body:json {
+  {
+    "ready_security": true
+  }
+}
+
+assert {
+  res.status: eq 200
+  res.body.success: eq true
+  res.body.data.ready_security: eq true
+}
