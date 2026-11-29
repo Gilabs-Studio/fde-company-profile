@@ -1,0 +1,55 @@
+name: gilabs-api
+
+# Dipasang di VPS pada ${REMOTE_DIR}/docker-compose.yml oleh scripts/vps/deploy-api.sh
+# File di VPS:
+#   .env    -> variabel compose (POSTGRES_PASSWORD, API_TAG, API_DOMAIN) - dibuat otomatis
+#   api.env -> env runtime API (dikirim dari apps/api/.env.production)
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: gilabs_prod_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: gilabs
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD wajib diisi}
+      POSTGRES_DB: gilabs_prod
+    volumes:
+      - pgdata_prod:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U gilabs -d gilabs_prod"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks: [gilabs_prod_net]
+
+  api:
+    image: gilabs-api:${API_TAG:-latest}
+    container_name: gilabs_prod_api
+    restart: unless-stopped
+    env_file: [./api.env]
+    environment:
+      PORT: "8085"
+      ENV: production
+      DATABASE_URL: postgres://gilabs:${POSTGRES_PASSWORD}@postgres:5432/gilabs_prod?sslmode=disable
+    ports:
+      # Hanya loopback; Nginx di host yang mengekspos ke publik
+      - "127.0.0.1:${API_PORT:-8085}:8085"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O - http://localhost:8085/api/v1/health > /dev/null || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 15s
+    networks: [gilabs_prod_net]
+
+volumes:
+  pgdata_prod:
+    name: gilabs_prod_pgdata
+
+networks:
+  gilabs_prod_net:
+    name: gilabs_prod_network

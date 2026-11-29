@@ -15,7 +15,9 @@
     "qa:api": "node scripts/qa-api.mjs",
     "check:semantic-css": "node scripts/check-semantic-css.mjs",
     "check:boundaries": "node scripts/check-feature-boundaries.mjs",
-    "verify:module-removal": "node scripts/verify-module-removal.mjs"
+    "verify:module-removal": "node scripts/verify-module-removal.mjs",
+    "deploy": "bash scripts/vps/deploy-api.sh",
+    "rollback": "bash scripts/vps/rollback-api.sh"
   },
   "devDependencies": {
     "@usebruno/cli": "^4.3.0",
