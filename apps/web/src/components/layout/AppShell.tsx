@@ -4,6 +4,7 @@ import * as React from "react";
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
 import {
   Bell,
+  ClipboardList,
   CreditCard,
   LogOut,
   Menu,
@@ -63,6 +64,7 @@ import {
 } from "@/features/requests";
 import { teamService } from "@/features/team";
 import { STAFF_TEAM_KEY, staffTeamService } from "@/features/staff-team";
+import { STAFF_ACTIVITY_KEY, staffActivityService } from "@/features/staff-activity";
 import {
   useWorkspaceOrgs,
   useWorkspaceUIStore,
@@ -585,6 +587,30 @@ const AppShellFrame = React.memo(function AppShellFrame({
           queryFn: () =>
             staffTeamService.list({ role: "all", status: "all", page: 1, per_page: 20 }),
         });
+      } else if (navId === "admin-activity-logs" && isAdmin) {
+        void queryClient.prefetchQuery({
+          queryKey: [
+            ...STAFF_ACTIVITY_KEY,
+            {
+              period: "this_month",
+              from: undefined,
+              to: undefined,
+              actor_id: "all",
+              category: "all",
+              q: undefined,
+              page: 1,
+              per_page: 25,
+            },
+          ],
+          queryFn: () =>
+            staffActivityService.list({
+              period: "this_month",
+              actor_id: "all",
+              category: "all",
+              page: 1,
+              per_page: 25,
+            }),
+        });
       } else if (navId === "schedule" && requestScope) {
         void queryClient.prefetchQuery({
           queryKey: [
@@ -844,6 +870,14 @@ const AppShellFrame = React.memo(function AppShellFrame({
               <div className="absolute right-0 top-12 w-56 rounded-2xl bg-popover border border-border/60 p-1.5 shadow-xl z-50 space-y-0.5">
                 {isAdmin && (
                   <>
+                    <Link
+                      href="/admin/activity-logs"
+                      onClick={() => setIsMobileMenuOpen(false)}
+                      className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-foreground hover:bg-muted/60 cursor-pointer"
+                    >
+                      <ClipboardList className="h-4 w-4 text-muted-foreground" />
+                      <span>Log Kontribusi</span>
+                    </Link>
                     <Link
                       href="/admin/developers"
                       onClick={() => setIsMobileMenuOpen(false)}

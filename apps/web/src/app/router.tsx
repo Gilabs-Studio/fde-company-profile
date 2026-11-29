@@ -13,6 +13,7 @@ import { TeamPage } from "@/routes/TeamPage";
 import { AccountPage } from "@/routes/AccountPage";
 import { FeedbackPage } from "@/routes/FeedbackPage";
 import { AdminFeedbackPage } from "@/routes/AdminFeedbackPage";
+import { AdminActivityLogsPage } from "@/routes/AdminActivityLogsPage";
 import { NotificationsPage } from "@/routes/NotificationsPage";
 import { LoginPage } from "@/routes/auth/LoginPage";
 
@@ -33,6 +34,7 @@ export const routes = [
   { path: "account", element: AccountPage },
   { path: "feedback", element: FeedbackPage },
   { path: "admin/feedback", element: AdminFeedbackPage },
+  { path: "admin/activity-logs", element: AdminActivityLogsPage },
   { path: "notifications", element: NotificationsPage },
   { path: "login", element: LoginPage },
 ];

@@ -488,3 +488,35 @@ export function AdminDevelopersPageSkeleton() {
     </div>
   );
 }
+
+export function AdminActivityLogsPageSkeleton() {
+  return (
+    <div className="w-full max-w-7xl mx-auto py-3" aria-busy="true" aria-label="Memuat log kontribusi developer">
+      <div className="rounded-xl border border-border bg-card overflow-hidden">
+        <div className="px-5 py-3.5 border-b border-border flex flex-wrap items-center justify-between gap-3">
+          <div className="space-y-1.5">
+            <Skeleton className="h-5 w-52 rounded" />
+            <Skeleton className="h-3 w-80 rounded" />
+          </div>
+          <div className="flex items-center gap-2">
+            <Skeleton className="h-9 w-32 rounded-lg" />
+            <Skeleton className="h-9 w-40 rounded-lg" />
+          </div>
+        </div>
+        <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-border border-b border-border">
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="px-5 py-3.5 space-y-1.5">
+              <Skeleton className="h-3 w-28 rounded" />
+              <Skeleton className="h-6 w-14 rounded" />
+            </div>
+          ))}
+        </div>
+        <div className="p-5 space-y-2.5">
+          {[0, 1, 2, 3].map((r) => (
+            <Skeleton key={r} className="h-14 w-full rounded-lg" />
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}

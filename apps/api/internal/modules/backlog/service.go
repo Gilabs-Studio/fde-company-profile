@@ -454,6 +454,34 @@ func formatIndonesianRangeLabel(start, end time.Time) string {
 	return fmt.Sprintf("%s - %s (%d hari)", formatShortDateID(start), formatShortDateID(end), days)
 }
 
+func buildProjectContextSnippet(req *Request, itemDesc string) string {
+	var parts []string
+	if d := strings.TrimSpace(itemDesc); d != "" {
+		parts = append(parts, "Deskripsi fitur: "+d)
+	}
+	if req != nil {
+		if d := strings.TrimSpace(req.Description); d != "" {
+			parts = append(parts, "Deskripsi project: "+d)
+		}
+		if ac := strings.TrimSpace(req.AcceptanceCriteria); ac != "" && ac != "-" && ac != strings.TrimSpace(req.Description) {
+			parts = append(parts, "Kriteria penerimaan: "+ac)
+		}
+	}
+	return strings.Join(parts, "\n")
+}
+
+func formatShippedOutcomeNote(completionNote, proofAssetName string) string {
+	note := strings.TrimSpace(completionNote)
+	proof := strings.TrimSpace(proofAssetName)
+	if proof != "" {
+		if note != "" {
+			return note + " [Bukti: " + proof + "]"
+		}
+		return "[Bukti: " + proof + "]"
+	}
+	return note
+}
+
 func normalizeRoadmapItems(items []RoadmapItem) []RoadmapItem {
 	normalized := make([]RoadmapItem, 0, len(items))
 	for _, item := range items {
@@ -470,22 +498,30 @@ func normalizeRoadmapItems(items []RoadmapItem) []RoadmapItem {
 		if kind == "" || !IsValidKind(kind) {
 			kind = KindFeature
 		}
+		completedByID := ""
+		completedByName := ""
+		if item.Done || item.Status == ItemStatusDone {
+			completedByID = strings.TrimSpace(item.CompletedByID)
+			completedByName = strings.TrimSpace(item.CompletedByName)
+		}
 		normalizedItem := RoadmapItem{
-			ID:             id,
-			Title:          title,
-			Description:    strings.TrimSpace(item.Description),
-			Kind:           kind,
-			Status:         strings.TrimSpace(item.Status),
-			PriorityOrder:  len(normalized) + 1,
-			Done:           item.Done,
-			StartDate:      strings.TrimSpace(item.StartDate),
-			EndDate:        strings.TrimSpace(item.EndDate),
-			CompletionNote: strings.TrimSpace(item.CompletionNote),
-			CompletedAt:    strings.TrimSpace(item.CompletedAt),
-			ClientReadAt:   strings.TrimSpace(item.ClientReadAt),
-			ProofAssetID:   strings.TrimSpace(item.ProofAssetID),
-			ProofAssetName: strings.TrimSpace(item.ProofAssetName),
-			ProofExpiresAt: strings.TrimSpace(item.ProofExpiresAt),
+			ID:              id,
+			Title:           title,
+			Description:     strings.TrimSpace(item.Description),
+			Kind:            kind,
+			Status:          strings.TrimSpace(item.Status),
+			PriorityOrder:   len(normalized) + 1,
+			Done:            item.Done,
+			StartDate:       strings.TrimSpace(item.StartDate),
+			EndDate:         strings.TrimSpace(item.EndDate),
+			CompletionNote:  strings.TrimSpace(item.CompletionNote),
+			CompletedAt:     strings.TrimSpace(item.CompletedAt),
+			CompletedByID:   completedByID,
+			CompletedByName: completedByName,
+			ClientReadAt:    strings.TrimSpace(item.ClientReadAt),
+			ProofAssetID:    strings.TrimSpace(item.ProofAssetID),
+			ProofAssetName:  strings.TrimSpace(item.ProofAssetName),
+			ProofExpiresAt:  strings.TrimSpace(item.ProofExpiresAt),
 		}
 		normalizedItem.SyncItemStatus()
 		normalized = append(normalized, normalizedItem)
@@ -656,6 +692,36 @@ func (s *service) ConfirmEstimate(ctx context.Context, orgID, id, staffID, staff
 
 	req.AfterFind(nil)
 	publishRequestUpdated(req)
+
+	actor := core.ResolveStaffActor(ctx, staffID, staffName)
+	featureTitles := make([]string, 0, len(req.RoadmapItems))
+	for _, it := range req.RoadmapItems {
+		if strings.TrimSpace(it.Title) != "" {
+			featureTitles = append(featureTitles, it.Title)
+		}
+	}
+	estSummary := fmt.Sprintf("Estimasi: %s (%d fitur: %s)", req.EstimatedDuration, len(featureTitles), strings.Join(featureTitles, ", "))
+	if snippet := buildProjectContextSnippet(req, ""); snippet != "" {
+		estSummary += "\n" + snippet
+	}
+	core.RecordStaffActivity(ctx, s.repo.DB(), core.RecordStaffActivityInput{
+		ActorID:       actor.ID,
+		ActorName:     actor.Name,
+		ActorEmail:    actor.Email,
+		ActorRole:     actor.Role,
+		OrgID:         orgID,
+		OrgName:       req.OrgName,
+		Module:        core.ActivityModuleBacklog,
+		Action:        core.ActionRequestEstimateConfirmed,
+		ProjectRef:    req.ID,
+		ProjectNumber: req.FormattedNumber,
+		ProjectTitle:  req.Title,
+		ItemKind:      req.Kind,
+		Priority:      req.Priority,
+		ContextText:   estSummary,
+		OutcomeNote:   req.DeveloperNote,
+	})
+
 	core.EmitNotificationToOrgMembers(ctx, s.repo.DB(), orgID, staffID, core.EmitNotificationInput{
 		OrgID:       orgID,
 		Category:    core.NotifCategoryRequest,
@@ -674,6 +740,13 @@ func (s *service) UpdateRoadmap(ctx context.Context, orgID, id string, items []R
 	if err != nil {
 		return nil, err
 	}
+
+	type roadmapActivityEvent struct {
+		action string
+		item   RoadmapItem
+	}
+	var activityEvents []roadmapActivityEvent
+	staffActor := core.ResolveStaffActor(ctx, "", "")
 
 	newlyDoneCount := 0
 	lastDoneTitle := ""
@@ -736,6 +809,26 @@ func (s *service) UpdateRoadmap(ctx context.Context, orgID, id string, items []R
 			if updated.Done && !existing.Done {
 				newlyDoneCount++
 				lastDoneTitle = updated.Title
+				if staffActor.ID != "" {
+					updated.CompletedByID = staffActor.ID
+					updated.CompletedByName = staffActor.Name
+				}
+				activityEvents = append(activityEvents, roadmapActivityEvent{
+					action: core.ActionFeatureShipped,
+					item:   updated,
+				})
+			} else if !updated.Done && existing.Done {
+				updated.CompletedByID = ""
+				updated.CompletedByName = ""
+				activityEvents = append(activityEvents, roadmapActivityEvent{
+					action: core.ActionFeatureReopened,
+					item:   updated,
+				})
+			} else if !updated.Done && existing.Status != ItemStatusInProgress && updated.Status == ItemStatusInProgress {
+				activityEvents = append(activityEvents, roadmapActivityEvent{
+					action: core.ActionFeatureStarted,
+					item:   updated,
+				})
 			}
 			if updated.Done && updated.CompletedAt == "" {
 				updated.CompletedAt = time.Now().UTC().Format(time.RFC3339)
@@ -784,6 +877,33 @@ func (s *service) UpdateRoadmap(ctx context.Context, orgID, id string, items []R
 
 	req.AfterFind(nil)
 	publishRequestUpdated(req)
+	if isStaff && staffActor.ID != "" {
+		for _, ev := range activityEvents {
+			outcome := ""
+			if ev.action == core.ActionFeatureShipped {
+				outcome = formatShippedOutcomeNote(ev.item.CompletionNote, ev.item.ProofAssetName)
+			}
+			core.RecordStaffActivity(ctx, s.repo.DB(), core.RecordStaffActivityInput{
+				ActorID:       staffActor.ID,
+				ActorName:     staffActor.Name,
+				ActorEmail:    staffActor.Email,
+				ActorRole:     staffActor.Role,
+				OrgID:         orgID,
+				OrgName:       req.OrgName,
+				Module:        core.ActivityModuleBacklog,
+				Action:        ev.action,
+				ProjectRef:    req.ID,
+				ProjectNumber: req.FormattedNumber,
+				ProjectTitle:  req.Title,
+				ItemRef:       ev.item.ID,
+				ItemTitle:     ev.item.Title,
+				ItemKind:      ev.item.Kind,
+				Priority:      req.Priority,
+				ContextText:   buildProjectContextSnippet(req, ev.item.Description),
+				OutcomeNote:   outcome,
+			})
+		}
+	}
 	if isStaff && newlyDoneCount > 0 {
 		preview := fmt.Sprintf("%d item roadmap selesai", newlyDoneCount)
 		if lastDoneTitle != "" {
@@ -1043,6 +1163,28 @@ func (s *service) AddRoadmapItem(ctx context.Context, orgID, id string, input Ad
 
 	req.AfterFind(nil)
 	publishRequestUpdated(req)
+	if isStaff {
+		if actor := core.ResolveStaffActor(ctx, "", ""); actor.ID != "" {
+			core.RecordStaffActivity(ctx, s.repo.DB(), core.RecordStaffActivityInput{
+				ActorID:       actor.ID,
+				ActorName:     actor.Name,
+				ActorEmail:    actor.Email,
+				ActorRole:     actor.Role,
+				OrgID:         orgID,
+				OrgName:       req.OrgName,
+				Module:        core.ActivityModuleBacklog,
+				Action:        core.ActionFeatureAdded,
+				ProjectRef:    req.ID,
+				ProjectNumber: req.FormattedNumber,
+				ProjectTitle:  req.Title,
+				ItemRef:       newItem.ID,
+				ItemTitle:     newItem.Title,
+				ItemKind:      newItem.Kind,
+				Priority:      req.Priority,
+				ContextText:   buildProjectContextSnippet(req, newItem.Description),
+			})
+		}
+	}
 	return req, nil
 }
 
@@ -1069,7 +1211,8 @@ func (s *service) UpdateRoadmapItem(ctx context.Context, orgID, requestID, itemI
 		return nil, ErrRoadmapItemNotFound
 	}
 
-	item := req.RoadmapItems[targetIdx]
+	oldItem := req.RoadmapItems[targetIdx]
+	item := oldItem
 	if !isStaff && (item.Done || item.Status == ItemStatusDone) {
 		return nil, ErrCompletedItemImmutable
 	}
@@ -1090,6 +1233,8 @@ func (s *service) UpdateRoadmapItem(ctx context.Context, orgID, requestID, itemI
 		}
 		item.Kind = strings.TrimSpace(*input.Kind)
 	}
+	staffActor := core.ResolveStaffActor(ctx, "", "")
+	var itemAction string
 	if isStaff && input.Status != nil {
 		st := strings.TrimSpace(*input.Status)
 		switch st {
@@ -1100,6 +1245,19 @@ func (s *service) UpdateRoadmapItem(ctx context.Context, orgID, requestID, itemI
 				item.CompletedAt = time.Now().UTC().Format(time.RFC3339)
 			} else if !item.Done {
 				item.CompletedAt = ""
+			}
+			if !oldItem.Done && item.Done {
+				if staffActor.ID != "" {
+					item.CompletedByID = staffActor.ID
+					item.CompletedByName = staffActor.Name
+				}
+				itemAction = core.ActionFeatureShipped
+			} else if oldItem.Done && !item.Done {
+				item.CompletedByID = ""
+				item.CompletedByName = ""
+				itemAction = core.ActionFeatureReopened
+			} else if !item.Done && oldItem.Status != ItemStatusInProgress && item.Status == ItemStatusInProgress {
+				itemAction = core.ActionFeatureStarted
 			}
 		default:
 			return nil, ErrInvalidTransition
@@ -1116,6 +1274,31 @@ func (s *service) UpdateRoadmapItem(ctx context.Context, orgID, requestID, itemI
 	}
 	req.AfterFind(nil)
 	publishRequestUpdated(req)
+	if isStaff && itemAction != "" && staffActor.ID != "" {
+		outcome := ""
+		if itemAction == core.ActionFeatureShipped {
+			outcome = formatShippedOutcomeNote(item.CompletionNote, item.ProofAssetName)
+		}
+		core.RecordStaffActivity(ctx, s.repo.DB(), core.RecordStaffActivityInput{
+			ActorID:       staffActor.ID,
+			ActorName:     staffActor.Name,
+			ActorEmail:    staffActor.Email,
+			ActorRole:     staffActor.Role,
+			OrgID:         orgID,
+			OrgName:       req.OrgName,
+			Module:        core.ActivityModuleBacklog,
+			Action:        itemAction,
+			ProjectRef:    req.ID,
+			ProjectNumber: req.FormattedNumber,
+			ProjectTitle:  req.Title,
+			ItemRef:       item.ID,
+			ItemTitle:     item.Title,
+			ItemKind:      item.Kind,
+			Priority:      req.Priority,
+			ContextText:   buildProjectContextSnippet(req, item.Description),
+			OutcomeNote:   outcome,
+		})
+	}
 	return req, nil
 }
 
@@ -1410,6 +1593,37 @@ func (s *service) TransitionStatus(ctx context.Context, orgID, id string, input 
 		transitionPreview = transitionPreview + " - " + strings.TrimSpace(input.Notes)
 	}
 	if actorType == ActorTypeStaff {
+		actionCode := core.ActionRequestStatusChanged
+		switch toStatus {
+		case StatusPlanned:
+			actionCode = core.ActionRequestAcceptedPlanned
+		case StatusActive:
+			actionCode = core.ActionRequestStartedActive
+		case StatusInReview:
+			actionCode = core.ActionRequestSubmittedReview
+		}
+		outcome := fmt.Sprintf("%s -> %s", fromStatus, toStatus)
+		if trimmedNote := strings.TrimSpace(input.Notes); trimmedNote != "" {
+			outcome += " | " + trimmedNote
+		}
+		actor := core.ResolveStaffActor(ctx, actorID, actorName)
+		core.RecordStaffActivity(ctx, s.repo.DB(), core.RecordStaffActivityInput{
+			ActorID:       actor.ID,
+			ActorName:     actor.Name,
+			ActorEmail:    actor.Email,
+			ActorRole:     actor.Role,
+			OrgID:         orgID,
+			OrgName:       req.OrgName,
+			Module:        core.ActivityModuleBacklog,
+			Action:        actionCode,
+			ProjectRef:    req.ID,
+			ProjectNumber: req.FormattedNumber,
+			ProjectTitle:  req.Title,
+			ItemKind:      req.Kind,
+			Priority:      req.Priority,
+			ContextText:   buildProjectContextSnippet(req, ""),
+			OutcomeNote:   outcome,
+		})
 		core.EmitNotificationToOrgMembers(ctx, s.repo.DB(), orgID, actorID, core.EmitNotificationInput{
 			OrgID:       orgID,
 			Category:    core.NotifCategoryRequest,
@@ -1806,9 +2020,31 @@ func (s *service) ReviewChangeRequest(ctx context.Context, crID, staffID, staffN
 	publishRequestUpdated(req)
 
 	statusWord := "disetujui"
+	crAction := core.ActionChangeRequestApproved
 	if decision == ChangeStatusRejected {
 		statusWord = "ditolak"
+		crAction = core.ActionChangeRequestRejected
 	}
+	actor := core.ResolveStaffActor(ctx, staffID, staffName)
+	core.RecordStaffActivity(ctx, s.repo.DB(), core.RecordStaffActivityInput{
+		ActorID:       actor.ID,
+		ActorName:     actor.Name,
+		ActorEmail:    actor.Email,
+		ActorRole:     actor.Role,
+		OrgID:         req.OrgID,
+		OrgName:       req.OrgName,
+		Module:        core.ActivityModuleBacklog,
+		Action:        crAction,
+		ProjectRef:    req.ID,
+		ProjectNumber: req.FormattedNumber,
+		ProjectTitle:  req.Title,
+		ItemRef:       cr.TargetItemID,
+		ItemTitle:     cr.TargetTitleSnapshot,
+		ItemKind:      cr.Action,
+		Priority:      req.Priority,
+		ContextText:   cr.Reason,
+		OutcomeNote:   cr.ReviewNote,
+	})
 	core.EmitNotificationToOrgMembers(ctx, s.repo.DB(), req.OrgID, staffID, core.EmitNotificationInput{
 		OrgID:       req.OrgID,
 		Category:    core.NotifCategoryRequest,
@@ -2509,6 +2745,23 @@ func (s *service) RequestConsultationClarification(ctx context.Context, id, staf
 	c.AfterFind(nil)
 
 	preview := fmt.Sprintf("%d pertanyaan tambahan (%s)", len(questions), questions[0].Question)
+	actor := core.ResolveStaffActor(ctx, staffID, staffName)
+	core.RecordStaffActivity(ctx, s.repo.DB(), core.RecordStaffActivityInput{
+		ActorID:       actor.ID,
+		ActorName:     actor.Name,
+		ActorEmail:    actor.Email,
+		ActorRole:     actor.Role,
+		OrgID:         c.OrgID,
+		OrgName:       c.OrgName,
+		Module:        core.ActivityModuleBacklog,
+		Action:        core.ActionConsultationClarification,
+		ProjectRef:    c.ID,
+		ProjectNumber: c.FormattedNumber,
+		ProjectTitle:  c.BusinessProblem,
+		ItemKind:      "consultation",
+		ContextText:   c.BusinessProblem,
+		OutcomeNote:   preview,
+	})
 	core.DefaultEventHub().PublishOrgAndStaff(c.OrgID, "request.updated", map[string]any{"org_id": c.OrgID})
 	core.EmitNotificationToOrgMembers(ctx, s.repo.DB(), c.OrgID, staffID, core.EmitNotificationInput{
 		OrgID:       c.OrgID,
@@ -2595,6 +2848,23 @@ func (s *service) ScheduleConsultation(ctx context.Context, id, staffID, staffNa
 		return nil, err
 	}
 	c.AfterFind(nil)
+	schedActor := core.ResolveStaffActor(ctx, staffID, staffName)
+	core.RecordStaffActivity(ctx, s.repo.DB(), core.RecordStaffActivityInput{
+		ActorID:       schedActor.ID,
+		ActorName:     schedActor.Name,
+		ActorEmail:    schedActor.Email,
+		ActorRole:     schedActor.Role,
+		OrgID:         c.OrgID,
+		OrgName:       c.OrgName,
+		Module:        core.ActivityModuleBacklog,
+		Action:        core.ActionConsultationScheduled,
+		ProjectRef:    c.ID,
+		ProjectNumber: c.FormattedNumber,
+		ProjectTitle:  c.BusinessProblem,
+		ItemKind:      "consultation",
+		ContextText:   c.BusinessProblem,
+		OutcomeNote:   c.ScheduledNote,
+	})
 	core.DefaultEventHub().PublishOrgAndStaff(c.OrgID, "request.updated", map[string]any{"org_id": c.OrgID})
 	core.EmitNotificationToOrgMembers(ctx, s.repo.DB(), c.OrgID, staffID, core.EmitNotificationInput{
 		OrgID:       c.OrgID,
@@ -2650,6 +2920,27 @@ func (s *service) SubmitConsultationBrief(ctx context.Context, id, staffID, staf
 		return nil, err
 	}
 	c.AfterFind(nil)
+	briefActor := core.ResolveStaffActor(ctx, staffID, staffName)
+	briefTitle := c.BriefTitle
+	if strings.TrimSpace(briefTitle) == "" {
+		briefTitle = c.BusinessProblem
+	}
+	core.RecordStaffActivity(ctx, s.repo.DB(), core.RecordStaffActivityInput{
+		ActorID:       briefActor.ID,
+		ActorName:     briefActor.Name,
+		ActorEmail:    briefActor.Email,
+		ActorRole:     briefActor.Role,
+		OrgID:         c.OrgID,
+		OrgName:       c.OrgName,
+		Module:        core.ActivityModuleBacklog,
+		Action:        core.ActionConsultationBriefSubmitted,
+		ProjectRef:    c.ID,
+		ProjectNumber: c.FormattedNumber,
+		ProjectTitle:  briefTitle,
+		ItemKind:      "consultation",
+		ContextText:   c.BriefSummary,
+		OutcomeNote:   fmt.Sprintf("Perkiraan awal: %s (%d fitur diusulkan)", c.PreliminaryEstimate, len(c.ProposedRoadmap)),
+	})
 	core.DefaultEventHub().PublishOrgAndStaff(c.OrgID, "request.updated", map[string]any{"org_id": c.OrgID})
 	core.EmitNotificationToOrgMembers(ctx, s.repo.DB(), c.OrgID, staffID, core.EmitNotificationInput{
 		OrgID:       c.OrgID,

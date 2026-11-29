@@ -6,6 +6,7 @@ import {
   CalendarRange,
   Check,
   ChevronDown,
+  ClipboardList,
   CreditCard,
   FolderArchive,
   GripVertical,
@@ -80,6 +81,7 @@ export const adminPrimaryNavItems: NavItem[] = [
   { id: "dashboard", label: "Dashboard", href: "/dashboard", icon: LayoutGrid },
   { id: "notifications", label: "Notifikasi", href: "/notifications", icon: Bell },
   { id: "clients", label: "Klien", href: "/clients", icon: Users },
+  { id: "admin-activity-logs", label: "Log Kontribusi", href: "/admin/activity-logs", icon: ClipboardList },
   { id: "admin-feedback", label: "Masukan", href: "/admin/feedback", icon: MessageSquareText },
   { id: "admin-developers", label: "Tim Developer", href: "/admin/developers", icon: UserCog },
 ];
@@ -697,6 +699,22 @@ export const Sidebar = React.memo(function Sidebar({
 
             {isAdmin && (
               <>
+                <Link
+                  href="/admin/activity-logs"
+                  onMouseEnter={() => onPrefetchNav?.("admin-activity-logs", "/admin/activity-logs")}
+                  onClick={() => setIsProfileOpen(false)}
+                  role="menuitem"
+                  className={cn(
+                    "flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs transition-colors cursor-pointer",
+                    pathname.startsWith("/admin/activity-logs")
+                      ? "bg-muted text-foreground font-semibold"
+                      : "text-foreground hover:bg-muted/60"
+                  )}
+                >
+                  <ClipboardList className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                  <span>Log Kontribusi</span>
+                </Link>
+
                 <Link
                   href="/admin/developers"
                   onMouseEnter={() => onPrefetchNav?.("admin-developers", "/admin/developers")}

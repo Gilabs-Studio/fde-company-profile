@@ -66,6 +66,8 @@ func RegisterRoutes(rg *gin.RouterGroup, svc *Service) {
 		staffGroup.POST("/team/:id/reset-password", staffTeamPermMW, h.StaffResetMemberPassword)
 		staffGroup.POST("/team/:id/revoke-sessions", staffTeamPermMW, h.StaffRevokeMemberSessions)
 		staffGroup.DELETE("/team/:id", staffTeamPermMW, h.StaffDeleteMember)
+		staffGroup.GET("/activity-logs", staffTeamPermMW, h.StaffListActivityLogs)
+		staffGroup.GET("/activity-logs/export", staffTeamPermMW, h.StaffExportActivityLogsCSV)
 	}
 
 	// --- User Feedback Routes ---

@@ -1635,3 +1635,94 @@ func TestWrittenDiscoveryDraftSubmitClarifyAndConvert(t *testing.T) {
 		t.Fatalf("expected core_assets relinked to request %s (%s), got ref=%s title=%s", approved.Request.ID, approved.Request.Title, relinkedAsset.RequestRef, relinkedAsset.RequestTitleSnapshot)
 	}
 }
+
+func TestMultiDeveloperPassiveFeatureAttribution(t *testing.T) {
+	env := setupTestBacklog(t)
+	if env == nil {
+		return
+	}
+
+	ctx := context.Background()
+	orgID, clientID := createTestOrg(t, env.db, 1)
+
+	devAID := uuid.NewString()
+	devBID := uuid.NewString()
+	now := time.Now().UTC()
+	for _, dev := range []core.User{
+		{ID: devAID, Email: "dev-a-" + devAID[:8] + "@gilabs.id", Name: "Dev A", PasswordHash: "hash", StaffRole: core.StaffRoleEngineer, CreatedAt: now, UpdatedAt: now},
+		{ID: devBID, Email: "dev-b-" + devBID[:8] + "@gilabs.id", Name: "Dev B", PasswordHash: "hash", StaffRole: core.StaffRoleEngineer, CreatedAt: now, UpdatedAt: now},
+	} {
+		if err := env.db.Create(&dev).Error; err != nil {
+			t.Fatalf("failed to seed developer %s: %v", dev.Name, err)
+		}
+	}
+
+	req, err := env.svc.CreateRequest(ctx, orgID, clientID, "Klien MultiDev", backlog.CreateRequestInput{
+		Title:       "Platform Billing & Reporting",
+		Description: "Membuat modul invoice dan ekspor laporan bulanan.",
+		Kind:        backlog.KindFeature,
+		RoadmapItems: []backlog.RoadmapItem{
+			{Title: "Fitur 1: Generate Invoice PDF", Description: "Render PDF tagihan otomatis", Kind: backlog.KindFeature},
+			{Title: "Fitur 2: Ekspor Laporan CSV", Description: "Streaming CSV laporan", Kind: backlog.KindFeature},
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateRequest failed: %v", err)
+	}
+
+	ctxDevA := core.WithStaffActor(ctx, core.StaffActor{ID: devAID, Name: "Dev A", Email: "dev-a@gilabs.id", Role: core.StaffRoleEngineer})
+	ctxDevB := core.WithStaffActor(ctx, core.StaffActor{ID: devBID, Name: "Dev B", Email: "dev-b@gilabs.id", Role: core.StaffRoleEngineer})
+
+	// 1. Dev A confirms estimate and plans the request
+	confirmed, err := env.svc.ConfirmEstimate(ctxDevA, orgID, req.ID, devAID, "Dev A", backlog.ConfirmEstimateInput{
+		EstimatedDuration: "5 hari",
+		DeveloperNote:     "Pembagian dikerjakan paralel oleh Dev A dan Dev B.",
+		RoadmapItems:      req.RoadmapItems,
+		AutoPlan:          true,
+	})
+	if err != nil {
+		t.Fatalf("ConfirmEstimate failed: %v", err)
+	}
+
+	// 2. Dev B ships Feature 1 via UpdateRoadmap
+	itemsForB := append([]backlog.RoadmapItem(nil), confirmed.RoadmapItems...)
+	itemsForB[0].Done = true
+	itemsForB[0].CompletionNote = "Generator PDF selesai dan lolos uji cetak."
+	afterDevB, err := env.svc.UpdateRoadmap(ctxDevB, orgID, req.ID, itemsForB, true)
+	if err != nil {
+		t.Fatalf("UpdateRoadmap by Dev B failed: %v", err)
+	}
+	if afterDevB.RoadmapItems[0].CompletedByID != devBID || afterDevB.RoadmapItems[0].CompletedByName != "Dev B" {
+		t.Fatalf("expected feature 1 attributed to Dev B, got id=%q name=%q", afterDevB.RoadmapItems[0].CompletedByID, afterDevB.RoadmapItems[0].CompletedByName)
+	}
+
+	// 3. Dev A ships Feature 2 via UpdateRoadmapItem
+	doneStatus := backlog.ItemStatusDone
+	afterDevA, err := env.svc.UpdateRoadmapItem(ctxDevA, orgID, req.ID, afterDevB.RoadmapItems[1].ID, backlog.UpdateRoadmapItemInput{
+		Status: &doneStatus,
+	}, true)
+	if err != nil {
+		t.Fatalf("UpdateRoadmapItem by Dev A failed: %v", err)
+	}
+	if afterDevA.RoadmapItems[0].CompletedByName != "Dev B" || afterDevA.RoadmapItems[1].CompletedByName != "Dev A" {
+		t.Fatalf("expected mixed feature attribution [Dev B, Dev A], got [%s, %s]", afterDevA.RoadmapItems[0].CompletedByName, afterDevA.RoadmapItems[1].CompletedByName)
+	}
+
+	// 4. Verify passive ledger core_staff_activity_logs recorded exact sequence
+	var logs []core.StaffActivityLog
+	if err := env.db.Where("project_ref = ?", req.ID).Order("created_at ASC, id ASC").Find(&logs).Error; err != nil {
+		t.Fatalf("query activity logs failed: %v", err)
+	}
+	if len(logs) != 3 {
+		t.Fatalf("expected 3 activity log entries (estimate + 2 shipped features), got %d: %+v", len(logs), logs)
+	}
+	if logs[0].Action != core.ActionRequestEstimateConfirmed || logs[0].ActorID != devAID {
+		t.Fatalf("expected log[0] REQUEST_ESTIMATE_CONFIRMED by Dev A, got %+v", logs[0])
+	}
+	if logs[1].Action != core.ActionFeatureShipped || logs[1].ActorID != devBID || logs[1].ItemTitle != "Fitur 1: Generate Invoice PDF" {
+		t.Fatalf("expected log[1] FEATURE_SHIPPED Feature 1 by Dev B, got %+v", logs[1])
+	}
+	if logs[2].Action != core.ActionFeatureShipped || logs[2].ActorID != devAID || logs[2].ItemTitle != "Fitur 2: Ekspor Laporan CSV" {
+		t.Fatalf("expected log[2] FEATURE_SHIPPED Feature 2 by Dev A, got %+v", logs[2])
+	}
+}

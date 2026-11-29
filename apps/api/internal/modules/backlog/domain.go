@@ -214,21 +214,23 @@ func IsValidColorTheme(theme string) bool {
 
 // RoadmapItem represents a single prioritized feature item confirmed by developer.
 type RoadmapItem struct {
-	ID             string `json:"id"`
-	Title          string `json:"title"`
-	Description    string `json:"description,omitempty"`
-	Kind           string `json:"kind,omitempty"`
-	Status         string `json:"status,omitempty"`
-	PriorityOrder  int    `json:"priority_order"`
-	Done           bool   `json:"done"`
-	StartDate      string `json:"start_date,omitempty"`
-	EndDate        string `json:"end_date,omitempty"`
-	CompletionNote string `json:"completion_note,omitempty"`
-	CompletedAt    string `json:"completed_at,omitempty"`
-	ClientReadAt   string `json:"client_read_at,omitempty"`
-	ProofAssetID   string `json:"proof_asset_id,omitempty"`
-	ProofAssetName string `json:"proof_asset_name,omitempty"`
-	ProofExpiresAt string `json:"proof_expires_at,omitempty"`
+	ID              string `json:"id"`
+	Title           string `json:"title"`
+	Description     string `json:"description,omitempty"`
+	Kind            string `json:"kind,omitempty"`
+	Status          string `json:"status,omitempty"`
+	PriorityOrder   int    `json:"priority_order"`
+	Done            bool   `json:"done"`
+	StartDate       string `json:"start_date,omitempty"`
+	EndDate         string `json:"end_date,omitempty"`
+	CompletionNote  string `json:"completion_note,omitempty"`
+	CompletedAt     string `json:"completed_at,omitempty"`
+	CompletedByID   string `json:"completed_by_id,omitempty"`
+	CompletedByName string `json:"completed_by_name,omitempty"`
+	ClientReadAt    string `json:"client_read_at,omitempty"`
+	ProofAssetID    string `json:"proof_asset_id,omitempty"`
+	ProofAssetName  string `json:"proof_asset_name,omitempty"`
+	ProofExpiresAt  string `json:"proof_expires_at,omitempty"`
 }
 
 // SyncItemStatus keeps Done and granular Status consistent.

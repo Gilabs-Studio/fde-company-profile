@@ -122,6 +122,11 @@ export function useRealtimeEvents({
             queryKey: ["staff-team"],
             refetchType: "active",
           });
+        } else if (parsed.type === "staff_activity.created") {
+          void queryClient.invalidateQueries({
+            queryKey: ["staff-activity"],
+            refetchType: "active",
+          });
         } else if (
           parsed.type === "notification.created" ||
           parsed.type === "workspace.message"

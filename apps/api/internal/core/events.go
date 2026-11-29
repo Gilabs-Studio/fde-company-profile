@@ -156,7 +156,7 @@ func (h *EventHub) PublishEngineer(eventType string, orgID string, payload any) 
 // PublishStaff routes a compact event to the relevant staff audience based on eventType.
 func (h *EventHub) PublishStaff(eventType string, orgID string, payload any) {
 	switch eventType {
-	case "feedback.created", "feedback.updated", "staff.updated", "billing.updated":
+	case "feedback.created", "feedback.updated", "staff.updated", "billing.updated", "staff_activity.created":
 		h.PublishAdmin(eventType, orgID, payload)
 	case "request.updated", "asset.updated", "maintenance.updated", "workspace.message":
 		h.PublishEngineer(eventType, orgID, payload)

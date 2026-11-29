@@ -7,7 +7,7 @@ export default function NotFoundPage() {
       title="Halaman tidak ditemukan"
       description="Halaman yang Anda cari tidak tersedia atau tautannya sudah tidak berlaku."
       backHref="/dashboard"
-      backLabel="Kembali ke Dashboard"
+      backLabel="Back"
     />
   );
 }

@@ -17,16 +17,12 @@ export function NotFoundState({
   title = "Halaman tidak ditemukan",
   description = "Tautan yang Anda buka mungkin sudah dipindahkan, dihapus, atau tidak dapat diakses dari akun ini.",
   backHref = "/dashboard",
-  backLabel = "Kembali ke Dashboard",
+  backLabel = "Back",
   onRetry,
 }: NotFoundStateProps) {
   return (
     <main className="min-h-dvh bg-surface text-foreground flex items-center justify-center p-6">
-      <div className="max-w-md w-full rounded-2xl border border-border bg-card p-6 sm:p-8 text-center space-y-5">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl border border-border bg-surface-raised text-muted-foreground">
-          <FileQuestion className="h-5 w-5" aria-hidden="true" />
-        </div>
-
+      <div className="max-w-md w-full p-6 sm:p-8 text-center space-y-5">
         <div className="space-y-1.5">
           <span className="inline-flex items-center px-2.5 py-0.5 rounded-full bg-secondary text-muted-foreground text-xs font-mono font-medium">
             {code}
@@ -51,7 +47,6 @@ export function NotFoundState({
             href={backHref}
             className="inline-flex items-center justify-center gap-1.5 px-4 py-2 rounded-lg bg-primary hover:bg-primary-hover text-xs font-semibold text-primary-foreground transition-colors cursor-pointer min-h-[44px] sm:min-h-9"
           >
-            <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
             <span>{backLabel}</span>
           </Link>
         </div>

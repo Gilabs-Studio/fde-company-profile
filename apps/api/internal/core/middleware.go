@@ -83,6 +83,14 @@ func RequireAuth(service *Service) gin.HandlerFunc {
 		c.Set(ContextKeyUser, user)
 		c.Set(ContextKeyUserID, user.ID)
 		c.Set(ContextKeyStaffRole, user.StaffRole)
+		if user.StaffRole != "" {
+			c.Request = c.Request.WithContext(WithStaffActor(c.Request.Context(), StaffActor{
+				ID:    user.ID,
+				Name:  user.Name,
+				Email: user.Email,
+				Role:  user.StaffRole,
+			}))
+		}
 
 		if org != nil {
 			c.Set(ContextKeyOrg, org)

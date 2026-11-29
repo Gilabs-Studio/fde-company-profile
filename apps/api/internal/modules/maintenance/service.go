@@ -904,6 +904,29 @@ func (s *Service) LogAppUpdate(
 	})
 	core.DefaultEventHub().PublishOrgAndStaff(app.OrgID, "maintenance.updated", map[string]any{"app_id": app.ID})
 
+	actor := core.ResolveStaffActor(ctx, staffID, actorName)
+	updateItemTitle := kind
+	if logEntry.VersionLabel != "" {
+		updateItemTitle = kind + " " + logEntry.VersionLabel
+	}
+	core.RecordStaffActivity(ctx, s.repo.DB(), core.RecordStaffActivityInput{
+		ActorID:      actor.ID,
+		ActorName:    actor.Name,
+		ActorEmail:   actor.Email,
+		ActorRole:    actor.Role,
+		OrgID:        app.OrgID,
+		OrgName:      app.OrgNameSnapshot,
+		Module:       core.ActivityModuleMaintenance,
+		Action:       core.ActionAppUpdateLogged,
+		ProjectRef:   app.ID,
+		ProjectTitle: app.Name,
+		ItemRef:      logEntry.ID,
+		ItemTitle:    updateItemTitle,
+		ItemKind:     kind,
+		ContextText:  app.Notes,
+		OutcomeNote:  summary,
+	})
+
 	return &logEntry, nil
 }
 
@@ -1073,6 +1096,23 @@ func (s *Service) SubmitDeployQuote(
 	})
 	core.DefaultEventHub().PublishOrgAndStaff(req.OrgID, "maintenance.updated", map[string]any{"deploy_request_id": req.ID, "status": req.Status})
 
+	quoteActor := core.ResolveStaffActor(ctx, staffID, staffName)
+	core.RecordStaffActivity(ctx, s.repo.DB(), core.RecordStaffActivityInput{
+		ActorID:      quoteActor.ID,
+		ActorName:    quoteActor.Name,
+		ActorEmail:   quoteActor.Email,
+		ActorRole:    quoteActor.Role,
+		OrgID:        req.OrgID,
+		OrgName:      req.OrgNameSnapshot,
+		Module:       core.ActivityModuleMaintenance,
+		Action:       core.ActionDeployQuoteSubmitted,
+		ProjectRef:   req.ID,
+		ProjectTitle: req.AppName,
+		ItemKind:     "deploy",
+		ContextText:  req.ClientNote,
+		OutcomeNote:  fmt.Sprintf("Paket %s · %s", spec.Name, core.FormatRupiahID(monthly)),
+	})
+
 	return &StaffDeployRequestView{DeployRequest: *req}, nil
 }
 
@@ -1113,6 +1153,23 @@ func (s *Service) RejectDeployRequest(ctx context.Context, id, staffID, staffNam
 		SkipEmail:       true,
 	})
 	core.DefaultEventHub().PublishOrgAndStaff(req.OrgID, "maintenance.updated", map[string]any{"deploy_request_id": req.ID, "status": req.Status})
+
+	rejectActor := core.ResolveStaffActor(ctx, staffID, staffName)
+	core.RecordStaffActivity(ctx, s.repo.DB(), core.RecordStaffActivityInput{
+		ActorID:      rejectActor.ID,
+		ActorName:    rejectActor.Name,
+		ActorEmail:   rejectActor.Email,
+		ActorRole:    rejectActor.Role,
+		OrgID:        req.OrgID,
+		OrgName:      req.OrgNameSnapshot,
+		Module:       core.ActivityModuleMaintenance,
+		Action:       core.ActionDeployRejected,
+		ProjectRef:   req.ID,
+		ProjectTitle: req.AppName,
+		ItemKind:     "deploy",
+		ContextText:  req.ClientNote,
+		OutcomeNote:  note,
+	})
 
 	return &StaffDeployRequestView{DeployRequest: *req}, nil
 }
@@ -1262,6 +1319,25 @@ func (s *Service) ActivateDeployRequest(
 		SkipEmail:       true,
 	})
 	core.DefaultEventHub().PublishOrgAndStaff(req.OrgID, "maintenance.updated", map[string]any{"app_id": app.ID, "deploy_request_id": req.ID, "status": req.Status})
+
+	actActor := core.ResolveStaffActor(ctx, staffID, staffName)
+	core.RecordStaffActivity(ctx, s.repo.DB(), core.RecordStaffActivityInput{
+		ActorID:      actActor.ID,
+		ActorName:    actActor.Name,
+		ActorEmail:   actActor.Email,
+		ActorRole:    actActor.Role,
+		OrgID:        req.OrgID,
+		OrgName:      req.OrgNameSnapshot,
+		Module:       core.ActivityModuleMaintenance,
+		Action:       core.ActionDeployActivated,
+		ProjectRef:   app.ID,
+		ProjectTitle: app.Name,
+		ItemRef:      req.ID,
+		ItemTitle:    "Aktivasi Deploy " + curVer,
+		ItemKind:     "deploy",
+		ContextText:  app.AppURL,
+		OutcomeNote:  app.Notes,
+	})
 
 	return &StaffAppView{
 		App:           app,
@@ -1736,6 +1812,25 @@ func (s *Service) ResolveStaffAppTicket(
 		SkipEmail:       true,
 	})
 	core.DefaultEventHub().PublishOrgAndStaff(app.OrgID, "maintenance.updated", map[string]any{"app_id": app.ID, "ticket_id": ticket.ID})
+
+	resolveActor := core.ResolveStaffActor(ctx, staffID, actorName)
+	core.RecordStaffActivity(ctx, s.repo.DB(), core.RecordStaffActivityInput{
+		ActorID:      resolveActor.ID,
+		ActorName:    resolveActor.Name,
+		ActorEmail:   resolveActor.Email,
+		ActorRole:    resolveActor.Role,
+		OrgID:        app.OrgID,
+		OrgName:      app.OrgNameSnapshot,
+		Module:       core.ActivityModuleMaintenance,
+		Action:       core.ActionAppTicketResolved,
+		ProjectRef:   app.ID,
+		ProjectTitle: app.Name,
+		ItemRef:      ticket.ID,
+		ItemTitle:    ticket.Title,
+		ItemKind:     ticket.Kind,
+		ContextText:  ticket.Description,
+		OutcomeNote:  summary + " (" + verLabel + ")",
+	})
 
 	return &ResolveAppTicketResult{
 		Ticket:    toAppTicketView(*ticket),
