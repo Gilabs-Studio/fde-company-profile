@@ -67,6 +67,7 @@ export interface ReferenceMediaItem {
   original_name: string;
   mime_type: string;
   size_bytes: number;
+  group_label?: string;
   expires_at: string;
   db_purge_at: string;
   created_at?: string;
@@ -206,6 +207,9 @@ export interface DiscoveryAttachment {
   original_name: string;
   mime_type?: string;
   size_bytes?: number;
+  expires_at?: string;
+  db_purge_at?: string;
+  uploaded_at?: string;
 }
 
 export interface DiscoveryProcessBlock {

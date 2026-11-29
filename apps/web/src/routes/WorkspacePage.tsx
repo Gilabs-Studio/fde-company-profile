@@ -143,6 +143,7 @@ function WorkspacePageContent() {
           reference_media: r.reference_media || [],
           status: r.status,
           origin: r.origin,
+          consultation_id: r.consultation_id,
           original_problem_text: r.original_problem_text,
           version: r.version,
           requested_by_name: r.requested_by_name || "",

@@ -31,6 +31,7 @@ interface AssetsUIState {
   setClientSort: (sort: ClientFolderSort) => void;
   setClientSearchQuery: (q: string) => void;
   setClientPage: (page: number) => void;
+  applyDeepLink: (orgId: string, requestRef: string) => void;
   resetFilters: () => void;
 }
 
@@ -65,6 +66,15 @@ export const useAssetsUIStore = create<AssetsUIState>((set) => ({
   setClientSort: (clientSort) => set({ clientSort, clientPage: 1 }),
   setClientSearchQuery: (clientSearchQuery) => set({ clientSearchQuery, clientPage: 1 }),
   setClientPage: (clientPage) => set({ clientPage }),
+  applyDeepLink: (orgId, requestRef) =>
+    set({
+      selectedOrgId: orgId,
+      selectedRequestRef: requestRef,
+      categoryFilter: 'all',
+      statusFilter: 'all',
+      searchQuery: '',
+      page: 1,
+    }),
   resetFilters: () =>
     set({
       selectedOrgId: '',

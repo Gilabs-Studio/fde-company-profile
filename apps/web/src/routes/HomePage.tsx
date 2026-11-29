@@ -775,10 +775,13 @@ function HomePageContent() {
     return { all: projects.length, active, queued, done };
   }, [projects]);
 
+  const hasActiveClientConsultations = clientConsultationsQuery.consultations.some(
+    (c) => c.status !== "converted" && c.status !== "cancelled"
+  );
   const hasClientSidebarContent =
     activeClientDeploys.length > 0 ||
     clientApps.length > 0 ||
-    clientConsultationsQuery.consultations.length > 0;
+    hasActiveClientConsultations;
   const totalProjectsCount = requestsMeta?.total ?? projects.length;
 
   return (
@@ -1060,7 +1063,7 @@ function HomePageContent() {
                     Klien ini belum mengirimkan project baru.
                   </p>
                 </div>
-              ) : (
+              ) : hasActiveClientConsultations ? (
                 <div className="space-y-6">
                   <ClientConsultationsSection
                     consultations={clientConsultationsQuery.consultations}
@@ -1078,8 +1081,9 @@ function HomePageContent() {
                     isCancelling={clientConsultationsQuery.isCancelling}
                     errorMessage={clientConsultationsQuery.approveError}
                   />
-                  <ClientOnboardingWizard onCreateProject={() => void handleCreateProject()} />
                 </div>
+              ) : (
+                <ClientOnboardingWizard onCreateProject={() => void handleCreateProject()} />
               )
             ) : (
               <section className="space-y-2">

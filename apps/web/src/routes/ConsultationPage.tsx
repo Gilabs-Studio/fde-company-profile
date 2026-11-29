@@ -228,6 +228,9 @@ function NewConsultationContent() {
       original_name: asset.original_name,
       mime_type: asset.mime_type,
       size_bytes: asset.size_bytes,
+      expires_at: asset.expires_at,
+      db_purge_at: asset.db_purge_at,
+      uploaded_at: asset.created_at,
     };
   };
 
@@ -400,6 +403,9 @@ export function ConsultationDetailPage({ id }: { id: string }) {
         original_name: asset.original_name,
         mime_type: asset.mime_type,
         size_bytes: asset.size_bytes,
+        expires_at: asset.expires_at,
+        db_purge_at: asset.db_purge_at,
+        uploaded_at: asset.created_at,
       };
     };
 

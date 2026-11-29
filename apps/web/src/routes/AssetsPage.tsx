@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import dynamic from "next/dynamic";
+import { useSearchParams } from "next/navigation";
 import { AppShell } from "@/components/layout/AppShell";
 import { AssetsPageSkeleton } from "@/components/layout/PageSkeletons";
 import { useSession } from "@/app/session";
@@ -32,6 +33,9 @@ const AssetPreviewModal = dynamic(
 );
 
 function AssetsPageContent() {
+  const searchParams = useSearchParams();
+  const orgParam = searchParams.get("org") || "";
+  const requestParam = searchParams.get("request") || "";
   const { user, organization } = useSession();
   const isStaff = Boolean(user?.staff_role);
 
@@ -58,7 +62,18 @@ function AssetsPageContent() {
     setClientSort,
     setClientSearchQuery,
     setClientPage,
+    applyDeepLink,
   } = useAssetsUIStore();
+
+  const lastAppliedDeepLinkRef = React.useRef("");
+  React.useEffect(() => {
+    if (!requestParam && !orgParam) return;
+    if (!user) return;
+    const key = `${isStaff ? orgParam : ""}|${requestParam}`;
+    if (lastAppliedDeepLinkRef.current === key) return;
+    lastAppliedDeepLinkRef.current = key;
+    applyDeepLink(isStaff ? orgParam : "", requestParam);
+  }, [applyDeepLink, isStaff, orgParam, requestParam, user]);
 
   const [uploadCategory, setUploadCategory] = React.useState<AssetCategory>(
     isStaff ? "source_code" : "client_reference"

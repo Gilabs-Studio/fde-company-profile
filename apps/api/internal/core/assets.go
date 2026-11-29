@@ -602,6 +602,34 @@ func (s *AssetService) RunRetentionSweep(ctx context.Context, now time.Time) (ex
 	return expiredCount, int(res.RowsAffected), nil
 }
 
+// RelinkAssetsToRequest attaches consultation-uploaded assets to the resulting project inside a transaction.
+func RelinkAssetsToRequest(
+	ctx context.Context,
+	tx *gorm.DB,
+	orgID string,
+	assetIDs []string,
+	consultationID string,
+	requestID string,
+	requestTitleSnapshot string,
+) error {
+	if tx == nil || requestID == "" || (len(assetIDs) == 0 && consultationID == "") {
+		return nil
+	}
+	q := tx.WithContext(ctx).Model(&Asset{}).Scopes(db.TenantScope(orgID))
+	switch {
+	case len(assetIDs) > 0 && consultationID != "":
+		q = q.Where("id IN ? OR request_ref = ?", assetIDs, consultationID)
+	case len(assetIDs) > 0:
+		q = q.Where("id IN ?", assetIDs)
+	default:
+		q = q.Where("request_ref = ?", consultationID)
+	}
+	return q.Updates(map[string]any{
+		"request_ref":            requestID,
+		"request_title_snapshot": requestTitleSnapshot,
+	}).Error
+}
+
 // StartSweeper launches a background goroutine that periodically purges expired binaries and DB metadata.
 func (s *AssetService) StartSweeper(ctx context.Context, interval time.Duration) {
 	if interval <= 0 {

@@ -2,6 +2,7 @@ package backlog
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"time"
@@ -1908,6 +1909,154 @@ func discoveryStrSlice(m map[string]any, key string) []string {
 	}
 }
 
+func discoveryInt64(m map[string]any, key string) int64 {
+	if m == nil {
+		return 0
+	}
+	v, ok := m[key]
+	if !ok || v == nil {
+		return 0
+	}
+	switch n := v.(type) {
+	case int64:
+		return n
+	case int:
+		return int64(n)
+	case float64:
+		return int64(n)
+	case json.Number:
+		if parsed, err := n.Int64(); err == nil {
+			return parsed
+		}
+	}
+	return 0
+}
+
+func formatDiscoveryBytes(size int64) string {
+	if size <= 0 {
+		return ""
+	}
+	if size < 1024 {
+		return fmt.Sprintf("%d B", size)
+	}
+	kb := float64(size) / 1024
+	if kb < 1024 {
+		return fmt.Sprintf("%.0f KB", kb)
+	}
+	return fmt.Sprintf("%.1f MB", kb/1024)
+}
+
+func extractDiscoveryReferenceMedia(answers map[string]any) ([]ReferenceMediaItem, []string, []string) {
+	if answers == nil {
+		return nil, nil, nil
+	}
+
+	media := []ReferenceMediaItem{}
+	textLines := []string{}
+	assetIDs := []string{}
+	seenIDs := make(map[string]bool)
+
+	collectSlice := func(groupLabel string, raw any) {
+		items, ok := raw.([]any)
+		if !ok {
+			if typed, okTyped := raw.([]map[string]any); okTyped {
+				for _, m := range typed {
+					items = append(items, m)
+				}
+			} else {
+				return
+			}
+		}
+		for _, entry := range items {
+			m, ok := entry.(map[string]any)
+			if !ok || m == nil {
+				continue
+			}
+			assetID := discoveryStr(m, "asset_id")
+			originalName := discoveryStr(m, "original_name")
+			if assetID == "" && originalName == "" {
+				continue
+			}
+			if assetID != "" {
+				if seenIDs[assetID] {
+					continue
+				}
+				seenIDs[assetID] = true
+				assetIDs = append(assetIDs, assetID)
+			}
+
+			mimeType := discoveryStr(m, "mime_type")
+			sizeBytes := discoveryInt64(m, "size_bytes")
+			expiresAt := discoveryStr(m, "expires_at")
+			dbPurgeAt := discoveryStr(m, "db_purge_at")
+			createdAt := discoveryStr(m, "created_at")
+			if createdAt == "" {
+				createdAt = discoveryStr(m, "uploaded_at")
+			}
+
+			media = append(media, ReferenceMediaItem{
+				AssetID:      assetID,
+				OriginalName: originalName,
+				MimeType:     mimeType,
+				SizeBytes:    sizeBytes,
+				GroupLabel:   groupLabel,
+				ExpiresAt:    expiresAt,
+				DBPurgeAt:    dbPurgeAt,
+				CreatedAt:    createdAt,
+			})
+
+			nameDisplay := originalName
+			if nameDisplay == "" {
+				nameDisplay = assetID
+			}
+			var metaParts []string
+			if mimeType != "" {
+				metaParts = append(metaParts, mimeType)
+			}
+			if sz := formatDiscoveryBytes(sizeBytes); sz != "" {
+				metaParts = append(metaParts, sz)
+			}
+			if assetID != "" {
+				metaParts = append(metaParts, "id: "+assetID)
+			}
+			line := fmt.Sprintf("- [%s] %s", groupLabel, nameDisplay)
+			if len(metaParts) > 0 {
+				line += " (" + strings.Join(metaParts, " · ") + ")"
+			}
+			textLines = append(textLines, line)
+		}
+	}
+
+	topGroups := []struct {
+		key   string
+		label string
+	}{
+		{key: "sample_data_files", label: "Contoh data"},
+		{key: "brand_assets_files", label: "Logo & panduan merek"},
+		{key: "sop_documents", label: "Dokumen SOP & laporan"},
+		{key: "process_screenshots_files", label: "Tangkapan layar proses"},
+	}
+	for _, g := range topGroups {
+		if raw, exists := answers[g.key]; exists {
+			collectSlice(g.label, raw)
+		}
+	}
+
+	if procRaw, exists := answers["process_details"]; exists {
+		if procMap, ok := procRaw.(map[string]any); ok {
+			for procName, blockRaw := range procMap {
+				if blockMap, ok := blockRaw.(map[string]any); ok {
+					if filesRaw, hasFiles := blockMap["sample_files"]; hasFiles {
+						collectSlice(fmt.Sprintf("Contoh proses: %s", procName), filesRaw)
+					}
+				}
+			}
+		}
+	}
+
+	return media, textLines, assetIDs
+}
+
 func mergeDiscoveryAnswers(base, patch map[string]any) map[string]any {
 	out := make(map[string]any, len(base)+len(patch))
 	for k, v := range base {
@@ -2582,6 +2731,8 @@ func (s *service) ApproveConsultationBrief(ctx context.Context, orgID, id, userI
 		estLabel = estLabel + " (Perkiraan awal, belum final)"
 	}
 
+	refMedia, assetTextLines, assetIDs := extractDiscoveryReferenceMedia(c.DiscoveryAnswers)
+
 	var problemParts []string
 	if biz := discoveryStr(c.DiscoveryAnswers, "business_name"); biz != "" {
 		ind := discoveryStr(c.DiscoveryAnswers, "industry")
@@ -2603,11 +2754,18 @@ func (s *service) ApproveConsultationBrief(ctx context.Context, orgID, id, userI
 	if c.TargetDeadline != "" {
 		problemParts = append(problemParts, "Tenggat target klien: "+c.TargetDeadline)
 	}
+	if len(assetTextLines) > 0 {
+		problemParts = append(problemParts, "Lampiran tercatat dari formulir konsultasi:\n"+strings.Join(assetTextLines, "\n"))
+	}
 	originalProblem := strings.Join(problemParts, "\n\n")
 
 	kind := KindFeature
 	if len(c.ProposedRoadmap) > 0 && IsValidKind(c.ProposedRoadmap[0].Kind) {
 		kind = c.ProposedRoadmap[0].Kind
+	}
+
+	if refMedia == nil {
+		refMedia = []ReferenceMediaItem{}
 	}
 
 	req := &Request{
@@ -2626,7 +2784,7 @@ func (s *service) ApproveConsultationBrief(ctx context.Context, orgID, id, userI
 		ConfirmedAt:         &now,
 		ConfirmedByName:     c.HandledByName,
 		RoadmapItems:        normalizeRoadmapItems(c.ProposedRoadmap),
-		ReferenceMedia:      []ReferenceMediaItem{},
+		ReferenceMedia:      refMedia,
 		Status:              StatusPlanned,
 		Position:            float64(num * 1000),
 		Origin:              OriginConsultation,
@@ -2643,6 +2801,11 @@ func (s *service) ApproveConsultationBrief(ctx context.Context, orgID, id, userI
 	if err := s.repo.CreateRequest(ctx, tx, req); err != nil {
 		tx.Rollback()
 		return nil, fmt.Errorf("creating project from consultation: %w", err)
+	}
+
+	if err := core.RelinkAssetsToRequest(ctx, tx, orgID, assetIDs, c.ID, req.ID, req.Title); err != nil {
+		tx.Rollback()
+		return nil, fmt.Errorf("relinking consultation assets: %w", err)
 	}
 
 	histID, _ := uuid.NewV7()

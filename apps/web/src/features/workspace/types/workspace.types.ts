@@ -81,6 +81,7 @@ export interface WorkspaceReferenceMediaItem {
   original_name: string;
   mime_type: string;
   size_bytes: number;
+  group_label?: string;
   expires_at: string;
   db_purge_at: string;
   created_at?: string;
@@ -112,6 +113,7 @@ export interface WorkspaceRequestSummary {
   reference_media?: WorkspaceReferenceMediaItem[];
   status: string;
   origin?: 'self_service' | 'consultation';
+  consultation_id?: string;
   original_problem_text?: string;
   version?: number;
   requested_by_name: string;

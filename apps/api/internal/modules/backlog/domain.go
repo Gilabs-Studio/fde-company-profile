@@ -259,6 +259,7 @@ type ReferenceMediaItem struct {
 	OriginalName string `json:"original_name"`
 	MimeType     string `json:"mime_type"`
 	SizeBytes    int64  `json:"size_bytes"`
+	GroupLabel   string `json:"group_label,omitempty"`
 	ExpiresAt    string `json:"expires_at"`
 	DBPurgeAt    string `json:"db_purge_at"`
 	CreatedAt    string `json:"created_at,omitempty"`

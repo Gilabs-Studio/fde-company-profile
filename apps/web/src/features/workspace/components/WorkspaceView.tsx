@@ -5,8 +5,11 @@ import {
   ArrowUp,
   ChevronDown,
   Download,
+  ExternalLink,
   FileArchive,
   FilePenLine,
+  FileText,
+  FolderOpen,
   GripVertical,
   ImagePlus,
   Loader2,
@@ -891,6 +894,11 @@ export function WorkspaceView({
     (item) => item.done || Boolean(item.start_date && item.end_date)
   ).length;
   const referenceMedia = selectedRequest.reference_media ?? [];
+  const targetOrgForAssets = selectedRequest.org_id || selectedOrgId;
+  const projectAssetsHref =
+    isStaff && targetOrgForAssets
+      ? `/assets?org=${encodeURIComponent(targetOrgForAssets)}&request=${encodeURIComponent(selectedRequest.id)}`
+      : `/assets?request=${encodeURIComponent(selectedRequest.id)}`;
   const resolvedBackHref =
     backHref ?? (isStaff ? (selectedOrgId ? `/clients/${selectedOrgId}` : "/clients") : "/dashboard");
   const resolvedBackLabel = backLabel ?? (isStaff ? "Detail Klien" : "Dashboard");
@@ -1254,7 +1262,7 @@ export function WorkspaceView({
               {item.proof_asset_id && (
                 <div className="pt-1">
                   <Link
-                    href="/assets"
+                    href={projectAssetsHref}
                     className="inline-flex items-center gap-1.5 text-xs text-info hover:underline cursor-pointer"
                   >
                     <span>Lihat Bukti: {item.proof_asset_name || "Media Bukti"}</span>
@@ -1352,14 +1360,35 @@ export function WorkspaceView({
                 {selectedRequest.title}
               </h1>
               {selectedRequest.origin === "consultation" && (
-                <span className="px-2 py-0.5 rounded-full bg-info-subtle text-info text-xs font-medium shrink-0">
-                  Hasil Konsultasi
-                </span>
+                selectedRequest.consultation_id ? (
+                  <Link
+                    href={`/consultations/${selectedRequest.consultation_id}`}
+                    className="px-2 py-0.5 rounded-full bg-info-subtle text-info text-xs font-medium hover:underline shrink-0 cursor-pointer"
+                  >
+                    Hasil Konsultasi
+                  </Link>
+                ) : (
+                  <span className="px-2 py-0.5 rounded-full bg-info-subtle text-info text-xs font-medium shrink-0">
+                    Hasil Konsultasi
+                  </span>
+                )
               )}
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            <Link
+              href={projectAssetsHref}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border bg-surface hover:bg-secondary text-xs font-medium text-foreground transition-colors min-h-[44px] sm:min-h-9 shrink-0 cursor-pointer"
+            >
+              <FolderOpen className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
+              <span>Asset</span>
+              {referenceMedia.length > 0 && (
+                <span className="px-1.5 py-0.5 rounded-full bg-secondary text-muted-foreground text-xs tabular-nums leading-none">
+                  {referenceMedia.length}
+                </span>
+              )}
+            </Link>
             {!isStaff && isInboxProject && onEditProject && (
               <button
                 type="button"
@@ -1607,49 +1636,142 @@ export function WorkspaceView({
               )}
 
               {referenceMedia.length > 0 && (
-                <div className="space-y-1.5 pt-1">
-                  <div className="text-xs font-medium text-muted-foreground">
-                    Media Referensi ({referenceMedia.length})
+                <div className="space-y-2 pt-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-medium text-muted-foreground">
+                      Lampiran &amp; Asset Referensi ({referenceMedia.length})
+                    </span>
+                    <Link
+                      href={projectAssetsHref}
+                      className="text-xs font-medium text-link hover:underline cursor-pointer"
+                    >
+                      Buka di Asset →
+                    </Link>
                   </div>
-                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                    {referenceMedia.map((media) => {
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                    {referenceMedia.map((media, idx) => {
                       const url = getAssetContentUrl(media.asset_id);
+                      const downloadUrl = `${url}?download=1`;
+                      const isImage =
+                        media.mime_type?.startsWith("image/") ||
+                        /\.(png|jpe?g|webp)$/i.test(media.original_name);
                       const isExpired =
+                        !media.asset_id ||
                         Boolean(failedRefMediaIds[media.asset_id]) ||
                         (Boolean(media.expires_at) && Date.parse(media.expires_at) <= Date.now());
+
                       if (isExpired) {
                         return (
-                          <ExpiredAssetCard
-                            key={media.asset_id}
-                            compact
-                            originalName={media.original_name}
-                            category="client_reference"
-                            expiresAt={media.expires_at}
-                            dbPurgeAt={media.db_purge_at}
-                            className="col-span-2 sm:col-span-3"
-                          />
+                          <div
+                            key={`${media.asset_id || media.original_name}-${idx}`}
+                            className="col-span-1 sm:col-span-3 space-y-1"
+                          >
+                            {media.group_label && (
+                              <div className="text-xs text-muted-foreground">
+                                {media.group_label}
+                              </div>
+                            )}
+                            <ExpiredAssetCard
+                              compact
+                              originalName={media.original_name}
+                              category="client_reference"
+                              expiresAt={media.expires_at}
+                              dbPurgeAt={media.db_purge_at}
+                            />
+                          </div>
                         );
                       }
-                      return (
-                        <button
-                          key={media.asset_id}
-                          type="button"
-                          onClick={() => setLightboxImage({ url, name: media.original_name })}
-                          className="rounded-xl border border-border bg-surface-sunken overflow-hidden text-left group cursor-pointer"
-                        >
-                          <img
-                            src={url}
-                            alt={media.original_name}
-                            loading="lazy"
-                            onError={() =>
-                              setFailedRefMediaIds((prev) => ({ ...prev, [media.asset_id]: true }))
-                            }
-                            className="h-20 w-full object-cover group-hover:opacity-90 transition-opacity"
-                          />
-                          <div className="px-2 py-1 text-xs text-muted-foreground truncate border-t border-border/50">
-                            {media.original_name}
+
+                      if (!isImage) {
+                        return (
+                          <div
+                            key={`${media.asset_id}-${idx}`}
+                            className="rounded-xl border border-border bg-surface-sunken p-2.5 flex flex-col justify-between gap-2"
+                          >
+                            <div className="flex items-start gap-2 min-w-0">
+                              <span className="h-8 w-8 rounded-lg border border-border bg-card flex items-center justify-center shrink-0 text-muted-foreground">
+                                <FileText className="h-4 w-4" aria-hidden="true" />
+                              </span>
+                              <div className="min-w-0 flex-1">
+                                <div className="text-xs font-medium text-foreground truncate">
+                                  {media.original_name}
+                                </div>
+                                <div className="text-xs text-muted-foreground truncate">
+                                  {[
+                                    media.group_label,
+                                    media.size_bytes > 0 ? formatBytes(media.size_bytes) : "",
+                                  ]
+                                    .filter(Boolean)
+                                    .join(" · ") || "Dokumen"}
+                                </div>
+                              </div>
+                            </div>
+                            <div className="flex items-center justify-end gap-1.5 pt-1 border-t border-border/50 text-xs">
+                              <a
+                                href={url}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-border bg-card hover:bg-secondary text-foreground cursor-pointer"
+                              >
+                                <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                                <span>Pratinjau</span>
+                              </a>
+                              <a
+                                href={downloadUrl}
+                                download={media.original_name}
+                                aria-label={`Unduh ${media.original_name}`}
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-border bg-card hover:bg-secondary text-foreground cursor-pointer"
+                              >
+                                <Download className="h-3 w-3" aria-hidden="true" />
+                                <span>Unduh</span>
+                              </a>
+                            </div>
                           </div>
-                        </button>
+                        );
+                      }
+
+                      return (
+                        <div
+                          key={`${media.asset_id}-${idx}`}
+                          className="rounded-xl border border-border bg-surface-sunken overflow-hidden flex flex-col"
+                        >
+                          <button
+                            type="button"
+                            onClick={() => setLightboxImage({ url, name: media.original_name })}
+                            className="text-left group cursor-pointer w-full"
+                          >
+                            <img
+                              src={url}
+                              alt={media.original_name}
+                              loading="lazy"
+                              onError={() =>
+                                setFailedRefMediaIds((prev) => ({
+                                  ...prev,
+                                  [media.asset_id]: true,
+                                }))
+                              }
+                              className="h-20 w-full object-cover group-hover:opacity-90 transition-opacity"
+                            />
+                          </button>
+                          <div className="px-2 py-1.5 border-t border-border/50 flex items-center justify-between gap-1.5 text-xs">
+                            <div className="min-w-0 flex-1">
+                              <div className="text-foreground truncate">{media.original_name}</div>
+                              {media.group_label && (
+                                <div className="text-muted-foreground truncate">
+                                  {media.group_label}
+                                </div>
+                              )}
+                            </div>
+                            <a
+                              href={downloadUrl}
+                              download={media.original_name}
+                              aria-label={`Unduh ${media.original_name}`}
+                              className="inline-flex items-center justify-center h-7 w-7 rounded-md border border-border bg-card hover:bg-secondary text-muted-foreground hover:text-foreground shrink-0 cursor-pointer"
+                            >
+                              <Download className="h-3 w-3" aria-hidden="true" />
+                            </a>
+                          </div>
+                        </div>
                       );
                     })}
                   </div>

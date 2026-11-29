@@ -1491,12 +1491,52 @@ func TestWrittenDiscoveryDraftSubmitClarifyAndConvert(t *testing.T) {
 	}
 
 	// 3. Submit complete 10-field discovery form -> status=submitted, quota reserved
+	uploadedAssetID := uuid.NewString()
+	now := time.Now().UTC()
+	if err := env.db.Create(&core.Asset{
+		ID:           uploadedAssetID,
+		OrgID:        orgID,
+		RequestRef:   draft.ID,
+		Category:     core.AssetCategoryClientReference,
+		OriginalName: "sop-gudang.pdf",
+		StorageKey:   "assets/test/sop-gudang.pdf",
+		MimeType:     "application/pdf",
+		SizeBytes:    20480,
+		UploadedByID: userID,
+		Status:       core.AssetStatusActive,
+		ExpiresAt:    now.Add(30 * 24 * time.Hour),
+		DBPurgeAt:    now.Add(180 * 24 * time.Hour),
+		CreatedAt:    now,
+	}).Error; err != nil {
+		t.Fatalf("seed core_assets row failed: %v", err)
+	}
+
 	submitted, err := env.svc.SubmitConsultation(ctx, orgID, draft.ID, userID, "Budi", backlog.SaveConsultationDraftInput{
 		CurrentStep: "L",
 		DiscoveryAnswers: map[string]any{
 			"main_problem":        "Stok bahan baku di 4 outlet sering selisih karena dicatat manual.",
 			"expected_outcomes":   []string{"Kontrol stok lebih baik", "Hemat waktu"},
 			"selected_processes":  []string{"Stok dan gudang", "Penjualan dan pemesanan"},
+			"sop_documents": []map[string]any{
+				{
+					"asset_id":      uploadedAssetID,
+					"original_name": "sop-gudang.pdf",
+					"mime_type":     "application/pdf",
+					"size_bytes":    20480,
+				},
+			},
+			"process_details": map[string]any{
+				"Stok dan gudang": map[string]any{
+					"sample_files": []map[string]any{
+						{
+							"asset_id":      "asset-proc-img-1",
+							"original_name": "kartu-stok.webp",
+							"mime_type":     "image/webp",
+							"size_bytes":    12345,
+						},
+					},
+				},
+			},
 			"consent_brief_usage": true,
 			"consent_no_secrets":  true,
 		},
@@ -1577,5 +1617,21 @@ func TestWrittenDiscoveryDraftSubmitClarifyAndConvert(t *testing.T) {
 	}
 	if !strings.Contains(approved.Request.OriginalProblemText, "PT Sumber Makmur") || !strings.Contains(approved.Request.OriginalProblemText, "Stok dan gudang") {
 		t.Fatalf("expected OriginalProblemText to preserve discovery metadata, got: %s", approved.Request.OriginalProblemText)
+	}
+	if !strings.Contains(approved.Request.OriginalProblemText, "sop-gudang.pdf") || !strings.Contains(approved.Request.OriginalProblemText, "kartu-stok.webp") {
+		t.Fatalf("expected OriginalProblemText to preserve permanent attachment text log, got: %s", approved.Request.OriginalProblemText)
+	}
+	if len(approved.Request.ReferenceMedia) != 2 {
+		t.Fatalf("expected 2 reference_media items transferred to request, got %+v", approved.Request.ReferenceMedia)
+	}
+	if approved.Request.ReferenceMedia[0].OriginalName != "sop-gudang.pdf" || approved.Request.ReferenceMedia[0].GroupLabel != "Dokumen SOP & laporan" {
+		t.Fatalf("unexpected first reference_media item: %+v", approved.Request.ReferenceMedia[0])
+	}
+	var relinkedAsset core.Asset
+	if err := env.db.Where("id = ?", uploadedAssetID).First(&relinkedAsset).Error; err != nil {
+		t.Fatalf("query relinked asset failed: %v", err)
+	}
+	if relinkedAsset.RequestRef != approved.Request.ID || relinkedAsset.RequestTitleSnapshot != approved.Request.Title {
+		t.Fatalf("expected core_assets relinked to request %s (%s), got ref=%s title=%s", approved.Request.ID, approved.Request.Title, relinkedAsset.RequestRef, relinkedAsset.RequestTitleSnapshot)
 	}
 }

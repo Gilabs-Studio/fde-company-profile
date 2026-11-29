@@ -624,4 +624,107 @@ describe('WorkspaceView UX Cleanup, Markdown Collapsible & Completion Flow', () 
     expect(grid.getAttribute('data-chat-collapsed')).toBe('true');
     expect(window.localStorage.getItem('gilabs.workspace.chatCollapsed')).toBe('true');
   });
+
+  it('menampilkan shortcut Asset di header workspace, link Hasil Konsultasi, serta pratinjau PDF/gambar dan catatan permanen saat file kedaluwarsa', () => {
+    const consultReq: WorkspaceRequestSummary = {
+      ...baseRequest,
+      origin: 'consultation',
+      consultation_id: 'con-99',
+      reference_media: [
+        {
+          asset_id: 'img-1',
+          original_name: 'wireframe.webp',
+          mime_type: 'image/webp',
+          size_bytes: 10240,
+          group_label: 'Tangkapan layar proses',
+          expires_at: '2099-01-01T00:00:00Z',
+          db_purge_at: '2099-06-01T00:00:00Z',
+        },
+        {
+          asset_id: 'pdf-1',
+          original_name: 'sop-kasir.pdf',
+          mime_type: 'application/pdf',
+          size_bytes: 20480,
+          group_label: 'Dokumen SOP & laporan',
+          expires_at: '2099-01-01T00:00:00Z',
+          db_purge_at: '2099-06-01T00:00:00Z',
+        },
+        {
+          asset_id: 'exp-1',
+          original_name: 'lampiran-lama.pdf',
+          mime_type: 'application/pdf',
+          size_bytes: 5120,
+          group_label: 'Contoh data',
+          expires_at: '2020-01-01T00:00:00Z',
+          db_purge_at: '2020-06-01T00:00:00Z',
+        },
+      ],
+    };
+
+    const { rerender } = render(
+      <WorkspaceView
+        isStaff={true}
+        selectedOrgId="org-1"
+        activeChannel="req:req-1"
+        onSelectChannel={vi.fn()}
+        mobilePane="roadmap"
+        onSelectMobilePane={vi.fn()}
+        threads={[]}
+        requests={[consultReq]}
+        isRequestsLoading={false}
+        selectedRequest={consultReq}
+        messages={[]}
+        isLoadingMessages={false}
+        isMessagesError={false}
+        onRetryMessages={vi.fn()}
+        onSendMessage={vi.fn()}
+        isSending={false}
+        streamStatus="connected"
+        onCreateRequest={vi.fn()}
+      />
+    );
+
+    // Staff shortcut points to /assets?org=org-1&request=req-1
+    const staffAssetShortcut = screen.getByRole('link', { name: /^Asset/i });
+    expect(staffAssetShortcut.getAttribute('href')).toBe('/assets?org=org-1&request=req-1');
+
+    // Clickable Hasil Konsultasi link
+    const consultLink = screen.getByRole('link', { name: 'Hasil Konsultasi' });
+    expect(consultLink.getAttribute('href')).toBe('/consultations/con-99');
+
+    // Active image, active PDF, and permanent text record for expired file
+    expect(screen.getByAltText('wireframe.webp').getAttribute('src')).toBe(
+      '/api/v1/staff/assets/img-1/content'
+    );
+    expect(screen.getByText('sop-kasir.pdf')).toBeTruthy();
+    expect(screen.getByText('lampiran-lama.pdf')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Buka di Asset →' }).getAttribute('href')).toBe(
+      '/assets?org=org-1&request=req-1'
+    );
+
+    // Client view omits ?org= query param
+    rerender(
+      <WorkspaceView
+        isStaff={false}
+        activeChannel="req:req-1"
+        onSelectChannel={vi.fn()}
+        mobilePane="roadmap"
+        onSelectMobilePane={vi.fn()}
+        threads={[]}
+        requests={[consultReq]}
+        isRequestsLoading={false}
+        selectedRequest={consultReq}
+        messages={[]}
+        isLoadingMessages={false}
+        isMessagesError={false}
+        onRetryMessages={vi.fn()}
+        onSendMessage={vi.fn()}
+        isSending={false}
+        streamStatus="connected"
+        onCreateRequest={vi.fn()}
+      />
+    );
+    const clientAssetShortcut = screen.getByRole('link', { name: /^Asset/i });
+    expect(clientAssetShortcut.getAttribute('href')).toBe('/assets?request=req-1');
+  });
 });

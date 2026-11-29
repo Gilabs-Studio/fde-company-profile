@@ -65,6 +65,14 @@ function getAssetContentUrl(assetId: string, isStaff: boolean): string {
     : `/api/v1/assets/${assetId}/content`;
 }
 
+function formatAttachmentBytes(bytes?: number): string {
+  if (!bytes || bytes <= 0) return "";
+  if (bytes < 1024) return `${bytes} B`;
+  const kb = bytes / 1024;
+  if (kb < 1024) return `${Math.round(kb)} KB`;
+  return `${(kb / 1024).toFixed(1)} MB`;
+}
+
 const URL_TOKEN_REGEX = /(https?:\/\/[^\s,<>()]+|www\.[^\s,<>()]+)/gi;
 
 function renderTextWithLinks(text: string): React.ReactNode {
@@ -256,6 +264,12 @@ export function ConsultationDetailView({
             const contentUrl = getAssetContentUrl(attachment.asset_id, isStaff);
             const downloadUrl = `${contentUrl}?download=1`;
             const isImg = isImageAttachment(attachment);
+            const isExpired =
+              Boolean(attachment.expires_at) && Date.parse(attachment.expires_at!) <= Date.now();
+            const isMissingOrExpired = Boolean(brokenAssetIds[attachment.asset_id]) || isExpired;
+            const sizeLabel = formatAttachmentBytes(attachment.size_bytes);
+            const metaText = [attachment.mime_type, sizeLabel].filter(Boolean).join(" · ");
+
             return (
               <div
                 key={`${attachment.asset_id}-${idx}`}
@@ -268,7 +282,7 @@ export function ConsultationDetailView({
                   title={`Pratinjau ${attachment.original_name}`}
                   className="block relative h-32 bg-surface-raised border-b border-border/60 overflow-hidden group cursor-pointer"
                 >
-                  {isImg && !brokenAssetIds[attachment.asset_id] ? (
+                  {isImg && !isMissingOrExpired ? (
                     <img
                       src={contentUrl}
                       alt={attachment.original_name}
@@ -278,10 +292,12 @@ export function ConsultationDetailView({
                       }
                       className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
                     />
-                  ) : brokenAssetIds[attachment.asset_id] ? (
+                  ) : isMissingOrExpired ? (
                     <div className="h-full w-full flex flex-col items-center justify-center gap-1 text-muted-foreground px-3 text-center">
                       <FileText className="h-6 w-6 opacity-60" aria-hidden="true" />
-                      <span className="text-xs font-medium">Berkas tidak ditemukan</span>
+                      <span className="text-xs font-medium">
+                        {isExpired ? "File kedaluwarsa · catatan tersimpan" : "File fisik tidak tersedia"}
+                      </span>
                     </div>
                   ) : (
                     <div className="h-full w-full flex flex-col items-center justify-center gap-1.5 text-muted-foreground">
@@ -291,11 +307,19 @@ export function ConsultationDetailView({
                   )}
                 </a>
                 <div className="p-3 flex items-center justify-between gap-2">
-                  <div className="min-w-0 flex-1">
+                  <div className="min-w-0 flex-1 space-y-0.5">
                     <div className="text-xs font-medium text-foreground truncate">
                       {attachment.original_name}
                     </div>
-                    <div className="text-xs text-muted-foreground truncate">{groupLabel}</div>
+                    <div className="text-xs text-muted-foreground truncate">
+                      {groupLabel}
+                      {metaText ? ` · ${metaText}` : ""}
+                    </div>
+                    {isMissingOrExpired && (
+                      <div className="text-xs text-warning truncate">
+                        Berkas tercatat · file fisik tidak tersedia
+                      </div>
+                    )}
                   </div>
                   <div className="flex items-center gap-1 shrink-0">
                     <a
