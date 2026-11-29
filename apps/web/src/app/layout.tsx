@@ -22,7 +22,7 @@ const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://gilabs.id";
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: "GiLabs — Layanan Pengembangan Software Berlangganan | PT Griya Innovations Labs",
+    default: "GiLabs - Layanan Pengembangan Software Berlangganan | PT Griya Innovations Labs",
     template: "%s | GiLabs",
   },
   description:
@@ -50,8 +50,8 @@ export const metadata: Metadata = {
     type: "website",
     locale: "id_ID",
     url: SITE_URL,
-    siteName: "GiLabs — PT Griya Innovations Labs",
-    title: "GiLabs — Layanan Pengembangan Software Berlangganan",
+    siteName: "GiLabs - PT Griya Innovations Labs",
+    title: "GiLabs - Layanan Pengembangan Software Berlangganan",
     description:
       "Satu biaya bulanan untuk terus mengembangkan software bisnis Anda. Dari website dan internal tools hingga custom applications dan ERP, kode dan data 100% milik Anda.",
     images: [
@@ -59,13 +59,13 @@ export const metadata: Metadata = {
         url: "/logo-gilabs.png",
         width: 512,
         height: 512,
-        alt: "Logo GiLabs — PT Griya Innovations Labs",
+        alt: "Logo GiLabs - PT Griya Innovations Labs",
       },
     ],
   },
   twitter: {
     card: "summary_large_image",
-    title: "GiLabs — Layanan Pengembangan Software Berlangganan",
+    title: "GiLabs - Layanan Pengembangan Software Berlangganan",
     description:
       "Satu biaya bulanan untuk terus mengembangkan software bisnis Anda. Kode sumber dan infrastruktur 100% milik Anda.",
     images: ["/logo-gilabs.png"],

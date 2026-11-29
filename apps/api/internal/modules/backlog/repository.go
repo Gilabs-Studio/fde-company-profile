@@ -438,14 +438,24 @@ func (r *repository) ListConsultations(ctx context.Context, filter ListConsultat
 		q = q.Where("status = ?", filter.Status)
 	}
 	if filter.Actionable {
-		q = q.Where("status IN ?", []string{ConsultationStatusRequested, ConsultationStatusScheduled, ConsultationStatusBriefReady})
+		statuses := []string{
+			ConsultationStatusRequested,
+			ConsultationStatusSubmitted,
+			ConsultationStatusNeedsClarification,
+			ConsultationStatusScheduled,
+			ConsultationStatusBriefReady,
+		}
+		if filter.IncludeDrafts {
+			statuses = append(statuses, ConsultationStatusDraft)
+		}
+		q = q.Where("status IN ?", statuses)
 	}
 	if filter.RealOrgsOnly {
 		q = q.Where("EXISTS (SELECT 1 FROM core_memberships m WHERE m.org_id = bl_consultations.org_id) OR EXISTS (SELECT 1 FROM core_invites inv WHERE inv.org_id = bl_consultations.org_id)")
 	}
 	if filter.Query != "" {
 		term := "%" + strings.ToLower(strings.TrimSpace(filter.Query)) + "%"
-		q = q.Where("LOWER(business_problem) LIKE ? OR LOWER(desired_outcome) LIKE ? OR LOWER(brief_title) LIKE ?", term, term, term)
+		q = q.Where("LOWER(business_problem) LIKE ? OR LOWER(desired_outcome) LIKE ? OR LOWER(brief_title) LIKE ? OR LOWER(COALESCE(discovery_answers->>'business_name', '')) LIKE ?", term, term, term, term)
 	}
 
 	if err := q.Count(&total).Error; err != nil {
@@ -460,7 +470,7 @@ func (r *repository) ListConsultations(ctx context.Context, filter ListConsultat
 		limit = 100
 	}
 
-	orderClause := "CASE status WHEN 'requested' THEN 1 WHEN 'scheduled' THEN 2 WHEN 'brief_ready' THEN 3 ELSE 4 END, created_at DESC"
+	orderClause := "CASE status WHEN 'needs_clarification' THEN 1 WHEN 'submitted' THEN 2 WHEN 'requested' THEN 3 WHEN 'scheduled' THEN 4 WHEN 'brief_ready' THEN 5 WHEN 'draft' THEN 6 ELSE 7 END, created_at DESC"
 	if err := q.Order(orderClause).Offset(filter.Offset).Limit(limit).Find(&items).Error; err != nil {
 		return nil, 0, err
 	}
@@ -494,6 +504,13 @@ func (r *repository) UpdateConsultation(ctx context.Context, tx *gorm.DB, c *Con
 		Scopes(db.TenantScope(c.OrgID)).
 		Where("id = ?", c.ID).
 		Updates(map[string]any{
+			"business_problem":     c.BusinessProblem,
+			"desired_outcome":      c.DesiredOutcome,
+			"target_deadline":      c.TargetDeadline,
+			"form_schema_version":  c.FormSchemaVersion,
+			"current_step":         c.CurrentStep,
+			"discovery_answers":    c.DiscoveryAnswersJSON,
+			"clarification_rounds": c.ClarificationRoundsJSON,
 			"scheduled_note":       c.ScheduledNote,
 			"brief_title":          c.BriefTitle,
 			"brief_summary":        c.BriefSummary,
@@ -506,6 +523,7 @@ func (r *repository) UpdateConsultation(ctx context.Context, tx *gorm.DB, c *Con
 			"quota_consumed":       c.QuotaConsumed,
 			"converted_request_id": c.ConvertedRequestID,
 			"handled_by_name":      c.HandledByName,
+			"submitted_at":         c.SubmittedAt,
 			"updated_at":           c.UpdatedAt,
 		})
 	if res.Error != nil {
@@ -527,9 +545,17 @@ func (r *repository) CountConsultationUsage(ctx context.Context, tx *gorm.DB, or
 	err := target.WithContext(ctx).
 		Model(&Consultation{}).
 		Scopes(db.TenantScope(orgID)).
-		Where("created_at >= ? AND (status IN ? OR quota_consumed = ?)",
+		Where("COALESCE(submitted_at, created_at) >= ? AND status <> ? AND (status IN ? OR quota_consumed = ?)",
 			monthStartUTC,
-			[]string{ConsultationStatusRequested, ConsultationStatusScheduled, ConsultationStatusBriefReady, ConsultationStatusConverted},
+			ConsultationStatusDraft,
+			[]string{
+				ConsultationStatusRequested,
+				ConsultationStatusSubmitted,
+				ConsultationStatusNeedsClarification,
+				ConsultationStatusScheduled,
+				ConsultationStatusBriefReady,
+				ConsultationStatusConverted,
+			},
 			true,
 		).
 		Count(&monthlyUsed).Error
@@ -541,7 +567,13 @@ func (r *repository) CountConsultationUsage(ctx context.Context, tx *gorm.DB, or
 	err = target.WithContext(ctx).
 		Model(&Consultation{}).
 		Scopes(db.TenantScope(orgID)).
-		Where("status IN ?", []string{ConsultationStatusRequested, ConsultationStatusScheduled, ConsultationStatusBriefReady}).
+		Where("status IN ?", []string{
+			ConsultationStatusRequested,
+			ConsultationStatusSubmitted,
+			ConsultationStatusNeedsClarification,
+			ConsultationStatusScheduled,
+			ConsultationStatusBriefReady,
+		}).
 		Count(&activeOpen).Error
 	if err != nil {
 		return 0, 0, err

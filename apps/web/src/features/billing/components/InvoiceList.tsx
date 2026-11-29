@@ -81,7 +81,7 @@ export function InvoiceList({
                   {inv.number}
                 </span>
                 <span className="text-xs text-muted-foreground block">
-                  Periode {formatDateID(inv.period_start)} – {formatDateID(inv.period_end)} • Jatuh Tempo: {formatDateID(inv.due_date)}
+                  Periode {formatDateID(inv.period_start)} - {formatDateID(inv.period_end)} • Jatuh Tempo: {formatDateID(inv.due_date)}
                 </span>
               </button>
 

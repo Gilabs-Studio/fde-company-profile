@@ -1,5 +1,5 @@
 import * as React from "react";
-import { Check, ChevronDown, Plus, Search, Trash2, X } from "lucide-react";
+import { Check, ChevronDown, ChevronRight, Search, X } from "lucide-react";
 import { Link } from "@/i18n/routing";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -10,11 +10,11 @@ import type {
   ChangeRequestItem,
   ConfirmEstimatePayload,
   ConsultationItem,
+  RequestClarificationPayload,
   RequestItem,
-  RequestKind,
-  RoadmapItem,
   SubmitBriefPayload,
 } from "../types/request.types";
+import { countAllAttachments } from "../utils/discoverySchema";
 import type { StaffPendingRequestEntry } from "./StaffPendingRequestsList";
 
 export type StaffInboxTab = "projects" | "consultations" | "changes";
@@ -34,6 +34,10 @@ export interface StaffInboxHubProps {
     payload: ConfirmEstimatePayload
   ) => Promise<unknown> | void;
   onScheduleConsultation?: (id: string, note: string) => Promise<unknown> | void;
+  onRequestClarification?: (
+    id: string,
+    payload: RequestClarificationPayload
+  ) => Promise<unknown> | void;
   onSubmitBrief: (id: string, payload: SubmitBriefPayload) => Promise<unknown> | void;
   onReviewChangeRequest: (
     crId: string,
@@ -52,8 +56,10 @@ const CHANGE_ACTION_LABELS: Record<string, string> = {
 };
 
 const CONSULT_STATUS_LABELS: Record<string, string> = {
-  requested: "Diminta",
-  scheduled: "Dijadwalkan",
+  requested: "Terkirim",
+  submitted: "Terkirim",
+  needs_clarification: "Menunggu Klien",
+  scheduled: "Diproses",
   brief_ready: "Brief Siap",
 };
 
@@ -75,12 +81,9 @@ export function StaffInboxHub({
   changeRequests,
   isLoading = false,
   confirmingRequestId = null,
-  mutatingConsultationId = null,
   reviewingChangeId = null,
   errorMessage,
   onConfirmEstimate,
-  onScheduleConsultation,
-  onSubmitBrief,
   onReviewChangeRequest,
   onOpenWorkspace,
 }: StaffInboxHubProps) {
@@ -89,6 +92,8 @@ export function StaffInboxHub({
       consultations.filter(
         (c) =>
           c.status === "requested" ||
+          c.status === "submitted" ||
+          c.status === "needs_clarification" ||
           c.status === "scheduled" ||
           c.status === "brief_ready"
       ),
@@ -305,14 +310,7 @@ export function StaffInboxHub({
 
             {activeTab === "consultations" &&
               pageSlice(filteredConsults).map((item) => (
-                <ConsultationInboxRow
-                  key={item.id}
-                  item={item}
-                  isExpanded={expandedId === item.id}
-                  isMutating={mutatingConsultationId === item.id}
-                  onToggle={() => setExpandedId((prev) => (prev === item.id ? null : item.id))}
-                  onSubmitBrief={onSubmitBrief}
-                />
+                <ConsultationInboxRow key={item.id} item={item} />
               ))}
 
             {activeTab === "changes" &&
@@ -446,222 +444,42 @@ function ProjectInboxRow({
   );
 }
 
-function ConsultationInboxRow({
-  item,
-  isExpanded,
-  isMutating,
-  onToggle,
-  onSubmitBrief,
-}: {
-  item: ConsultationItem;
-  isExpanded: boolean;
-  isMutating: boolean;
-  onToggle: () => void;
-  onSubmitBrief: (id: string, payload: SubmitBriefPayload) => Promise<unknown> | void;
-}) {
-  const [schedNote, setSchedNote] = React.useState(item.scheduled_note || "");
-  const [briefTitle, setBriefTitle] = React.useState(item.brief_title || "");
-  const [briefSummary, setBriefSummary] = React.useState(item.brief_summary || "");
-  const [openDecisions, setOpenDecisions] = React.useState(item.open_decisions || "");
-  const [acceptance, setAcceptance] = React.useState(item.acceptance_criteria || "");
-  const [est, setEst] = React.useState(item.preliminary_estimate || "");
-  const [proposedItems, setProposedItems] = React.useState<RoadmapItem[]>(() =>
-    item.proposed_roadmap && item.proposed_roadmap.length > 0
-      ? item.proposed_roadmap
-      : [{ id: `p-${Date.now()}`, title: "", kind: "feature", priority_order: 1, done: false }]
-  );
-  const [err, setErr] = React.useState<string | null>(null);
-
-  const handleSaveBrief = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (briefTitle.trim().length < 3 || briefSummary.trim().length < 10 || est.trim().length < 2) {
-      setErr("Isi judul brief (min 3), ringkasan (min 10), dan perkiraan awal.");
-      return;
-    }
-    setErr(null);
-    const cleaned = proposedItems
-      .filter((it) => it.title.trim().length >= 2)
-      .map((it, idx) => ({ ...it, priority_order: idx + 1, done: false }));
-    await onSubmitBrief(item.id, {
-      scheduled_note: schedNote.trim() || undefined,
-      brief_title: briefTitle.trim(),
-      brief_summary: briefSummary.trim(),
-      open_decisions: openDecisions.trim(),
-      acceptance_criteria: acceptance.trim(),
-      preliminary_estimate: est.trim(),
-      proposed_roadmap: cleaned,
-    });
-  };
+function ConsultationInboxRow({ item }: { item: ConsultationItem }) {
+  const disc = item.discovery_answers;
+  const bizName = disc?.business_name || item.org_name || "Klien";
+  const attachmentCount = countAllAttachments(disc);
+  const roundsCount = item.clarification_rounds?.length ?? 0;
 
   return (
     <li>
-      <button
-        type="button"
-        aria-expanded={isExpanded}
-        onClick={onToggle}
+      <Link
+        href={`/consultations/${item.id}`}
         className="min-h-[44px] w-full px-4 py-3 flex items-center justify-between gap-3 text-left hover:bg-muted/40 transition-colors cursor-pointer"
       >
         <div className="min-w-0 space-y-0.5">
           <div className="flex items-center gap-2 flex-wrap">
             <span className="px-2 py-0.5 rounded-full bg-info-subtle text-info text-xs font-semibold">
-              {item.client_revision_note ? "Revisi Brief" : CONSULT_STATUS_LABELS[item.status] || item.status}
+              {item.client_revision_note
+                ? "Revisi Brief"
+                : CONSULT_STATUS_LABELS[item.status] || item.status}
             </span>
             <span className="text-sm font-semibold text-foreground truncate">
-              {item.brief_title || item.business_problem}
+              {item.brief_title || disc?.business_name || item.business_problem}
             </span>
           </div>
           <div className="text-xs text-muted-foreground truncate">
-            {item.org_name || "Klien"} · {item.preferred_mode === "call" ? "Bicara" : "Tertulis"}
-            {item.preferred_time_note ? ` · ${item.preferred_time_note}` : ""}
+            {bizName}
+            {disc?.industry ? ` · ${disc.industry}` : ""}
+            {disc?.employee_count ? ` · ${disc.employee_count} karyawan` : ""}
+            {attachmentCount > 0 ? ` · ${attachmentCount} lampiran` : ""}
+            {roundsCount > 0 ? ` · Klarifikasi ${roundsCount}/2` : ""}
           </div>
         </div>
-        <ChevronDown
-          className={cn("h-4 w-4 text-muted-foreground transition-transform shrink-0", isExpanded && "rotate-180")}
+        <ChevronRight
+          className="h-4 w-4 text-muted-foreground shrink-0"
           aria-hidden="true"
         />
-      </button>
-
-      {isExpanded && (
-        <div className="px-4 pb-4 pt-3 space-y-3 bg-surface-raised/40 border-t border-border/50 text-xs">
-          <div className="rounded-xl border border-border/60 bg-surface p-3 space-y-1.5">
-            <div>
-              <span className="font-semibold text-foreground">Masalah: </span>
-              <span className="text-muted-foreground">{item.business_problem}</span>
-            </div>
-            <div>
-              <span className="font-semibold text-foreground">Target Hasil: </span>
-              <span className="text-muted-foreground">{item.desired_outcome}</span>
-            </div>
-            {item.client_revision_note && (
-              <div className="text-warning font-medium">
-                Revisi klien: {item.client_revision_note}
-              </div>
-            )}
-          </div>
-
-          <form onSubmit={handleSaveBrief} className="space-y-2.5 pt-1">
-            <div className="font-semibold text-foreground">Susun Brief Resmi</div>
-            {err && <p role="alert" className="text-destructive">{err}</p>}
-            <Input
-              aria-label="Catatan jadwal konsultasi"
-              placeholder="Jadwal / link meeting (opsional)..."
-              value={schedNote}
-              onChange={(e) => setSchedNote(e.target.value)}
-            />
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <Input
-                aria-label="Judul project brief"
-                placeholder="Judul project..."
-                value={briefTitle}
-                onChange={(e) => setBriefTitle(e.target.value)}
-              />
-              <Input
-                aria-label="Perkiraan awal"
-                placeholder="Perkiraan awal (mis. 3 minggu)"
-                value={est}
-                onChange={(e) => setEst(e.target.value)}
-              />
-            </div>
-            <textarea
-              rows={2}
-              aria-label="Ringkasan brief"
-              placeholder="Ringkasan masalah & solusi..."
-              value={briefSummary}
-              onChange={(e) => setBriefSummary(e.target.value)}
-              className="w-full rounded-xl border border-border bg-surface px-3 py-2 text-xs text-foreground resize-y"
-            />
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <Input
-                aria-label="Keputusan terbuka"
-                placeholder="Keputusan yang perlu disepakati..."
-                value={openDecisions}
-                onChange={(e) => setOpenDecisions(e.target.value)}
-              />
-              <Input
-                aria-label="Kriteria penerimaan"
-                placeholder="Kriteria selesai..."
-                value={acceptance}
-                onChange={(e) => setAcceptance(e.target.value)}
-              />
-            </div>
-
-            <div className="space-y-1.5">
-              <div className="flex items-center justify-between">
-                <span className="font-medium text-foreground">Pemecahan Fitur</span>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  onClick={() =>
-                    setProposedItems((prev) => [
-                      ...prev,
-                      {
-                        id: `p-${Date.now()}-${prev.length}`,
-                        title: "",
-                        kind: "feature",
-                        priority_order: prev.length + 1,
-                        done: false,
-                      },
-                    ])
-                  }
-                  className="min-h-8"
-                >
-                  <Plus className="h-3 w-3 mr-1" aria-hidden="true" />
-                  <span>Fitur</span>
-                </Button>
-              </div>
-              {proposedItems.map((pItem, idx) => (
-                <div key={pItem.id || idx} className="flex items-center gap-1.5">
-                  <Input
-                    aria-label={`Fitur usulan ${idx + 1}`}
-                    placeholder={`Fitur ${idx + 1}...`}
-                    value={pItem.title}
-                    onChange={(e) => {
-                      const val = e.target.value;
-                      setProposedItems((prev) =>
-                        prev.map((m, i) => (i === idx ? { ...m, title: val } : m))
-                      );
-                    }}
-                    className="flex-1"
-                  />
-                  <select
-                    aria-label={`Jenis fitur ${idx + 1}`}
-                    value={pItem.kind || "feature"}
-                    onChange={(e) => {
-                      const val = e.target.value as RequestKind;
-                      setProposedItems((prev) =>
-                        prev.map((m, i) => (i === idx ? { ...m, kind: val } : m))
-                      );
-                    }}
-                    className="native-select h-9 text-xs"
-                  >
-                    <option value="feature">Fitur</option>
-                    <option value="integration">Integrasi</option>
-                    <option value="improvement">Peningkatan</option>
-                    <option value="bug">Perbaikan</option>
-                  </select>
-                  <button
-                    type="button"
-                    aria-label={`Hapus fitur ${idx + 1}`}
-                    onClick={() =>
-                      setProposedItems((prev) => prev.filter((_, i) => i !== idx))
-                    }
-                    className="h-9 w-9 flex items-center justify-center rounded-lg border border-border text-muted-foreground hover:text-destructive cursor-pointer shrink-0"
-                  >
-                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  </button>
-                </div>
-              ))}
-            </div>
-
-            <div className="flex justify-end">
-              <Button type="submit" size="sm" isLoading={isMutating} className="min-h-[44px] sm:min-h-8">
-                Kirim Brief
-              </Button>
-            </div>
-          </form>
-        </div>
-      )}
+      </Link>
     </li>
   );
 }

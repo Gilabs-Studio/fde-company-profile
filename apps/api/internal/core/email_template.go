@@ -64,13 +64,13 @@ func FormatJakartaTimestamp(t time.Time) string {
 	return fmt.Sprintf("%02d %s %d · %02d:%02d WIB", jt.Day(), month, jt.Year(), jt.Hour(), jt.Minute())
 }
 
-// FormatEditorialDate formats a timestamp into Swiss editorial date format (e.g. "2026 — 11.28").
+// FormatEditorialDate formats a timestamp into Swiss editorial date format (e.g. "2026 - 11.28").
 func FormatEditorialDate(t time.Time) string {
 	if t.IsZero() {
 		t = time.Now().UTC()
 	}
 	jt := t.In(jakartaTZ)
-	return fmt.Sprintf("%04d — %02d.%02d", jt.Year(), int(jt.Month()), jt.Day())
+	return fmt.Sprintf("%04d - %02d.%02d", jt.Year(), int(jt.Month()), jt.Day())
 }
 
 // FormatRupiahID formats a BIGINT Rupiah amount with dot thousand separators (e.g. Rp7.500.000) without floats.
@@ -165,7 +165,13 @@ func defaultHeroHeader(badge, headline string) (string, string, string) {
 		if strings.Contains(lowerH, "brief") {
 			return "SIAP", "DITINJAU", "BRIEF SIAP"
 		}
-		return "SESI", "KONSULTASI", "MENUNGGU TINDAKAN"
+		if strings.Contains(lowerH, "klarifikasi") {
+			return "PERLU", "KLARIFIKASI", "PERLU JAWABAN"
+		}
+		if strings.Contains(lowerH, "diterima") {
+			return "FORMULIR", "DITERIMA", "TERKIRIM"
+		}
+		return "KONSULTASI", "TERTULIS", "MENUNGGU TINDAKAN"
 	case "PERUBAHAN":
 		return "USULAN", "PERUBAHAN", "PERLU TINJAUAN"
 	case "WORKSPACE":

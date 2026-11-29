@@ -131,9 +131,6 @@ func InspectAndSanitizeUpload(filename string, r io.Reader, allowArchive bool) (
 			Extension:    outExt,
 		}, nil
 	case "application/pdf":
-		if !allowArchive {
-			return nil, ErrInvalidFileType
-		}
 		return &SanitizedUpload{
 			Data:         raw,
 			MimeType:     "application/pdf",

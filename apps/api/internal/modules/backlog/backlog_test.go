@@ -4,16 +4,17 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
 	"time"
 
-	"github.com/google/uuid"
 	"gilabs.id/portal/api/internal/core"
 	"gilabs.id/portal/api/internal/modules/backlog"
 	"gilabs.id/portal/api/internal/platform/db"
 	"gilabs.id/portal/api/internal/platform/migrator"
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
@@ -1425,4 +1426,156 @@ func TestCompletedFeatureImmutableAndDoneReopenSlotGuard(t *testing.T) {
 
 func ptrStr(s string) *string {
 	return &s
+}
+
+func TestWrittenDiscoveryDraftSubmitClarifyAndConvert(t *testing.T) {
+	env := setupTestBacklog(t)
+	if env == nil {
+		return
+	}
+
+	ctx := context.Background()
+	orgID, userID := createTestOrg(t, env.db, 1)
+	otherOrgID, _ := createTestOrg(t, env.db, 1)
+
+	// 1. Create draft & autosave -> must NOT consume quota
+	draft, err := env.svc.CreateConsultationDraft(ctx, orgID, userID, "Budi", backlog.SaveConsultationDraftInput{
+		FormSchemaVersion: "v1",
+		CurrentStep:       "A",
+		DiscoveryAnswers: map[string]any{
+			"business_name": "PT Sumber Makmur",
+			"industry":      "F&B",
+		},
+	})
+	if err != nil {
+		t.Fatalf("create draft failed: %v", err)
+	}
+	if draft.Status != backlog.ConsultationStatusDraft || draft.QuotaConsumed {
+		t.Fatalf("expected draft status and quota_consumed=false, got %s consumed=%v", draft.Status, draft.QuotaConsumed)
+	}
+
+	quotaAfterDraft, err := env.svc.GetConsultationQuota(ctx, orgID)
+	if err != nil || quotaAfterDraft.Available != 1 || quotaAfterDraft.Used != 0 {
+		t.Fatalf("expected draft NOT to consume quota, got %+v err=%v", quotaAfterDraft, err)
+	}
+
+	// Cross-tenant draft lookup & update must return ErrConsultationNotFound
+	if _, err := env.svc.GetConsultation(ctx, otherOrgID, draft.ID); err != backlog.ErrConsultationNotFound {
+		t.Fatalf("expected ErrConsultationNotFound across tenant, got %v", err)
+	}
+	if _, err := env.svc.UpdateConsultationDraft(ctx, otherOrgID, draft.ID, backlog.SaveConsultationDraftInput{
+		CurrentStep: "B",
+	}); err != backlog.ErrConsultationNotFound {
+		t.Fatalf("expected ErrConsultationNotFound on cross-tenant draft update, got %v", err)
+	}
+
+	// Autosave update merges answers & preserves existing keys
+	updatedDraft, err := env.svc.UpdateConsultationDraft(ctx, orgID, draft.ID, backlog.SaveConsultationDraftInput{
+		CurrentStep: "C",
+		DiscoveryAnswers: map[string]any{
+			"what_you_sell":     "Kopi dan pastry untuk pelanggan kafe",
+			"employee_count":    "21 sampai 50",
+			"contact_name_role": "Budi - Pemilik",
+		},
+	})
+	if err != nil {
+		t.Fatalf("update draft failed: %v", err)
+	}
+	if updatedDraft.DiscoveryAnswers["business_name"] != "PT Sumber Makmur" || updatedDraft.CurrentStep != "C" {
+		t.Fatalf("expected merged answers & step C, got %+v step=%s", updatedDraft.DiscoveryAnswers, updatedDraft.CurrentStep)
+	}
+
+	// 2. Submit incomplete draft -> rejected
+	if _, err := env.svc.SubmitConsultation(ctx, orgID, draft.ID, userID, "Budi", backlog.SaveConsultationDraftInput{}); err != backlog.ErrConsultationInvalidState {
+		t.Fatalf("expected ErrConsultationInvalidState on incomplete submit, got %v", err)
+	}
+
+	// 3. Submit complete 10-field discovery form -> status=submitted, quota reserved
+	submitted, err := env.svc.SubmitConsultation(ctx, orgID, draft.ID, userID, "Budi", backlog.SaveConsultationDraftInput{
+		CurrentStep: "L",
+		DiscoveryAnswers: map[string]any{
+			"main_problem":        "Stok bahan baku di 4 outlet sering selisih karena dicatat manual.",
+			"expected_outcomes":   []string{"Kontrol stok lebih baik", "Hemat waktu"},
+			"selected_processes":  []string{"Stok dan gudang", "Penjualan dan pemesanan"},
+			"consent_brief_usage": true,
+			"consent_no_secrets":  true,
+		},
+	})
+	if err != nil {
+		t.Fatalf("submit consultation failed: %v", err)
+	}
+	if submitted.Status != backlog.ConsultationStatusSubmitted || submitted.SubmittedAt == nil {
+		t.Fatalf("expected submitted status with SubmittedAt, got status=%s submittedAt=%v", submitted.Status, submitted.SubmittedAt)
+	}
+	quotaAfterSubmit, _ := env.svc.GetConsultationQuota(ctx, orgID)
+	if quotaAfterSubmit.Available != 0 || quotaAfterSubmit.ActiveCount != 1 {
+		t.Fatalf("expected quota reserved after submit, got %+v", quotaAfterSubmit)
+	}
+
+	// 4. Clarification rounds: Round 1 & Round 2 allowed, Round 3 rejected
+	r1, err := env.svc.RequestConsultationClarification(ctx, submitted.ID, "staff_1", "Dimas", backlog.RequestClarificationInput{
+		Questions: []backlog.ClarificationQuestionInput{
+			{StepKey: "D", Question: "Apakah 4 outlet memakai gudang pusat yang sama?", Reason: "Menentukan struktur transfer stok antar outlet."},
+		},
+	})
+	if err != nil || r1.Status != backlog.ConsultationStatusNeedsClarification || len(r1.ClarificationRounds) != 1 {
+		t.Fatalf("round 1 clarification failed: %+v err=%v", r1, err)
+	}
+
+	q1ID := r1.ClarificationRounds[0].Questions[0].ID
+	ans1, err := env.svc.AnswerConsultationClarification(ctx, orgID, submitted.ID, userID, "Budi", backlog.AnswerClarificationInput{
+		Answers: map[string]string{q1ID: "Ya, semua outlet mengambil bahan dari 1 gudang pusat."},
+	})
+	if err != nil || ans1.Status != backlog.ConsultationStatusSubmitted {
+		t.Fatalf("answer round 1 failed: %+v err=%v", ans1, err)
+	}
+
+	r2, err := env.svc.RequestConsultationClarification(ctx, submitted.ID, "staff_1", "Dimas", backlog.RequestClarificationInput{
+		Questions: []backlog.ClarificationQuestionInput{
+			{StepKey: "E", Question: "Apakah kasir sudah memakai POS tertentu?", Reason: "Memastikan format ekspor penjualan harian."},
+		},
+	})
+	if err != nil || len(r2.ClarificationRounds) != 2 {
+		t.Fatalf("round 2 clarification failed: %+v err=%v", r2, err)
+	}
+	q2ID := r2.ClarificationRounds[1].Questions[0].ID
+	if _, err := env.svc.AnswerConsultationClarification(ctx, orgID, submitted.ID, userID, "Budi", backlog.AnswerClarificationInput{
+		Answers: map[string]string{q2ID: "Pakai POS standar yang bisa ekspor CSV."},
+	}); err != nil {
+		t.Fatalf("answer round 2 failed: %v", err)
+	}
+
+	if _, err := env.svc.RequestConsultationClarification(ctx, submitted.ID, "staff_1", "Dimas", backlog.RequestClarificationInput{
+		Questions: []backlog.ClarificationQuestionInput{
+			{StepKey: "G", Question: "Pertanyaan ke-3 melebihi batas", Reason: "Harus ditolak."},
+		},
+	}); err != backlog.ErrConsultationMaxClarifications {
+		t.Fatalf("expected ErrConsultationMaxClarifications on round 3, got %v", err)
+	}
+
+	// 5. Submit simplified brief (without scheduled_note or acceptance_criteria) & approve -> converted project
+	briefReady, err := env.svc.SubmitConsultationBrief(ctx, submitted.ID, "staff_1", "Dimas", backlog.SubmitBriefInput{
+		BriefTitle:          "Sistem Stok & Gudang Pusat F&B",
+		BriefSummary:        "Aplikasi stok gudang pusat dan distribusi ke 4 outlet dengan ekspor POS harian.",
+		OpenDecisions:       "Hipotesis awal menggunakan impor CSV harian dari POS.",
+		PreliminaryEstimate: "3 minggu",
+		ProposedRoadmap: []backlog.RoadmapItem{
+			{Title: "Master Bahan & Gudang Pusat", Kind: backlog.KindFeature},
+			{Title: "Distribusi Outlet & Selisih Stok", Kind: backlog.KindFeature},
+		},
+	})
+	if err != nil || briefReady.Status != backlog.ConsultationStatusBriefReady {
+		t.Fatalf("submit simplified brief failed: %+v err=%v", briefReady, err)
+	}
+
+	approved, err := env.svc.ApproveConsultationBrief(ctx, orgID, submitted.ID, userID, "Budi")
+	if err != nil {
+		t.Fatalf("approve simplified brief failed: %v", err)
+	}
+	if approved.Consultation.Status != backlog.ConsultationStatusConverted || approved.Request.Status != backlog.StatusPlanned || approved.Request.Origin != backlog.OriginConsultation {
+		t.Fatalf("unexpected conversion result: consult=%s reqStatus=%s origin=%s", approved.Consultation.Status, approved.Request.Status, approved.Request.Origin)
+	}
+	if !strings.Contains(approved.Request.OriginalProblemText, "PT Sumber Makmur") || !strings.Contains(approved.Request.OriginalProblemText, "Stok dan gudang") {
+		t.Fatalf("expected OriginalProblemText to preserve discovery metadata, got: %s", approved.Request.OriginalProblemText)
+	}
 }

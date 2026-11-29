@@ -102,7 +102,7 @@ export function PrivacyPolicyView() {
             <strong className="text-foreground font-medium">Identitas dan akun:</strong> nama
             lengkap, alamat email, nomor WhatsApp, nama perusahaan/organisasi, peran keanggotaan
             (<em>client owner</em> atau <em>client member</em>), preferensi notifikasi email, serta
-            kata sandi yang disimpan hanya dalam bentuk <em>hash</em> kriptografi (Argon2id) —
+            kata sandi yang disimpan hanya dalam bentuk <em>hash</em> kriptografi (Argon2id) -
             kami tidak pernah menyimpan kata sandi dalam bentuk teks biasa.
           </li>
           <li>

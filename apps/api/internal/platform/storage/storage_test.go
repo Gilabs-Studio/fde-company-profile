@@ -362,3 +362,30 @@ func TestR2Storage_BucketUsageAndSigV4Query(t *testing.T) {
 		t.Fatalf("expected cached usage without additional HTTP calls, listCalls=%d", listCalls)
 	}
 }
+
+func TestInspectAndSanitizeUpload_AllowsPDFWithoutArchive(t *testing.T) {
+	pdfBytes := []byte("%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj\n")
+	res, err := storage.InspectAndSanitizeUpload("sop-gudang.pdf", bytes.NewReader(pdfBytes), false)
+	if err != nil {
+		t.Fatalf("expected PDF to be allowed with allowArchive=false, got: %v", err)
+	}
+	if res.MimeType != "application/pdf" || res.Extension != ".pdf" {
+		t.Fatalf("unexpected sanitized PDF result: %+v", res)
+	}
+
+	// ZIP must still be rejected when allowArchive=false
+	var zipBuf bytes.Buffer
+	zw := zip.NewWriter(&zipBuf)
+	f, _ := zw.Create("note.txt")
+	_, _ = f.Write([]byte("hi"))
+	_ = zw.Close()
+
+	if _, err := storage.InspectAndSanitizeUpload("archive.zip", bytes.NewReader(zipBuf.Bytes()), false); !errors.Is(err, storage.ErrInvalidFileType) {
+		t.Fatalf("expected ErrInvalidFileType for zip when allowArchive=false, got: %v", err)
+	}
+
+	// Dangerous SVG/HTML must remain rejected
+	if _, err := storage.InspectAndSanitizeUpload("evil.svg", strings.NewReader("<svg onload=alert(1)></svg>"), false); !errors.Is(err, storage.ErrInvalidFileType) {
+		t.Fatalf("expected ErrInvalidFileType for svg, got: %v", err)
+	}
+}

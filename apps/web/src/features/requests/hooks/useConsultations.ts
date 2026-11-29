@@ -1,7 +1,10 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { requestService } from '../services/request.service';
 import type {
+  AnswerClarificationPayload,
   CreateConsultationPayload,
+  RequestClarificationPayload,
+  SaveConsultationDraftPayload,
   SubmitBriefPayload,
 } from '../types/request.types';
 
@@ -21,11 +24,33 @@ export function useConsultationQuota(options: { enabled?: boolean } = {}) {
   };
 }
 
+export function useConsultationDetail(
+  id: string | undefined,
+  options: { staff?: boolean; enabled?: boolean } = {}
+) {
+  const isStaff = Boolean(options.staff);
+  const query = useQuery({
+    queryKey: [...CONSULTATIONS_QUERY_KEY, 'detail', isStaff ? 'staff' : 'client', id],
+    queryFn: () =>
+      isStaff
+        ? requestService.staffGetConsultation(id!)
+        : requestService.getConsultation(id!),
+    enabled: Boolean(id) && (options.enabled ?? true),
+  });
+  return {
+    consultation: query.data,
+    isLoading: query.isLoading,
+    isError: query.isError,
+    refetch: query.refetch,
+  };
+}
+
 export function useConsultations(
   params: {
     staff?: boolean;
     status?: string;
     actionable?: boolean;
+    include_drafts?: boolean;
     org_id?: string;
     q?: string;
     real_orgs?: boolean;
@@ -53,6 +78,7 @@ export function useConsultations(
         : requestService.getConsultations({
             status: params.status,
             actionable: params.actionable,
+            include_drafts: params.include_drafts,
             page: params.page,
             per_page: params.per_page,
           }),
@@ -67,6 +93,35 @@ export function useConsultations(
   const createMutation = useMutation({
     mutationFn: (payload: CreateConsultationPayload) =>
       requestService.createConsultation(payload),
+    onSuccess: invalidateAll,
+  });
+
+  const createDraftMutation = useMutation({
+    mutationFn: (payload: SaveConsultationDraftPayload) =>
+      requestService.createConsultationDraft(payload),
+    onSuccess: invalidateAll,
+  });
+
+  const updateDraftMutation = useMutation({
+    mutationFn: ({ id, payload }: { id: string; payload: SaveConsultationDraftPayload }) =>
+      requestService.updateConsultationDraft(id, payload),
+  });
+
+  const submitMutation = useMutation({
+    mutationFn: ({ id, payload }: { id: string; payload: SaveConsultationDraftPayload }) =>
+      requestService.submitConsultation(id, payload),
+    onSuccess: invalidateAll,
+  });
+
+  const requestClarificationMutation = useMutation({
+    mutationFn: ({ id, payload }: { id: string; payload: RequestClarificationPayload }) =>
+      requestService.staffRequestClarification(id, payload),
+    onSuccess: invalidateAll,
+  });
+
+  const answerClarificationMutation = useMutation({
+    mutationFn: ({ id, payload }: { id: string; payload: AnswerClarificationPayload }) =>
+      requestService.answerConsultationClarification(id, payload),
     onSuccess: invalidateAll,
   });
 
@@ -107,6 +162,25 @@ export function useConsultations(
     createConsultation: createMutation.mutateAsync,
     isCreating: createMutation.isPending,
     createError: createMutation.error instanceof Error ? createMutation.error.message : null,
+    createDraft: createDraftMutation.mutateAsync,
+    isCreatingDraft: createDraftMutation.isPending,
+    updateDraft: updateDraftMutation.mutateAsync,
+    isUpdatingDraft: updateDraftMutation.isPending,
+    submitConsultation: submitMutation.mutateAsync,
+    isSubmittingConsultation: submitMutation.isPending,
+    submitError: submitMutation.error instanceof Error ? submitMutation.error.message : null,
+    requestClarification: requestClarificationMutation.mutateAsync,
+    isRequestingClarification: requestClarificationMutation.isPending,
+    requestClarificationError:
+      requestClarificationMutation.error instanceof Error
+        ? requestClarificationMutation.error.message
+        : null,
+    answerClarification: answerClarificationMutation.mutateAsync,
+    isAnsweringClarification: answerClarificationMutation.isPending,
+    answerClarificationError:
+      answerClarificationMutation.error instanceof Error
+        ? answerClarificationMutation.error.message
+        : null,
     approveBrief: approveMutation.mutateAsync,
     isApproving: approveMutation.isPending,
     approveError: approveMutation.error instanceof Error ? approveMutation.error.message : null,

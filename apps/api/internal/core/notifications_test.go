@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/google/uuid"
 	"gilabs.id/portal/api/internal/core"
+	"github.com/google/uuid"
 )
 
 func TestInAppNotificationsGroupingSummaryAndIsolation(t *testing.T) {
@@ -323,7 +323,7 @@ func TestEmitNotification_ResendBridgeAndChatEdgeTrigger(t *testing.T) {
 		Category:    core.NotifCategoryChat,
 		GroupKey:    chatGroup,
 		Title:       "Balasan tim di Sistem Gudang",
-		BodyPreview: "Fitur Selesai: Hero — Wes bar ki",
+		BodyPreview: "Fitur Selesai: Hero - Wes bar ki",
 		TargetURL:   "/workspace?request=req-" + suffix,
 		ActorName:   engUser.Name,
 	})

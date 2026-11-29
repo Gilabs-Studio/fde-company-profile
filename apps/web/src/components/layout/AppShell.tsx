@@ -997,7 +997,7 @@ const AppShellFrame = React.memo(function AppShellFrame({
           isQuotaLoading={isQuotaLoading}
           onChooseConsult={() => {
             setIsChoiceModalOpen(false);
-            router.push("/requests/new?mode=consult");
+            router.push("/consultations/new");
           }}
           onChooseSelfService={() => {
             setIsChoiceModalOpen(false);

@@ -136,7 +136,7 @@ export function RequestsPage() {
         isQuotaLoading={isQuotaLoading}
         onChooseConsult={() => {
           setIsChoiceModalOpen(false);
-          router.push("/requests/new?mode=consult");
+          router.push("/consultations/new");
         }}
         onChooseSelfService={() => {
           setIsChoiceModalOpen(false);
@@ -194,6 +194,16 @@ function CreateRequestPageContent() {
   });
   const [isBillingModalOpen, setIsBillingModalOpen] = React.useState(false);
   const [isUploadingRefs, setIsUploadingRefs] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!isStaff && modeParam === "consult") {
+      router.replace(
+        draftParam
+          ? `/consultations/new?draft=${encodeURIComponent(draftParam)}`
+          : "/consultations/new"
+      );
+    }
+  }, [draftParam, isStaff, modeParam, router]);
 
   const hasActiveBilling = isStaff || subscription?.status === "active";
   const billingReason: BillingRequirementReason = !subscription
@@ -332,8 +342,8 @@ function CreateRequestPageContent() {
           onSwitchToConsult={(draftText) =>
             router.push(
               draftText
-                ? `/requests/new?mode=consult&draft=${encodeURIComponent(draftText)}`
-                : "/requests/new?mode=consult"
+                ? `/consultations/new?draft=${encodeURIComponent(draftText)}`
+                : "/consultations/new"
             )
           }
           onSubmit={handleCreate}

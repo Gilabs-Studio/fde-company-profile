@@ -6,8 +6,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
 	"gilabs.id/portal/api/internal/core"
+	"github.com/google/uuid"
 )
 
 // Service defines business logic methods for the backlog module.
@@ -36,6 +36,11 @@ type Service interface {
 
 	GetConsultationQuota(ctx context.Context, orgID string) (*ConsultationQuotaInfo, error)
 	CreateConsultation(ctx context.Context, orgID, userID, userName string, input CreateConsultationInput) (*Consultation, error)
+	CreateConsultationDraft(ctx context.Context, orgID, userID, userName string, input SaveConsultationDraftInput) (*Consultation, error)
+	UpdateConsultationDraft(ctx context.Context, orgID, id string, input SaveConsultationDraftInput) (*Consultation, error)
+	SubmitConsultation(ctx context.Context, orgID, id, userID, userName string, input SaveConsultationDraftInput) (*Consultation, error)
+	RequestConsultationClarification(ctx context.Context, id, staffID, staffName string, input RequestClarificationInput) (*Consultation, error)
+	AnswerConsultationClarification(ctx context.Context, orgID, id, userID, userName string, input AnswerClarificationInput) (*Consultation, error)
 	GetConsultation(ctx context.Context, orgID, id string) (*Consultation, error)
 	ListConsultations(ctx context.Context, filter ListConsultationsFilter) ([]Consultation, int64, error)
 	ScheduleConsultation(ctx context.Context, id, staffID, staffName string, input ScheduleConsultationInput) (*Consultation, error)
@@ -443,9 +448,9 @@ func formatIndonesianRangeLabel(start, end time.Time) string {
 		days = 1
 	}
 	if start.Year() == end.Year() && start.Month() == end.Month() {
-		return fmt.Sprintf("%d–%d %s %d (%d hari)", start.Day(), end.Day(), idShortMonths[int(start.Month())-1], start.Year(), days)
+		return fmt.Sprintf("%d-%d %s %d (%d hari)", start.Day(), end.Day(), idShortMonths[int(start.Month())-1], start.Year(), days)
 	}
-	return fmt.Sprintf("%s – %s (%d hari)", formatShortDateID(start), formatShortDateID(end), days)
+	return fmt.Sprintf("%s - %s (%d hari)", formatShortDateID(start), formatShortDateID(end), days)
 }
 
 func normalizeRoadmapItems(items []RoadmapItem) []RoadmapItem {
@@ -1401,7 +1406,7 @@ func (s *service) TransitionStatus(ctx context.Context, orgID, id string, input 
 
 	transitionPreview := fmt.Sprintf("Status berubah dari %s ke %s", core.HumanizeRequestStatus(fromStatus), core.HumanizeRequestStatus(toStatus))
 	if strings.TrimSpace(input.Notes) != "" {
-		transitionPreview = transitionPreview + " — " + strings.TrimSpace(input.Notes)
+		transitionPreview = transitionPreview + " - " + strings.TrimSpace(input.Notes)
 	}
 	if actorType == ActorTypeStaff {
 		core.EmitNotificationToOrgMembers(ctx, s.repo.DB(), orgID, actorID, core.EmitNotificationInput{
@@ -1845,11 +1850,350 @@ func (s *service) GetConsultationQuota(ctx context.Context, orgID string) (*Cons
 	}, nil
 }
 
-func (s *service) CreateConsultation(ctx context.Context, orgID, userID, userName string, input CreateConsultationInput) (*Consultation, error) {
-	problem := strings.TrimSpace(input.BusinessProblem)
-	outcome := strings.TrimSpace(input.DesiredOutcome)
-	if len(problem) < 10 || len(outcome) < 5 {
+func discoveryStr(m map[string]any, key string) string {
+	if m == nil {
+		return ""
+	}
+	v, ok := m[key]
+	if !ok || v == nil {
+		return ""
+	}
+	if s, ok := v.(string); ok {
+		return strings.TrimSpace(s)
+	}
+	return ""
+}
+
+func discoveryBool(m map[string]any, key string) bool {
+	if m == nil {
+		return false
+	}
+	v, ok := m[key]
+	if !ok || v == nil {
+		return false
+	}
+	b, ok := v.(bool)
+	return ok && b
+}
+
+func discoveryStrSlice(m map[string]any, key string) []string {
+	if m == nil {
+		return nil
+	}
+	v, ok := m[key]
+	if !ok || v == nil {
+		return nil
+	}
+	switch arr := v.(type) {
+	case []string:
+		var out []string
+		for _, item := range arr {
+			if t := strings.TrimSpace(item); t != "" {
+				out = append(out, t)
+			}
+		}
+		return out
+	case []any:
+		var out []string
+		for _, item := range arr {
+			if s, ok := item.(string); ok {
+				if t := strings.TrimSpace(s); t != "" {
+					out = append(out, t)
+				}
+			}
+		}
+		return out
+	default:
+		return nil
+	}
+}
+
+func mergeDiscoveryAnswers(base, patch map[string]any) map[string]any {
+	out := make(map[string]any, len(base)+len(patch))
+	for k, v := range base {
+		out[k] = v
+	}
+	for k, v := range patch {
+		out[k] = v
+	}
+	return out
+}
+
+func validateDiscoveryAnswersRequired(m map[string]any) error {
+	if discoveryStr(m, "business_name") == "" ||
+		discoveryStr(m, "industry") == "" ||
+		discoveryStr(m, "what_you_sell") == "" ||
+		discoveryStr(m, "employee_count") == "" ||
+		discoveryStr(m, "contact_name_role") == "" ||
+		len(discoveryStr(m, "main_problem")) < 5 ||
+		len(discoveryStrSlice(m, "expected_outcomes")) == 0 {
+		return ErrConsultationInvalidState
+	}
+	procs := discoveryStrSlice(m, "selected_processes")
+	if len(procs) == 0 || len(procs) > 5 {
+		return ErrConsultationInvalidState
+	}
+	if !discoveryBool(m, "consent_brief_usage") || !discoveryBool(m, "consent_no_secrets") {
+		return ErrConsultationInvalidState
+	}
+	return nil
+}
+
+func deriveDiscoverySummaries(m map[string]any) (problem, outcome, deadline string) {
+	problem = discoveryStr(m, "main_problem")
+	if problem == "" {
+		if biz := discoveryStr(m, "business_name"); biz != "" {
+			problem = "Konsultasi proyek untuk " + biz
+		}
+	}
+
+	outcomes := discoveryStrSlice(m, "expected_outcomes")
+	metric := discoveryStr(m, "success_metric")
+	switch {
+	case len(outcomes) > 0 && metric != "":
+		outcome = strings.Join(outcomes, ", ") + " - " + metric
+	case len(outcomes) > 0:
+		outcome = strings.Join(outcomes, ", ")
+	default:
+		outcome = metric
+	}
+
+	timeline := discoveryStr(m, "target_timeline")
+	fixedDate := discoveryStr(m, "fixed_date_event")
+	switch {
+	case timeline != "" && fixedDate != "":
+		deadline = timeline + " (" + fixedDate + ")"
+	case timeline != "":
+		deadline = timeline
+	default:
+		deadline = fixedDate
+	}
+	return problem, outcome, deadline
+}
+
+func (s *service) notifySubmittedConsultation(ctx context.Context, c *Consultation, userID, userName string) {
+	businessLabel := discoveryStr(c.DiscoveryAnswers, "business_name")
+	if businessLabel == "" {
+		businessLabel = c.OrgName
+	}
+	preview := c.BusinessProblem
+	if businessLabel != "" && preview != "" {
+		preview = businessLabel + " - " + preview
+	}
+
+	core.DefaultEventHub().PublishOrgAndStaff(c.OrgID, "request.updated", map[string]any{"org_id": c.OrgID})
+	core.EmitNotificationToStaff(ctx, s.repo.DB(), c.OrgID, userID, false, core.EmitNotificationInput{
+		OrgID:       c.OrgID,
+		Category:    core.NotifCategoryRequest,
+		GroupKey:    "consultation:" + c.ID,
+		Title:       fmt.Sprintf("Konsultasi baru %s", c.FormattedNumber),
+		BodyPreview: preview,
+		TargetURL:   "/consultations/" + c.ID,
+		ActorName:   userName,
+	})
+
+	if s.notifier != nil {
+		if clientEmail, err := s.repo.FindUserEmailByID(ctx, userID); err == nil && strings.TrimSpace(clientEmail) != "" {
+			s.notifier.SendConsultationSubmitted(ctx, clientEmail, userName, c.OrgName, c.FormattedNumber, businessLabel, c.ID)
+		}
+	}
+}
+
+func (s *service) CreateConsultationDraft(ctx context.Context, orgID, userID, userName string, input SaveConsultationDraftInput) (*Consultation, error) {
+	cID, err := uuid.NewV7()
+	if err != nil {
+		return nil, err
+	}
+
+	tx := s.repo.DB().Begin()
+	defer func() {
+		if r := recover(); r != nil {
+			tx.Rollback()
+		}
+	}()
+
+	num, err := s.numbering.Next(ctx, tx, "consultation", orgID)
+	if err != nil {
+		tx.Rollback()
+		return nil, fmt.Errorf("generating consultation sequence: %w", err)
+	}
+
+	schemaVer := strings.TrimSpace(input.FormSchemaVersion)
+	if schemaVer == "" {
+		schemaVer = "v1"
+	}
+	step := strings.TrimSpace(input.CurrentStep)
+	if step == "" {
+		step = "A"
+	}
+	answers := input.DiscoveryAnswers
+	if answers == nil {
+		answers = map[string]any{}
+	}
+	problem, outcome, deadline := deriveDiscoverySummaries(answers)
+	now := time.Now().UTC()
+
+	c := &Consultation{
+		ID:                  cID.String(),
+		OrgID:               orgID,
+		ConsultationNumber:  num,
+		FormSchemaVersion:   schemaVer,
+		CurrentStep:         step,
+		DiscoveryAnswers:    answers,
+		ClarificationRounds: []ClarificationRound{},
+		BusinessProblem:     problem,
+		DesiredOutcome:      outcome,
+		TargetDeadline:      deadline,
+		PreferredMode:       ConsultationModeWritten,
+		ProposedRoadmap:     []RoadmapItem{},
+		Status:              ConsultationStatusDraft,
+		QuotaConsumed:       false,
+		RequestedBy:         userID,
+		RequestedByName:     userName,
+		CreatedAt:           now,
+		UpdatedAt:           now,
+	}
+	c.SyncProposedRoadmapJSON()
+
+	if err := s.repo.CreateConsultation(ctx, tx, c); err != nil {
+		tx.Rollback()
+		return nil, fmt.Errorf("creating consultation draft: %w", err)
+	}
+	if err := tx.Commit().Error; err != nil {
+		return nil, fmt.Errorf("committing consultation draft: %w", err)
+	}
+	c.AfterFind(nil)
+	return c, nil
+}
+
+func (s *service) UpdateConsultationDraft(ctx context.Context, orgID, id string, input SaveConsultationDraftInput) (*Consultation, error) {
+	c, err := s.repo.GetConsultationByID(ctx, orgID, id)
+	if err != nil {
+		return nil, err
+	}
+	if c.Status != ConsultationStatusDraft {
 		return nil, ErrConsultationInvalidState
+	}
+
+	if v := strings.TrimSpace(input.FormSchemaVersion); v != "" {
+		c.FormSchemaVersion = v
+	}
+	if step := strings.TrimSpace(input.CurrentStep); step != "" {
+		c.CurrentStep = step
+	}
+	if input.DiscoveryAnswers != nil {
+		c.DiscoveryAnswers = mergeDiscoveryAnswers(c.DiscoveryAnswers, input.DiscoveryAnswers)
+	}
+	problem, outcome, deadline := deriveDiscoverySummaries(c.DiscoveryAnswers)
+	c.BusinessProblem = problem
+	c.DesiredOutcome = outcome
+	c.TargetDeadline = deadline
+	c.UpdatedAt = time.Now().UTC()
+	c.SyncProposedRoadmapJSON()
+
+	if err := s.repo.UpdateConsultation(ctx, nil, c); err != nil {
+		return nil, err
+	}
+	c.AfterFind(nil)
+	return c, nil
+}
+
+func (s *service) SubmitConsultation(ctx context.Context, orgID, id, userID, userName string, input SaveConsultationDraftInput) (*Consultation, error) {
+	existing, err := s.repo.GetConsultationByID(ctx, orgID, id)
+	if err != nil {
+		return nil, err
+	}
+	if existing.Status != ConsultationStatusDraft {
+		return nil, ErrConsultationInvalidState
+	}
+
+	if input.DiscoveryAnswers != nil {
+		existing.DiscoveryAnswers = mergeDiscoveryAnswers(existing.DiscoveryAnswers, input.DiscoveryAnswers)
+	}
+	if v := strings.TrimSpace(input.FormSchemaVersion); v != "" {
+		existing.FormSchemaVersion = v
+	}
+	if err := validateDiscoveryAnswersRequired(existing.DiscoveryAnswers); err != nil {
+		return nil, err
+	}
+
+	tx := s.repo.DB().Begin()
+	defer func() {
+		if r := recover(); r != nil {
+			tx.Rollback()
+		}
+	}()
+
+	org, err := s.orgs.LockOrgForUpdate(ctx, tx, orgID)
+	if err != nil {
+		tx.Rollback()
+		return nil, fmt.Errorf("locking org for consultation submit: %w", err)
+	}
+	limit := org.ActiveSlotLimit
+	if limit < 1 {
+		limit = 1
+	}
+	used, activeOpen, err := s.repo.CountConsultationUsage(ctx, tx, orgID, currentJakartaMonthStartUTC(time.Now()))
+	if err != nil {
+		tx.Rollback()
+		return nil, err
+	}
+	if used >= limit || activeOpen >= limit {
+		tx.Rollback()
+		return nil, ErrConsultationQuotaFull
+	}
+
+	problem, outcome, deadline := deriveDiscoverySummaries(existing.DiscoveryAnswers)
+	now := time.Now().UTC()
+	existing.BusinessProblem = problem
+	existing.DesiredOutcome = outcome
+	existing.TargetDeadline = deadline
+	existing.PreferredMode = ConsultationModeWritten
+	existing.CurrentStep = "L"
+	existing.Status = ConsultationStatusSubmitted
+	existing.SubmittedAt = &now
+	existing.UpdatedAt = now
+	existing.SyncProposedRoadmapJSON()
+
+	if err := s.repo.UpdateConsultation(ctx, tx, existing); err != nil {
+		tx.Rollback()
+		return nil, err
+	}
+	if err := tx.Commit().Error; err != nil {
+		return nil, fmt.Errorf("committing consultation submit: %w", err)
+	}
+
+	existing.AfterFind(nil)
+	existing.OrgName = org.Name
+	s.notifySubmittedConsultation(ctx, existing, userID, userName)
+	return existing, nil
+}
+
+func (s *service) CreateConsultation(ctx context.Context, orgID, userID, userName string, input CreateConsultationInput) (*Consultation, error) {
+	if input.SaveAsDraft {
+		return s.CreateConsultationDraft(ctx, orgID, userID, userName, SaveConsultationDraftInput{
+			FormSchemaVersion: input.FormSchemaVersion,
+			CurrentStep:       input.CurrentStep,
+			DiscoveryAnswers:  input.DiscoveryAnswers,
+		})
+	}
+
+	hasStructured := len(input.DiscoveryAnswers) > 0
+	var problem, outcome, deadline string
+	status := ConsultationStatusRequested
+	if hasStructured {
+		if err := validateDiscoveryAnswersRequired(input.DiscoveryAnswers); err != nil {
+			return nil, err
+		}
+		problem, outcome, deadline = deriveDiscoverySummaries(input.DiscoveryAnswers)
+		status = ConsultationStatusSubmitted
+	} else {
+		problem = strings.TrimSpace(input.BusinessProblem)
+		outcome = strings.TrimSpace(input.DesiredOutcome)
+		deadline = strings.TrimSpace(input.TargetDeadline)
+		if len(problem) < 10 || len(outcome) < 5 {
+			return nil, ErrConsultationInvalidState
+		}
 	}
 
 	mode := strings.TrimSpace(input.PreferredMode)
@@ -1898,23 +2242,49 @@ func (s *service) CreateConsultation(ctx context.Context, orgID, userID, userNam
 		return nil, fmt.Errorf("generating consultation sequence: %w", err)
 	}
 
+	schemaVer := strings.TrimSpace(input.FormSchemaVersion)
+	if schemaVer == "" {
+		schemaVer = "v1"
+	}
+	step := strings.TrimSpace(input.CurrentStep)
+	if step == "" {
+		step = "A"
+	}
+	if hasStructured {
+		step = "L"
+	}
+
 	now := time.Now().UTC()
+	var submittedAt *time.Time
+	if hasStructured {
+		submittedAt = &now
+	}
+	answers := input.DiscoveryAnswers
+	if answers == nil {
+		answers = map[string]any{}
+	}
+
 	c := &Consultation{
-		ID:                 cID.String(),
-		OrgID:              orgID,
-		ConsultationNumber: num,
-		BusinessProblem:    problem,
-		DesiredOutcome:     outcome,
-		TargetDeadline:     strings.TrimSpace(input.TargetDeadline),
-		PreferredMode:      mode,
-		PreferredTimeNote:  strings.TrimSpace(input.PreferredTimeNote),
-		ProposedRoadmap:    []RoadmapItem{},
-		Status:             ConsultationStatusRequested,
-		QuotaConsumed:      false,
-		RequestedBy:        userID,
-		RequestedByName:    userName,
-		CreatedAt:          now,
-		UpdatedAt:          now,
+		ID:                  cID.String(),
+		OrgID:               orgID,
+		ConsultationNumber:  num,
+		FormSchemaVersion:   schemaVer,
+		CurrentStep:         step,
+		DiscoveryAnswers:    answers,
+		ClarificationRounds: []ClarificationRound{},
+		BusinessProblem:     problem,
+		DesiredOutcome:      outcome,
+		TargetDeadline:      deadline,
+		PreferredMode:       mode,
+		PreferredTimeNote:   strings.TrimSpace(input.PreferredTimeNote),
+		ProposedRoadmap:     []RoadmapItem{},
+		Status:              status,
+		QuotaConsumed:       false,
+		RequestedBy:         userID,
+		RequestedByName:     userName,
+		SubmittedAt:         submittedAt,
+		CreatedAt:           now,
+		UpdatedAt:           now,
 	}
 	c.SyncProposedRoadmapJSON()
 
@@ -1928,14 +2298,121 @@ func (s *service) CreateConsultation(ctx context.Context, orgID, userID, userNam
 
 	c.AfterFind(nil)
 	c.OrgName = org.Name
-	core.DefaultEventHub().PublishOrgAndStaff(orgID, "request.updated", map[string]any{"org_id": orgID})
-	core.EmitNotificationToStaff(ctx, s.repo.DB(), orgID, userID, false, core.EmitNotificationInput{
-		OrgID:       orgID,
+	s.notifySubmittedConsultation(ctx, c, userID, userName)
+	return c, nil
+}
+
+func (s *service) RequestConsultationClarification(ctx context.Context, id, staffID, staffName string, input RequestClarificationInput) (*Consultation, error) {
+	c, err := s.repo.GetConsultationByID(ctx, "", id)
+	if err != nil {
+		return nil, err
+	}
+	if c.Status != ConsultationStatusSubmitted &&
+		c.Status != ConsultationStatusRequested &&
+		c.Status != ConsultationStatusScheduled &&
+		c.Status != ConsultationStatusNeedsClarification {
+		return nil, ErrConsultationInvalidState
+	}
+	if len(c.ClarificationRounds) >= 2 {
+		return nil, ErrConsultationMaxClarifications
+	}
+	if len(input.Questions) == 0 || len(input.Questions) > 5 {
+		return nil, ErrConsultationInvalidState
+	}
+
+	now := time.Now().UTC()
+	questions := make([]ClarificationQuestion, 0, len(input.Questions))
+	for _, q := range input.Questions {
+		qt := strings.TrimSpace(q.Question)
+		rs := strings.TrimSpace(q.Reason)
+		if len(qt) < 3 || len(rs) < 3 {
+			return nil, ErrConsultationInvalidState
+		}
+		qid, err := uuid.NewV7()
+		if err != nil {
+			qid = uuid.New()
+		}
+		questions = append(questions, ClarificationQuestion{
+			ID:       qid.String(),
+			StepKey:  strings.TrimSpace(q.StepKey),
+			FieldKey: strings.TrimSpace(q.FieldKey),
+			Question: qt,
+			Reason:   rs,
+		})
+	}
+
+	round := ClarificationRound{
+		Round:       len(c.ClarificationRounds) + 1,
+		AskedByName: staffName,
+		AskedAt:     now,
+		Questions:   questions,
+	}
+	c.ClarificationRounds = append(c.ClarificationRounds, round)
+	c.Status = ConsultationStatusNeedsClarification
+	c.QuotaConsumed = true
+	c.HandledByName = staffName
+	c.UpdatedAt = now
+	c.SyncProposedRoadmapJSON()
+
+	if err := s.repo.UpdateConsultation(ctx, nil, c); err != nil {
+		return nil, err
+	}
+	c.AfterFind(nil)
+
+	preview := fmt.Sprintf("%d pertanyaan tambahan (%s)", len(questions), questions[0].Question)
+	core.DefaultEventHub().PublishOrgAndStaff(c.OrgID, "request.updated", map[string]any{"org_id": c.OrgID})
+	core.EmitNotificationToOrgMembers(ctx, s.repo.DB(), c.OrgID, staffID, core.EmitNotificationInput{
+		OrgID:       c.OrgID,
 		Category:    core.NotifCategoryRequest,
 		GroupKey:    "consultation:" + c.ID,
-		Title:       fmt.Sprintf("Konsultasi baru %s", c.FormattedNumber),
-		BodyPreview: problem,
-		TargetURL:   "/dashboard",
+		Title:       fmt.Sprintf("Klarifikasi diperlukan %s", c.FormattedNumber),
+		BodyPreview: preview,
+		TargetURL:   "/consultations/" + c.ID,
+		ActorName:   staffName,
+	})
+	return c, nil
+}
+
+func (s *service) AnswerConsultationClarification(ctx context.Context, orgID, id, userID, userName string, input AnswerClarificationInput) (*Consultation, error) {
+	c, err := s.repo.GetConsultationByID(ctx, orgID, id)
+	if err != nil {
+		return nil, err
+	}
+	if c.Status != ConsultationStatusNeedsClarification || len(c.ClarificationRounds) == 0 {
+		return nil, ErrConsultationInvalidState
+	}
+
+	lastIdx := len(c.ClarificationRounds) - 1
+	round := &c.ClarificationRounds[lastIdx]
+	now := time.Now().UTC()
+
+	for i := range round.Questions {
+		ans := strings.TrimSpace(input.Answers[round.Questions[i].ID])
+		if ans == "" {
+			return nil, ErrConsultationInvalidState
+		}
+		round.Questions[i].Answer = ans
+		round.Questions[i].AnsweredAt = &now
+	}
+	round.AnsweredAt = &now
+
+	c.Status = ConsultationStatusSubmitted
+	c.UpdatedAt = now
+	c.SyncProposedRoadmapJSON()
+
+	if err := s.repo.UpdateConsultation(ctx, nil, c); err != nil {
+		return nil, err
+	}
+	c.AfterFind(nil)
+
+	core.DefaultEventHub().PublishOrgAndStaff(c.OrgID, "request.updated", map[string]any{"org_id": c.OrgID})
+	core.EmitNotificationToStaff(ctx, s.repo.DB(), c.OrgID, userID, false, core.EmitNotificationInput{
+		OrgID:       c.OrgID,
+		Category:    core.NotifCategoryRequest,
+		GroupKey:    "consultation:" + c.ID,
+		Title:       fmt.Sprintf("Jawaban klarifikasi %s", c.FormattedNumber),
+		BodyPreview: fmt.Sprintf("Putaran %d dijawab oleh %s.", round.Round, userName),
+		TargetURL:   "/consultations/" + c.ID,
 		ActorName:   userName,
 	})
 	return c, nil
@@ -1954,7 +2431,7 @@ func (s *service) ScheduleConsultation(ctx context.Context, id, staffID, staffNa
 	if err != nil {
 		return nil, err
 	}
-	if c.Status != ConsultationStatusRequested && c.Status != ConsultationStatusScheduled {
+	if c.Status != ConsultationStatusRequested && c.Status != ConsultationStatusSubmitted && c.Status != ConsultationStatusScheduled {
 		return nil, ErrConsultationInvalidState
 	}
 
@@ -1974,9 +2451,9 @@ func (s *service) ScheduleConsultation(ctx context.Context, id, staffID, staffNa
 		OrgID:       c.OrgID,
 		Category:    core.NotifCategoryRequest,
 		GroupKey:    "consultation:" + c.ID,
-		Title:       fmt.Sprintf("Konsultasi %s dijadwalkan", c.FormattedNumber),
+		Title:       fmt.Sprintf("Konsultasi %s diproses", c.FormattedNumber),
 		BodyPreview: c.ScheduledNote,
-		TargetURL:   "/dashboard",
+		TargetURL:   "/consultations/" + c.ID,
 		ActorName:   staffName,
 	})
 	return c, nil
@@ -1987,7 +2464,7 @@ func (s *service) SubmitConsultationBrief(ctx context.Context, id, staffID, staf
 	if err != nil {
 		return nil, err
 	}
-	if c.Status == ConsultationStatusConverted || c.Status == ConsultationStatusCancelled {
+	if c.Status == ConsultationStatusDraft || c.Status == ConsultationStatusConverted || c.Status == ConsultationStatusCancelled {
 		return nil, ErrConsultationInvalidState
 	}
 
@@ -2030,8 +2507,8 @@ func (s *service) SubmitConsultationBrief(ctx context.Context, id, staffID, staf
 		Category:    core.NotifCategoryRequest,
 		GroupKey:    "consultation:" + c.ID,
 		Title:       fmt.Sprintf("Brief %s siap ditinjau: %s", c.FormattedNumber, c.BriefTitle),
-		BodyPreview: "Tinjau ringkasan & estimasi awal lalu setujui untuk mulai antrean.",
-		TargetURL:   "/dashboard",
+		BodyPreview: fmt.Sprintf("%s · Perkiraan awal: %s", c.BriefTitle, c.PreliminaryEstimate),
+		TargetURL:   "/consultations/" + c.ID,
 		ActorName:   staffName,
 	})
 	return c, nil
@@ -2051,7 +2528,7 @@ func (s *service) ReviseConsultationBrief(ctx context.Context, orgID, id, note s
 	}
 
 	c.ClientRevisionNote = trimmed
-	c.Status = ConsultationStatusScheduled
+	c.Status = ConsultationStatusSubmitted
 	c.UpdatedAt = time.Now().UTC()
 	c.SyncProposedRoadmapJSON()
 
@@ -2105,10 +2582,28 @@ func (s *service) ApproveConsultationBrief(ctx context.Context, orgID, id, userI
 		estLabel = estLabel + " (Perkiraan awal, belum final)"
 	}
 
-	originalProblem := fmt.Sprintf("Masalah awal:\n%s\n\nHasil yang diharapkan:\n%s", c.BusinessProblem, c.DesiredOutcome)
-	if c.TargetDeadline != "" {
-		originalProblem += "\n\nTenggat target klien: " + c.TargetDeadline
+	var problemParts []string
+	if biz := discoveryStr(c.DiscoveryAnswers, "business_name"); biz != "" {
+		ind := discoveryStr(c.DiscoveryAnswers, "industry")
+		emp := discoveryStr(c.DiscoveryAnswers, "employee_count")
+		problemParts = append(problemParts, fmt.Sprintf("Usaha: %s (%s · %s karyawan)", biz, ind, emp))
 	}
+	if c.BusinessProblem != "" {
+		problemParts = append(problemParts, "Masalah awal:\n"+c.BusinessProblem)
+	}
+	if c.DesiredOutcome != "" {
+		problemParts = append(problemParts, "Hasil yang diharapkan:\n"+c.DesiredOutcome)
+	}
+	if procs := discoveryStrSlice(c.DiscoveryAnswers, "selected_processes"); len(procs) > 0 {
+		problemParts = append(problemParts, "Proses terpilih: "+strings.Join(procs, ", "))
+	}
+	if budget := discoveryStr(c.DiscoveryAnswers, "monthly_budget_range"); budget != "" {
+		problemParts = append(problemParts, "Kisaran anggaran bulanan: "+budget)
+	}
+	if c.TargetDeadline != "" {
+		problemParts = append(problemParts, "Tenggat target klien: "+c.TargetDeadline)
+	}
+	originalProblem := strings.Join(problemParts, "\n\n")
 
 	kind := KindFeature
 	if len(c.ProposedRoadmap) > 0 && IsValidKind(c.ProposedRoadmap[0].Kind) {
@@ -2205,7 +2700,12 @@ func (s *service) CancelConsultation(ctx context.Context, orgID, id string) (*Co
 	if err != nil {
 		return nil, err
 	}
-	if c.Status != ConsultationStatusRequested && c.Status != ConsultationStatusScheduled && c.Status != ConsultationStatusBriefReady {
+	if c.Status != ConsultationStatusDraft &&
+		c.Status != ConsultationStatusRequested &&
+		c.Status != ConsultationStatusSubmitted &&
+		c.Status != ConsultationStatusNeedsClarification &&
+		c.Status != ConsultationStatusScheduled &&
+		c.Status != ConsultationStatusBriefReady {
 		return nil, ErrConsultationInvalidState
 	}
 

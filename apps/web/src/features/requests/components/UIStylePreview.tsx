@@ -620,7 +620,7 @@ export function UIStylePreview({
               <p className="text-xs text-text-muted leading-relaxed">
                 {uiStyleNote.trim().length > 0
                   ? uiStyleNote
-                  : "Tulis referensi tampilan, moodboard, atau gaya visual pilihan Anda di sebelah kiri — tim FDE akan menyesuaikan antarmuka dengan palet 3 warna pilihan Anda."}
+                  : "Tulis referensi tampilan, moodboard, atau gaya visual pilihan Anda di sebelah kiri - tim FDE akan menyesuaikan antarmuka dengan palet 3 warna pilihan Anda."}
               </p>
             </div>
           </div>

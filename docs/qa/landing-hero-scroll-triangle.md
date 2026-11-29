@@ -32,7 +32,7 @@
 - `pnpm --filter web build`: **PASS** (`next build` sukses, 27/27 static routes ter-generate)
 - `node scripts/verify-module-removal.mjs backlog`: **PASS** (modul `backlog` terverifikasi dapat dilepas bersih)
 - **Browser QA (Chrome DevTools MCP on `http://localhost:3099`)**:
-  - `1280x800` (mode dark & light): Hero terpusat, crossfade pill lancar, deskripsi 1–3 muncul di posisi Y tetap, transisi segitiga + RGB fringe membuka `RequestShowcase` putih tanpa celah (`boxTop: 0`), navbar berubah ke mode terang saat berada di atas `RequestShowcase` dan kembali gelap pada `#kemampuan`.
+  - `1280x800` (mode dark & light): Hero terpusat, crossfade pill lancar, deskripsi 1-3 muncul di posisi Y tetap, transisi segitiga + RGB fringe membuka `RequestShowcase` putih tanpa celah (`boxTop: 0`), navbar berubah ke mode terang saat berada di atas `RequestShowcase` dan kembali gelap pada `#kemampuan`.
   - `768x1024` (light colorScheme): Tema landing page tetap konsisten (`heroBg: rgb(16, 16, 16)`, `showcaseBg: rgb(250, 250, 250)`), `overflowX: false`.
   - `375x812` (mobile touch, dark): Hero terpusat rapi, `overflowX: false`, transisi segitiga tetap pinned (`boxTop: 0`).
   - `prefers-reduced-motion: reduce`: Seluruh teks hero & 3 deskripsi + `RequestShowcase` tampil statis terbaca (`opacity: 1`, `clipPath: none`).

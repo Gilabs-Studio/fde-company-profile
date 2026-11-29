@@ -52,7 +52,7 @@ const PLAN_FEATURES: Record<PlanCode, string[]> = {
     "Unlimited request backlog",
     "1 task aktif dalam satu waktu",
     "Website, landing page & internal tools",
-    "Estimasi 3–7 hari kerja per task",
+    "Estimasi 3-7 hari kerja per task",
     "100% kepemilikan source code",
     "Respons portal maks. 2 hari kerja",
   ],
@@ -172,7 +172,7 @@ export function SubscriptionCard({
               </p>
               {isCurrentPlan && subscription && (
                 <p className="text-xs text-text-subtle">
-                  Periode: {formatDateID(subscription.current_period_start)} –{" "}
+                  Periode: {formatDateID(subscription.current_period_start)} -{" "}
                   {formatDateID(subscription.current_period_end)}
                 </p>
               )}

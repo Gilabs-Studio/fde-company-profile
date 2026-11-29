@@ -376,3 +376,57 @@ func TestExclusiveEmailTemplate_CraftSecurityAndFormatting(t *testing.T) {
 		t.Errorf("expected resolved CTA link to /billing")
 	}
 }
+
+func TestConsultationEmails_ConciseWithoutMeetLinks(t *testing.T) {
+	ctx := context.Background()
+	_, repo, svc, mailer, notifier := setupNotifyTestDB(t)
+	if svc == nil {
+		return
+	}
+
+	userID := uuid.NewString()
+	email := "owner_" + userID[:8] + "@usaha.co.id"
+	if err := repo.CreateUser(ctx, nil, &core.User{
+		ID:           userID,
+		Email:        email,
+		Name:         "Budi Pemilik",
+		PasswordHash: "hash12345",
+		CreatedAt:    time.Now().UTC(),
+		UpdatedAt:    time.Now().UTC(),
+	}); err != nil {
+		t.Fatalf("CreateUser failed: %v", err)
+	}
+
+	notifier.SendConsultationSubmitted(ctx, email, "Budi Pemilik", "PT Makmur", "CON-7", "PT Sumber Makmur", "con-id-7")
+	time.Sleep(60 * time.Millisecond)
+
+	if mailer.Count() != 1 {
+		t.Fatalf("expected 1 consultation submitted email, got %d", mailer.Count())
+	}
+	m := mailer.Last()
+	if !strings.Contains(m.Subject, "CON-7") || !strings.Contains(m.BodyHTML, "FORMULIR") || !strings.Contains(m.BodyHTML, "/consultations/con-id-7") {
+		t.Errorf("unexpected consultation submitted email: subj=%q html=%q", m.Subject, m.BodyHTML)
+	}
+	if strings.Contains(strings.ToLower(m.BodyHTML), "google meet") || strings.Contains(strings.ToLower(m.BodyHTML), "zoom") {
+		t.Errorf("expected no meeting link copy in consultation email")
+	}
+
+	recipient := core.User{ID: userID, Email: email, Name: "Budi Pemilik"}
+	notifier.SendPortalNotificationEmail(ctx, recipient, &core.InAppNotification{
+		ID:              "n-clarify",
+		RecipientUserID: userID,
+		OrgNameSnapshot: "PT Makmur",
+		Category:        core.NotifCategoryRequest,
+		Title:           "Klarifikasi diperlukan CON-7",
+		BodyPreview:     "1 pertanyaan tambahan (Apakah memakai gudang pusat?)",
+		TargetURL:       "/consultations/con-id-7",
+		ActorName:       "Dimas",
+		UpdatedAt:       time.Now().UTC(),
+	})
+	time.Sleep(60 * time.Millisecond)
+
+	mClarify := mailer.Last()
+	if !strings.Contains(mClarify.BodyHTML, "KLARIFIKASI") || !strings.Contains(mClarify.BodyHTML, "Jawab Klarifikasi") {
+		t.Errorf("expected clarification hero & CTA, got: %s", mClarify.BodyHTML)
+	}
+}

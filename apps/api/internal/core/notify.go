@@ -467,7 +467,7 @@ func (n *Notifier) SendStaffWelcomeEmail(ctx context.Context, to string, name st
 func (n *Notifier) SendRequestStatusUpdate(ctx context.Context, to string, name string, reqNumber int, title, fromStatus, toStatus, actorName, notes string) {
 	subject := fmt.Sprintf("Pembaruan Status Request #%d: %s", reqNumber, title)
 	meta := []EmailMetaRow{
-		{Label: "Referensi", Value: fmt.Sprintf("#%d — %s", reqNumber, title), Mono: false},
+		{Label: "Referensi", Value: fmt.Sprintf("#%d - %s", reqNumber, title), Mono: false},
 		{Label: "Perubahan Status", Value: fmt.Sprintf("%s → %s", HumanizeRequestStatus(fromStatus), HumanizeRequestStatus(toStatus))},
 	}
 	if strings.TrimSpace(actorName) != "" {
@@ -557,6 +557,51 @@ func (n *Notifier) SendPaymentReviewed(ctx context.Context, to string, name stri
 	n.SendWithKey(ctx, to, PrefKeyPaymentReviewed, subject, text, htmlBody)
 }
 
+// SendConsultationSubmitted sends a concise written-discovery receipt email to the client.
+func (n *Notifier) SendConsultationSubmitted(ctx context.Context, to, recipientName, orgName, formattedNumber, businessName, consultationID string) {
+	if n == nil || strings.TrimSpace(to) == "" {
+		return
+	}
+	biz := strings.TrimSpace(businessName)
+	if biz == "" {
+		biz = strings.TrimSpace(orgName)
+	}
+	if biz == "" {
+		biz = "-"
+	}
+	numLabel := strings.TrimSpace(formattedNumber)
+	if numLabel == "" {
+		numLabel = "KONSULTASI"
+	}
+	target := "/dashboard"
+	if strings.TrimSpace(consultationID) != "" {
+		target = "/consultations/" + strings.TrimSpace(consultationID)
+	}
+
+	subject := fmt.Sprintf("Formulir Konsultasi Diterima: %s", numLabel)
+	text, htmlBody := RenderExclusiveEmail(ExclusiveEmailSpec{
+		Preheader:      fmt.Sprintf("Formulir konsultasi %s (%s) sudah kami terima.", numLabel, biz),
+		CategoryBadge:  "KONSULTASI",
+		Eyebrow:        "Konsultasi Tertulis · GiLabs",
+		Headline:       "Formulir Konsultasi Diterima",
+		WorkspaceName:  orgName,
+		ReferenceCode:  numLabel,
+		RecipientName:  recipientName,
+		RecipientEmail: to,
+		IntroParagraphs: []string{
+			"Formulir konsultasi Anda sudah kami terima. Tim akan mempelajari jawaban Anda, mengirim pertanyaan tertulis bila diperlukan, lalu menyiapkan brief untuk Anda setujui.",
+		},
+		MetaRows: []EmailMetaRow{
+			{Label: "Nomor", Value: numLabel, Mono: true},
+			{Label: "Usaha", Value: biz},
+			{Label: "Langkah Berikutnya", Value: "Penyusunan Brief Tertulis"},
+		},
+		CTALabel: "Lihat Status",
+		CTAURL:   target,
+	})
+	n.SendWithKey(ctx, to, PrefKeyRequestStatus, subject, text, htmlBody)
+}
+
 // SendPortalNotificationEmail renders and dispatches an exclusive email for an InAppNotification
 // so both clients and engineers stay synchronized across every portal milestone.
 func (n *Notifier) SendPortalNotificationEmail(ctx context.Context, recipient User, notif *InAppNotification) {
@@ -599,14 +644,33 @@ func (n *Notifier) SendPortalNotificationEmail(ctx context.Context, recipient Us
 	case NotifCategoryRequest:
 		lowerTitle := strings.ToLower(notif.Title)
 		switch {
-		case strings.Contains(lowerTitle, "brief"):
+		case strings.Contains(lowerTitle, "klarifikasi"):
 			badge = "KONSULTASI"
-			ctaLabel = "Tinjau Brief"
-			intro = "Dokumen brief konsultasi telah diperbarui dan siap ditinjau."
+			if strings.Contains(lowerTitle, "jawaban") {
+				ctaLabel = "Lihat Jawaban"
+				intro = "Klien telah menjawab pertanyaan klarifikasi konsultasi."
+			} else {
+				ctaLabel = "Jawab Klarifikasi"
+				intro = "Tim butuh beberapa detail tambahan tertulis untuk menyusun brief Anda."
+			}
+		case strings.Contains(lowerTitle, "brief"):
+			if strings.Contains(lowerTitle, "disetujui") {
+				badge = "PROJECT"
+				ctaLabel = "Buka Workspace"
+				intro = "Brief disetujui dan project otomatis masuk antrean."
+			} else if strings.Contains(lowerTitle, "revisi") {
+				badge = "KONSULTASI"
+				ctaLabel = "Perbarui Brief"
+				intro = "Klien meminta penyesuaian singkat pada brief."
+			} else {
+				badge = "KONSULTASI"
+				ctaLabel = "Tinjau Brief"
+				intro = "Brief proyek siap ditinjau. Setujui untuk langsung masuk antrean."
+			}
 		case strings.Contains(lowerTitle, "konsultasi"):
 			badge = "KONSULTASI"
 			ctaLabel = "Buka Konsultasi"
-			intro = "Terdapat pembaruan pada sesi konsultasi pemetaan kebutuhan."
+			intro = "Formulir konsultasi tertulis baru telah dikirim dan siap dipelajari."
 		case strings.Contains(lowerTitle, "perubahan") || strings.Contains(lowerTitle, "change"):
 			badge = "PERUBAHAN"
 			ctaLabel = "Tinjau Perubahan"

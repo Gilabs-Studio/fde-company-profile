@@ -146,7 +146,7 @@ export function LegalDocumentLayout({
       </main>
 
       <footer className="py-10 max-w-6xl mx-auto px-6 sm:px-10 lg:px-12 w-full flex flex-col md:flex-row items-center justify-between text-xs text-muted-foreground gap-4 border-t border-border/60">
-        <span>© {new Date().getFullYear()} GiLabs — PT Griya Innovations Labs</span>
+        <span>© {new Date().getFullYear()} GiLabs - PT Griya Innovations Labs</span>
         <div className="flex flex-wrap items-center gap-6">
           <Link href="/" className="hover:text-foreground transition-colors cursor-pointer">
             Beranda

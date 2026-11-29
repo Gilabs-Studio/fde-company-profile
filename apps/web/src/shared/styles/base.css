@@ -1185,3 +1185,28 @@ details[open] .faq-plus {
   margin-inline-end: 0.375rem;
   color: var(--color-muted-foreground);
 }
+
+/* Native <progress> styling for written discovery wizard (MWG progress guide) */
+progress.discovery-progress {
+  appearance: none;
+  border: 0 solid;
+  overflow: clip;
+  border-radius: 9999px;
+  background-color: var(--color-secondary);
+}
+
+progress.discovery-progress::-webkit-progress-bar {
+  background: transparent;
+}
+
+progress.discovery-progress::-webkit-progress-value {
+  background-color: var(--color-primary);
+  border-radius: 9999px;
+  transition: inline-size 0.25s ease;
+}
+
+progress.discovery-progress::-moz-progress-bar {
+  background-color: var(--color-primary);
+  border-radius: 9999px;
+  transition: inline-size 0.25s ease;
+}

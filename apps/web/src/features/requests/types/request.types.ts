@@ -190,7 +190,10 @@ export interface PaginationMeta {
 }
 
 export type ConsultationStatus =
+  | 'draft'
   | 'requested'
+  | 'submitted'
+  | 'needs_clarification'
   | 'scheduled'
   | 'brief_ready'
   | 'converted'
@@ -198,12 +201,163 @@ export type ConsultationStatus =
 
 export type ConsultationMode = 'call' | 'written';
 
+export interface DiscoveryAttachment {
+  asset_id: string;
+  original_name: string;
+  mime_type?: string;
+  size_bytes?: number;
+}
+
+export interface DiscoveryProcessBlock {
+  steps_story?: string;
+  actors_roles?: string;
+  tools_used?: string[];
+  tools_used_other?: string;
+  frequency?: string;
+  duration_per_run?: string;
+  people_involved?: string;
+  bottleneck?: string;
+  edge_cases?: string;
+  sample_files?: DiscoveryAttachment[];
+}
+
+export interface DiscoveryAnswers {
+  // Langkah A: Mengenal bisnis
+  business_name?: string;
+  brand_name?: string;
+  business_entity?: string;
+  industry?: string;
+  what_you_sell?: string;
+  branch_count?: string;
+  main_location?: string;
+  year_started?: string;
+  employee_count?: string;
+  monthly_transactions?: string;
+  customer_type?: string;
+  online_presence?: string;
+
+  // Langkah B: Kontak dan pengambil keputusan
+  contact_name_role?: string;
+  decision_role?: string;
+  preferred_channel?: string;
+  preferred_contact_hours?: string;
+  other_stakeholders?: string;
+  budget_approver?: string;
+
+  // Langkah C: Masalah dan tujuan
+  main_problem?: string;
+  problem_duration?: string;
+  felt_impacts?: string[];
+  estimated_monthly_loss?: string;
+  expected_outcomes?: string[];
+  success_metric?: string;
+  previous_attempts?: string;
+  trigger_now?: string;
+
+  // Langkah D: Proses yang berjalan sekarang + modul industri
+  selected_processes?: string[];
+  process_details?: Record<string, DiscoveryProcessBlock>;
+  industry_module?: Record<string, string>;
+  other_details?: Record<string, string>;
+
+  // Langkah E: Alat dan data yang sudah ada
+  current_software?: string[];
+  software_versions?: string;
+  data_storage_locations?: string[];
+  data_volume?: string;
+  data_cleanliness?: string;
+  exportable_csv?: string;
+  has_api?: string;
+  legacy_must_keep?: string;
+  system_access_holder?: string;
+  sample_data_files?: DiscoveryAttachment[];
+
+  // Langkah F: Pengguna dan lingkungan kerja
+  user_roles?: string[];
+  user_count_per_role?: string;
+  tech_comfort?: string;
+  devices_used?: string[];
+  work_locations?: string[];
+  internet_condition?: string;
+  offline_need?: string;
+  interface_languages?: string[];
+
+  // Langkah G: Kebutuhan fitur dan otomasi
+  must_have_features?: string;
+  nice_to_have_features?: string;
+  expected_automations?: string[];
+  special_business_rules?: string;
+  required_reports?: string;
+  required_integrations?: string;
+  liked_reference_links?: string;
+
+  // Langkah H: Batas penggunaan AI
+  ai_experience?: string;
+  ai_concerns?: string[];
+  ai_allowed_actions?: string[];
+  ai_forbidden_data?: string;
+
+  // Langkah I: Data, keamanan, dan regulasi
+  sensitive_data_types?: string[];
+  regulatory_obligations?: string;
+  access_boundaries?: string;
+  audit_log_need?: string;
+  data_residency?: string;
+  data_retention_policy?: string;
+
+  // Langkah J: Waktu, anggaran, dan kesiapan
+  target_timeline?: string;
+  timeline_reason?: string;
+  fixed_date_event?: string;
+  monthly_budget_range?: string;
+  budget_approval_process?: string;
+  daily_pic?: string;
+  pic_weekly_hours?: string;
+  tech_access_readiness?: string;
+  training_need?: string;
+
+  // Langkah K: Aset pendukung
+  brand_assets_files?: DiscoveryAttachment[];
+  brand_assets_links?: string;
+  sop_documents?: DiscoveryAttachment[];
+  voice_note_transcript?: string;
+  process_screenshots_files?: DiscoveryAttachment[];
+  process_screenshots_links?: string;
+  competitor_references?: string;
+
+  // Langkah L: Persetujuan
+  consent_brief_usage?: boolean;
+  consent_no_secrets?: boolean;
+}
+
+export interface ClarificationQuestion {
+  id: string;
+  step_key?: string;
+  field_key?: string;
+  question: string;
+  reason: string;
+  answer?: string;
+  answered_at?: string;
+}
+
+export interface ClarificationRound {
+  round: number;
+  asked_by_name: string;
+  asked_at: string;
+  questions: ClarificationQuestion[];
+  answered_at?: string;
+}
+
 export interface ConsultationItem {
   id: string;
   org_id: string;
   org_name?: string;
   consultation_number: number;
   formatted_number?: string;
+  form_schema_version?: string;
+  current_step?: string;
+  discovery_answers?: DiscoveryAnswers;
+  clarification_rounds?: ClarificationRound[];
   business_problem: string;
   desired_outcome: string;
   target_deadline?: string;
@@ -223,6 +377,7 @@ export interface ConsultationItem {
   requested_by: string;
   requested_by_name: string;
   handled_by_name?: string;
+  submitted_at?: string;
   created_at: string;
   updated_at: string;
 }
@@ -234,12 +389,37 @@ export interface ConsultationQuota {
   active_count: number;
 }
 
+export interface SaveConsultationDraftPayload {
+  form_schema_version?: string;
+  current_step?: string;
+  discovery_answers: DiscoveryAnswers;
+}
+
 export interface CreateConsultationPayload {
-  business_problem: string;
-  desired_outcome: string;
+  business_problem?: string;
+  desired_outcome?: string;
   target_deadline?: string;
-  preferred_mode: ConsultationMode;
+  preferred_mode?: ConsultationMode;
   preferred_time_note?: string;
+  form_schema_version?: string;
+  current_step?: string;
+  discovery_answers?: DiscoveryAnswers;
+  save_as_draft?: boolean;
+}
+
+export interface ClarificationQuestionPayload {
+  step_key?: string;
+  field_key?: string;
+  question: string;
+  reason: string;
+}
+
+export interface RequestClarificationPayload {
+  questions: ClarificationQuestionPayload[];
+}
+
+export interface AnswerClarificationPayload {
+  answers: Record<string, string>;
 }
 
 export interface SubmitBriefPayload {

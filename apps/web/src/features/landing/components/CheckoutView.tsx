@@ -645,7 +645,7 @@ export function CheckoutView({
       </main>
 
       <footer className="relative z-10 py-6 px-6 max-w-5xl mx-auto w-full flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-muted-foreground border-t border-border/40">
-        <span>GiLabs — PT Griya Innovations Labs • Pembayaran resmi via Xendit</span>
+        <span>GiLabs - PT Griya Innovations Labs • Pembayaran resmi via Xendit</span>
         <div className="flex items-center gap-5">
           <Link href="/terms" className="hover:text-foreground transition-colors cursor-pointer">
             Syarat &amp; Ketentuan

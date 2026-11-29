@@ -1,7 +1,7 @@
-# Rencana Uji & Laporan QA — Pemisahan Role Admin (`staff_admin`) vs Developer (`staff_engineer`) & Manajemen Tim Developer
+# Rencana Uji & Laporan QA - Pemisahan Role Admin (`staff_admin`) vs Developer (`staff_engineer`) & Manajemen Tim Developer
 
 ## 1. Tujuan & Ruang Lingkup
-1. **Isolasi Notifikasi & SSE**: Menghentikan kebocoran notifikasi developer/proyek (`chat`, `request`, `asset`, `release`, `maintenance`) ke `staff_admin` di inbox in-app, email Resend/SMTP, maupun SSE `EventHub` — sekaligus memfilter notifikasi lama dari DB sesuai peran staf. Notifikasi `feedback` dan `billing` hanya ditujukan ke `staff_admin`.
+1. **Isolasi Notifikasi & SSE**: Menghentikan kebocoran notifikasi developer/proyek (`chat`, `request`, `asset`, `release`, `maintenance`) ke `staff_admin` di inbox in-app, email Resend/SMTP, maupun SSE `EventHub` - sekaligus memfilter notifikasi lama dari DB sesuai peran staf. Notifikasi `feedback` dan `billing` hanya ditujukan ke `staff_admin`.
 2. **RBAC & Pembersihan UI Admin**: Menghapus izin `backlog:*` dan `maintenance:*` dari `staff_admin`, membersihkan sidebar/dashboard/detail klien/inbox notifikasi admin dari fitur engineering (`Pengajuan Deploy Masuk`, daftar project, Scheduler, Master Asset, Aplikasi, Workspace), serta memblokir akses langsung ke rute engineer.
 3. **Manajemen Tim Developer (`/admin/developers`)**: Menyediakan API backend (`/api/v1/staff/team`) dan halaman admin untuk mendaftarkan developer baru, mengubah peran/profil/WhatsApp, mengaktifkan/menonaktifkan akun, mereset kata sandi (langsung atau email), mencabut sesi aktif, dan menghapus akun staf dengan proteksi akun sendiri serta admin aktif terakhir.
 

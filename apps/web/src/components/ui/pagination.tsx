@@ -55,7 +55,7 @@ export function PaginationBar({
     >
       <div className="flex items-center gap-3">
         <span className="tabular-nums">
-          {startItem}–{endItem} dari {total} {itemLabel}
+          {startItem}-{endItem} dari {total} {itemLabel}
         </span>
 
         {onPerPageChange && (

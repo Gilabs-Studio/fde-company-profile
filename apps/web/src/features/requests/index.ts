@@ -1,6 +1,7 @@
 export * from "./types/request.types";
 export * from "./schemas/request.schema";
 export * from "./services/request.service";
+export * from "./utils/discoverySchema";
 export * from "./hooks/useRequests";
 export * from "./stores/useRequestUIStore";
 export * from "./stores/useEngineerTodoStore";
@@ -17,6 +18,8 @@ export * from "./components/StaffPendingRequestsList";
 export * from "./components/StaffInboxHub";
 export * from "./components/NewProjectChoiceModal";
 export * from "./components/CreateConsultationView";
+export * from "./components/DiscoveryConsultationForm";
+export * from "./components/ConsultationDetailView";
 export * from "./components/ClientConsultationsSection";
 export * from "./components/EngineerTodoDashboard";
 export * from "./components/GanttTimeline";

@@ -1,5 +1,9 @@
 import { apiClient, type ApiMeta } from '@/shared/lib/apiClient';
-import { compressImageToHDWebP, validateArchiveFile } from '@/shared/lib/mediaCompression';
+import {
+  compressImageToHDWebP,
+  prepareClientReferenceFile,
+  validateArchiveFile,
+} from '@/shared/lib/mediaCompression';
 import type {
   AssetFilterParams,
   AssetItem,
@@ -38,6 +42,9 @@ export const assetsService = {
     let preparedFile = payload.file;
     if (payload.category === 'source_code') {
       await validateArchiveFile(payload.file);
+    } else if (payload.category === 'client_reference') {
+      const prepared = await prepareClientReferenceFile(payload.file);
+      preparedFile = prepared.file;
     } else {
       const prepared = await compressImageToHDWebP(payload.file);
       preparedFile = prepared.file;

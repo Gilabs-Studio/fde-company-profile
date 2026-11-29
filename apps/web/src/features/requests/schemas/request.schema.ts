@@ -123,7 +123,7 @@ export const confirmEstimateSchema = z
         data.target_end_date.trim().length > 0 &&
         data.target_end_date >= data.target_start_date),
     {
-      message: 'Isi rentang tanggal mulai–selesai atau estimasi waktu',
+      message: 'Isi rentang tanggal mulai-selesai atau estimasi waktu',
       path: ['estimated_duration'],
     }
   );

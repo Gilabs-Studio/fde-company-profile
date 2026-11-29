@@ -13,11 +13,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/gin-gonic/gin"
-	"github.com/google/uuid"
 	"gilabs.id/portal/api/internal/platform/db"
 	"gilabs.id/portal/api/internal/platform/httpx"
 	"gilabs.id/portal/api/internal/platform/storage"
+	"github.com/gin-gonic/gin"
+	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
 
@@ -266,7 +266,7 @@ func (s *AssetService) UploadAsset(ctx context.Context, input UploadAssetInput) 
 	}
 	notifPreview := asset.OriginalName
 	if asset.Note != "" {
-		notifPreview = asset.OriginalName + " — " + asset.Note
+		notifPreview = asset.OriginalName + " - " + asset.Note
 	}
 	if !input.SkipNotification {
 		notifInput := EmitNotificationInput{
@@ -659,14 +659,66 @@ func (h *AssetHandler) handleUploadError(c *gin.Context, err error) {
 	}
 }
 
+func writeBrowserAssetErrorHTML(c *gin.Context, status int, code, title, description string) {
+	html := fmt.Sprintf(`<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>%s - GiLabs Portal</title>
+  <style>
+    :root{--bg:#f8fafc;--card:#ffffff;--border:#e2e8f0;--text:#0f172a;--muted:#64748b;--badge:#f1f5f9;--btn:#171717;--btn-text:#ffffff}
+    @media (prefers-color-scheme:dark){:root{--bg:#09090b;--card:#111114;--border:#27272a;--text:#fafafa;--muted:#a1a1aa;--badge:#18181b;--btn:#fafafa;--btn-text:#09090b}}
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100dvh;display:flex;align-items:center;justify-content:center;padding:24px;background:var(--bg);color:var(--text);font-family:ui-sans-serif,system-ui,-apple-system,sans-serif}
+    .card{max-width:420px;width:100%%;border:1px solid var(--border);background:var(--card);border-radius:16px;padding:32px 24px;text-align:center}
+    .badge{display:inline-block;padding:2px 10px;border-radius:999px;background:var(--badge);color:var(--muted);font-size:12px;font-family:ui-monospace,monospace}
+    h1{margin:12px 0 6px;font-size:18px;font-weight:600}
+    p{margin:0 0 20px;font-size:13px;line-height:1.55;color:var(--muted)}
+    a{display:inline-flex;align-items:center;justify-content:center;min-height:40px;padding:0 16px;border-radius:8px;background:var(--btn);color:var(--btn-text);text-decoration:none;font-size:13px;font-weight:600}
+  </style>
+</head>
+<body>
+  <main class="card">
+    <span class="badge">%s</span>
+    <h1>%s</h1>
+    <p>%s</p>
+    <a href="/dashboard">Kembali ke Dashboard</a>
+  </main>
+</body>
+</html>`, title, code, title, description)
+	c.Data(status, "text/html; charset=utf-8", []byte(html))
+}
+
 func (h *AssetHandler) streamAsset(c *gin.Context, orgID, assetID string, isStaff bool) {
+	wantsHTML := strings.Contains(c.GetHeader("Accept"), "text/html")
 	asset, rc, mimeType, err := h.svc.OpenAssetContent(c.Request.Context(), orgID, assetID, isStaff)
 	if err != nil {
 		if errors.Is(err, ErrAssetNotFound) {
+			if wantsHTML {
+				writeBrowserAssetErrorHTML(
+					c,
+					http.StatusNotFound,
+					"404 · NOT_FOUND",
+					"Asset tidak ditemukan",
+					"Berkas yang Anda buka tidak tersedia, sudah dihapus, atau tidak dapat diakses dari akun ini.",
+				)
+				return
+			}
 			httpx.NotFound(c, httpx.ErrCodeNotFound, "Asset tidak ditemukan.", "Asset not found.")
 			return
 		}
 		if errors.Is(err, ErrAssetExpired) {
+			if wantsHTML {
+				writeBrowserAssetErrorHTML(
+					c,
+					http.StatusGone,
+					"410 · ASSET_EXPIRED",
+					"Berkas sudah kedaluwarsa",
+					"File media atau dokumen ini telah dihapus otomatis sesuai masa retensi penyimpanan.",
+				)
+				return
+			}
 			httpx.Error(c, http.StatusGone, "ASSET_EXPIRED",
 				"File media/source code ini sudah dihapus otomatis untuk menghemat ruang penyimpanan.",
 				"This asset has expired and was automatically purged from storage.",
@@ -683,7 +735,7 @@ func (h *AssetHandler) streamAsset(c *gin.Context, orgID, assetID string, isStaf
 	defer rc.Close()
 
 	disp := "inline"
-	if asset.Category == AssetCategorySourceCode {
+	if asset.Category == AssetCategorySourceCode || c.Query("download") == "1" {
 		disp = fmt.Sprintf(`attachment; filename="%s"`, filepath.Base(asset.OriginalName))
 	}
 	c.Header("Content-Type", mimeType)

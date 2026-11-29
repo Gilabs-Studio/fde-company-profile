@@ -53,7 +53,7 @@ function formatDurationFromDates(startISO: string, endISO: string): string {
   const diffDays = Math.round((end.getTime() - start.getTime()) / 86_400_000) + 1;
   if (Number.isNaN(diffDays) || diffDays < 1) return "";
   const fmt = new Intl.DateTimeFormat("id-ID", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
-  return `${fmt.format(start)} – ${fmt.format(end)} (${diffDays} hari)`;
+  return `${fmt.format(start)} - ${fmt.format(end)} (${diffDays} hari)`;
 }
 
 function normalizeItems(items: RoadmapItem[]): RoadmapItem[] {
@@ -206,7 +206,7 @@ function ExpandablePendingRequestRow({
                   const scheduleLabel = item.done
                     ? "Selesai"
                     : hasSchedule
-                    ? `Terjadwal ${item.start_date!.slice(5)}–${item.end_date!.slice(5)}`
+                    ? `Terjadwal ${item.start_date!.slice(5)}-${item.end_date!.slice(5)}`
                     : "Belum Dijadwalkan";
                   return (
                   <li

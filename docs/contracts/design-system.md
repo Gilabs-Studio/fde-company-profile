@@ -7,16 +7,16 @@ Dokumen ini mendefinisikan sistem token desain dua lapis, aturan kelas semantik,
 ## 1. Arsitektur Dua Lapis Token CSS
 Seluruh gaya warna, metrik, tipografi, dan animasi didefinisikan di `apps/web/src/shared/styles/tokens.css` dengan integrasi Tailwind v4 `@theme`:
 
-### 1.1 Lapis 1 — Token Primitif
+### 1.1 Lapis 1 - Token Primitif
 Token primitif adalah fondasi mentah yang **hanya boleh digunakan di dalam file `tokens.css`**:
-* **Palet Warna Primitif (Skala 50–950):**
-  * Slate (`--primitive-slate-50` s/d `--primitive-slate-950`) — Netral dingin
-  * Blue (`--primitive-blue-50` s/d `--primitive-blue-950`) — Brand utama GiLabs
-  * Emerald (`--primitive-emerald-50` s/d `--primitive-emerald-950`) — Status sukses
-  * Amber (`--primitive-amber-50` s/d `--primitive-amber-950`) — Status peringatan
-  * Rose (`--primitive-rose-50` s/d `--primitive-rose-950`) — Status bahaya / destruktif
-  * Cyan (`--primitive-cyan-50` s/d `--primitive-cyan-950`) — Status informasi
-  * Purple (`--primitive-purple-50` s/d `--primitive-purple-950`) — Aksen sekunder
+* **Palet Warna Primitif (Skala 50-950):**
+  * Slate (`--primitive-slate-50` s/d `--primitive-slate-950`) - Netral dingin
+  * Blue (`--primitive-blue-50` s/d `--primitive-blue-950`) - Brand utama GiLabs
+  * Emerald (`--primitive-emerald-50` s/d `--primitive-emerald-950`) - Status sukses
+  * Amber (`--primitive-amber-50` s/d `--primitive-amber-950`) - Status peringatan
+  * Rose (`--primitive-rose-50` s/d `--primitive-rose-950`) - Status bahaya / destruktif
+  * Cyan (`--primitive-cyan-50` s/d `--primitive-cyan-950`) - Status informasi
+  * Purple (`--primitive-purple-50` s/d `--primitive-purple-950`) - Aksen sekunder
 * **Warna Murni:** `--primitive-white`, `--primitive-black`, `--primitive-transparent`.
 * **Tipografi:** System Font Stack (`--font-family-sans`, `--font-family-mono`) tanpa overhead download eksternal, memastikan 0 byte payload font dan rendering instan tanpa CLS.
 * **Spacing Primitif:** `--spacing-0` (0px) hingga `--spacing-16` (64px).
@@ -25,7 +25,7 @@ Token primitif adalah fondasi mentah yang **hanya boleh digunakan di dalam file 
 * **Z-Index Primitif:** `--z-dropdown` (1000), `--z-sticky` (1020), `--z-drawer` (1040), `--z-modal` (1050), `--z-popover` (1060), `--z-tooltip` (1070), `--z-toast` (1080).
 * **Durasi Animasi:** `--duration-fast` (150ms), `--duration-normal` (200ms), `--duration-slow` (300ms).
 
-### 1.2 Lapis 2 — Token Semantik
+### 1.2 Lapis 2 - Token Semantik
 Token semantik memetakan fungsi UI ke token primitif dan beradaptasi secara otomatis antara mode terang dan gelap:
 * **Permukaan & Latar Belakang:**
   * `surface`: Latar belakang utama dokumen (`bg-surface`).

@@ -75,7 +75,7 @@ function formatRangeHeader(start: Date, end: Date): string {
     year: "numeric",
     timeZone: "UTC",
   });
-  return `${fmt.format(start)} – ${fmt.format(end)}`;
+  return `${fmt.format(start)} - ${fmt.format(end)}`;
 }
 
 function getStatusMeta(status: RequestStatus | string): {
@@ -719,7 +719,7 @@ export function GanttTimeline({
                             </td>
 
                             <td className="md:sticky md:left-88 z-10 bg-surface px-2.5 py-2 align-middle border-b border-border/30 border-r-2 border-r-border text-muted-foreground tabular-nums whitespace-nowrap w-24">
-                              {item.end_date ? item.end_date.slice(5) : "—"}
+                              {item.end_date ? item.end_date.slice(5) : "-"}
                             </td>
 
                             {renderDayCells(item.start_date || parentStart, item.end_date || parentEnd, {

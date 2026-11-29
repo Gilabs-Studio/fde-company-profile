@@ -395,7 +395,7 @@ export function AssetsDriveView({
           )}
         </header>
 
-        {/* Top 4-Column Category Metric & Filter Strip (Single source of category filters — no duplicate dropdown) */}
+        {/* Top 4-Column Category Metric & Filter Strip (Single source of category filters - no duplicate dropdown) */}
         <div className="grid grid-cols-2 lg:grid-cols-4 divide-y lg:divide-y-0 lg:divide-x divide-border border-b border-border bg-surface-raised/30">
           {categoryCards.map((card) => (
             <button

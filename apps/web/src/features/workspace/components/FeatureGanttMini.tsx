@@ -297,7 +297,7 @@ export function FeatureGanttMini({
                           <span>{KIND_LABELS[item.kind || "feature"] || "Fitur"}</span>
                           {range && (
                             <span className="tabular-nums">
-                              • {range.start.slice(5)}–{range.end.slice(5)}
+                              • {range.start.slice(5)}-{range.end.slice(5)}
                             </span>
                           )}
                         </div>

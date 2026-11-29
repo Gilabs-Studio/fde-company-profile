@@ -9,7 +9,7 @@ export const metadata: Metadata = {
     canonical: "/terms",
   },
   openGraph: {
-    title: "Syarat & Ketentuan | GiLabs — PT Griya Innovations Labs",
+    title: "Syarat & Ketentuan | GiLabs - PT Griya Innovations Labs",
     description:
       "Ketentuan layanan berlangganan pengembangan perangkat lunak GiLabs, hak kekayaan intelektual, penagihan Xendit, dan kebijakan pembatalan.",
     url: "/terms",

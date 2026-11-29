@@ -9,7 +9,7 @@ export const metadata: Metadata = {
     canonical: "/privacy",
   },
   openGraph: {
-    title: "Kebijakan Privasi | GiLabs — PT Griya Innovations Labs",
+    title: "Kebijakan Privasi | GiLabs - PT Griya Innovations Labs",
     description:
       "Penjelasan transparan mengenai pengelolaan Data Pribadi, cookies esensial, subprosesor, masa retensi, dan hak Subjek Data di layanan GiLabs.",
     url: "/privacy",

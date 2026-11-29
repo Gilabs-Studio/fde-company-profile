@@ -46,8 +46,21 @@ async function readMagicHeader(file: File): Promise<Uint8Array> {
   if (typeof file.slice !== "function") {
     return new Uint8Array(0);
   }
-  const buf = await file.slice(0, 16).arrayBuffer();
-  return new Uint8Array(buf);
+  const chunk = file.slice(0, 16);
+  if (typeof chunk.arrayBuffer === "function") {
+    const buf = await chunk.arrayBuffer();
+    return new Uint8Array(buf);
+  }
+  if (typeof FileReader !== "undefined") {
+    const buf = await new Promise<ArrayBuffer>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result as ArrayBuffer);
+      reader.onerror = () => reject(reader.error ?? new Error("Gagal membaca berkas."));
+      reader.readAsArrayBuffer(chunk);
+    });
+    return new Uint8Array(buf);
+  }
+  return new Uint8Array(0);
 }
 
 function hasImageMagicBytes(bytes: Uint8Array): boolean {
@@ -83,6 +96,16 @@ function hasImageMagicBytes(bytes: Uint8Array): boolean {
   return false;
 }
 
+function hasPdfMagicBytes(bytes: Uint8Array): boolean {
+  return (
+    bytes.length >= 4 &&
+    bytes[0] === 0x25 &&
+    bytes[1] === 0x50 &&
+    bytes[2] === 0x44 &&
+    bytes[3] === 0x46
+  );
+}
+
 function hasArchiveOrDocMagicBytes(bytes: Uint8Array): boolean {
   if (bytes.length < 4) return false;
   // ZIP
@@ -94,10 +117,41 @@ function hasArchiveOrDocMagicBytes(bytes: Uint8Array): boolean {
     return true;
   }
   // PDF
-  if (bytes[0] === 0x25 && bytes[1] === 0x50 && bytes[2] === 0x44 && bytes[3] === 0x46) {
+  if (hasPdfMagicBytes(bytes)) {
     return true;
   }
   return false;
+}
+
+export async function prepareClientReferenceFile(file: File): Promise<PreparedMediaUpload> {
+  const ext = getFileExtension(file.name);
+  if (BLOCKED_EXTENSIONS.has(ext)) {
+    throw new Error("Format file tidak aman ditolak (SVG/HTML/Script tidak diperbolehkan).");
+  }
+  if (file.size > MAX_IMAGE_INPUT_BYTES) {
+    throw new Error("Ukuran berkas maksimal 10 MB.");
+  }
+
+  const magic = await readMagicHeader(file);
+  if (hasPdfMagicBytes(magic)) {
+    return {
+      file,
+      originalBytes: file.size,
+      compressedBytes: file.size,
+    };
+  }
+  if (magic.length >= 4 && !hasImageMagicBytes(magic)) {
+    throw new Error("Format berkas tidak valid. Gunakan file PNG, JPG, WebP, atau PDF asli.");
+  }
+  if (magic.length < 4 && (ext === ".pdf" || file.type === "application/pdf")) {
+    return {
+      file,
+      originalBytes: file.size,
+      compressedBytes: file.size,
+    };
+  }
+
+  return compressImageToHDWebP(file);
 }
 
 export async function validateArchiveFile(file: File): Promise<void> {

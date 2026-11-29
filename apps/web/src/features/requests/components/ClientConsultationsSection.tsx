@@ -18,8 +18,11 @@ export interface ClientConsultationsSectionProps {
 }
 
 const STATUS_META: Record<string, { label: string; className: string }> = {
-  requested: { label: "Diminta", className: "bg-warning-subtle text-warning" },
-  scheduled: { label: "Dijadwalkan", className: "bg-info-subtle text-info" },
+  draft: { label: "Draf", className: "bg-secondary text-muted-foreground" },
+  requested: { label: "Terkirim", className: "bg-info-subtle text-info" },
+  submitted: { label: "Terkirim", className: "bg-info-subtle text-info" },
+  needs_clarification: { label: "Perlu Klarifikasi", className: "bg-warning-subtle text-warning" },
+  scheduled: { label: "Diproses", className: "bg-info-subtle text-info" },
   brief_ready: { label: "Brief Siap", className: "bg-success-subtle text-success" },
   converted: { label: "Jadi Project", className: "bg-secondary text-foreground" },
   cancelled: { label: "Dibatalkan", className: "bg-secondary text-muted-foreground" },
@@ -114,7 +117,12 @@ export function ClientConsultationsSection({
 
       <ul className="rounded-2xl border border-border bg-card divide-y divide-border/60 overflow-hidden">
         {visibleItems.map((item) => {
-          const meta = STATUS_META[item.status] ?? STATUS_META.requested;
+          const meta = STATUS_META[item.status] ?? STATUS_META.submitted;
+          const displayTitle =
+            item.brief_title ||
+            item.discovery_answers?.business_name ||
+            item.business_problem ||
+            "Draf Formulir Konsultasi";
           return (
             <li
               key={item.id}
@@ -128,19 +136,42 @@ export function ClientConsultationsSection({
                   <span className={cn("px-2 py-0.5 rounded-full text-xs font-semibold", meta.className)}>
                     {meta.label}
                   </span>
-                  <span className="text-xs text-muted-foreground">
-                    {item.preferred_mode === "call" ? "Panggilan" : "Tertulis"}
-                  </span>
                 </div>
                 <p className="text-sm font-medium text-foreground truncate">
-                  {item.brief_title || item.business_problem}
+                  {displayTitle}
                 </p>
-                {item.scheduled_note && (
-                  <p className="text-xs text-info truncate">{item.scheduled_note}</p>
+                {item.status === "needs_clarification" && (
+                  <p className="text-xs text-warning">
+                    Ada pertanyaan tertulis dari tim untuk dilengkapi.
+                  </p>
                 )}
               </div>
 
               <div className="flex items-center justify-end gap-1.5 shrink-0">
+                {item.status === "draft" && (
+                  <Link
+                    href={`/consultations/${item.id}`}
+                    className="inline-flex items-center px-3 py-1.5 rounded-lg bg-primary text-primary-foreground text-xs font-medium hover:bg-primary-hover cursor-pointer min-h-[44px] sm:min-h-8"
+                  >
+                    Lanjutkan
+                  </Link>
+                )}
+                {item.status === "needs_clarification" && (
+                  <Link
+                    href={`/consultations/${item.id}`}
+                    className="inline-flex items-center px-3 py-1.5 rounded-lg bg-primary text-primary-foreground text-xs font-medium hover:bg-primary-hover cursor-pointer min-h-[44px] sm:min-h-8"
+                  >
+                    Jawab
+                  </Link>
+                )}
+                {(item.status === "submitted" || item.status === "requested" || item.status === "scheduled") && (
+                  <Link
+                    href={`/consultations/${item.id}`}
+                    className="inline-flex items-center px-3 py-1.5 rounded-lg bg-secondary text-foreground text-xs font-medium hover:bg-secondary-hover cursor-pointer min-h-[44px] sm:min-h-8"
+                  >
+                    Lihat
+                  </Link>
+                )}
                 {item.status === "brief_ready" && (
                   <Button
                     type="button"
@@ -181,7 +212,7 @@ export function ClientConsultationsSection({
         onClose={() => setSelectedBrief(null)}
         preventCloseWhenDirty={isRevisionMode && revisionNote.trim().length > 0}
         title={selectedBrief?.brief_title || "Ringkasan Brief"}
-        description="Tinjau hasil pemetaan tim engineer sebelum masuk ke antrean project."
+        description="Tinjau ringkasan & perkiraan awal sebelum masuk ke antrean project."
       >
         {selectedBrief && (
           <div className="space-y-4 text-xs">
@@ -194,13 +225,13 @@ export function ClientConsultationsSection({
             <div className="rounded-xl border border-warning/30 bg-warning-subtle px-3 py-2 flex items-center justify-between gap-2">
               <span className="font-medium text-foreground">Perkiraan Awal</span>
               <span className="font-semibold text-foreground">
-                {selectedBrief.preliminary_estimate} (belum final)
+                {selectedBrief.preliminary_estimate} (hipotesis, belum final)
               </span>
             </div>
 
             {selectedBrief.scheduled_note && (
               <div className="rounded-xl border border-info/30 bg-info-subtle px-3 py-2.5 space-y-1">
-                <div className="font-semibold text-foreground">Jadwal &amp; Tautan Diskusi</div>
+                <div className="font-semibold text-foreground">Catatan Tim</div>
                 <p className="text-foreground/90 leading-relaxed whitespace-pre-wrap break-words">
                   {renderNoteWithLinks(selectedBrief.scheduled_note)}
                 </p>
@@ -214,20 +245,13 @@ export function ClientConsultationsSection({
               </p>
             </div>
 
-            {selectedBrief.open_decisions && (
+            {(selectedBrief.open_decisions || selectedBrief.acceptance_criteria) && (
               <div className="space-y-1">
-                <div className="font-semibold text-foreground">Keputusan yang Diperlukan</div>
+                <div className="font-semibold text-foreground">Catatan &amp; Asumsi</div>
                 <p className="text-muted-foreground leading-relaxed whitespace-pre-wrap">
-                  {selectedBrief.open_decisions}
-                </p>
-              </div>
-            )}
-
-            {selectedBrief.acceptance_criteria && (
-              <div className="space-y-1">
-                <div className="font-semibold text-foreground">Kriteria Penerimaan</div>
-                <p className="text-muted-foreground leading-relaxed whitespace-pre-wrap">
-                  {selectedBrief.acceptance_criteria}
+                  {[selectedBrief.open_decisions, selectedBrief.acceptance_criteria]
+                    .filter(Boolean)
+                    .join("\n")}
                 </p>
               </div>
             )}

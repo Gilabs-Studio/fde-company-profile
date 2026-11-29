@@ -638,7 +638,7 @@ export function LandingView({
 
       {/* Minimal Borderless Footer */}
       <footer className="relative z-10 py-10 max-w-6xl mx-auto px-6 sm:px-10 lg:px-12 w-full flex flex-col md:flex-row items-center justify-between text-xs text-muted-foreground gap-4 border-t border-border/40">
-        <span>GiLabs — PT Griya Innovations Labs</span>
+        <span>GiLabs - PT Griya Innovations Labs</span>
         <div className="flex flex-wrap items-center justify-center md:justify-end gap-x-6 gap-y-2">
           {NAV_LINKS.map((item) => (
             <a

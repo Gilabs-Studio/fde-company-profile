@@ -37,11 +37,14 @@ const (
 
 // Consultation status & mode constants
 const (
-	ConsultationStatusRequested  = "requested"
-	ConsultationStatusScheduled  = "scheduled"
-	ConsultationStatusBriefReady = "brief_ready"
-	ConsultationStatusConverted  = "converted"
-	ConsultationStatusCancelled  = "cancelled"
+	ConsultationStatusDraft              = "draft"
+	ConsultationStatusRequested          = "requested"
+	ConsultationStatusSubmitted          = "submitted"
+	ConsultationStatusNeedsClarification = "needs_clarification"
+	ConsultationStatusScheduled          = "scheduled"
+	ConsultationStatusBriefReady         = "brief_ready"
+	ConsultationStatusConverted          = "converted"
+	ConsultationStatusCancelled          = "cancelled"
 
 	ConsultationModeCall    = "call"
 	ConsultationModeWritten = "written"
@@ -119,9 +122,10 @@ var (
 	ErrInvalidColorTheme           = errors.New("INVALID_COLOR_THEME")
 	ErrInvalidScheduleDates        = errors.New("INVALID_SCHEDULE_DATES")
 	ErrStaffScopeMutationForbidden = errors.New("STAFF_SCOPE_MUTATION_FORBIDDEN")
-	ErrConsultationNotFound        = errors.New("CONSULTATION_NOT_FOUND")
-	ErrConsultationQuotaFull       = errors.New("CONSULTATION_QUOTA_FULL")
-	ErrConsultationInvalidState    = errors.New("CONSULTATION_INVALID_STATE")
+	ErrConsultationNotFound         = errors.New("CONSULTATION_NOT_FOUND")
+	ErrConsultationQuotaFull        = errors.New("CONSULTATION_QUOTA_FULL")
+	ErrConsultationInvalidState     = errors.New("CONSULTATION_INVALID_STATE")
+	ErrConsultationMaxClarifications = errors.New("CONSULTATION_MAX_CLARIFICATIONS")
 	ErrChangeRequestNotFound       = errors.New("CHANGE_REQUEST_NOT_FOUND")
 	ErrChangeRequestRequired       = errors.New("CHANGE_REQUEST_REQUIRED")
 	ErrCompletedItemImmutable      = errors.New("COMPLETED_ITEM_IMMUTABLE")
@@ -539,35 +543,62 @@ type ListRequestsFilter struct {
 	Limit            int
 }
 
-// Consultation represents a discovery consultation session before converting into a project.
+// ClarificationQuestion represents one follow-up written question from staff attached to a step/field.
+type ClarificationQuestion struct {
+	ID         string     `json:"id"`
+	StepKey    string     `json:"step_key,omitempty"`
+	FieldKey   string     `json:"field_key,omitempty"`
+	Question   string     `json:"question"`
+	Reason     string     `json:"reason"`
+	Answer     string     `json:"answer,omitempty"`
+	AnsweredAt *time.Time `json:"answered_at,omitempty"`
+}
+
+// ClarificationRound represents one round of written clarification (max 2 rounds).
+type ClarificationRound struct {
+	Round       int                     `json:"round"`
+	AskedByName string                  `json:"asked_by_name"`
+	AskedAt     time.Time               `json:"asked_at"`
+	Questions   []ClarificationQuestion `json:"questions"`
+	AnsweredAt  *time.Time              `json:"answered_at,omitempty"`
+}
+
+// Consultation represents a written discovery consultation session before converting into a project.
 type Consultation struct {
-	ID                  string        `gorm:"primaryKey" json:"id"`
-	OrgID               string        `gorm:"index;not null" json:"org_id"`
-	OrgName             string        `gorm:"-" json:"org_name,omitempty"`
-	ConsultationNumber  int64         `gorm:"not null" json:"consultation_number"`
-	FormattedNumber     string        `gorm:"-" json:"formatted_number"`
-	BusinessProblem     string        `gorm:"not null" json:"business_problem"`
-	DesiredOutcome      string        `gorm:"not null" json:"desired_outcome"`
-	TargetDeadline      string        `gorm:"not null;default:''" json:"target_deadline"`
-	PreferredMode       string        `gorm:"not null;default:'written'" json:"preferred_mode"`
-	PreferredTimeNote   string        `gorm:"not null;default:''" json:"preferred_time_note"`
-	ScheduledNote       string        `gorm:"not null;default:''" json:"scheduled_note"`
-	BriefTitle          string        `gorm:"not null;default:''" json:"brief_title"`
-	BriefSummary        string        `gorm:"not null;default:''" json:"brief_summary"`
-	OpenDecisions       string        `gorm:"not null;default:''" json:"open_decisions"`
-	AcceptanceCriteria  string        `gorm:"not null;default:''" json:"acceptance_criteria"`
-	PreliminaryEstimate string        `gorm:"not null;default:''" json:"preliminary_estimate"`
-	ProposedRoadmapJSON string        `gorm:"column:proposed_roadmap;type:jsonb;not null;default:'[]'" json:"-"`
-	ProposedRoadmap     []RoadmapItem `gorm:"-" json:"proposed_roadmap"`
-	ClientRevisionNote  string        `gorm:"not null;default:''" json:"client_revision_note"`
-	Status              string        `gorm:"not null;default:'requested'" json:"status"`
-	QuotaConsumed       bool          `gorm:"not null;default:false" json:"quota_consumed"`
-	ConvertedRequestID  string        `gorm:"not null;default:''" json:"converted_request_id,omitempty"`
-	RequestedBy         string        `gorm:"not null" json:"requested_by"`
-	RequestedByName     string        `gorm:"not null" json:"requested_by_name"`
-	HandledByName       string        `gorm:"not null;default:''" json:"handled_by_name,omitempty"`
-	CreatedAt           time.Time     `json:"created_at"`
-	UpdatedAt           time.Time     `json:"updated_at"`
+	ID                      string               `gorm:"primaryKey" json:"id"`
+	OrgID                   string               `gorm:"index;not null" json:"org_id"`
+	OrgName                 string               `gorm:"-" json:"org_name,omitempty"`
+	ConsultationNumber      int64                `gorm:"not null" json:"consultation_number"`
+	FormattedNumber         string               `gorm:"-" json:"formatted_number"`
+	FormSchemaVersion       string               `gorm:"not null;default:'v1'" json:"form_schema_version"`
+	CurrentStep             string               `gorm:"not null;default:'A'" json:"current_step"`
+	DiscoveryAnswersJSON    string               `gorm:"column:discovery_answers;type:jsonb;not null;default:'{}'" json:"-"`
+	DiscoveryAnswers        map[string]any       `gorm:"-" json:"discovery_answers"`
+	ClarificationRoundsJSON string               `gorm:"column:clarification_rounds;type:jsonb;not null;default:'[]'" json:"-"`
+	ClarificationRounds     []ClarificationRound `gorm:"-" json:"clarification_rounds"`
+	BusinessProblem         string               `gorm:"not null;default:''" json:"business_problem"`
+	DesiredOutcome          string               `gorm:"not null;default:''" json:"desired_outcome"`
+	TargetDeadline          string               `gorm:"not null;default:''" json:"target_deadline"`
+	PreferredMode           string               `gorm:"not null;default:'written'" json:"preferred_mode"`
+	PreferredTimeNote       string               `gorm:"not null;default:''" json:"preferred_time_note"`
+	ScheduledNote           string               `gorm:"not null;default:''" json:"scheduled_note"`
+	BriefTitle              string               `gorm:"not null;default:''" json:"brief_title"`
+	BriefSummary            string               `gorm:"not null;default:''" json:"brief_summary"`
+	OpenDecisions           string               `gorm:"not null;default:''" json:"open_decisions"`
+	AcceptanceCriteria      string               `gorm:"not null;default:''" json:"acceptance_criteria"`
+	PreliminaryEstimate     string               `gorm:"not null;default:''" json:"preliminary_estimate"`
+	ProposedRoadmapJSON     string               `gorm:"column:proposed_roadmap;type:jsonb;not null;default:'[]'" json:"-"`
+	ProposedRoadmap         []RoadmapItem        `gorm:"-" json:"proposed_roadmap"`
+	ClientRevisionNote      string               `gorm:"not null;default:''" json:"client_revision_note"`
+	Status                  string               `gorm:"not null;default:'submitted'" json:"status"`
+	QuotaConsumed           bool                 `gorm:"not null;default:false" json:"quota_consumed"`
+	ConvertedRequestID      string               `gorm:"not null;default:''" json:"converted_request_id,omitempty"`
+	RequestedBy             string               `gorm:"not null" json:"requested_by"`
+	RequestedByName         string               `gorm:"not null" json:"requested_by_name"`
+	HandledByName           string               `gorm:"not null;default:''" json:"handled_by_name,omitempty"`
+	SubmittedAt             *time.Time           `json:"submitted_at,omitempty"`
+	CreatedAt               time.Time            `json:"created_at"`
+	UpdatedAt               time.Time            `json:"updated_at"`
 }
 
 func (Consultation) TableName() string {
@@ -578,17 +609,40 @@ func (c *Consultation) SyncProposedRoadmapJSON() {
 	if c.ProposedRoadmap == nil {
 		c.ProposedRoadmap = []RoadmapItem{}
 	}
-	raw, err := json.Marshal(c.ProposedRoadmap)
-	if err != nil {
+	if raw, err := json.Marshal(c.ProposedRoadmap); err == nil {
+		c.ProposedRoadmapJSON = string(raw)
+	} else {
 		c.ProposedRoadmapJSON = "[]"
-		return
 	}
-	c.ProposedRoadmapJSON = string(raw)
+
+	if c.DiscoveryAnswers == nil {
+		c.DiscoveryAnswers = map[string]any{}
+	}
+	if raw, err := json.Marshal(c.DiscoveryAnswers); err == nil {
+		c.DiscoveryAnswersJSON = string(raw)
+	} else {
+		c.DiscoveryAnswersJSON = "{}"
+	}
+
+	if c.ClarificationRounds == nil {
+		c.ClarificationRounds = []ClarificationRound{}
+	}
+	if raw, err := json.Marshal(c.ClarificationRounds); err == nil {
+		c.ClarificationRoundsJSON = string(raw)
+	} else {
+		c.ClarificationRoundsJSON = "[]"
+	}
 }
 
 func (c *Consultation) AfterFind(tx *gorm.DB) error {
 	if c.FormattedNumber == "" && c.ConsultationNumber > 0 {
 		c.FormattedNumber = fmt.Sprintf("CON-%d", c.ConsultationNumber)
+	}
+	if c.FormSchemaVersion == "" {
+		c.FormSchemaVersion = "v1"
+	}
+	if c.CurrentStep == "" {
+		c.CurrentStep = "A"
 	}
 	if c.ProposedRoadmap == nil {
 		if c.ProposedRoadmapJSON != "" {
@@ -602,6 +656,30 @@ func (c *Consultation) AfterFind(tx *gorm.DB) error {
 			c.ProposedRoadmap = []RoadmapItem{}
 		}
 	}
+	if c.DiscoveryAnswers == nil {
+		if c.DiscoveryAnswersJSON != "" {
+			var parsed map[string]any
+			if err := json.Unmarshal([]byte(c.DiscoveryAnswersJSON), &parsed); err == nil && parsed != nil {
+				c.DiscoveryAnswers = parsed
+			} else {
+				c.DiscoveryAnswers = map[string]any{}
+			}
+		} else {
+			c.DiscoveryAnswers = map[string]any{}
+		}
+	}
+	if c.ClarificationRounds == nil {
+		if c.ClarificationRoundsJSON != "" {
+			var parsed []ClarificationRound
+			if err := json.Unmarshal([]byte(c.ClarificationRoundsJSON), &parsed); err == nil && parsed != nil {
+				c.ClarificationRounds = parsed
+			} else {
+				c.ClarificationRounds = []ClarificationRound{}
+			}
+		} else {
+			c.ClarificationRounds = []ClarificationRound{}
+		}
+	}
 	return nil
 }
 
@@ -613,13 +691,42 @@ type ConsultationQuotaInfo struct {
 	ActiveCount int `json:"active_count"`
 }
 
-// CreateConsultationInput defines client payload to request a discovery consultation.
+// SaveConsultationDraftInput defines autosave payload for a consultation draft.
+type SaveConsultationDraftInput struct {
+	FormSchemaVersion string         `json:"form_schema_version"`
+	CurrentStep       string         `json:"current_step"`
+	DiscoveryAnswers  map[string]any `json:"discovery_answers"`
+}
+
+// CreateConsultationInput defines client payload to create/submit a discovery consultation.
 type CreateConsultationInput struct {
-	BusinessProblem   string `json:"business_problem" binding:"required,min=10"`
-	DesiredOutcome    string `json:"desired_outcome" binding:"required,min=5"`
-	TargetDeadline    string `json:"target_deadline"`
-	PreferredMode     string `json:"preferred_mode"`
-	PreferredTimeNote string `json:"preferred_time_note"`
+	BusinessProblem   string         `json:"business_problem"`
+	DesiredOutcome    string         `json:"desired_outcome"`
+	TargetDeadline    string         `json:"target_deadline"`
+	PreferredMode     string         `json:"preferred_mode"`
+	PreferredTimeNote string         `json:"preferred_time_note"`
+	FormSchemaVersion string         `json:"form_schema_version"`
+	CurrentStep       string         `json:"current_step"`
+	DiscoveryAnswers  map[string]any `json:"discovery_answers"`
+	SaveAsDraft       bool           `json:"save_as_draft"`
+}
+
+// ClarificationQuestionInput represents a single question proposed by staff.
+type ClarificationQuestionInput struct {
+	StepKey  string `json:"step_key"`
+	FieldKey string `json:"field_key"`
+	Question string `json:"question"`
+	Reason   string `json:"reason"`
+}
+
+// RequestClarificationInput defines staff payload to ask follow-up written questions.
+type RequestClarificationInput struct {
+	Questions []ClarificationQuestionInput `json:"questions" binding:"required,min=1,max=5"`
+}
+
+// AnswerClarificationInput defines client payload answering the active clarification round.
+type AnswerClarificationInput struct {
+	Answers map[string]string `json:"answers" binding:"required"`
 }
 
 // ScheduleConsultationInput defines staff payload to mark a consultation scheduled.
@@ -627,7 +734,7 @@ type ScheduleConsultationInput struct {
 	ScheduledNote string `json:"scheduled_note"`
 }
 
-// SubmitBriefInput defines staff payload to deliver a structured brief for client approval.
+// SubmitBriefInput defines staff payload to deliver a concise structured brief for client approval.
 type SubmitBriefInput struct {
 	ScheduledNote       string        `json:"scheduled_note"`
 	BriefTitle          string        `json:"brief_title" binding:"required,min=3,max=120"`
@@ -651,13 +758,14 @@ type ApproveBriefResult struct {
 
 // ListConsultationsFilter filters consultations for client or staff inbox.
 type ListConsultationsFilter struct {
-	OrgID        string
-	Status       string
-	Query        string
-	RealOrgsOnly bool
-	Actionable   bool
-	Offset       int
-	Limit        int
+	OrgID         string
+	Status        string
+	Query         string
+	RealOrgsOnly  bool
+	Actionable    bool
+	IncludeDrafts bool
+	Offset        int
+	Limit         int
 }
 
 // UpdateRoadmapItemInput defines direct edit payload (client in inbox, or staff status/details).

@@ -2,7 +2,7 @@
 
 ## Referensi & Modern Web Guidance
 Panduan resmi `modern-web-guidance` dari `/tmp/mwg-guide-914409-1795688372398.md`:
-- **`dialog` (Rule 1 — Native Modal)**: Menggunakan elemen HTML `<dialog>` asli dengan `showModal()` (serta fallback `open` attribute di environment tes DOM), `aria-labelledby` menunjuk ke `<h1 id={titleId}>`, `closedby="any"` + fallback bounding-rect luar dialog (`pointerdown`/`pointerup`), dan mencegah scroll halaman di belakang modal lewat CSS `dialog:modal { overscroll-behavior: contain; }` & `dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }` tanpa menambahkan `role="dialog"`, `aria-modal`, atau mengunci `body` dengan `overflow: hidden`.
+- **`dialog` (Rule 1 - Native Modal)**: Menggunakan elemen HTML `<dialog>` asli dengan `showModal()` (serta fallback `open` attribute di environment tes DOM), `aria-labelledby` menunjuk ke `<h1 id={titleId}>`, `closedby="any"` + fallback bounding-rect luar dialog (`pointerdown`/`pointerup`), dan mencegah scroll halaman di belakang modal lewat CSS `dialog:modal { overscroll-behavior: contain; }` & `dialog::backdrop { overflow: hidden; overscroll-behavior: contain; }` tanpa menambahkan `role="dialog"`, `aria-modal`, atau mengunci `body` dengan `overflow: hidden`.
 - **`css-layout` (Container Queries)**: Menggunakan `container-type: inline-size` pada container scroll horizontal tabel Gantt (`.gantt-scroll-container`) dan `inline-size: 100cqi; position: sticky; inset-inline-start: 0;` pada panel editor (`.gantt-inline-panel`) sehingga form `Atur Jadwal` menyesuaikan lebar area terlihat secara dinamis tanpa mengharuskan pengguna menggulir tabel Gantt terlebih dahulu.
 
 ---
@@ -15,7 +15,7 @@ Panduan resmi `modern-web-guidance` dari `/tmp/mwg-guide-914409-1795688372398.md
   - Klien memiliki `backlog:read`, `backlog:create`, `backlog:prioritize`, dan `backlog:review`.
   - Transisi `inbox -> planned` oleh Staff otomatis mengisi `ConfirmedAt` & `ConfirmedByName` sehingga item langsung lolos dari antrean konfirmasi tanpa perlu form `"Konfirmasi Perkiraan FDE"` terpisah.
 - **Frontend Workspace (`WorkspaceView.tsx`)**:
-  - Untuk Dev (`isStaff`): form `"Konfirmasi Perkiraan FDE"`, tombol `+ Project Baru`, tombol `+ Tambah Fitur`, serta kontrol `Naik`/`Turun`/`Hapus` dihilangkan sepenuhnya; digantikan status jadwal per fitur (`Selesai`, `Terjadwal MM-DD–MM-DD`, `Belum Dijadwalkan`) dan bar aksi approval (`Approve Request`, `Mulai Kerjakan`, `Kirim Review`).
+  - Untuk Dev (`isStaff`): form `"Konfirmasi Perkiraan FDE"`, tombol `+ Project Baru`, tombol `+ Tambah Fitur`, serta kontrol `Naik`/`Turun`/`Hapus` dihilangkan sepenuhnya; digantikan status jadwal per fitur (`Selesai`, `Terjadwal MM-DD-MM-DD`, `Belum Dijadwalkan`) dan bar aksi approval (`Approve Request`, `Mulai Kerjakan`, `Kirim Review`).
   - Saat Dev membuka detail fitur, `Kategori` dan `Deskripsi` bersifat baca-saja, sementara hanya `Mulai Fitur`, `Selesai Fitur`, dan `Simpan Jadwal` yang dapat diubah.
 
 ### 2. Scheduler Dynamic Width (`GanttTimeline.tsx`)
@@ -30,12 +30,12 @@ Panduan resmi `modern-web-guidance` dari `/tmp/mwg-guide-914409-1795688372398.md
 ---
 
 ## Hasil Verifikasi Akhir
-- **Go Tests (`apps/api`)**: `go test -count=1 ./...` — **LULUS** (termasuk `config_test.go`, `migrator_test.go` `TestResetAllTablesInSchema`, dan `backlog_test.go` `TestRolePermissionsAndApprovalFlow`).
-- **Uji `DB_RESET_AND_RESEED=true` Terisolasi (`gilabs_reset_check`)**: Menghapus tabel lama (`0` tersisa), menjalankan migrasi seluruh modul, me-seed 3 paket `bill_plans`, dan menghapus kembali database sementara — **LULUS**.
-- **Semantic CSS & Boundaries**: `pnpm check:semantic-css` dan `pnpm check:boundaries` — **LULUS**.
+- **Go Tests (`apps/api`)**: `go test -count=1 ./...` - **LULUS** (termasuk `config_test.go`, `migrator_test.go` `TestResetAllTablesInSchema`, dan `backlog_test.go` `TestRolePermissionsAndApprovalFlow`).
+- **Uji `DB_RESET_AND_RESEED=true` Terisolasi (`gilabs_reset_check`)**: Menghapus tabel lama (`0` tersisa), menjalankan migrasi seluruh modul, me-seed 3 paket `bill_plans`, dan menghapus kembali database sementara - **LULUS**.
+- **Semantic CSS & Boundaries**: `pnpm check:semantic-css` dan `pnpm check:boundaries` - **LULUS**.
 - **Typecheck & Vitest (`pnpm --filter web test:run`)**: **12/12 file test, 60/60 test LULUS** (termasuk `WorkspaceView.test.tsx`, `CreateRequestPageView.test.tsx`, dan `GanttTimeline.test.tsx`).
-- **Production Build**: `pnpm --filter web build` — **LULUS**.
-- **Verifikasi Penghapusan Modul (`verify-module-removal.mjs`)**: `backlog`, `billing`, dan `workspace` — **LULUS**.
+- **Production Build**: `pnpm --filter web build` - **LULUS**.
+- **Verifikasi Penghapusan Modul (`verify-module-removal.mjs`)**: `backlog`, `billing`, dan `workspace` - **LULUS**.
 - **Browser E2E (`chrome-devtools-mcp`)**:
   - Scheduler (`admin@example.com`, mode `28 Hari`): klik `Atur Jadwal`, `.gantt-inline-panel` menyesuaikan lebar dinamis container tanpa perlu scroll horizontal di `1280px`, `768px`, dan `375px` (`fitsInViewportWithoutScroll: true`), `0` console error.
   - Workspace Staff (`admin@example.com`): tanpa `"Konfirmasi Perkiraan FDE"`, `+ Project Baru`, `+ Tambah Fitur`, maupun tombol `Naik`/`Turun`/`Hapus`; menampilkan status `Terjadwal` / `Belum Dijadwalkan` serta aksi `Approve Request` (`inbox -> planned`), `0` console error.

@@ -4,7 +4,7 @@ import { LandingPage } from "@/routes/LandingPage";
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://gilabs.id";
 
 export const metadata: Metadata = {
-  title: "GiLabs — Layanan Pengembangan Software Berlangganan | PT Griya Innovations Labs",
+  title: "GiLabs - Layanan Pengembangan Software Berlangganan | PT Griya Innovations Labs",
   description:
     "PT Griya Innovations Labs (GiLabs) membantu perusahaan membangun website, internal tools, aplikasi custom, integrasi API, dan ERP dengan satu biaya bulanan. Kode sumber dan data 100% milik Anda.",
   alternates: {
@@ -44,7 +44,7 @@ const STRUCTURED_DATA = {
       "@type": "WebSite",
       "@id": `${SITE_URL}/#website`,
       url: SITE_URL,
-      name: "GiLabs — PT Griya Innovations Labs",
+      name: "GiLabs - PT Griya Innovations Labs",
       inLanguage: "id-ID",
       publisher: {
         "@id": `${SITE_URL}/#organization`,

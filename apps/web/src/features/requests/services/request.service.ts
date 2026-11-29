@@ -11,6 +11,9 @@ import type {
   ConsultationItem,
   ConsultationQuota,
   CreateConsultationPayload,
+  SaveConsultationDraftPayload,
+  RequestClarificationPayload,
+  AnswerClarificationPayload,
   SubmitBriefPayload,
   ApproveBriefResult,
   ChangeRequestItem,
@@ -370,6 +373,7 @@ export const requestService = {
   async getConsultations(params: {
     status?: string;
     actionable?: boolean;
+    include_drafts?: boolean;
     page?: number;
     per_page?: number;
   } = {}): Promise<{ data: ConsultationItem[]; meta?: ApiMeta }> {
@@ -377,8 +381,16 @@ export const requestService = {
       params: {
         ...params,
         actionable: params.actionable ? 'true' : undefined,
+        include_drafts: params.include_drafts ? 'true' : undefined,
       },
     });
+  },
+
+  async getConsultation(id: string): Promise<ConsultationItem> {
+    const res = await apiClient<ConsultationItem>(
+      `/api/v1/consultations/${encodeURIComponent(id)}`
+    );
+    return res.data;
   },
 
   async createConsultation(payload: CreateConsultationPayload): Promise<ConsultationItem> {
@@ -386,6 +398,56 @@ export const requestService = {
       method: 'POST',
       body: JSON.stringify(payload),
     });
+    return res.data;
+  },
+
+  async createConsultationDraft(payload: SaveConsultationDraftPayload): Promise<ConsultationItem> {
+    const res = await apiClient<ConsultationItem>('/api/v1/consultations/draft', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+    return res.data;
+  },
+
+  async updateConsultationDraft(
+    id: string,
+    payload: SaveConsultationDraftPayload
+  ): Promise<ConsultationItem> {
+    const res = await apiClient<ConsultationItem>(
+      `/api/v1/consultations/${encodeURIComponent(id)}/draft`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      }
+    );
+    return res.data;
+  },
+
+  async submitConsultation(
+    id: string,
+    payload: SaveConsultationDraftPayload
+  ): Promise<ConsultationItem> {
+    const res = await apiClient<ConsultationItem>(
+      `/api/v1/consultations/${encodeURIComponent(id)}/submit`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    );
+    return res.data;
+  },
+
+  async answerConsultationClarification(
+    id: string,
+    payload: AnswerClarificationPayload
+  ): Promise<ConsultationItem> {
+    const res = await apiClient<ConsultationItem>(
+      `/api/v1/consultations/${encodeURIComponent(id)}/clarify`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    );
     return res.data;
   },
 
@@ -432,6 +494,27 @@ export const requestService = {
         real_orgs: params.real_orgs ? 'true' : undefined,
       },
     });
+  },
+
+  async staffGetConsultation(id: string): Promise<ConsultationItem> {
+    const res = await apiClient<ConsultationItem>(
+      `/api/v1/staff/consultations/${encodeURIComponent(id)}`
+    );
+    return res.data;
+  },
+
+  async staffRequestClarification(
+    id: string,
+    payload: RequestClarificationPayload
+  ): Promise<ConsultationItem> {
+    const res = await apiClient<ConsultationItem>(
+      `/api/v1/staff/consultations/${encodeURIComponent(id)}/clarify`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    );
+    return res.data;
   },
 
   async staffScheduleConsultation(id: string, scheduledNote = ''): Promise<ConsultationItem> {

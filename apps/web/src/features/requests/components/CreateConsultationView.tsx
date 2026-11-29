@@ -282,7 +282,7 @@ export function CreateConsultationView({
               name="preferred_time_note"
               value={preferredTimeNote}
               onChange={(e) => setPreferredTimeNote(e.target.value)}
-              placeholder="Contoh: Senin–Rabu pukul 13.00–16.00 WIB"
+              placeholder="Contoh: Senin-Rabu pukul 13.00-16.00 WIB"
               disabled={isLoading}
             />
           </div>

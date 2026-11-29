@@ -35,7 +35,7 @@ Untuk setiap komponen atau halaman yang mengambil data asinkron dari API:
 Verifikasi visual pada 3 resolusi wajib:
 - [ ] **375 px (Mobile Portrait):** Layout mengalir ke bawah, drawer/sheet mobile aktif, tidak ada elemen meluap secara horizontal (`overflow-x` tidak memotong layar).
 - [ ] **768 px (Tablet):** Grid beradaptasi 2 kolom, tata letak menu proporsional.
-- [ ] **1280 px (Desktop):** Sidebar tetap, grid 3–4 kolom, konten tertampung rapi dengan lebar maksimum yang nyaman dibaca.
+- [ ] **1280 px (Desktop):** Sidebar tetap, grid 3-4 kolom, konten tertampung rapi dengan lebar maksimum yang nyaman dibaca.
 - [ ] Tabel data yang lebar harus menggulir di dalam kontainernya sendiri (`overflow-x-auto`), tidak mendorong seluruh lebar viewport halaman.
 
 ---

@@ -21,8 +21,8 @@ const moduleConfigMap = {
   backlog: {
     backendMod: 'backlog',
     frontendFeature: 'requests',
-    routeFiles: ['RequestsPage.tsx', 'SchedulePage.tsx'],
-    routePaths: ['requests', 'backlog', 'schedule'],
+    routeFiles: ['RequestsPage.tsx', 'SchedulePage.tsx', 'ConsultationPage.tsx'],
+    routePaths: ['requests', 'backlog', 'schedule', 'consultations'],
     routerComponents: ['RequestsPage', 'SchedulePage'],
     navIds: ['backlog', 'schedule'],
   },
@@ -147,6 +147,13 @@ try {
     const appRoutePath = path.join(tempDir, 'apps', 'web', 'src', 'app', appRouteDir);
     if (fs.existsSync(appRoutePath)) {
       console.log(`✂️ [verify-module-removal] Menghapus Next.js app route: ${appRouteDir}`);
+      fs.rmSync(appRoutePath, { recursive: true, force: true });
+    }
+  }
+  for (const rp of config.routePaths) {
+    const appRoutePath = path.join(tempDir, 'apps', 'web', 'src', 'app', rp);
+    if (fs.existsSync(appRoutePath)) {
+      console.log(`✂️ [verify-module-removal] Menghapus Next.js app route: ${rp}`);
       fs.rmSync(appRoutePath, { recursive: true, force: true });
     }
   }
@@ -312,6 +319,7 @@ export interface StaffPendingRequestsListProps {
 }
 export const StaffPendingRequestsList = (_props: StaffPendingRequestsListProps) => null;
 export type SubmitBriefPayload = Record<string, any>;
+export type RequestClarificationPayload = Record<string, any>;
 export type ConsultationItem = Record<string, any>;
 export type ChangeRequestItem = Record<string, any>;
 export type ConsultationQuota = { limit: number; used: number; available: number; active_count: number };
@@ -326,7 +334,8 @@ export interface StaffInboxHubProps {
   reviewingChangeId?: string | null;
   errorMessage?: string | null;
   onConfirmEstimate: (requestId: string, payload: ConfirmEstimatePayload) => Promise<unknown> | void;
-  onScheduleConsultation: (id: string, note: string) => Promise<unknown> | void;
+  onScheduleConsultation?: (id: string, note: string) => Promise<unknown> | void;
+  onRequestClarification?: (id: string, payload: RequestClarificationPayload) => Promise<unknown> | void;
   onSubmitBrief: (id: string, payload: SubmitBriefPayload) => Promise<unknown> | void;
   onReviewChangeRequest: (crId: string, decision: 'approved' | 'rejected', note?: string) => Promise<unknown> | void;
   onOpenWorkspace?: (request: RequestItem) => void;
@@ -375,6 +384,9 @@ export const useConsultations = (..._args: any[]) => ({
   isCancelling: false,
   scheduleConsultation: async (_p?: any) => ({}),
   isScheduling: false,
+  requestClarification: async (_p?: any) => ({}),
+  isRequestingClarification: false,
+  requestClarificationError: null as string | null,
   submitBrief: async (_p?: any) => ({}),
   isSubmittingBrief: false,
   submitBriefError: null as string | null,
@@ -418,6 +430,7 @@ export interface EngineerTodoDashboardProps {
   updatingRequestId?: string | null;
   onOpenWorkspace?: (request: RequestItem) => void;
   pendingSlot?: any;
+  deploySlot?: any;
   pendingCount?: number;
 }
 export const EngineerTodoDashboard = (_props: EngineerTodoDashboardProps) => null;

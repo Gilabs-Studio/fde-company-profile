@@ -133,6 +133,15 @@ func (h *Handler) handleError(c *gin.Context, err error) {
 		return
 	}
 
+	if errors.Is(err, ErrConsultationMaxClarifications) {
+		httpx.BadRequest(c, "CONSULTATION_MAX_CLARIFICATIONS",
+			"Batas maksimal 2 putaran klarifikasi tertulis telah tercapai.",
+			"Maximum of 2 written clarification rounds reached.",
+			nil,
+		)
+		return
+	}
+
 	if errors.Is(err, ErrChangeRequestNotFound) || errors.Is(err, ErrRoadmapItemNotFound) {
 		httpx.NotFound(c, httpx.ErrCodeNotFound, "Item atau usulan perubahan tidak ditemukan.", "Item or change request not found.")
 		return
@@ -882,12 +891,13 @@ func (h *Handler) ListConsultations(c *gin.Context) {
 	orgID := c.GetString(core.ContextKeyOrgID)
 	p := httpx.ParsePagination(c)
 	items, total, err := h.svc.ListConsultations(c.Request.Context(), ListConsultationsFilter{
-		OrgID:      orgID,
-		Status:     c.Query("status"),
-		Actionable: c.Query("actionable") == "true",
-		Query:      c.Query("q"),
-		Offset:     p.Offset(),
-		Limit:      p.PerPage,
+		OrgID:         orgID,
+		Status:        c.Query("status"),
+		Actionable:    c.Query("actionable") == "true",
+		IncludeDrafts: c.Query("include_drafts") == "true",
+		Query:         c.Query("q"),
+		Offset:        p.Offset(),
+		Limit:         p.PerPage,
 	})
 	if err != nil {
 		h.handleError(c, err)
@@ -906,8 +916,8 @@ func (h *Handler) CreateConsultation(c *gin.Context) {
 	var input CreateConsultationInput
 	if err := c.ShouldBindJSON(&input); err != nil {
 		httpx.BadRequest(c, httpx.ErrCodeValidationFailed,
-			"Lengkapi masalah usaha (min 10 karakter) dan hasil yang diharapkan (min 5 karakter).",
-			"Business problem (min 10 chars) and desired outcome (min 5 chars) are required.",
+			"Format data konsultasi tidak valid.",
+			"Invalid consultation payload.",
 			nil,
 		)
 		return
@@ -919,6 +929,82 @@ func (h *Handler) CreateConsultation(c *gin.Context) {
 		return
 	}
 	httpx.Created(c, item)
+}
+
+func (h *Handler) CreateConsultationDraft(c *gin.Context) {
+	orgID := c.GetString(core.ContextKeyOrgID)
+	userID, userName, _, _ := getActorInfo(c)
+
+	var input SaveConsultationDraftInput
+	if err := c.ShouldBindJSON(&input); err != nil {
+		httpx.BadRequest(c, httpx.ErrCodeValidationFailed, "Format draf konsultasi tidak valid.", "Invalid draft payload.", nil)
+		return
+	}
+
+	item, err := h.svc.CreateConsultationDraft(c.Request.Context(), orgID, userID, userName, input)
+	if err != nil {
+		h.handleError(c, err)
+		return
+	}
+	httpx.Created(c, item)
+}
+
+func (h *Handler) UpdateConsultationDraft(c *gin.Context) {
+	orgID := c.GetString(core.ContextKeyOrgID)
+	id := c.Param("id")
+
+	var input SaveConsultationDraftInput
+	if err := c.ShouldBindJSON(&input); err != nil {
+		httpx.BadRequest(c, httpx.ErrCodeValidationFailed, "Format draf konsultasi tidak valid.", "Invalid draft payload.", nil)
+		return
+	}
+
+	item, err := h.svc.UpdateConsultationDraft(c.Request.Context(), orgID, id, input)
+	if err != nil {
+		h.handleError(c, err)
+		return
+	}
+	httpx.Ok(c, item, nil)
+}
+
+func (h *Handler) SubmitConsultation(c *gin.Context) {
+	orgID := c.GetString(core.ContextKeyOrgID)
+	id := c.Param("id")
+	userID, userName, _, _ := getActorInfo(c)
+
+	var input SaveConsultationDraftInput
+	if c.Request.ContentLength > 0 {
+		if err := c.ShouldBindJSON(&input); err != nil {
+			httpx.BadRequest(c, httpx.ErrCodeValidationFailed, "Format formulir konsultasi tidak valid.", "Invalid consultation submit payload.", nil)
+			return
+		}
+	}
+
+	item, err := h.svc.SubmitConsultation(c.Request.Context(), orgID, id, userID, userName, input)
+	if err != nil {
+		h.handleError(c, err)
+		return
+	}
+	httpx.Ok(c, item, nil)
+}
+
+func (h *Handler) AnswerConsultationClarification(c *gin.Context) {
+	orgID := c.GetString(core.ContextKeyOrgID)
+	id := c.Param("id")
+	userID, userName, _, _ := getActorInfo(c)
+
+	var input AnswerClarificationInput
+	if err := c.ShouldBindJSON(&input); err != nil {
+		httpx.BadRequest(c, httpx.ErrCodeValidationFailed, "Isi jawaban klarifikasi terlebih dahulu.", "Clarification answers are required.", nil)
+		return
+	}
+
+	item, err := h.svc.AnswerConsultationClarification(c.Request.Context(), orgID, id, userID, userName, input)
+	if err != nil {
+		h.handleError(c, err)
+		return
+	}
+	httpx.Ok(c, item, nil)
 }
 
 func (h *Handler) GetConsultation(c *gin.Context) {
@@ -993,6 +1079,38 @@ func (h *Handler) StaffListConsultations(c *gin.Context) {
 		items = []Consultation{}
 	}
 	httpx.Ok(c, items, &httpx.Meta{Page: p.Page, PerPage: p.PerPage, Total: total})
+}
+
+func (h *Handler) StaffGetConsultation(c *gin.Context) {
+	id := c.Param("id")
+	item, err := h.svc.GetConsultation(c.Request.Context(), "", id)
+	if err != nil {
+		h.handleError(c, err)
+		return
+	}
+	httpx.Ok(c, item, nil)
+}
+
+func (h *Handler) StaffRequestConsultationClarification(c *gin.Context) {
+	id := c.Param("id")
+	userID, userName, _, _ := getActorInfo(c)
+
+	var input RequestClarificationInput
+	if err := c.ShouldBindJSON(&input); err != nil {
+		httpx.BadRequest(c, httpx.ErrCodeValidationFailed,
+			"Tambahkan minimal 1 pertanyaan klarifikasi (maksimal 5 pertanyaan).",
+			"Provide 1 to 5 clarification questions.",
+			nil,
+		)
+		return
+	}
+
+	item, err := h.svc.RequestConsultationClarification(c.Request.Context(), id, userID, userName, input)
+	if err != nil {
+		h.handleError(c, err)
+		return
+	}
+	httpx.Ok(c, item, nil)
 }
 
 func (h *Handler) StaffScheduleConsultation(c *gin.Context) {

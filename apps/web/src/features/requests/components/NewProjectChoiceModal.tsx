@@ -61,7 +61,7 @@ export function NewProjectChoiceModal({
                   )}
                 </div>
                 <p className="text-xs text-muted-foreground leading-relaxed">
-                  Kami bantu memetakan kebutuhan dan menyusun rencananya bersama engineer kami.
+                  Isi formulir singkat bertahap (bisa disimpan draf) - tanpa perlu jadwal meeting. Tim menyusun brief untuk Anda setujui.
                 </p>
               </div>
             </div>
