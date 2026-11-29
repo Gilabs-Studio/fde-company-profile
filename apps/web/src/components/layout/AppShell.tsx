@@ -15,10 +15,12 @@ import {
   RefreshCw,
   Settings,
   Sun,
+  UserCog,
   Users,
 } from "lucide-react";
 import {
   Sidebar,
+  adminPrimaryNavItems,
   clientPrimaryNavItems,
   navItems,
   staffPrimaryNavItems,
@@ -60,6 +62,7 @@ import {
   type RequestItem,
 } from "@/features/requests";
 import { teamService } from "@/features/team";
+import { STAFF_TEAM_KEY, staffTeamService } from "@/features/staff-team";
 import {
   useWorkspaceOrgs,
   useWorkspaceUIStore,
@@ -321,6 +324,7 @@ const AppShellFrame = React.memo(function AppShellFrame({
     enabled: !isStaff && isChoiceModalOpen,
   });
   const isAdmin = sessionUser?.staff_role === "staff_admin";
+  const isEngineer = isStaff && !isAdmin;
   useRealtimeEvents({
     isStaff,
     enabled: Boolean(sessionUser),
@@ -340,36 +344,36 @@ const AppShellFrame = React.memo(function AppShellFrame({
   } = useEngineerTodoStore();
 
   React.useEffect(() => {
-    if (isStaff) {
+    if (isEngineer) {
       hydrateEngineerStore();
     }
-  }, [hydrateEngineerStore, isStaff]);
+  }, [hydrateEngineerStore, isEngineer]);
 
-  const { orgs: fetchedOrgs } = useWorkspaceOrgs(isStaff && !orgsProp);
+  const { orgs: fetchedOrgs } = useWorkspaceOrgs(isEngineer && !orgsProp);
   const orgs = orgsProp ?? fetchedOrgs;
   const effectiveOrgId =
     selectedOrgIdProp ??
     (isStaff ? selectedStaffOrgId || orgs[0]?.org_id || "" : organization?.id || "");
 
   React.useEffect(() => {
-    if (isStaff && !selectedStaffOrgId && orgs.length > 0) {
+    if (isEngineer && !selectedStaffOrgId && orgs.length > 0) {
       setSelectedStaffOrgId(orgs[0].org_id);
     }
-  }, [isStaff, orgs, selectedStaffOrgId, setSelectedStaffOrgId]);
+  }, [isEngineer, orgs, selectedStaffOrgId, setSelectedStaffOrgId]);
 
   const requestScope = React.useMemo(
     () =>
-      isStaff
+      isEngineer
         ? effectiveOrgId
           ? ({ staff: true, orgId: effectiveOrgId } as const)
           : undefined
-        : organization?.id
+        : !isStaff && organization?.id
         ? ({ client: true } as const)
         : undefined,
-    [effectiveOrgId, isStaff, organization?.id]
+    [effectiveOrgId, isEngineer, isStaff, organization?.id]
   );
 
-  // Clients fetch their org requests; Staff always fetches cross-org projects for free sidebar exploration
+  // Clients fetch their org requests; Engineers fetch cross-org projects for sidebar exploration
   const { requests: fetchedClientRequests } = useRequests(
     { sort: "position_asc", exclude_cancelled: true, per_page: 100 },
     requestScope,
@@ -379,13 +383,13 @@ const AppShellFrame = React.memo(function AppShellFrame({
   const { requests: fetchedStaffRequests } = useRequests(
     { real_orgs: true, exclude_cancelled: true, sort: "schedule_asc", per_page: 100 },
     { staff: true, orgId: "" },
-    { enabled: isStaff }
+    { enabled: isEngineer }
   );
 
   const { requests: fetchedPendingRequests, meta: fetchedPendingMeta } = useRequests(
     { unconfirmed: true, real_orgs: true, page: 1, per_page: 1 },
     { staff: true, orgId: "" },
-    { enabled: isStaff && pendingApprovalsCountProp === undefined }
+    { enabled: isEngineer && pendingApprovalsCountProp === undefined }
   );
 
   const { summary: feedbackSummary } = useStaffFeedbackSummary({
@@ -397,18 +401,21 @@ const AppShellFrame = React.memo(function AppShellFrame({
   });
 
   const { badgeCount: maintenanceBadgeCount } = useMaintenanceSummary(isStaff, {
-    enabled: Boolean(sessionUser),
+    enabled: !isAdmin && Boolean(sessionUser),
   });
 
   const resolvedPendingCount =
     pendingApprovalsCountProp ??
-    (isStaff ? fetchedPendingMeta?.total ?? fetchedPendingRequests.length : 0);
+    (isEngineer ? fetchedPendingMeta?.total ?? fetchedPendingRequests.length : 0);
 
   const { reorderRequests } = useReorderRequests(requestScope);
 
   const starredSet = React.useMemo(() => new Set(starredProjectIds), [starredProjectIds]);
 
   const projects: SidebarProjectItem[] = React.useMemo(() => {
+    if (isAdmin) {
+      return [];
+    }
     const countUnreadDone = (items?: Array<{ done?: boolean; client_read_at?: string }>) =>
       isStaff ? 0 : (items || []).filter((it) => it.done && !it.client_read_at).length;
 
@@ -456,6 +463,7 @@ const AppShellFrame = React.memo(function AppShellFrame({
   }, [
     fetchedClientRequests,
     fetchedStaffRequests,
+    isAdmin,
     isStaff,
     notificationSummary.unread_by_group,
     organization?.id,
@@ -567,6 +575,15 @@ const AppShellFrame = React.memo(function AppShellFrame({
         void queryClient.prefetchQuery({
           queryKey: ["feedback", "staff", "summary"],
           queryFn: () => feedbackService.getStaffSummary(),
+        });
+      } else if (navId === "admin-developers" && isAdmin) {
+        void queryClient.prefetchQuery({
+          queryKey: [
+            ...STAFF_TEAM_KEY,
+            { role: "all", status: "all", q: undefined, page: 1, per_page: 20 },
+          ],
+          queryFn: () =>
+            staffTeamService.list({ role: "all", status: "all", page: 1, per_page: 20 }),
         });
       } else if (navId === "schedule" && requestScope) {
         void queryClient.prefetchQuery({
@@ -710,7 +727,16 @@ const AppShellFrame = React.memo(function AppShellFrame({
     [organization?.name, sessionUser, userProp]
   );
 
-  const mobileBottomItems = isStaff
+  const mobileBottomItems = isAdmin
+    ? adminPrimaryNavItems
+        .filter((it) => it.id !== "notifications")
+        .concat({
+          id: "account",
+          label: "Pengaturan",
+          href: "/account",
+          icon: Settings,
+        })
+    : isStaff
     ? staffPrimaryNavItems.filter((it) => it.id !== "assets").concat({
         id: "account",
         label: "Pengaturan",
@@ -739,10 +765,10 @@ const AppShellFrame = React.memo(function AppShellFrame({
         onLogout={logoutStub}
         staffOverviewMode={staffOverviewMode}
         activeClientName={activeClientName}
-        pendingApprovalsCount={resolvedPendingCount}
+        pendingApprovalsCount={isAdmin ? 0 : resolvedPendingCount}
         unreadFeedbackCount={feedbackSummary.unread_count}
         unreadNotificationsCount={notificationSummary.unread_count}
-        maintenanceBadgeCount={maintenanceBadgeCount}
+        maintenanceBadgeCount={isAdmin ? 0 : maintenanceBadgeCount}
         sidebarProjectFilter={sidebarProjectFilter}
         onSidebarProjectFilterChange={setSidebarProjectFilter}
         onToggleStarProject={toggleStarProject}
@@ -792,14 +818,16 @@ const AppShellFrame = React.memo(function AppShellFrame({
             />
           </button>
 
-          <button
-            type="button"
-            onClick={handleSidebarCreateProject}
-            aria-label="Project Baru"
-            className="min-h-[44px] min-w-11 flex items-center justify-center rounded-xl text-foreground hover:bg-muted cursor-pointer"
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-          </button>
+          {!isStaff && (
+            <button
+              type="button"
+              onClick={handleSidebarCreateProject}
+              aria-label="Project Baru"
+              className="min-h-[44px] min-w-11 flex items-center justify-center rounded-xl text-foreground hover:bg-muted cursor-pointer"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+            </button>
+          )}
 
           <div className="relative">
             <button
@@ -815,46 +843,62 @@ const AppShellFrame = React.memo(function AppShellFrame({
             {isMobileMenuOpen && (
               <div className="absolute right-0 top-12 w-56 rounded-2xl bg-popover border border-border/60 p-1.5 shadow-xl z-50 space-y-0.5">
                 {isAdmin && (
-                  <Link
-                    href="/admin/feedback"
-                    onClick={() => setIsMobileMenuOpen(false)}
-                    className="flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-xs text-foreground hover:bg-muted/60 cursor-pointer"
-                  >
-                    <span className="flex items-center gap-2.5">
-                      <MessageSquareText className="h-4 w-4 text-muted-foreground" />
-                      <span>Masukan Pengguna</span>
-                    </span>
-                    {feedbackSummary.unread_count > 0 && (
-                      <span className="px-1.5 py-0.5 rounded-full bg-warning-subtle text-warning text-xs font-semibold tabular-nums">
-                        {feedbackSummary.unread_count}
+                  <>
+                    <Link
+                      href="/admin/developers"
+                      onClick={() => setIsMobileMenuOpen(false)}
+                      className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-foreground hover:bg-muted/60 cursor-pointer"
+                    >
+                      <UserCog className="h-4 w-4 text-muted-foreground" />
+                      <span>Tim Developer</span>
+                    </Link>
+                    <Link
+                      href="/admin/feedback"
+                      onClick={() => setIsMobileMenuOpen(false)}
+                      className="flex items-center justify-between gap-2.5 px-3 py-2 rounded-xl text-xs text-foreground hover:bg-muted/60 cursor-pointer"
+                    >
+                      <span className="flex items-center gap-2.5">
+                        <MessageSquareText className="h-4 w-4 text-muted-foreground" />
+                        <span>Masukan Pengguna</span>
                       </span>
-                    )}
+                      {feedbackSummary.unread_count > 0 && (
+                        <span className="px-1.5 py-0.5 rounded-full bg-warning-subtle text-warning text-xs font-semibold tabular-nums">
+                          {feedbackSummary.unread_count}
+                        </span>
+                      )}
+                    </Link>
+                  </>
+                )}
+                {!isAdmin && (
+                  <Link
+                    href="/feedback"
+                    onClick={() => setIsMobileMenuOpen(false)}
+                    className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-foreground hover:bg-muted/60 cursor-pointer"
+                  >
+                    <MessageSquarePlus className="h-4 w-4 text-muted-foreground" />
+                    <span>Masukan</span>
                   </Link>
                 )}
-                <Link
-                  href="/feedback"
-                  onClick={() => setIsMobileMenuOpen(false)}
-                  className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-foreground hover:bg-muted/60 cursor-pointer"
-                >
-                  <MessageSquarePlus className="h-4 w-4 text-muted-foreground" />
-                  <span>Masukan</span>
-                </Link>
-                <Link
-                  href="/billing"
-                  onClick={() => setIsMobileMenuOpen(false)}
-                  className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-foreground hover:bg-muted/60 cursor-pointer"
-                >
-                  <CreditCard className="h-4 w-4 text-muted-foreground" />
-                  <span>Billing</span>
-                </Link>
-                <Link
-                  href="/team"
-                  onClick={() => setIsMobileMenuOpen(false)}
-                  className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-foreground hover:bg-muted/60 cursor-pointer"
-                >
-                  <Users className="h-4 w-4 text-muted-foreground" />
-                  <span>Team</span>
-                </Link>
+                {!isStaff && (
+                  <>
+                    <Link
+                      href="/billing"
+                      onClick={() => setIsMobileMenuOpen(false)}
+                      className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-foreground hover:bg-muted/60 cursor-pointer"
+                    >
+                      <CreditCard className="h-4 w-4 text-muted-foreground" />
+                      <span>Billing</span>
+                    </Link>
+                    <Link
+                      href="/team"
+                      onClick={() => setIsMobileMenuOpen(false)}
+                      className="flex items-center gap-2.5 px-3 py-2 rounded-xl text-xs text-foreground hover:bg-muted/60 cursor-pointer"
+                    >
+                      <Users className="h-4 w-4 text-muted-foreground" />
+                      <span>Team</span>
+                    </Link>
+                  </>
+                )}
                 <Link
                   href="/account"
                   onClick={() => setIsMobileMenuOpen(false)}

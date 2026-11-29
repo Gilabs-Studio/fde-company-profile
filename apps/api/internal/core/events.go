@@ -16,19 +16,21 @@ type RealtimeEvent struct {
 	Timestamp string `json:"timestamp"`
 }
 
-// EventHub broadcasts realtime domain events to subscribed org clients and staff sessions.
+// EventHub broadcasts realtime domain events to subscribed org clients and role-segmented staff sessions.
 type EventHub struct {
-	mu        sync.RWMutex
-	orgSubs   map[string]map[chan RealtimeEvent]struct{}
-	staffSubs map[chan RealtimeEvent]struct{}
-	seq       atomic.Uint64
+	mu           sync.RWMutex
+	orgSubs      map[string]map[chan RealtimeEvent]struct{}
+	adminSubs    map[chan RealtimeEvent]struct{}
+	engineerSubs map[chan RealtimeEvent]struct{}
+	seq          atomic.Uint64
 }
 
 // NewEventHub creates a new EventHub instance.
 func NewEventHub() *EventHub {
 	return &EventHub{
-		orgSubs:   make(map[string]map[chan RealtimeEvent]struct{}),
-		staffSubs: make(map[chan RealtimeEvent]struct{}),
+		orgSubs:      make(map[string]map[chan RealtimeEvent]struct{}),
+		adminSubs:    make(map[chan RealtimeEvent]struct{}),
+		engineerSubs: make(map[chan RealtimeEvent]struct{}),
 	}
 }
 
@@ -78,22 +80,49 @@ func (h *EventHub) UnsubscribeOrg(orgID string, ch chan RealtimeEvent) {
 	}
 }
 
-// SubscribeStaff registers a buffered channel to receive global staff events.
+// SubscribeStaff registers a buffered channel to receive engineer-scoped staff events.
 func (h *EventHub) SubscribeStaff() chan RealtimeEvent {
+	return h.SubscribeStaffRole(StaffRoleEngineer)
+}
+
+// SubscribeStaffRole registers a buffered channel to receive staff events scoped to the given staff role.
+func (h *EventHub) SubscribeStaffRole(staffRole string) chan RealtimeEvent {
 	ch := make(chan RealtimeEvent, 32)
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	h.staffSubs[ch] = struct{}{}
+	if staffRole == StaffRoleAdmin {
+		h.adminSubs[ch] = struct{}{}
+	} else {
+		h.engineerSubs[ch] = struct{}{}
+	}
 	return ch
 }
 
-// UnsubscribeStaff removes and closes a staff subscriber channel.
+// UnsubscribeStaff removes and closes an engineer staff subscriber channel.
 func (h *EventHub) UnsubscribeStaff(ch chan RealtimeEvent) {
+	h.UnsubscribeStaffRole(StaffRoleEngineer, ch)
+}
+
+// UnsubscribeStaffRole removes and closes a role-scoped staff subscriber channel.
+func (h *EventHub) UnsubscribeStaffRole(staffRole string, ch chan RealtimeEvent) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	if _, exists := h.staffSubs[ch]; exists {
-		delete(h.staffSubs, ch)
+	target := h.engineerSubs
+	if staffRole == StaffRoleAdmin {
+		target = h.adminSubs
+	}
+	if _, exists := target[ch]; exists {
+		delete(target, ch)
 		close(ch)
+	}
+}
+
+func sendToSubscribers(subs map[chan RealtimeEvent]struct{}, evt RealtimeEvent) {
+	for ch := range subs {
+		select {
+		case ch <- evt:
+		default:
+		}
 	}
 }
 
@@ -105,24 +134,38 @@ func (h *EventHub) PublishOrg(orgID, eventType string, payload any) {
 	evt := h.nextEvent(orgID, eventType, payload)
 	h.mu.RLock()
 	defer h.mu.RUnlock()
-	for ch := range h.orgSubs[orgID] {
-		select {
-		case ch <- evt:
-		default:
-		}
-	}
+	sendToSubscribers(h.orgSubs[orgID], evt)
 }
 
-// PublishStaff sends a compact event to all active staff subscribers.
-func (h *EventHub) PublishStaff(eventType string, orgID string, payload any) {
+// PublishAdmin sends a compact event exclusively to active staff_admin subscribers.
+func (h *EventHub) PublishAdmin(eventType string, orgID string, payload any) {
 	evt := h.nextEvent(orgID, eventType, payload)
 	h.mu.RLock()
 	defer h.mu.RUnlock()
-	for ch := range h.staffSubs {
-		select {
-		case ch <- evt:
-		default:
-		}
+	sendToSubscribers(h.adminSubs, evt)
+}
+
+// PublishEngineer sends a compact event exclusively to active staff_engineer subscribers.
+func (h *EventHub) PublishEngineer(eventType string, orgID string, payload any) {
+	evt := h.nextEvent(orgID, eventType, payload)
+	h.mu.RLock()
+	defer h.mu.RUnlock()
+	sendToSubscribers(h.engineerSubs, evt)
+}
+
+// PublishStaff routes a compact event to the relevant staff audience based on eventType.
+func (h *EventHub) PublishStaff(eventType string, orgID string, payload any) {
+	switch eventType {
+	case "feedback.created", "feedback.updated", "staff.updated", "billing.updated":
+		h.PublishAdmin(eventType, orgID, payload)
+	case "request.updated", "asset.updated", "maintenance.updated", "workspace.message":
+		h.PublishEngineer(eventType, orgID, payload)
+	default:
+		evt := h.nextEvent(orgID, eventType, payload)
+		h.mu.RLock()
+		defer h.mu.RUnlock()
+		sendToSubscribers(h.adminSubs, evt)
+		sendToSubscribers(h.engineerSubs, evt)
 	}
 }
 

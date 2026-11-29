@@ -46,10 +46,25 @@ const CATEGORIES: SettingsCategoryItem[] = [
 function AccountSettingsContent() {
   const searchParams = useSearchParams();
   const router = useRouter();
-  const { logoutStub } = useSession();
+  const { user: sessionUser, logoutStub } = useSession();
+  const isStaff = Boolean(sessionUser?.staff_role);
+  const isAdmin = sessionUser?.staff_role === "staff_admin";
   const [isLoggingOut, setIsLoggingOut] = React.useState(false);
   const queryTab = searchParams.get("tab");
   const [activeCategory, setActiveCategory] = React.useState<string | null>(queryTab);
+
+  const visibleCategories = React.useMemo(
+    () =>
+      CATEGORIES.filter((cat) => (isStaff ? cat.id !== "organization" : true)).map((cat) =>
+        cat.id === "notifications" && isAdmin
+          ? {
+              ...cat,
+              sublabel: "Preferensi notifikasi masukan pengguna dan tagihan",
+            }
+          : cat
+      ),
+    [isAdmin, isStaff]
+  );
 
   React.useEffect(() => {
     setActiveCategory(queryTab);
@@ -155,7 +170,7 @@ function AccountSettingsContent() {
         <SettingsLayout
           activeCategory={activeCategory}
           onSelectCategory={handleSelectCategory}
-          categories={CATEGORIES}
+          categories={visibleCategories}
           renderCategory={renderCategory}
         />
 

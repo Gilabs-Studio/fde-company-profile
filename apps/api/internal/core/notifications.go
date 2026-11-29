@@ -63,12 +63,40 @@ type NotificationSummary struct {
 
 // NotificationFilter defines query filters for listing notifications.
 type NotificationFilter struct {
-	Status   string
-	Category string
-	OrgID    string
-	Query    string
-	Offset   int
-	Limit    int
+	Status            string
+	Category          string
+	OrgID             string
+	Query             string
+	AllowedCategories []string
+	Offset            int
+	Limit             int
+}
+
+var (
+	adminNotifCategories = []string{
+		NotifCategoryFeedback,
+		NotifCategoryBilling,
+		NotifCategorySystem,
+	}
+	engineerNotifCategories = []string{
+		NotifCategoryChat,
+		NotifCategoryRequest,
+		NotifCategoryAsset,
+		NotifCategoryRelease,
+		NotifCategoryMaintenance,
+		NotifCategorySystem,
+	}
+)
+
+func allowedCategoriesForStaffRole(staffRole string) []string {
+	switch staffRole {
+	case StaffRoleAdmin:
+		return adminNotifCategories
+	case StaffRoleEngineer:
+		return engineerNotifCategories
+	default:
+		return nil
+	}
 }
 
 // EmitNotificationInput describes a notification payload to be persisted for recipients.
@@ -223,6 +251,9 @@ func (r *Repository) ListNotifications(ctx context.Context, recipientUserID stri
 	if cat := strings.TrimSpace(filter.Category); cat != "" && cat != "all" {
 		q = q.Where("category = ?", normalizeNotificationCategory(cat))
 	}
+	if len(filter.AllowedCategories) > 0 {
+		q = q.Where("category IN ?", filter.AllowedCategories)
+	}
 	if orgID := strings.TrimSpace(filter.OrgID); orgID != "" && orgID != "all" {
 		q = q.Where("org_id = ?", orgID)
 	}
@@ -245,12 +276,15 @@ func (r *Repository) ListNotifications(ctx context.Context, recipientUserID stri
 	return items, total, err
 }
 
-func (r *Repository) GetNotificationSummary(ctx context.Context, recipientUserID string) (*NotificationSummary, error) {
+func (r *Repository) GetNotificationSummary(ctx context.Context, recipientUserID string, allowedCategories []string) (*NotificationSummary, error) {
 	var unreadRows []InAppNotification
-	if err := r.db.WithContext(ctx).
+	q := r.db.WithContext(ctx).
 		Select("category", "group_key", "unread_count").
-		Where("recipient_user_id = ? AND read_at IS NULL", recipientUserID).
-		Find(&unreadRows).Error; err != nil {
+		Where("recipient_user_id = ? AND read_at IS NULL", recipientUserID)
+	if len(allowedCategories) > 0 {
+		q = q.Where("category IN ?", allowedCategories)
+	}
+	if err := q.Find(&unreadRows).Error; err != nil {
 		return nil, err
 	}
 
@@ -306,7 +340,7 @@ func (r *Repository) MarkNotificationRead(ctx context.Context, recipientUserID, 
 	return &notif, nil
 }
 
-func (r *Repository) MarkAllNotificationsRead(ctx context.Context, recipientUserID, category, orgID string) (int64, error) {
+func (r *Repository) MarkAllNotificationsRead(ctx context.Context, recipientUserID, category, orgID string, allowedCategories []string) (int64, error) {
 	now := time.Now().UTC()
 	q := r.db.WithContext(ctx).
 		Model(&InAppNotification{}).
@@ -314,6 +348,9 @@ func (r *Repository) MarkAllNotificationsRead(ctx context.Context, recipientUser
 
 	if cat := strings.TrimSpace(category); cat != "" && cat != "all" {
 		q = q.Where("category = ?", normalizeNotificationCategory(cat))
+	}
+	if len(allowedCategories) > 0 {
+		q = q.Where("category IN ?", allowedCategories)
 	}
 	if oid := strings.TrimSpace(orgID); oid != "" && oid != "all" {
 		q = q.Where("org_id = ?", oid)
@@ -342,20 +379,26 @@ func (r *Repository) MarkNotificationGroupRead(ctx context.Context, recipientUse
 	return res.RowsAffected, res.Error
 }
 
-func (r *Repository) ListStaffUserIDs(ctx context.Context, adminOnly bool) ([]string, error) {
-	var ids []string
-	q := r.db.WithContext(ctx).
-		Model(&User{}).
-		Where("deleted_at IS NULL")
-	if adminOnly {
-		q = q.Where("staff_role = ?", StaffRoleAdmin)
-	} else {
-		q = q.Where("staff_role IN ?", []string{StaffRoleAdmin, StaffRoleEngineer})
+func (r *Repository) ListStaffUserIDsByRoles(ctx context.Context, roles []string) ([]string, error) {
+	if len(roles) == 0 {
+		return nil, nil
 	}
-	if err := q.Pluck("id", &ids).Error; err != nil {
+	var ids []string
+	err := r.db.WithContext(ctx).
+		Model(&User{}).
+		Where("deleted_at IS NULL AND status = ? AND staff_role IN ?", UserStatusActive, roles).
+		Pluck("id", &ids).Error
+	if err != nil {
 		return nil, err
 	}
 	return ids, nil
+}
+
+func (r *Repository) ListStaffUserIDs(ctx context.Context, adminOnly bool) ([]string, error) {
+	if adminOnly {
+		return r.ListStaffUserIDsByRoles(ctx, []string{StaffRoleAdmin})
+	}
+	return r.ListStaffUserIDsByRoles(ctx, []string{StaffRoleAdmin, StaffRoleEngineer})
 }
 
 func (r *Repository) ListOrgMemberUserIDs(ctx context.Context, orgID string) ([]string, error) {
@@ -510,16 +553,26 @@ func EmitNotificationToOrgMembers(ctx context.Context, gormDB *gorm.DB, orgID, e
 	}
 }
 
-// EmitNotificationToStaff persists an in-app notification for staff users (or admins only) except excludeUserID,
-// broadcasts a compact SSE event to staff streams, and dispatches an email via Notifier/Resend.
+// EmitNotificationToStaff persists an in-app notification for the relevant staff role audience except excludeUserID,
+// broadcasts a compact SSE event to role-scoped staff streams, and dispatches an email via Notifier/Resend.
 func EmitNotificationToStaff(ctx context.Context, gormDB *gorm.DB, orgID, excludeUserID string, adminOnly bool, input EmitNotificationInput) {
 	if gormDB == nil {
 		return
 	}
 
 	orgID = strings.TrimSpace(orgID)
+	cat := normalizeNotificationCategory(input.Category)
+	var targetRoles []string
+	if adminOnly || cat == NotifCategoryFeedback || cat == NotifCategoryBilling {
+		targetRoles = []string{StaffRoleAdmin}
+	} else if cat == NotifCategoryChat || cat == NotifCategoryRequest || cat == NotifCategoryAsset || cat == NotifCategoryRelease || cat == NotifCategoryMaintenance {
+		targetRoles = []string{StaffRoleEngineer}
+	} else {
+		targetRoles = []string{StaffRoleAdmin, StaffRoleEngineer}
+	}
+
 	repo := NewRepository(gormDB)
-	staffIDs, err := repo.ListStaffUserIDs(ctx, adminOnly)
+	staffIDs, err := repo.ListStaffUserIDsByRoles(ctx, targetRoles)
 	if err != nil {
 		slog.Warn("Failed to list staff users for notification", slog.Any("error", err))
 		return
@@ -563,17 +616,34 @@ func EmitNotificationToStaff(ctx context.Context, gormDB *gorm.DB, orgID, exclud
 	}
 
 	if delivered > 0 {
-		DefaultEventHub().PublishStaff("notification.created", orgID, map[string]any{
+		payload := map[string]any{
 			"org_id":    orgID,
-			"category":  normalizeNotificationCategory(input.Category),
+			"category":  cat,
 			"group_key": input.GroupKey,
-		})
+		}
+		hasAdmin := false
+		hasEngineer := false
+		for _, r := range targetRoles {
+			if r == StaffRoleAdmin {
+				hasAdmin = true
+			} else if r == StaffRoleEngineer {
+				hasEngineer = true
+			}
+		}
+		if hasAdmin && hasEngineer {
+			DefaultEventHub().PublishAdmin("notification.created", orgID, payload)
+			DefaultEventHub().PublishEngineer("notification.created", orgID, payload)
+		} else if hasAdmin {
+			DefaultEventHub().PublishAdmin("notification.created", orgID, payload)
+		} else {
+			DefaultEventHub().PublishEngineer("notification.created", orgID, payload)
+		}
 	}
 }
 
 // --- Service ---
 
-func (s *Service) ListNotifications(ctx context.Context, recipientUserID, status, category, orgID, query string, page, perPage int) ([]InAppNotification, int64, error) {
+func (s *Service) ListNotifications(ctx context.Context, recipientUserID, staffRole, status, category, orgID, query string, page, perPage int) ([]InAppNotification, int64, error) {
 	if page < 1 {
 		page = 1
 	}
@@ -582,17 +652,18 @@ func (s *Service) ListNotifications(ctx context.Context, recipientUserID, status
 	}
 	offset := (page - 1) * perPage
 	return s.repo.ListNotifications(ctx, recipientUserID, NotificationFilter{
-		Status:   status,
-		Category: category,
-		OrgID:    orgID,
-		Query:    query,
-		Offset:   offset,
-		Limit:    perPage,
+		Status:            status,
+		Category:          category,
+		OrgID:             orgID,
+		Query:             query,
+		AllowedCategories: allowedCategoriesForStaffRole(staffRole),
+		Offset:            offset,
+		Limit:             perPage,
 	})
 }
 
-func (s *Service) GetNotificationSummary(ctx context.Context, recipientUserID string) (*NotificationSummary, error) {
-	return s.repo.GetNotificationSummary(ctx, recipientUserID)
+func (s *Service) GetNotificationSummary(ctx context.Context, recipientUserID, staffRole string) (*NotificationSummary, error) {
+	return s.repo.GetNotificationSummary(ctx, recipientUserID, allowedCategoriesForStaffRole(staffRole))
 }
 
 func (s *Service) MarkNotificationRead(ctx context.Context, recipientUserID, id string) (*InAppNotification, error) {
@@ -606,8 +677,8 @@ func (s *Service) MarkNotificationRead(ctx context.Context, recipientUserID, id 
 	return item, nil
 }
 
-func (s *Service) MarkAllNotificationsRead(ctx context.Context, recipientUserID, category, orgID string) (int64, error) {
-	return s.repo.MarkAllNotificationsRead(ctx, recipientUserID, category, orgID)
+func (s *Service) MarkAllNotificationsRead(ctx context.Context, recipientUserID, staffRole, category, orgID string) (int64, error) {
+	return s.repo.MarkAllNotificationsRead(ctx, recipientUserID, category, orgID, allowedCategoriesForStaffRole(staffRole))
 }
 
 func (s *Service) MarkNotificationGroupRead(ctx context.Context, recipientUserID, groupKey string) (int64, error) {
@@ -618,6 +689,7 @@ func (s *Service) MarkNotificationGroupRead(ctx context.Context, recipientUserID
 
 func (h *Handler) ListNotifications(c *gin.Context) {
 	userID := c.GetString(ContextKeyUserID)
+	staffRole := c.GetString(ContextKeyStaffRole)
 	status := c.DefaultQuery("status", "all")
 	category := c.Query("category")
 	orgID := c.Query("org_id")
@@ -631,7 +703,7 @@ func (h *Handler) ListNotifications(c *gin.Context) {
 		perPage = 20
 	}
 
-	items, total, err := h.service.ListNotifications(c.Request.Context(), userID, status, category, orgID, q, page, perPage)
+	items, total, err := h.service.ListNotifications(c.Request.Context(), userID, staffRole, status, category, orgID, q, page, perPage)
 	if err != nil {
 		httpx.Error(c, http.StatusInternalServerError, httpx.ErrCodeInternal,
 			"Gagal memuat daftar notifikasi.",
@@ -650,7 +722,8 @@ func (h *Handler) ListNotifications(c *gin.Context) {
 
 func (h *Handler) GetNotificationSummary(c *gin.Context) {
 	userID := c.GetString(ContextKeyUserID)
-	summary, err := h.service.GetNotificationSummary(c.Request.Context(), userID)
+	staffRole := c.GetString(ContextKeyStaffRole)
+	summary, err := h.service.GetNotificationSummary(c.Request.Context(), userID, staffRole)
 	if err != nil {
 		httpx.Error(c, http.StatusInternalServerError, httpx.ErrCodeInternal,
 			"Gagal memuat ringkasan notifikasi.",
@@ -691,11 +764,12 @@ type markAllNotificationsReadRequest struct {
 
 func (h *Handler) MarkAllNotificationsRead(c *gin.Context) {
 	userID := c.GetString(ContextKeyUserID)
+	staffRole := c.GetString(ContextKeyStaffRole)
 	var req markAllNotificationsReadRequest
 	if c.Request.ContentLength > 0 {
 		_ = c.ShouldBindJSON(&req)
 	}
-	updated, err := h.service.MarkAllNotificationsRead(c.Request.Context(), userID, req.Category, req.OrgID)
+	updated, err := h.service.MarkAllNotificationsRead(c.Request.Context(), userID, staffRole, req.Category, req.OrgID)
 	if err != nil {
 		httpx.Error(c, http.StatusInternalServerError, httpx.ErrCodeInternal,
 			"Gagal menandai semua notifikasi sebagai dibaca.",

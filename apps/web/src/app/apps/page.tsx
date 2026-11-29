@@ -1,12 +1,34 @@
 "use client";
 
-import { RequireAuth } from '@/app/session';
-import { AppsPage } from '@/routes/AppsPage';
+import { Link } from "@/i18n/routing";
+import { RequireAuth, RequireRole } from "@/app/session";
+import { AppShell } from "@/components/layout/AppShell";
+import { AppsPage } from "@/routes/AppsPage";
 
 export default function Page() {
   return (
     <RequireAuth>
-      <AppsPage />
+      <RequireRole
+        roles={["client_owner", "client_member", "staff_engineer"]}
+        fallback={
+          <AppShell isStaff staffOverviewMode>
+            <div className="max-w-lg mx-auto my-12 rounded-2xl border border-border bg-card p-6 text-center space-y-3">
+              <h1 className="text-base font-bold text-foreground">Halaman Khusus Tim Developer</h1>
+              <p className="text-xs text-muted-foreground">
+                Manajemen deploy aplikasi, tiket teknis, dan node server hanya tersedia untuk tim developer dan klien.
+              </p>
+              <Link
+                href="/dashboard"
+                className="inline-flex items-center justify-center px-4 py-2 rounded-xl bg-primary text-primary-foreground text-xs font-medium min-h-[44px] sm:min-h-9 cursor-pointer"
+              >
+                Kembali ke Dashboard
+              </Link>
+            </div>
+          </AppShell>
+        }
+      >
+        <AppsPage />
+      </RequireRole>
     </RequireAuth>
   );
 }

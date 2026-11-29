@@ -14,6 +14,7 @@ import {
   useNotificationsUIStore,
   type InAppNotification,
 } from "@/features/notifications";
+import { useStaffOrgs } from "@/features/clients";
 import { useWorkspaceOrgs } from "@/features/workspace";
 
 function NotificationsPageContent() {
@@ -21,6 +22,7 @@ function NotificationsPageContent() {
   const { user } = useSession();
   const isStaff = Boolean(user?.staff_role);
   const isAdmin = user?.staff_role === "staff_admin";
+  const isEngineer = isStaff && !isAdmin;
 
   const {
     statusFilter,
@@ -38,14 +40,21 @@ function NotificationsPageContent() {
 
   const perPage = 20;
 
-  const { orgs } = useWorkspaceOrgs(isStaff);
-  const orgOptions = React.useMemo(
-    () =>
-      orgs
-        .map((o) => ({ org_id: o.org_id, name: o.name }))
-        .sort((a, b) => a.name.localeCompare(b.name, "id")),
-    [orgs]
+  const { orgs: workspaceOrgs } = useWorkspaceOrgs(isEngineer);
+  const staffOrgsQuery = useStaffOrgs(
+    { real_orgs: true, page: 1, per_page: 100 },
+    { enabled: isAdmin }
   );
+  const orgOptions = React.useMemo(() => {
+    if (isAdmin) {
+      return staffOrgsQuery.orgs
+        .map((o) => ({ org_id: o.id, name: o.name }))
+        .sort((a, b) => a.name.localeCompare(b.name, "id"));
+    }
+    return workspaceOrgs
+      .map((o) => ({ org_id: o.org_id, name: o.name }))
+      .sort((a, b) => a.name.localeCompare(b.name, "id"));
+  }, [isAdmin, staffOrgsQuery.orgs, workspaceOrgs]);
 
   const summaryQuery = useNotificationSummary({ enabled: Boolean(user) });
   const listQuery = useNotificationsList(

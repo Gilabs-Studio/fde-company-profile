@@ -164,21 +164,31 @@ export function NotificationsInboxView({
   const categoryOptions = React.useMemo<
     Array<{ id: NotificationCategory | "all"; label: string }>
   >(() => {
-    const base: Array<{ id: NotificationCategory | "all"; label: string }> = [
+    if (isAdmin) {
+      return [
+        { id: "all", label: "Semua Kategori" },
+        { id: "feedback", label: "Masukan" },
+        { id: "billing", label: "Tagihan" },
+        { id: "system", label: "Sistem" },
+      ];
+    }
+    if (isStaff) {
+      return [
+        { id: "all", label: "Semua Kategori" },
+        { id: "chat", label: "Chat" },
+        { id: "request", label: "Project" },
+        { id: "asset", label: "Asset" },
+        { id: "maintenance", label: "Aplikasi" },
+      ];
+    }
+    return [
       { id: "all", label: "Semua Kategori" },
       { id: "chat", label: "Chat" },
       { id: "request", label: "Project" },
       { id: "asset", label: "Asset" },
+      { id: "maintenance", label: "Aplikasi" },
+      { id: "billing", label: "Tagihan" },
     ];
-    if (!isStaff) {
-      base.push({ id: "release", label: "Rilis" });
-    }
-    base.push({ id: "maintenance", label: "Aplikasi" });
-    base.push({ id: "billing", label: "Tagihan" });
-    if (isAdmin) {
-      base.push({ id: "feedback", label: "Masukan" });
-    }
-    return base;
   }, [isAdmin, isStaff]);
 
   const hasSecondaryFilters =
@@ -206,9 +216,11 @@ export function NotificationsInboxView({
             )}
           </div>
           <p className="text-xs text-muted-foreground">
-            {isStaff
-              ? "Pantau pesan chat klien, pembaruan project, dan bukti pembayaran dari seluruh klien dalam satu inbox."
-              : "Pantau balasan tim GiLabs, progres project, catatan rilis, dan pembaruan tagihan Anda."}
+            {isAdmin
+              ? "Pantau keluhan & masukan pengguna, bukti pembayaran, dan notifikasi sistem portal."
+              : isStaff
+              ? "Pantau pesan chat klien, pembaruan project, aset, dan pengajuan deploy dari seluruh klien."
+              : "Pantau balasan tim GiLabs, progres project, status aplikasi, dan pembaruan tagihan Anda."}
           </p>
         </div>
 
@@ -379,7 +391,11 @@ export function NotificationsInboxView({
               {hasSecondaryFilters
                 ? "Coba ubah kata kunci atau filter kategori/klien untuk melihat notifikasi lainnya."
                 : statusFilter === "unread"
-                ? "Inbox Anda bersih. Pembaruan chat dan project baru akan muncul otomatis di sini."
+                ? isAdmin
+                  ? "Inbox Anda bersih. Masukan pengguna dan pembaruan pembayaran akan muncul otomatis di sini."
+                  : "Inbox Anda bersih. Pembaruan chat dan project baru akan muncul otomatis di sini."
+                : isAdmin
+                ? "Masukan pengguna, bukti pembayaran, dan pembaruan sistem akan tercatat di sini."
                 : "Aktivitas chat, pembaruan project, dan informasi penting akan tercatat di sini."}
             </p>
           </div>
@@ -399,10 +415,10 @@ export function NotificationsInboxView({
               </Button>
             ) : (
               <Link
-                href="/workspace"
+                href={isAdmin ? "/admin/feedback" : "/workspace"}
                 className="inline-flex items-center gap-1.5 rounded-xl bg-secondary px-3 py-2 text-xs font-medium text-foreground hover:bg-secondary-hover cursor-pointer"
               >
-                Buka Workspace
+                {isAdmin ? "Buka Masukan" : "Buka Workspace"}
               </Link>
             )}
           </div>

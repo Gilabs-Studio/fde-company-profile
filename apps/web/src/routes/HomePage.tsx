@@ -7,10 +7,11 @@ import {
   CreditCard,
   GripVertical,
   Layers,
+  MessageSquareText,
   Plus,
   Rocket,
-  Server,
   ShieldCheck,
+  UserCog,
 } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { Link, useRouter } from "@/i18n/routing";
@@ -62,6 +63,8 @@ import {
   type StaffPendingRequestEntry,
   type SubmitBriefPayload,
 } from "@/features/requests";
+import { useStaffFeedbackSummary } from "@/features/feedback";
+import { useStaffTeam } from "@/features/staff-team";
 import { useWorkspaceUIStore } from "@/features/workspace";
 
 const BillingRequiredModal = dynamic(
@@ -89,11 +92,18 @@ function HomePageContent() {
   const { apps: clientApps } = useClientApps({ enabled: !isStaff });
   const staffMaintenance = useStaffMaintenance(
     { page: 1, per_page: 10 },
-    { enabled: isStaff && !orgParam }
+    { enabled: isEngineer && !orgParam }
   );
   const staffAppTickets = useStaffAppTickets(
     { status: "open", page: 1, per_page: 20 },
-    { enabled: isStaff && !orgParam }
+    { enabled: isEngineer && !orgParam }
+  );
+  const adminFeedbackSummary = useStaffFeedbackSummary({
+    enabled: isAdmin && !orgParam,
+  });
+  const adminTeamQuery = useStaffTeam(
+    { page: 1, per_page: 1 },
+    { enabled: isAdmin && !orgParam }
   );
   const [resolvingAppTicket, setResolvingAppTicket] = React.useState<AppTicket | null>(null);
   const [projectStatusFilter, setProjectStatusFilter] = React.useState<
@@ -110,6 +120,12 @@ function HomePageContent() {
     setActiveTab: setEngineerTodoTab,
     setSearchQuery: setEngineerSearchQuery,
   } = useEngineerTodoStore();
+
+  React.useEffect(() => {
+    if (isAdmin && orgParam) {
+      router.replace(`/clients/${orgParam}`);
+    }
+  }, [isAdmin, orgParam, router]);
 
   React.useEffect(() => {
     if (isEngineer) {
@@ -172,7 +188,7 @@ function HomePageContent() {
       per_page: 5,
     },
     { staff: true, orgId: "" },
-    { enabled: isEngineer || (isAdmin && Boolean(orgParam)) }
+    { enabled: isEngineer }
   );
   const {
     confirmEstimate,
@@ -250,14 +266,14 @@ function HomePageContent() {
 
   const requestScope = React.useMemo(
     () =>
-      isStaff
+      isEngineer
         ? effectiveOrgId
           ? ({ staff: true, orgId: effectiveOrgId } as const)
           : undefined
-        : organization?.id
+        : !isStaff && organization?.id
         ? ({ client: true } as const)
         : undefined,
-    [effectiveOrgId, isStaff, organization?.id]
+    [effectiveOrgId, isEngineer, isStaff, organization?.id]
   );
 
   const {
@@ -476,11 +492,15 @@ function HomePageContent() {
 
   if (isStaff && !orgParam) {
     if (isAdmin) {
+      const unreadFeedbackCount = adminFeedbackSummary.summary.unread_count;
+      const totalFeedbackCount = adminFeedbackSummary.summary.total_count;
+      const teamSummary = adminTeamQuery.summary;
+
       return (
         <AppShell
           isStaff
           staffOverviewMode
-          pendingApprovalsCount={staffActionableDeploys.length}
+          pendingApprovalsCount={0}
         >
           <AdminBillingDashboard
             analytics={adminAnalytics.analytics}
@@ -496,37 +516,74 @@ function HomePageContent() {
                 <div className="space-y-1">
                   <div className="flex items-center justify-between text-xs text-muted-foreground">
                     <span className="font-medium text-foreground">
-                      Deploy &amp; Aplikasi
+                      Masukan &amp; Keluhan
                     </span>
-                    <Rocket className="h-4 w-4 text-info" aria-hidden="true" />
+                    <MessageSquareText
+                      className={cn(
+                        "h-4 w-4",
+                        unreadFeedbackCount > 0 ? "text-warning" : "text-muted-foreground"
+                      )}
+                      aria-hidden="true"
+                    />
                   </div>
                   <p className="text-2xl font-bold tracking-tight text-foreground tabular-nums">
-                    {staffActionableDeploys.length}
+                    {unreadFeedbackCount}
                   </p>
-                  <p className="text-xs text-muted-foreground">
-                    {staffMaintenance.summary?.total_apps ?? 0} aplikasi dirawat ·{" "}
-                    {staffMaintenance.summary?.total_servers ?? 0} node VPS
+                  <p className="text-xs text-muted-foreground tabular-nums">
+                    {unreadFeedbackCount > 0
+                      ? `Belum dibaca · ${totalFeedbackCount} total masukan`
+                      : `${totalFeedbackCount} total masukan tertangani`}
                   </p>
                 </div>
                 <div className="flex items-center justify-between gap-2 pt-3 border-t border-border/60">
-                  <span className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
-                    <Server className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>
-                      {staffActionableDeploys.length > 0
-                        ? "Antrean deploy aktif"
-                        : "Infrastruktur normal"}
-                    </span>
+                  <span className="text-xs text-muted-foreground">
+                    {unreadFeedbackCount > 0 ? "Perlu ditinjau" : "Semua terbaca"}
                   </span>
                   <Link
-                    href="/apps"
-                    className="inline-flex items-center px-2.5 py-1.5 rounded-lg bg-secondary hover:bg-secondary-hover text-xs font-medium text-foreground transition-colors cursor-pointer"
+                    href="/admin/feedback"
+                    className={cn(
+                      "inline-flex items-center px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors cursor-pointer",
+                      unreadFeedbackCount > 0
+                        ? "bg-primary hover:bg-primary-hover text-primary-foreground"
+                        : "bg-secondary hover:bg-secondary-hover text-foreground"
+                    )}
                   >
-                    Kelola
+                    Tinjau Masukan
                   </Link>
                 </div>
               </div>
             }
-            deployQueueSlot={renderStaffDeployQueue()}
+            teamCardSlot={
+              <div className="rounded-2xl border border-border bg-card p-5 flex flex-col justify-between gap-4">
+                <div className="space-y-1">
+                  <div className="flex items-center justify-between text-xs text-muted-foreground">
+                    <span className="font-medium text-foreground">
+                      Tim Developer
+                    </span>
+                    <UserCog className="h-4 w-4 text-info" aria-hidden="true" />
+                  </div>
+                  <p className="text-2xl font-bold tracking-tight text-foreground tabular-nums">
+                    {teamSummary.total_engineers}
+                  </p>
+                  <p className="text-xs text-muted-foreground tabular-nums">
+                    {teamSummary.total_staff} total staf · {teamSummary.active_count} aktif
+                  </p>
+                </div>
+                <div className="flex items-center justify-between gap-2 pt-3 border-t border-border/60">
+                  <span className="text-xs text-muted-foreground">
+                    {teamSummary.suspended_count > 0
+                      ? `${teamSummary.suspended_count} nonaktif`
+                      : "Semua akses aktif"}
+                  </span>
+                  <Link
+                    href="/admin/developers"
+                    className="inline-flex items-center px-2.5 py-1.5 rounded-lg bg-secondary hover:bg-secondary-hover text-xs font-medium text-foreground transition-colors cursor-pointer"
+                  >
+                    Kelola Tim
+                  </Link>
+                </div>
+              </div>
+            }
           />
           <StaffClientOverviewList
             embedded

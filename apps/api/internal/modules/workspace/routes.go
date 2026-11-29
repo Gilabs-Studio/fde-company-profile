@@ -35,7 +35,7 @@ func (m *Module) RegisterRoutes(rg *gin.RouterGroup, db *gorm.DB) {
 		wsGroup.GET("/stream", h.Stream)
 	}
 
-	staffGroup := rg.Group("/staff/workspace", authMW, staffMW)
+	staffGroup := rg.Group("/staff/workspace", authMW, staffMW, core.RequirePermission(core.PermBacklogRead))
 	{
 		staffGroup.GET("/orgs", h.StaffListOrgs)
 		staffGroup.GET("/threads", h.StaffListThreads)

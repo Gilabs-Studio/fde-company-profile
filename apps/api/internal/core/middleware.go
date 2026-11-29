@@ -51,6 +51,15 @@ func RequireAuth(service *Service) gin.HandlerFunc {
 
 		session, user, org, role, err := service.AuthenticateToken(c.Request.Context(), token)
 		if err != nil {
+			if errors.Is(err, ErrUserSuspended) {
+				httpx.Error(c, http.StatusForbidden, "AUTH_USER_SUSPENDED",
+					"Akun Anda sedang dinonaktifkan oleh administrator. Silakan hubungi admin GiLabs.",
+					"Your account has been suspended by an administrator. Please contact GiLabs admin.",
+					nil,
+				)
+				c.Abort()
+				return
+			}
 			if errors.Is(err, ErrOrgSuspended) {
 				httpx.Error(c, http.StatusForbidden, "AUTH_ORG_SUSPENDED",
 					"Organisasi Anda sedang ditangguhkan. Silakan hubungi dukungan GiLabs.",

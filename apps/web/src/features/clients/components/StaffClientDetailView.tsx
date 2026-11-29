@@ -31,6 +31,7 @@ export interface StaffClientDetailViewProps {
   members: StaffOrgMember[];
   invites: StaffOrgInvite[];
   projects: StaffClientProjectItem[];
+  showProjectsSection?: boolean;
   isLoading: boolean;
   isError: boolean;
   onRetry: () => void;
@@ -68,6 +69,7 @@ export function StaffClientDetailView({
   members,
   invites,
   projects,
+  showProjectsSection = true,
   isLoading,
   isError,
   onRetry,
@@ -212,105 +214,184 @@ export function StaffClientDetailView({
         </div>
       </header>
 
-      {/* Main 2-Column Asymmetric Grid (Left 8 cols: Workspace Projects + Assets | Right 4 cols: Organization Inspector) */}
+      {/* Main 2-Column Asymmetric Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-        {/* LEFT COLUMN (8 cols) */}
-        <div className="lg:col-span-8 space-y-5 min-w-0">
-          {/* Panel 1: Workspace Project Trace List */}
-          <section
-            aria-labelledby="client-projects-heading"
-            className="rounded-xl border border-border bg-card overflow-hidden"
-          >
-            <div className="px-4 py-3 border-b border-border/60 flex items-center justify-between gap-2">
-              <div>
-                <h2 id="client-projects-heading" className="text-sm font-semibold text-foreground">
-                  Workspace Project
-                </h2>
-                <p className="text-xs text-muted-foreground tabular-nums">
-                  {completedProjects} dari {projects.length} selesai
-                </p>
-              </div>
-              <span className="text-xs text-muted-foreground tabular-nums">
-                {projects.length} project
-              </span>
-            </div>
+        {/* LEFT COLUMN */}
+        <div className={cn('space-y-5 min-w-0', showProjectsSection ? 'lg:col-span-8' : 'lg:col-span-7')}>
+          {showProjectsSection ? (
+            <>
+              {/* Panel 1: Workspace Project Trace List */}
+              <section
+                aria-labelledby="client-projects-heading"
+                className="rounded-xl border border-border bg-card overflow-hidden"
+              >
+                <div className="px-4 py-3 border-b border-border/60 flex items-center justify-between gap-2">
+                  <div>
+                    <h2 id="client-projects-heading" className="text-sm font-semibold text-foreground">
+                      Workspace Project
+                    </h2>
+                    <p className="text-xs text-muted-foreground tabular-nums">
+                      {completedProjects} dari {projects.length} selesai
+                    </p>
+                  </div>
+                  <span className="text-xs text-muted-foreground tabular-nums">
+                    {projects.length} project
+                  </span>
+                </div>
 
-            {projects.length === 0 ? (
-              <div className="p-8 text-center text-xs text-muted-foreground">
-                Belum ada project untuk klien ini.
-              </div>
-            ) : (
-              <ol className="p-4 space-y-3">
-                {projects.map((proj, idx) => {
-                  const isDone = proj.status === 'done';
-                  const statusMeta = REQUEST_STATUS_META[proj.status] || {
-                    label: proj.status,
-                    textClass: 'text-muted-foreground',
-                  };
-                  return (
-                    <li key={proj.id} className="relative flex gap-3">
-                      <div className="flex flex-col items-center pt-1 shrink-0">
-                        {isDone ? (
-                          <CheckCircle2
-                            className="h-4 w-4 text-success shrink-0"
-                            aria-hidden="true"
-                          />
-                        ) : (
-                          <Circle
-                            className="h-4 w-4 text-muted-foreground shrink-0"
-                            aria-hidden="true"
-                          />
-                        )}
-                        {idx < projects.length - 1 && (
-                          <div className="w-px flex-1 bg-border/70 mt-1.5" aria-hidden="true" />
-                        )}
-                      </div>
+                {projects.length === 0 ? (
+                  <div className="p-8 text-center text-xs text-muted-foreground">
+                    Belum ada project untuk klien ini.
+                  </div>
+                ) : (
+                  <ol className="p-4 space-y-3">
+                    {projects.map((proj, idx) => {
+                      const isDone = proj.status === 'done';
+                      const statusMeta = REQUEST_STATUS_META[proj.status] || {
+                        label: proj.status,
+                        textClass: 'text-muted-foreground',
+                      };
+                      return (
+                        <li key={proj.id} className="relative flex gap-3">
+                          <div className="flex flex-col items-center pt-1 shrink-0">
+                            {isDone ? (
+                              <CheckCircle2
+                                className="h-4 w-4 text-success shrink-0"
+                                aria-hidden="true"
+                              />
+                            ) : (
+                              <Circle
+                                className="h-4 w-4 text-muted-foreground shrink-0"
+                                aria-hidden="true"
+                              />
+                            )}
+                            {idx < projects.length - 1 && (
+                              <div className="w-px flex-1 bg-border/70 mt-1.5" aria-hidden="true" />
+                            )}
+                          </div>
 
-                      <div className="flex-1 min-w-0 pb-1">
-                        <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
-                          <span className="text-xs font-semibold text-foreground truncate">
-                            {proj.title}
+                          <div className="flex-1 min-w-0 pb-1">
+                            <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                              <span className="text-xs font-semibold text-foreground truncate">
+                                {proj.title}
+                              </span>
+                              <span className={cn('text-xs font-medium shrink-0', statusMeta.textClass)}>
+                                {statusMeta.label}
+                              </span>
+                            </div>
+
+                            <Link
+                              href={`/workspace?request=${proj.id}&org=${client.org_id}`}
+                              onClick={() => onOpenProjectWorkspace?.(proj.id)}
+                              className="min-h-[44px] sm:min-h-10 px-3 py-2 rounded-lg border border-border/70 bg-surface-raised/60 hover:bg-muted/50 flex items-center justify-between gap-3 transition-colors cursor-pointer text-xs"
+                            >
+                              <span className="text-muted-foreground tabular-nums truncate">
+                                Prioritas #{idx + 1}
+                                {proj.roadmap_total > 0
+                                  ? ` · ${proj.roadmap_done}/${proj.roadmap_total} fitur selesai`
+                                  : ' · Belum ada fitur'}
+                                {proj.estimated_duration ? ` · ${proj.estimated_duration}` : ''}
+                              </span>
+                              <ChevronRight
+                                className="h-3.5 w-3.5 text-muted-foreground shrink-0"
+                                aria-hidden="true"
+                              />
+                            </Link>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                )}
+              </section>
+
+              {/* Panel 2: Client Assets */}
+              {assetsSlot && (
+                <section aria-label="Asset Klien" className="min-w-0">
+                  {assetsSlot}
+                </section>
+              )}
+            </>
+          ) : (
+            <section
+              aria-labelledby="admin-client-team-heading"
+              className="rounded-xl border border-border bg-card overflow-hidden"
+            >
+              <div className="px-4 py-3 border-b border-border/60 flex items-center justify-between gap-2">
+                <div>
+                  <h2 id="admin-client-team-heading" className="text-sm font-semibold text-foreground">
+                    Anggota Tim Klien
+                  </h2>
+                  <p className="text-xs text-muted-foreground">
+                    Daftar akun pengguna dan undangan organisasi {client.name}
+                  </p>
+                </div>
+                <span className="text-xs text-muted-foreground tabular-nums">
+                  {members.length} anggota
+                </span>
+              </div>
+
+              <div className="p-4 space-y-2">
+                {members.length === 0 ? (
+                  <p className="text-xs text-muted-foreground py-4 text-center">
+                    Belum ada anggota terdaftar di organisasi ini.
+                  </p>
+                ) : (
+                  members.map((m) => {
+                    const displayName = m.user?.name || m.user_id;
+                    return (
+                      <div
+                        key={m.id}
+                        className="flex items-center justify-between gap-3 px-3 py-2.5 rounded-lg border border-border/60 bg-surface-raised/60 text-xs"
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <span className="h-7 w-7 rounded-full bg-secondary text-foreground text-xs font-semibold flex items-center justify-center shrink-0">
+                            {getInitials(displayName)}
                           </span>
-                          <span className={cn('text-xs font-medium shrink-0', statusMeta.textClass)}>
-                            {statusMeta.label}
-                          </span>
+                          <div className="min-w-0 space-y-0.5">
+                            <div className="font-semibold text-foreground truncate">
+                              {displayName}
+                            </div>
+                            {m.user?.email && (
+                              <div className="text-muted-foreground truncate">{m.user.email}</div>
+                            )}
+                            {m.user?.whatsapp && (
+                              <div className="text-muted-foreground truncate tabular-nums">
+                                WA: {m.user.whatsapp}
+                              </div>
+                            )}
+                          </div>
                         </div>
-
-                        <Link
-                          href={`/workspace?request=${proj.id}&org=${client.org_id}`}
-                          onClick={() => onOpenProjectWorkspace?.(proj.id)}
-                          className="min-h-[44px] sm:min-h-10 px-3 py-2 rounded-lg border border-border/70 bg-surface-raised/60 hover:bg-muted/50 flex items-center justify-between gap-3 transition-colors cursor-pointer text-xs"
-                        >
-                          <span className="text-muted-foreground tabular-nums truncate">
-                            Prioritas #{idx + 1}
-                            {proj.roadmap_total > 0
-                              ? ` · ${proj.roadmap_done}/${proj.roadmap_total} fitur selesai`
-                              : ' · Belum ada fitur'}
-                            {proj.estimated_duration ? ` · ${proj.estimated_duration}` : ''}
-                          </span>
-                          <ChevronRight
-                            className="h-3.5 w-3.5 text-muted-foreground shrink-0"
-                            aria-hidden="true"
-                          />
-                        </Link>
+                        <span className="px-2 py-0.5 rounded-md bg-secondary text-foreground font-medium shrink-0">
+                          {m.role === 'client_owner' ? 'Owner' : 'Member'}
+                        </span>
                       </div>
-                    </li>
-                  );
-                })}
-              </ol>
-            )}
-          </section>
+                    );
+                  })
+                )}
 
-          {/* Panel 2: Client Assets */}
-          {assetsSlot && (
-            <section aria-label="Asset Klien" className="min-w-0">
-              {assetsSlot}
+                {invites.length > 0 && (
+                  <div className="pt-2 space-y-1.5">
+                    <div className="text-xs font-medium text-muted-foreground">
+                      Undangan Tertunda ({invites.length})
+                    </div>
+                    {invites.map((inv) => (
+                      <div
+                        key={inv.id}
+                        className="px-3 py-2 rounded-lg border border-border/50 text-xs text-muted-foreground truncate"
+                      >
+                        {inv.email}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
             </section>
           )}
         </div>
 
-        {/* RIGHT COLUMN (4 cols): Sticky Key-Value Inspector Card (Run Settings Style) */}
-        <aside className="lg:col-span-4 lg:sticky lg:top-5 space-y-4">
+        {/* RIGHT COLUMN: Sticky Key-Value Inspector Card */}
+        <aside className={cn('lg:sticky lg:top-5 space-y-4', showProjectsSection ? 'lg:col-span-4' : 'lg:col-span-5')}>
           <section
             aria-labelledby="client-settings-heading"
             className="rounded-xl border border-border bg-card overflow-hidden"
@@ -409,73 +490,75 @@ export function StaffClientDetailView({
                 </dd>
               </div>
 
-              {/* Team Members (Owners style from Reference Image 1) */}
-              <div className="px-4 py-3 space-y-2">
-                <dt className="text-muted-foreground flex items-center justify-between">
-                  <span className="inline-flex items-center gap-1.5">
-                    <Users className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>Anggota Tim</span>
-                  </span>
-                  <span className="tabular-nums">{members.length}</span>
-                </dt>
-                <dd className="space-y-1.5">
-                  {members.length === 0 ? (
-                    <span className="text-muted-foreground">Belum ada anggota</span>
-                  ) : (
-                    members.map((m) => {
-                      const displayName = m.user?.name || m.user_id;
-                      return (
-                        <div
-                          key={m.id}
-                          className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border border-border/60 bg-surface-raised/60"
-                        >
-                          <div className="flex items-center gap-2 min-w-0">
-                            <span className="h-5 w-5 rounded-full bg-secondary text-foreground text-xs font-semibold flex items-center justify-center shrink-0">
-                              {getInitials(displayName)}
-                            </span>
-                            <div className="min-w-0">
-                              <div className="font-medium text-foreground truncate">
-                                {displayName}
-                              </div>
-                              {m.user?.email && (
-                                <div className="text-muted-foreground truncate">
-                                  {m.user.email}
-                                </div>
-                              )}
-                              {m.user?.whatsapp && (
-                                <div className="text-muted-foreground truncate tabular-nums">
-                                  WA: {m.user.whatsapp}
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                          <span className="text-muted-foreground shrink-0">
-                            {m.role === 'client_owner' ? 'Owner' : 'Member'}
-                          </span>
-                        </div>
-                      );
-                    })
-                  )}
-
-                  {invites.length > 0 && (
-                    <details className="pt-1">
-                      <summary className="text-muted-foreground hover:text-foreground cursor-pointer select-none">
-                        Undangan tertunda ({invites.length})
-                      </summary>
-                      <div className="mt-1.5 space-y-1">
-                        {invites.map((inv) => (
+              {showProjectsSection && (
+                /* Team Members (Owners style from Reference Image 1) */
+                <div className="px-4 py-3 space-y-2">
+                  <dt className="text-muted-foreground flex items-center justify-between">
+                    <span className="inline-flex items-center gap-1.5">
+                      <Users className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span>Anggota Tim</span>
+                    </span>
+                    <span className="tabular-nums">{members.length}</span>
+                  </dt>
+                  <dd className="space-y-1.5">
+                    {members.length === 0 ? (
+                      <span className="text-muted-foreground">Belum ada anggota</span>
+                    ) : (
+                      members.map((m) => {
+                        const displayName = m.user?.name || m.user_id;
+                        return (
                           <div
-                            key={inv.id}
-                            className="px-2.5 py-1.5 rounded-lg border border-border/50 text-muted-foreground truncate"
+                            key={m.id}
+                            className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border border-border/60 bg-surface-raised/60"
                           >
-                            {inv.email}
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="h-5 w-5 rounded-full bg-secondary text-foreground text-xs font-semibold flex items-center justify-center shrink-0">
+                                {getInitials(displayName)}
+                              </span>
+                              <div className="min-w-0">
+                                <div className="font-medium text-foreground truncate">
+                                  {displayName}
+                                </div>
+                                {m.user?.email && (
+                                  <div className="text-muted-foreground truncate">
+                                    {m.user.email}
+                                  </div>
+                                )}
+                                {m.user?.whatsapp && (
+                                  <div className="text-muted-foreground truncate tabular-nums">
+                                    WA: {m.user.whatsapp}
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                            <span className="text-muted-foreground shrink-0">
+                              {m.role === 'client_owner' ? 'Owner' : 'Member'}
+                            </span>
                           </div>
-                        ))}
-                      </div>
-                    </details>
-                  )}
-                </dd>
-              </div>
+                        );
+                      })
+                    )}
+
+                    {invites.length > 0 && (
+                      <details className="pt-1">
+                        <summary className="text-muted-foreground hover:text-foreground cursor-pointer select-none">
+                          Undangan tertunda ({invites.length})
+                        </summary>
+                        <div className="mt-1.5 space-y-1">
+                          {invites.map((inv) => (
+                            <div
+                              key={inv.id}
+                              className="px-2.5 py-1.5 rounded-lg border border-border/50 text-muted-foreground truncate"
+                            >
+                              {inv.email}
+                            </div>
+                          ))}
+                        </div>
+                      </details>
+                    )}
+                  </dd>
+                </div>
+              )}
             </dl>
           </section>
         </aside>

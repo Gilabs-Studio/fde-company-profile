@@ -19,14 +19,13 @@ import (
 
 // Notification preference keys
 const (
-	PrefKeyRequestStatus    = "request_status"
-	PrefKeyWorkspaceChat    = "workspace_chat"
-	PrefKeyReleasePublished = "release_published"
-	PrefKeyInvoiceCreated   = "invoice_created"
-	PrefKeyPaymentReviewed  = "payment_reviewed"
-	PrefKeyFeedback         = "feedback_received"
-	PrefKeyAuthInvite       = "auth_invite"
-	PrefKeyPasswordReset    = "password_reset"
+	PrefKeyRequestStatus   = "request_status"
+	PrefKeyWorkspaceChat   = "workspace_chat"
+	PrefKeyInvoiceCreated  = "invoice_created"
+	PrefKeyPaymentReviewed = "payment_reviewed"
+	PrefKeyFeedback        = "feedback_received"
+	PrefKeyAuthInvite      = "auth_invite"
+	PrefKeyPasswordReset   = "password_reset"
 )
 
 // IsSecurityKey returns true if the notification key is a mandatory security email that cannot be disabled.

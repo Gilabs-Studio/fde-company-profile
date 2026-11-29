@@ -368,3 +368,198 @@ func TestEmitNotification_ResendBridgeAndChatEdgeTrigger(t *testing.T) {
 		t.Fatalf("expected transactional request_status email to still deliver, got %d", got)
 	}
 }
+
+func TestNotificationIsolationBetweenAdminAndEngineer(t *testing.T) {
+	gormDB, svc := setupTestDB(t)
+	if gormDB == nil {
+		return
+	}
+
+	ctx := context.Background()
+	mailer := &MockMailer{}
+	notifier := core.NewNotifier(mailer, nil)
+	core.SetDefaultNotifier(notifier)
+	core.ResetEmailCooldownsForTest()
+	t.Cleanup(func() {
+		core.SetDefaultNotifier(nil)
+		core.ResetEmailCooldownsForTest()
+	})
+
+	suffix := uuid.NewString()[:8]
+	adminEmail := "iso-admin-" + suffix + "@gilabs.id"
+	adminUser, err := svc.CreateStaff(ctx, adminEmail, "Admin Sistem", "PasswordKuat123!", core.StaffRoleAdmin)
+	if err != nil {
+		t.Fatalf("CreateStaff admin failed: %v", err)
+	}
+	_, _, _, adminToken, err := svc.LoginWithContact(ctx, adminEmail, "PasswordKuat123!", "", "127.0.0.1", "go-test")
+	if err != nil {
+		t.Fatalf("Login admin failed: %v", err)
+	}
+
+	engEmail := "iso-eng-" + suffix + "@gilabs.id"
+	_, err = svc.CreateStaff(ctx, engEmail, "Developer Tim", "PasswordKuat123!", core.StaffRoleEngineer)
+	if err != nil {
+		t.Fatalf("CreateStaff engineer failed: %v", err)
+	}
+	_, _, _, engToken, err := svc.LoginWithContact(ctx, engEmail, "PasswordKuat123!", "", "127.0.0.1", "go-test")
+	if err != nil {
+		t.Fatalf("Login engineer failed: %v", err)
+	}
+
+	_, clientOrg, _, _, err := svc.Register(ctx, "Pemilik Toko", "PT Toko "+suffix, "iso-client-"+suffix+"@example.com", "PasswordKuat123!", "081234567893", "127.0.0.1", "go-test")
+	if err != nil {
+		t.Fatalf("Register client failed: %v", err)
+	}
+
+	r := setupFeedbackRouter(svc)
+
+	// 1. Project/developer notifications (chat, request, asset, maintenance) MUST go only to engineer
+	for _, tc := range []struct {
+		cat   string
+		title string
+	}{
+		{core.NotifCategoryChat, "Chat baru di Aplikasi Kasir"},
+		{core.NotifCategoryRequest, "Project baru diajukan"},
+		{core.NotifCategoryAsset, "Referensi UI diunggah"},
+		{core.NotifCategoryMaintenance, "Pengajuan Deploy Masuk"},
+	} {
+		core.EmitNotificationToStaff(ctx, gormDB, clientOrg.ID, "", false, core.EmitNotificationInput{
+			OrgID:       clientOrg.ID,
+			Category:    tc.cat,
+			GroupKey:    tc.cat + ":" + suffix,
+			Title:       tc.title,
+			BodyPreview: "Detail teknis developer",
+			TargetURL:   "/apps",
+			ActorName:   "Klien",
+		})
+	}
+
+	// 2. System/admin notifications (feedback, billing) MUST go only to admin
+	core.EmitNotificationToStaff(ctx, gormDB, clientOrg.ID, "", true, core.EmitNotificationInput{
+		OrgID:       clientOrg.ID,
+		Category:    core.NotifCategoryFeedback,
+		GroupKey:    "feedback:" + suffix,
+		Title:       "Keluhan baru dari pengguna",
+		BodyPreview: "Halaman tagihan lambat dibuka",
+		TargetURL:   "/admin/feedback",
+		ActorName:   "Pemilik Toko",
+	})
+	core.EmitNotificationToStaff(ctx, gormDB, clientOrg.ID, "", false, core.EmitNotificationInput{
+		OrgID:       clientOrg.ID,
+		Category:    core.NotifCategoryBilling,
+		GroupKey:    "billing:" + suffix,
+		Title:       "Bukti pembayaran baru diunggah",
+		BodyPreview: "INV-001 menunggu konfirmasi",
+		TargetURL:   "/clients/" + clientOrg.ID,
+		ActorName:   "Pemilik Toko",
+	})
+
+	time.Sleep(80 * time.Millisecond)
+
+	// Check Admin inbox: MUST NOT contain chat/request/asset/maintenance; MUST contain feedback & billing
+	wAdmin := doJSONReq(r, http.MethodGet, "/api/v1/notifications?status=all&org_id="+clientOrg.ID, adminToken, nil)
+	if wAdmin.Code != http.StatusOK {
+		t.Fatalf("expected 200 admin list, got %d", wAdmin.Code)
+	}
+	var adminResp struct {
+		Data []core.InAppNotification `json:"data"`
+	}
+	_ = json.Unmarshal(wAdmin.Body.Bytes(), &adminResp)
+	if len(adminResp.Data) != 2 {
+		t.Fatalf("expected 2 notifications (feedback, billing) for admin, got %d: %+v", len(adminResp.Data), adminResp.Data)
+	}
+	for _, n := range adminResp.Data {
+		if n.Category != core.NotifCategoryFeedback && n.Category != core.NotifCategoryBilling {
+			t.Fatalf("unexpected category %q leaked to admin", n.Category)
+		}
+	}
+
+	// Check Engineer inbox: MUST contain 4 project notifications and NO feedback/billing
+	wEng := doJSONReq(r, http.MethodGet, "/api/v1/notifications?status=all&org_id="+clientOrg.ID, engToken, nil)
+	if wEng.Code != http.StatusOK {
+		t.Fatalf("expected 200 engineer list, got %d", wEng.Code)
+	}
+	var engResp struct {
+		Data []core.InAppNotification `json:"data"`
+	}
+	_ = json.Unmarshal(wEng.Body.Bytes(), &engResp)
+	if len(engResp.Data) != 4 {
+		t.Fatalf("expected 4 engineering notifications for engineer, got %d: %+v", len(engResp.Data), engResp.Data)
+	}
+	for _, n := range engResp.Data {
+		if n.Category == core.NotifCategoryFeedback || n.Category == core.NotifCategoryBilling {
+			t.Fatalf("unexpected admin category %q leaked to engineer", n.Category)
+		}
+	}
+
+	// 3. Legacy DB row for admin with category=chat MUST be filtered out by list & summary endpoints
+	legacyRepo := core.NewRepository(gormDB)
+	_, err = legacyRepo.UpsertInAppNotification(ctx, &core.InAppNotification{
+		RecipientUserID: adminUser.ID,
+		OrgID:           clientOrg.ID,
+		Category:        core.NotifCategoryChat,
+		GroupKey:        "legacy-chat-" + suffix,
+		Title:           "Chat lama bocor",
+		BodyPreview:     "Pesan lama sebelum isolasi",
+		TargetURL:       "/workspace",
+	})
+	if err != nil {
+		t.Fatalf("insert legacy notif failed: %v", err)
+	}
+
+	wAdminAfterLegacy := doJSONReq(r, http.MethodGet, "/api/v1/notifications?status=all&org_id="+clientOrg.ID, adminToken, nil)
+	var adminAfterResp struct {
+		Data []core.InAppNotification `json:"data"`
+	}
+	_ = json.Unmarshal(wAdminAfterLegacy.Body.Bytes(), &adminAfterResp)
+	if len(adminAfterResp.Data) != 2 {
+		t.Fatalf("expected legacy chat notification to be filtered out for admin, got %d", len(adminAfterResp.Data))
+	}
+
+	wAdminSummary := doJSONReq(r, http.MethodGet, "/api/v1/notifications/summary", adminToken, nil)
+	var sumResp struct {
+		Data core.NotificationSummary `json:"data"`
+	}
+	_ = json.Unmarshal(wAdminSummary.Body.Bytes(), &sumResp)
+	if sumResp.Data.ByCategory[core.NotifCategoryChat] > 0 || sumResp.Data.ByCategory[core.NotifCategoryMaintenance] > 0 {
+		t.Fatalf("expected admin summary to exclude engineering categories, got %+v", sumResp.Data.ByCategory)
+	}
+
+	// 4. Verify EventHub routes staff events by role
+	hub := core.NewEventHub()
+	adminSub := hub.SubscribeStaffRole(core.StaffRoleAdmin)
+	engSub := hub.SubscribeStaffRole(core.StaffRoleEngineer)
+	defer hub.UnsubscribeStaffRole(core.StaffRoleAdmin, adminSub)
+	defer hub.UnsubscribeStaffRole(core.StaffRoleEngineer, engSub)
+
+	hub.PublishStaff("maintenance.updated", clientOrg.ID, map[string]string{"id": "1"})
+	hub.PublishStaff("feedback.created", clientOrg.ID, map[string]string{"id": "2"})
+
+	select {
+	case ev := <-adminSub:
+		if ev.Type != "feedback.created" {
+			t.Fatalf("expected adminSub to receive feedback.created only, got %q", ev.Type)
+		}
+	case <-time.After(200 * time.Millisecond):
+		t.Fatal("timed out waiting for adminSub event")
+	}
+	select {
+	case extra := <-adminSub:
+		t.Fatalf("expected no extra engineering event on adminSub, got %q", extra.Type)
+	default:
+	}
+
+	select {
+	case ev := <-engSub:
+		if ev.Type != "maintenance.updated" {
+			t.Fatalf("expected engSub to receive maintenance.updated only, got %q", ev.Type)
+		}
+	case <-time.After(200 * time.Millisecond):
+		t.Fatal("timed out waiting for engSub event")
+	}
+	select {
+	case extra := <-engSub:
+		t.Fatalf("expected no extra admin event on engSub, got %q", extra.Type)
+	default:
+	}
+}

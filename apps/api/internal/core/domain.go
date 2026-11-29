@@ -24,6 +24,12 @@ const (
 	OrgStatusSuspended = "suspended"
 )
 
+// User statuses
+const (
+	UserStatusActive    = "active"
+	UserStatusSuspended = "suspended"
+)
+
 // Permission identifiers
 const (
 	PermOrgRead           = "org:read"
@@ -35,6 +41,7 @@ const (
 	PermStaffOrgsManage     = "staff:orgs:manage"
 	PermStaffAuditRead      = "staff:audit:read"
 	PermStaffFeedbackManage = "staff:feedback:manage"
+	PermStaffTeamManage     = "staff:team:manage"
 	PermBacklogRead       = "backlog:read"
 	PermBacklogCreate     = "backlog:create"
 	PermBacklogPrioritize = "backlog:prioritize"
@@ -57,17 +64,13 @@ func PermissionsForRole(staffRole string, clientRole string) []string {
 		permsMap[PermStaffOrgsManage] = true
 		permsMap[PermStaffAuditRead] = true
 		permsMap[PermStaffFeedbackManage] = true
+		permsMap[PermStaffTeamManage] = true
 		permsMap[PermOrgRead] = true
 		permsMap[PermOrgUpdate] = true
 		permsMap[PermTeamRead] = true
 		permsMap[PermTeamInvite] = true
 		permsMap[PermTeamManage] = true
-		permsMap[PermBacklogRead] = true
-		permsMap[PermBacklogApprove] = true
-		permsMap[PermBacklogSchedule] = true
 		permsMap[PermBillingManage] = true
-		permsMap[PermMaintenanceRead] = true
-		permsMap[PermMaintenanceManage] = true
 	case StaffRoleEngineer:
 		permsMap[PermStaffAccess] = true
 		permsMap[PermStaffAuditRead] = true
@@ -120,6 +123,7 @@ type User struct {
 	Whatsapp     string         `gorm:"column:whatsapp;not null;default:''" json:"whatsapp"`
 	PasswordHash string         `gorm:"not null" json:"-"`
 	StaffRole    string         `gorm:"default:''" json:"staff_role"`
+	Status       string         `gorm:"not null;default:'active'" json:"status"`
 	CreatedAt    time.Time      `json:"created_at"`
 	UpdatedAt    time.Time      `json:"updated_at"`
 	DeletedAt    gorm.DeletedAt `gorm:"index" json:"-"`

@@ -15,6 +15,10 @@ export interface NotificationSettingsProps {
 }
 
 const PREF_LABELS: Record<string, { label: string; description: string }> = {
+  feedback_received: {
+    label: "Masukan & Keluhan Pengguna",
+    description: "Notifikasi email saat klien atau tim mengirim masukan atau keluhan portal.",
+  },
   request_status: {
     label: "Project, Konsultasi & Perubahan",
     description: "Email saat ada project baru, pembaruan jadwal/fitur, brief konsultasi, atau change request.",

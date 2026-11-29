@@ -920,7 +920,7 @@ func RegisterAssetRoutes(rg *gin.RouterGroup, authSvc *Service, assetSvc *AssetS
 		assetsGroup.GET("/:id/content", h.ClientContent)
 	}
 
-	staffAssets := rg.Group("/staff/assets", authMW, staffMW)
+	staffAssets := rg.Group("/staff/assets", authMW, staffMW, RequirePermission(PermBacklogRead))
 	{
 		staffAssets.GET("", h.StaffList)
 		staffAssets.GET("/summary", h.StaffSummary)

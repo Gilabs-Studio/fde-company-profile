@@ -1248,13 +1248,6 @@ func (s *Service) GetNotificationPreferences(ctx context.Context, userID string)
 		Category:    "workspace",
 		IsSecurity:  false,
 	}
-	itemRelease := prefCatalogItem{
-		Key:         PrefKeyReleasePublished,
-		Label:       "Penerbitan Catatan Rilis",
-		Description: "Notifikasi email mingguan saat catatan rilis baru diterbitkan untuk organisasi Anda.",
-		Category:    "delivery",
-		IsSecurity:  false,
-	}
 	itemInvoice := prefCatalogItem{
 		Key:         PrefKeyInvoiceCreated,
 		Label:       "Tagihan Baru Diterbitkan",
@@ -1289,7 +1282,7 @@ func (s *Service) GetNotificationPreferences(ctx context.Context, userID string)
 	if user != nil && user.StaffRole == StaffRoleAdmin {
 		catalog = []prefCatalogItem{itemFeedback, itemInvoice, itemPayment, itemInvite, itemReset}
 	} else if user != nil && user.StaffRole == StaffRoleEngineer {
-		catalog = []prefCatalogItem{itemRequest, itemChat, itemRelease, itemInvite, itemReset}
+		catalog = []prefCatalogItem{itemRequest, itemChat, itemInvite, itemReset}
 	} else {
 		catalog = []prefCatalogItem{itemRequest, itemChat, itemInvoice, itemPayment, itemInvite, itemReset}
 	}
@@ -1334,14 +1327,13 @@ func (s *Service) UpdateNotificationPreference(ctx context.Context, userID, key 
 	}
 
 	validKeys := map[string]bool{
-		PrefKeyRequestStatus:    true,
-		PrefKeyWorkspaceChat:    true,
-		PrefKeyReleasePublished: true,
-		PrefKeyInvoiceCreated:   true,
-		PrefKeyPaymentReviewed:  true,
-		PrefKeyFeedback:         true,
-		PrefKeyAuthInvite:       true,
-		PrefKeyPasswordReset:    true,
+		PrefKeyRequestStatus:   true,
+		PrefKeyWorkspaceChat:   true,
+		PrefKeyInvoiceCreated:  true,
+		PrefKeyPaymentReviewed: true,
+		PrefKeyFeedback:        true,
+		PrefKeyAuthInvite:      true,
+		PrefKeyPasswordReset:   true,
 	}
 
 	if !validKeys[key] {

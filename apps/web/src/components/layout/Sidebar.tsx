@@ -22,6 +22,7 @@ import {
   Settings,
   Star,
   Sun,
+  UserCog,
   Users,
 } from "lucide-react";
 import { Link, usePathname, useRouter } from "@/i18n/routing";
@@ -76,8 +77,11 @@ export const staffPrimaryNavItems: NavItem[] = [
 ];
 
 export const adminPrimaryNavItems: NavItem[] = [
-  ...staffPrimaryNavItems,
+  { id: "dashboard", label: "Dashboard", href: "/dashboard", icon: LayoutGrid },
+  { id: "notifications", label: "Notifikasi", href: "/notifications", icon: Bell },
+  { id: "clients", label: "Klien", href: "/clients", icon: Users },
   { id: "admin-feedback", label: "Masukan", href: "/admin/feedback", icon: MessageSquareText },
+  { id: "admin-developers", label: "Tim Developer", href: "/admin/developers", icon: UserCog },
 ];
 
 export const clientPrimaryNavItems: NavItem[] = [
@@ -188,8 +192,8 @@ export const Sidebar = React.memo(function Sidebar({
       : staffPrimaryNavItems
     : clientPrimaryNavItems;
 
-  // Staff always sees projects across pages; clients see projects unless hidden
-  const showProjectsList = isStaff || !staffOverviewMode;
+  // Engineers see cross-org projects; Admin focuses on system management without project details
+  const showProjectsList = (isStaff && !isAdmin) || (!isStaff && !staffOverviewMode);
 
   const staffClientOrgs = React.useMemo(() => {
     if (!isStaff) return [];
@@ -316,10 +320,10 @@ export const Sidebar = React.memo(function Sidebar({
                   pathname.startsWith("/clients/") ||
                   (isStaff && pathname === "/workspace")
                 : pathname === item.href || pathname.startsWith(item.href + "/");
-            const showStaffBadge = item.id === "dashboard" && isStaff && pendingApprovalsCount > 0;
+            const showStaffBadge = item.id === "dashboard" && isStaff && !isAdmin && pendingApprovalsCount > 0;
             const showFeedbackBadge = item.id === "admin-feedback" && isAdmin && unreadFeedbackCount > 0;
             const showNotifBadge = item.id === "notifications" && unreadNotificationsCount > 0;
-            const showAppsBadge = item.id === "apps" && maintenanceBadgeCount > 0;
+            const showAppsBadge = item.id === "apps" && !isAdmin && maintenanceBadgeCount > 0;
 
             return (
               <Link
@@ -631,21 +635,23 @@ export const Sidebar = React.memo(function Sidebar({
 
       {/* Bottom: Masukan link directly above Profile button + Popover Menu */}
       <div className="relative pt-3 space-y-1" ref={profileRef}>
-        <Link
-          href="/feedback"
-          onMouseEnter={() => onPrefetchNav?.("feedback", "/feedback")}
-          onFocus={() => onPrefetchNav?.("feedback", "/feedback")}
-          aria-current={pathname === "/feedback" || pathname.startsWith("/feedback/") ? "page" : undefined}
-          className={cn(
-            "flex items-center gap-2.5 h-9 rounded-xl px-2.5 text-xs font-medium transition-colors cursor-pointer",
-            pathname === "/feedback" || pathname.startsWith("/feedback/")
-              ? "bg-muted text-foreground font-semibold"
-              : "text-muted-foreground hover:text-foreground hover:bg-muted/40"
-          )}
-        >
-          <MessageSquarePlus className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span>Masukan</span>
-        </Link>
+        {!isAdmin && (
+          <Link
+            href="/feedback"
+            onMouseEnter={() => onPrefetchNav?.("feedback", "/feedback")}
+            onFocus={() => onPrefetchNav?.("feedback", "/feedback")}
+            aria-current={pathname === "/feedback" || pathname.startsWith("/feedback/") ? "page" : undefined}
+            className={cn(
+              "flex items-center gap-2.5 h-9 rounded-xl px-2.5 text-xs font-medium transition-colors cursor-pointer",
+              pathname === "/feedback" || pathname.startsWith("/feedback/")
+                ? "bg-muted text-foreground font-semibold"
+                : "text-muted-foreground hover:text-foreground hover:bg-muted/40"
+            )}
+          >
+            <MessageSquarePlus className="h-4 w-4 shrink-0" aria-hidden="true" />
+            <span>Masukan</span>
+          </Link>
+        )}
 
         {isProfileOpen && (
           <div
@@ -653,37 +659,77 @@ export const Sidebar = React.memo(function Sidebar({
             aria-label="Menu Profil"
             className="absolute bottom-14 left-0 w-full rounded-2xl bg-popover border border-border/60 p-1.5 shadow-xl z-50 space-y-0.5"
           >
-            <Link
-              href="/billing"
-              onMouseEnter={() => onPrefetchNav?.("billing", "/billing")}
-              onClick={() => setIsProfileOpen(false)}
-              role="menuitem"
-              className={cn(
-                "flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs transition-colors cursor-pointer",
-                pathname.startsWith("/billing")
-                  ? "bg-muted text-foreground font-semibold"
-                  : "text-foreground hover:bg-muted/60"
-              )}
-            >
-              <CreditCard className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-              <span>Billing</span>
-            </Link>
+            {!isStaff && (
+              <>
+                <Link
+                  href="/billing"
+                  onMouseEnter={() => onPrefetchNav?.("billing", "/billing")}
+                  onClick={() => setIsProfileOpen(false)}
+                  role="menuitem"
+                  className={cn(
+                    "flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs transition-colors cursor-pointer",
+                    pathname.startsWith("/billing")
+                      ? "bg-muted text-foreground font-semibold"
+                      : "text-foreground hover:bg-muted/60"
+                  )}
+                >
+                  <CreditCard className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                  <span>Billing</span>
+                </Link>
 
-            <Link
-              href="/team"
-              onMouseEnter={() => onPrefetchNav?.("team", "/team")}
-              onClick={() => setIsProfileOpen(false)}
-              role="menuitem"
-              className={cn(
-                "flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs transition-colors cursor-pointer",
-                pathname.startsWith("/team")
-                  ? "bg-muted text-foreground font-semibold"
-                  : "text-foreground hover:bg-muted/60"
-              )}
-            >
-              <Users className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
-              <span>Team</span>
-            </Link>
+                <Link
+                  href="/team"
+                  onMouseEnter={() => onPrefetchNav?.("team", "/team")}
+                  onClick={() => setIsProfileOpen(false)}
+                  role="menuitem"
+                  className={cn(
+                    "flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs transition-colors cursor-pointer",
+                    pathname.startsWith("/team")
+                      ? "bg-muted text-foreground font-semibold"
+                      : "text-foreground hover:bg-muted/60"
+                  )}
+                >
+                  <Users className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                  <span>Team</span>
+                </Link>
+              </>
+            )}
+
+            {isAdmin && (
+              <>
+                <Link
+                  href="/admin/developers"
+                  onMouseEnter={() => onPrefetchNav?.("admin-developers", "/admin/developers")}
+                  onClick={() => setIsProfileOpen(false)}
+                  role="menuitem"
+                  className={cn(
+                    "flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs transition-colors cursor-pointer",
+                    pathname.startsWith("/admin/developers")
+                      ? "bg-muted text-foreground font-semibold"
+                      : "text-foreground hover:bg-muted/60"
+                  )}
+                >
+                  <UserCog className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                  <span>Tim Developer</span>
+                </Link>
+
+                <Link
+                  href="/admin/feedback"
+                  onMouseEnter={() => onPrefetchNav?.("admin-feedback", "/admin/feedback")}
+                  onClick={() => setIsProfileOpen(false)}
+                  role="menuitem"
+                  className={cn(
+                    "flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs transition-colors cursor-pointer",
+                    pathname.startsWith("/admin/feedback")
+                      ? "bg-muted text-foreground font-semibold"
+                      : "text-foreground hover:bg-muted/60"
+                  )}
+                >
+                  <MessageSquareText className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+                  <span>Masukan Pengguna</span>
+                </Link>
+              </>
+            )}
 
             <Link
               href="/account"

@@ -42,6 +42,8 @@ function ClientDetailPageContent() {
   const orgId = typeof params?.id === 'string' ? params.id : '';
   const { user } = useSession();
   const isStaff = Boolean(user?.staff_role);
+  const isAdmin = user?.staff_role === 'staff_admin';
+  const isEngineer = isStaff && !isAdmin;
   const { setSelectedStaffOrgId, setActiveChannel } = useWorkspaceUIStore();
 
   React.useEffect(() => {
@@ -60,7 +62,7 @@ function ClientDetailPageContent() {
   const { requests, isLoading: isRequestsLoading } = useRequests(
     { sort: 'position_asc', exclude_cancelled: true, per_page: 100 },
     orgId ? ({ staff: true, orgId } as const) : undefined,
-    { enabled: isStaff && Boolean(orgId) }
+    { enabled: isEngineer && Boolean(orgId) }
   );
 
   const clientItem = React.useMemo<StaffClientDirectoryItem | null>(() => {
@@ -130,11 +132,11 @@ function ClientDetailPageContent() {
       per_page: 20,
     },
     isStaff,
-    { enabled: isStaff && Boolean(orgId) }
+    { enabled: isEngineer && Boolean(orgId) }
   );
 
   const summaryQuery = useAssetsSummary(isStaff, orgId, {
-    enabled: isStaff && Boolean(orgId),
+    enabled: isEngineer && Boolean(orgId),
   });
 
   const { uploadAsset, isUploading, uploadError } = useUploadAsset(isStaff);
@@ -181,113 +183,132 @@ function ClientDetailPageContent() {
       isStaff={isStaff}
       selectedOrgId={orgId}
       activeClientName={clientItem?.name}
-      projects={requests}
+      projects={isAdmin ? [] : requests}
     >
       <StaffClientDetailView
         client={clientItem}
         members={orgMembers.members}
         invites={orgMembers.invites}
-        projects={projectItems}
-        isLoading={orgDetail.isLoading || isRequestsLoading}
+        projects={isAdmin ? [] : projectItems}
+        showProjectsSection={!isAdmin}
+        isLoading={orgDetail.isLoading || (isEngineer && isRequestsLoading)}
         isError={orgDetail.isError}
         onRetry={() => {
           void orgDetail.refetch();
           void orgMembers.refetch();
         }}
-        onOpenProjectWorkspace={(projectId) => {
-          setSelectedStaffOrgId(orgId);
-          setActiveChannel(`req:${projectId}`);
-        }}
-        onOpenUploadProof={() => {
-          setUploadCategory('feature_proof');
-          setIsUploadOpen(true);
-        }}
-        onOpenDeliverSource={() => {
-          setUploadCategory('source_code');
-          setIsUploadOpen(true);
-        }}
-        assetsSlot={
-          <AssetsDriveView
-            embedded
-            isStaff={isStaff}
-            assets={assetsQuery.assets}
-            total={assetsQuery.meta?.total ?? assetsQuery.assets.length}
-            page={assetPage}
-            perPage={20}
-            summary={summaryQuery.summary}
-            projectOptions={projectOptions}
-            isLoading={assetsQuery.isLoading}
-            isError={assetsQuery.isError}
-            onRetry={() => {
-              void assetsQuery.refetch();
-              void summaryQuery.refetch();
-            }}
-            viewMode={viewMode}
-            onViewModeChange={setViewMode}
-            selectedOrgId={orgId}
-            onSelectOrgId={() => {}}
-            selectedRequestRef={selectedRequestRef}
-            onSelectRequestRef={(ref) => {
-              setSelectedRequestRef(ref);
-              setAssetPage(1);
-            }}
-            categoryFilter={categoryFilter}
-            onCategoryFilterChange={(cat) => {
-              setCategoryFilter(cat);
-              setAssetPage(1);
-            }}
-            statusFilter={statusFilter}
-            onStatusFilterChange={(st) => {
-              setStatusFilter(st);
-              setAssetPage(1);
-            }}
-            searchQuery={searchQuery}
-            onSearchQueryChange={(q) => {
-              setSearchQuery(q);
-              setAssetPage(1);
-            }}
-            onPageChange={setAssetPage}
-            onOpenUploadModal={(cat) => {
-              setUploadCategory(cat);
-              setIsUploadOpen(true);
-            }}
-            onSelectAsset={setPreviewAsset}
-            getContentUrl={(assetId) => assetsService.getContentUrl(assetId, isStaff)}
-          />
-        }
-      />
-
-      <UploadDeliverableModal
-        isOpen={isUploadOpen}
-        isStaff={isStaff}
-        initialCategory={uploadCategory}
-        defaultOrgId={orgId}
-        defaultRequestRef={selectedRequestRef}
-        orgOptions={summaryQuery.summary?.org_folders ?? []}
-        projectOptions={projectOptions}
-        policy={summaryQuery.summary?.policy}
-        isUploading={isUploading}
-        errorMessage={uploadError}
-        onClose={() => setIsUploadOpen(false)}
-        onSubmit={handleUploadSubmit}
-      />
-
-      <AssetPreviewModal
-        asset={previewAsset}
-        isStaff={isStaff}
-        contentUrl={previewAsset ? assetsService.getContentUrl(previewAsset.id, isStaff) : null}
-        onClose={() => setPreviewAsset(null)}
-        onExpireNow={
-          isStaff
-            ? async (assetId) => {
-                const updated = await expireAsset(assetId);
-                setPreviewAsset(updated);
-                void summaryQuery.refetch();
+        onOpenProjectWorkspace={
+          isEngineer
+            ? (projectId) => {
+                setSelectedStaffOrgId(orgId);
+                setActiveChannel(`req:${projectId}`);
               }
             : undefined
         }
-        isExpiring={isExpiring}
+        onOpenUploadProof={
+          isEngineer
+            ? () => {
+                setUploadCategory('feature_proof');
+                setIsUploadOpen(true);
+              }
+            : undefined
+        }
+        onOpenDeliverSource={
+          isEngineer
+            ? () => {
+                setUploadCategory('source_code');
+                setIsUploadOpen(true);
+              }
+            : undefined
+        }
+        assetsSlot={
+          isEngineer ? (
+            <AssetsDriveView
+              embedded
+              isStaff={isStaff}
+              assets={assetsQuery.assets}
+              total={assetsQuery.meta?.total ?? assetsQuery.assets.length}
+              page={assetPage}
+              perPage={20}
+              summary={summaryQuery.summary}
+              projectOptions={projectOptions}
+              isLoading={assetsQuery.isLoading}
+              isError={assetsQuery.isError}
+              onRetry={() => {
+                void assetsQuery.refetch();
+                void summaryQuery.refetch();
+              }}
+              viewMode={viewMode}
+              onViewModeChange={setViewMode}
+              selectedOrgId={orgId}
+              onSelectOrgId={() => {}}
+              selectedRequestRef={selectedRequestRef}
+              onSelectRequestRef={(ref) => {
+                setSelectedRequestRef(ref);
+                setAssetPage(1);
+              }}
+              categoryFilter={categoryFilter}
+              onCategoryFilterChange={(cat) => {
+                setCategoryFilter(cat);
+                setAssetPage(1);
+              }}
+              statusFilter={statusFilter}
+              onStatusFilterChange={(st) => {
+                setStatusFilter(st);
+                setAssetPage(1);
+              }}
+              searchQuery={searchQuery}
+              onSearchQueryChange={(q) => {
+                setSearchQuery(q);
+                setAssetPage(1);
+              }}
+              onPageChange={setAssetPage}
+              onOpenUploadModal={(cat) => {
+                setUploadCategory(cat);
+                setIsUploadOpen(true);
+              }}
+              onSelectAsset={setPreviewAsset}
+              getContentUrl={(assetId) => assetsService.getContentUrl(assetId, isStaff)}
+            />
+          ) : undefined
+        }
       />
+
+      {isEngineer && (
+        <>
+          <UploadDeliverableModal
+            isOpen={isUploadOpen}
+            isStaff={isStaff}
+            initialCategory={uploadCategory}
+            defaultOrgId={orgId}
+            defaultRequestRef={selectedRequestRef}
+            orgOptions={summaryQuery.summary?.org_folders ?? []}
+            projectOptions={projectOptions}
+            policy={summaryQuery.summary?.policy}
+            isUploading={isUploading}
+            errorMessage={uploadError}
+            onClose={() => setIsUploadOpen(false)}
+            onSubmit={handleUploadSubmit}
+          />
+
+          <AssetPreviewModal
+            asset={previewAsset}
+            isStaff={isStaff}
+            contentUrl={previewAsset ? assetsService.getContentUrl(previewAsset.id, isStaff) : null}
+            onClose={() => setPreviewAsset(null)}
+            onExpireNow={
+              isStaff
+                ? async (assetId) => {
+                    const updated = await expireAsset(assetId);
+                    setPreviewAsset(updated);
+                    void summaryQuery.refetch();
+                  }
+                : undefined
+            }
+            isExpiring={isExpiring}
+          />
+        </>
+      )}
     </AppShell>
   );
 }

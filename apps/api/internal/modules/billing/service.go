@@ -596,7 +596,7 @@ func (s *Service) UploadPaymentProof(
 		}
 	}
 
-	core.EmitNotificationToStaff(ctx, s.repo.DB(), orgID, userID, false, core.EmitNotificationInput{
+	core.EmitNotificationToStaff(ctx, s.repo.DB(), orgID, userID, true, core.EmitNotificationInput{
 		OrgID:       orgID,
 		Category:    core.NotifCategoryBilling,
 		GroupKey:    "billing:pay:" + payment.ID,

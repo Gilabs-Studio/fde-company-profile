@@ -22,6 +22,7 @@ export interface AdminBillingDashboardProps {
   onRetry: () => void;
   onSelectClient?: (orgId: string) => void;
   maintenanceCardSlot?: React.ReactNode;
+  teamCardSlot?: React.ReactNode;
   deployQueueSlot?: React.ReactNode;
 }
 
@@ -41,6 +42,7 @@ export function AdminBillingDashboard({
   onRetry,
   onSelectClient,
   maintenanceCardSlot,
+  teamCardSlot,
   deployQueueSlot,
 }: AdminBillingDashboardProps) {
   const trend = analytics?.monthly_trend ?? [];
@@ -63,15 +65,15 @@ export function AdminBillingDashboard({
             Dashboard Admin
           </h1>
           <p className="text-xs text-muted-foreground">
-            Ringkasan pendapatan, antrean deploy aplikasi, dan langganan klien aktif
+            Ringkasan pendapatan, masukan pengguna, tim developer, dan langganan klien aktif
           </p>
         </div>
         <div className="flex items-center gap-2">
           <Link
-            href="/apps"
+            href="/admin/developers"
             className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-secondary hover:bg-secondary-hover text-xs font-medium text-foreground transition-colors cursor-pointer min-h-[44px] sm:min-h-9"
           >
-            <span>Buka Aplikasi</span>
+            <span>Tim Developer</span>
           </Link>
           <Link
             href="/clients"
@@ -103,8 +105,13 @@ export function AdminBillingDashboard({
         </div>
       ) : (
         <>
-          {/* 3-Column Actionable Bento Cards (Reference 2 style) */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {/* Actionable Bento Cards */}
+          <div
+            className={cn(
+              "grid grid-cols-1 gap-4",
+              teamCardSlot ? "sm:grid-cols-2 lg:grid-cols-4" : "md:grid-cols-3"
+            )}
+          >
             <div className="rounded-2xl border border-border bg-card p-5 flex flex-col justify-between gap-4">
               <div className="space-y-1">
                 <div className="flex items-center justify-between text-xs text-muted-foreground">
@@ -188,6 +195,8 @@ export function AdminBillingDashboard({
                 </Link>
               </div>
             </div>
+
+            {teamCardSlot}
           </div>
 
           {deployQueueSlot}
@@ -312,7 +321,7 @@ export function AdminBillingDashboard({
                     >
                       <div className="min-w-0 space-y-0.5">
                         <Link
-                          href={`/dashboard?org=${buyer.org_id}`}
+                          href={`/clients/${buyer.org_id}`}
                           onClick={() => onSelectClient?.(buyer.org_id)}
                           className="inline-flex items-center gap-1 text-xs font-semibold text-foreground hover:underline cursor-pointer truncate max-w-full"
                         >

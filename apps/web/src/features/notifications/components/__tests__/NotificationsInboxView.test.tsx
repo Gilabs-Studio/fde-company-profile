@@ -187,4 +187,42 @@ describe("NotificationsInboxView", () => {
     fireEvent.click(screen.getByRole("button", { name: /Tandai semua dibaca/i }));
     expect(onMarkAllRead).toHaveBeenCalledTimes(1);
   });
+
+  it("hides engineering/project categories when isAdmin is true", () => {
+    render(
+      <NotificationsInboxView
+        notifications={[]}
+        total={0}
+        unreadCount={0}
+        page={1}
+        perPage={20}
+        isStaff={true}
+        isAdmin={true}
+        statusFilter="unread"
+        categoryFilter="all"
+        orgFilter="all"
+        searchQuery=""
+        isLoading={false}
+        isError={false}
+        onStatusFilterChange={vi.fn()}
+        onCategoryFilterChange={vi.fn()}
+        onOrgFilterChange={vi.fn()}
+        onSearchQueryChange={vi.fn()}
+        onPageChange={vi.fn()}
+        onResetFilters={vi.fn()}
+        onRetry={vi.fn()}
+        onOpenNotification={vi.fn()}
+        onMarkRead={vi.fn()}
+        onMarkAllRead={vi.fn()}
+      />
+    );
+
+    expect(screen.getByRole("button", { name: "Masukan" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Tagihan" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Sistem" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Project" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Chat" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Asset" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Aplikasi" })).not.toBeInTheDocument();
+  });
 });

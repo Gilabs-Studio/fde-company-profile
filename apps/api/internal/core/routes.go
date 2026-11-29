@@ -58,6 +58,14 @@ func RegisterRoutes(rg *gin.RouterGroup, svc *Service) {
 		staffGroup.GET("/feedbacks/summary", RequirePermission(PermStaffFeedbackManage), h.StaffFeedbackSummary)
 		staffGroup.GET("/feedbacks", RequirePermission(PermStaffFeedbackManage), h.StaffListFeedbacks)
 		staffGroup.PATCH("/feedbacks/:id", RequirePermission(PermStaffFeedbackManage), h.StaffUpdateFeedbackStatus)
+
+		staffTeamPermMW := RequirePermission(PermStaffTeamManage)
+		staffGroup.GET("/team", staffTeamPermMW, h.StaffListTeam)
+		staffGroup.POST("/team", staffTeamPermMW, h.StaffCreateMember)
+		staffGroup.PATCH("/team/:id", staffTeamPermMW, h.StaffUpdateMember)
+		staffGroup.POST("/team/:id/reset-password", staffTeamPermMW, h.StaffResetMemberPassword)
+		staffGroup.POST("/team/:id/revoke-sessions", staffTeamPermMW, h.StaffRevokeMemberSessions)
+		staffGroup.DELETE("/team/:id", staffTeamPermMW, h.StaffDeleteMember)
 	}
 
 	// --- User Feedback Routes ---

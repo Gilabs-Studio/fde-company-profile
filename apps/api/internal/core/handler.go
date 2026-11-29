@@ -149,6 +149,14 @@ func (h *Handler) Login(c *gin.Context) {
 			)
 			return
 		}
+		if errors.Is(err, ErrUserSuspended) {
+			httpx.Error(c, http.StatusForbidden, "AUTH_USER_SUSPENDED",
+				"Akun Anda sedang dinonaktifkan oleh administrator. Silakan hubungi admin GiLabs.",
+				"Your account has been suspended by an administrator. Please contact GiLabs admin.",
+				nil,
+			)
+			return
+		}
 		if errors.Is(err, ErrOrgSuspended) {
 			httpx.Error(c, http.StatusForbidden, "AUTH_ORG_SUSPENDED",
 				"Organisasi Anda sedang ditangguhkan. Silakan hubungi dukungan GiLabs.",
@@ -928,10 +936,11 @@ func (h *Handler) EventsStream(c *gin.Context) {
 	serveEventSSE(c, ch)
 }
 
-// StaffEventsStream streams realtime cross-organization events for staff over SSE.
+// StaffEventsStream streams realtime role-scoped events for staff over SSE.
 func (h *Handler) StaffEventsStream(c *gin.Context) {
-	ch := DefaultEventHub().SubscribeStaff()
-	defer DefaultEventHub().UnsubscribeStaff(ch)
+	staffRole := c.GetString(ContextKeyStaffRole)
+	ch := DefaultEventHub().SubscribeStaffRole(staffRole)
+	defer DefaultEventHub().UnsubscribeStaffRole(staffRole, ch)
 	serveEventSSE(c, ch)
 }
 
