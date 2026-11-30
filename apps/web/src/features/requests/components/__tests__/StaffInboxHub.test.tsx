@@ -157,6 +157,9 @@ describe("StaffInboxHub & Dev ConsultationDetailView", () => {
       "/api/v1/staff/assets/asset-pdf-1/content?download=1"
     );
     expect(screen.getByText("Stok antar gudang sering selisih")).toBeTruthy();
+    // Empty optional fields are still shown with "-" placeholder
+    expect(screen.getByText("Nama merek yang dikenal pelanggan")).toBeTruthy();
+    expect(screen.getAllByText("-").length).toBeGreaterThan(0);
 
     // Right column: Tanya Klarifikasi tab
     fireEvent.click(screen.getByRole("button", { name: /Tanya Klarifikasi/i }));

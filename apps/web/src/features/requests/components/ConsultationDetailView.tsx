@@ -2,7 +2,6 @@ import * as React from "react";
 import {
   ArrowLeft,
   Check,
-  ChevronDown,
   Download,
   ExternalLink,
   FileText,
@@ -136,7 +135,6 @@ export function ConsultationDetailView({
   const [isRevisionMode, setIsRevisionMode] = React.useState(false);
   const [revisionNote, setRevisionNote] = React.useState("");
   const [revisionErr, setRevisionErr] = React.useState<string | null>(null);
-  const [showFullForm, setShowFullForm] = React.useState(false);
   const [brokenAssetIds, setBrokenAssetIds] = React.useState<Record<string, boolean>>({});
 
   // Staff response panel state
@@ -165,7 +163,11 @@ export function ConsultationDetailView({
     consultation.brief_title ||
     consultation.business_problem;
   const sections = React.useMemo(
-    () => extractDiscoverySummarySections(consultation.discovery_answers),
+    () =>
+      extractDiscoverySummarySections(consultation.discovery_answers, {
+        includeEmpty: true,
+        emptyPlaceholder: "-",
+      }),
     [consultation.discovery_answers]
   );
   const attachments = React.useMemo(
@@ -361,8 +363,13 @@ export function ConsultationDetailView({
                   {sec.entries.map((entry) => (
                     <div key={entry.label} className="grid grid-cols-1 sm:grid-cols-12 gap-1 sm:gap-4">
                       <dt className="sm:col-span-5 text-muted-foreground">{entry.label}</dt>
-                      <dd className="sm:col-span-7 text-foreground whitespace-pre-wrap break-words">
-                        {renderTextWithLinks(entry.value)}
+                      <dd
+                        className={cn(
+                          "sm:col-span-7 whitespace-pre-wrap break-words",
+                          entry.value === "-" ? "text-muted-foreground" : "text-foreground"
+                        )}
+                      >
+                        {entry.value === "-" ? "-" : renderTextWithLinks(entry.value)}
                       </dd>
                     </div>
                   ))}
@@ -869,76 +876,87 @@ export function ConsultationDetailView({
     );
   };
 
-  const isTwoColumn = isStaff || Boolean(activeRound);
-
-  const renderClientClarificationForm = () => {
-    if (!activeRound) return null;
-    return (
-      <form
-        onSubmit={handleClarifySubmit}
-        className="rounded-2xl border border-warning/40 bg-card overflow-hidden"
-      >
-        <div className="px-5 py-3.5 border-b border-warning/30 bg-warning-subtle/50 space-y-0.5">
-          <h2 className="text-sm font-semibold text-foreground">
-            Klarifikasi Tertulis (Putaran {activeRound.round}/2)
-          </h2>
-          <p className="text-xs text-muted-foreground">
-            Ada pertanyaan tertulis dari tim untuk dilengkapi agar brief proyek tepat sasaran.
-          </p>
-        </div>
-
-        <div className="p-5 space-y-4">
-          {clarifyErr && (
-            <p role="alert" className="text-xs text-destructive font-medium">
-              {clarifyErr}
+  const renderClientRightPanel = () => (
+    <div className="space-y-4">
+      {activeRound && (
+        <form
+          onSubmit={handleClarifySubmit}
+          className="rounded-2xl border border-warning/40 bg-card overflow-hidden"
+        >
+          <div className="px-5 py-3.5 border-b border-warning/30 bg-warning-subtle/50 space-y-0.5">
+            <h2 className="text-sm font-semibold text-foreground">
+              Klarifikasi Tertulis (Putaran {activeRound.round}/2)
+            </h2>
+            <p className="text-xs text-muted-foreground">
+              Ada pertanyaan tertulis dari tim untuk dilengkapi agar brief proyek tepat sasaran.
             </p>
-          )}
+          </div>
 
-          <div className="space-y-4">
-            {activeRound.questions.map((q, idx) => (
-              <div
-                key={q.id}
-                className="rounded-xl border border-border bg-surface p-3.5 space-y-1.5"
-              >
-                <label
-                  htmlFor={`clarify-${q.id}`}
-                  className="block text-xs font-semibold text-foreground"
+          <div className="p-5 space-y-4">
+            {clarifyErr && (
+              <p role="alert" className="text-xs text-destructive font-medium">
+                {clarifyErr}
+              </p>
+            )}
+
+            <div className="space-y-4">
+              {activeRound.questions.map((q, idx) => (
+                <div
+                  key={q.id}
+                  className="rounded-xl border border-border bg-surface p-3.5 space-y-1.5"
                 >
-                  {idx + 1}. {q.question}
-                </label>
-                <p className="text-xs text-muted-foreground">Alasan ditanyakan: {q.reason}</p>
-                <textarea
-                  id={`clarify-${q.id}`}
-                  rows={3}
-                  value={answersMap[q.id] ?? ""}
-                  onChange={(e) =>
-                    setAnswersMap((prev) => ({ ...prev, [q.id]: e.target.value }))
-                  }
-                  placeholder="Tulis jawaban Anda di sini..."
-                  className="w-full rounded-lg border border-border bg-card px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-focus-ring resize-y"
-                />
-              </div>
-            ))}
-          </div>
+                  <label
+                    htmlFor={`clarify-${q.id}`}
+                    className="block text-xs font-semibold text-foreground"
+                  >
+                    {idx + 1}. {q.question}
+                  </label>
+                  <p className="text-xs text-muted-foreground">Alasan ditanyakan: {q.reason}</p>
+                  <textarea
+                    id={`clarify-${q.id}`}
+                    rows={3}
+                    value={answersMap[q.id] ?? ""}
+                    onChange={(e) =>
+                      setAnswersMap((prev) => ({ ...prev, [q.id]: e.target.value }))
+                    }
+                    placeholder="Tulis jawaban Anda di sini..."
+                    className="w-full rounded-lg border border-border bg-card px-3 py-2 text-xs text-foreground focus:outline-none focus:ring-2 focus:ring-focus-ring resize-y"
+                  />
+                </div>
+              ))}
+            </div>
 
-          <div className="flex justify-end">
-            <Button
-              type="submit"
-              size="sm"
-              isLoading={isAnsweringClarification}
-              className="min-h-[44px] sm:min-h-9 cursor-pointer"
-            >
-              <Send className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
-              <span>Kirim Jawaban</span>
-            </Button>
+            <div className="flex justify-end">
+              <Button
+                type="submit"
+                size="sm"
+                isLoading={isAnsweringClarification}
+                className="min-h-[44px] sm:min-h-9 cursor-pointer"
+              >
+                <Send className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
+                <span>Kirim Jawaban</span>
+              </Button>
+            </div>
           </div>
-        </div>
-      </form>
-    );
-  };
+        </form>
+      )}
+
+      {renderBriefSummaryCard()}
+
+      {!activeRound && !consultation.brief_title && (
+        <section className="rounded-2xl border border-border bg-card p-5 space-y-1.5 text-xs">
+          <h2 className="text-sm font-semibold text-foreground">Menunggu Tinjauan Tim GiLabs</h2>
+          <p className="text-muted-foreground leading-relaxed">
+            Tim engineer sedang mempelajari jawaban formulir discovery Anda. Brief proyek atau
+            pertanyaan klarifikasi tertulis akan tampil di panel ini.
+          </p>
+        </section>
+      )}
+    </div>
+  );
 
   return (
-    <div className={cn("mx-auto space-y-5", isTwoColumn ? "max-w-6xl" : "max-w-3xl")}>
+    <div className="max-w-6xl mx-auto space-y-5">
       <header className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-border/60">
         <div className="flex items-center gap-2.5 min-w-0">
           <Link
@@ -988,83 +1006,28 @@ export function ConsultationDetailView({
         </div>
       )}
 
-      {isStaff ? (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Kolom Kiri: Isi Konsultasi Klien + Lampiran */}
-          <div className="lg:col-span-7 space-y-5 min-w-0">
-            {renderAttachmentsCard()}
-
-            <section className="rounded-2xl border border-border bg-card overflow-hidden">
-              <div className="px-5 py-3.5 border-b border-border/60">
-                <h2 className="text-sm font-semibold text-foreground">
-                  Jawaban Formulir Discovery
-                </h2>
-              </div>
-              {renderDiscoveryAnswersContent()}
-            </section>
-
-            {renderClarificationHistory()}
-          </div>
-
-          {/* Kolom Kanan: Jawaban & Panel Aksi Dev */}
-          <aside className="lg:col-span-5 lg:sticky lg:top-6 min-w-0">
-            {renderStaffResponsePanel()}
-          </aside>
-        </div>
-      ) : activeRound ? (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          {/* Kolom Kiri: Isi Konsultasi Klien + Lampiran */}
-          <div className="lg:col-span-7 space-y-5 min-w-0">
-            {renderAttachmentsCard()}
-
-            <section className="rounded-2xl border border-border bg-card overflow-hidden">
-              <div className="px-5 py-3.5 border-b border-border/60">
-                <h2 className="text-sm font-semibold text-foreground">
-                  Jawaban Formulir Discovery
-                </h2>
-              </div>
-              {renderDiscoveryAnswersContent()}
-            </section>
-
-            {renderClarificationHistory()}
-          </div>
-
-          {/* Kolom Kanan: Form Jawaban Klarifikasi Klien */}
-          <aside className="lg:col-span-5 lg:sticky lg:top-6 min-w-0">
-            {renderClientClarificationForm()}
-          </aside>
-        </div>
-      ) : (
-        <div className="space-y-5">
-          {renderBriefSummaryCard()}
-          {renderClarificationHistory()}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Kolom Kiri: Isi Konsultasi & Lampiran (seragam untuk Engineer dan Klien) */}
+        <div className="lg:col-span-7 space-y-5 min-w-0">
           {renderAttachmentsCard()}
 
           <section className="rounded-2xl border border-border bg-card overflow-hidden">
-            <button
-              type="button"
-              aria-expanded={showFullForm}
-              onClick={() => setShowFullForm((v) => !v)}
-              className="w-full px-5 py-3.5 flex items-center justify-between gap-2 text-left hover:bg-surface-raised transition-colors cursor-pointer min-h-[44px]"
-            >
-              <span className="text-sm font-semibold text-foreground">
+            <div className="px-5 py-3.5 border-b border-border/60">
+              <h2 className="text-sm font-semibold text-foreground">
                 Jawaban Formulir Discovery
-              </span>
-              <ChevronDown
-                className={cn(
-                  "h-4 w-4 text-muted-foreground transition-transform",
-                  showFullForm && "rotate-180"
-                )}
-                aria-hidden="true"
-              />
-            </button>
-
-            {showFullForm && (
-              <div className="border-t border-border/60">{renderDiscoveryAnswersContent()}</div>
-            )}
+              </h2>
+            </div>
+            {renderDiscoveryAnswersContent()}
           </section>
+
+          {renderClarificationHistory()}
         </div>
-      )}
+
+        {/* Kolom Kanan: Panel Tanggapan & Status */}
+        <aside className="lg:col-span-5 lg:sticky lg:top-6 min-w-0">
+          {isStaff ? renderStaffResponsePanel() : renderClientRightPanel()}
+        </aside>
+      </div>
     </div>
   );
 }

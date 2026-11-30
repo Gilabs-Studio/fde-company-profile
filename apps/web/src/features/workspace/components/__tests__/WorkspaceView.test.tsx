@@ -688,9 +688,11 @@ describe('WorkspaceView UX Cleanup, Markdown Collapsible & Completion Flow', () 
     const staffAssetShortcut = screen.getByRole('link', { name: /^Asset/i });
     expect(staffAssetShortcut.getAttribute('href')).toBe('/assets?org=org-1&request=req-1');
 
-    // Clickable Hasil Konsultasi link
+    // Clickable Hasil Konsultasi link and Masalah Awal Klien button to consultation detail
     const consultLink = screen.getByRole('link', { name: 'Hasil Konsultasi' });
     expect(consultLink.getAttribute('href')).toBe('/consultations/con-99');
+    const masalahAwalLink = screen.getByRole('link', { name: /Masalah Awal Klien/i });
+    expect(masalahAwalLink.getAttribute('href')).toBe('/consultations/con-99');
 
     // Active image, active PDF, and permanent text record for expired file
     expect(screen.getByAltText('wireframe.webp').getAttribute('src')).toBe(

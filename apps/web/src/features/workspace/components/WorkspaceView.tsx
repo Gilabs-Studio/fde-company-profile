@@ -1578,15 +1578,27 @@ export function WorkspaceView({
                 />
               )}
 
-              {selectedRequest.original_problem_text && (
-                <details className="rounded-xl border border-border/60 bg-surface-raised px-3.5 py-2.5 text-xs">
-                  <summary className="font-medium text-muted-foreground hover:text-foreground cursor-pointer">
-                    Masalah Awal Klien
-                  </summary>
-                  <p className="mt-2 text-muted-foreground whitespace-pre-wrap leading-relaxed">
-                    {selectedRequest.original_problem_text}
-                  </p>
-                </details>
+              {selectedRequest.consultation_id ? (
+                <Link
+                  href={`/consultations/${selectedRequest.consultation_id}`}
+                  className="rounded-xl border border-border/60 bg-surface-raised hover:bg-secondary/60 px-3.5 py-2.5 flex items-center justify-between gap-2 text-xs transition-colors cursor-pointer"
+                >
+                  <span className="font-medium text-foreground">Masalah Awal Klien</span>
+                  <span className="text-link font-medium inline-flex items-center gap-1 shrink-0">
+                    <span>Lihat Hasil Konsultasi →</span>
+                  </span>
+                </Link>
+              ) : (
+                selectedRequest.original_problem_text && (
+                  <details className="rounded-xl border border-border/60 bg-surface-raised px-3.5 py-2.5 text-xs">
+                    <summary className="font-medium text-muted-foreground hover:text-foreground cursor-pointer">
+                      Masalah Awal Klien
+                    </summary>
+                    <p className="mt-2 text-muted-foreground whitespace-pre-wrap leading-relaxed">
+                      {selectedRequest.original_problem_text}
+                    </p>
+                  </details>
+                )
               )}
 
               {isStaff && pendingChanges.length > 0 && onReviewChangeRequest && (

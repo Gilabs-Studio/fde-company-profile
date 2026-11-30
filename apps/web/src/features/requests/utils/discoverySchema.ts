@@ -1125,7 +1125,17 @@ function summarizeProcessBlock(block?: DiscoveryProcessBlock): string {
   return parts.length > 0 ? parts.join(" · ") : "Belum ada rincian tambahan";
 }
 
-export function extractDiscoverySummarySections(answers?: DiscoveryAnswers | null): DiscoverySummarySection[] {
+export interface ExtractDiscoverySummaryOptions {
+  includeEmpty?: boolean;
+  emptyPlaceholder?: string;
+}
+
+export function extractDiscoverySummarySections(
+  answers?: DiscoveryAnswers | null,
+  options?: ExtractDiscoverySummaryOptions
+): DiscoverySummarySection[] {
+  const includeEmpty = Boolean(options?.includeEmpty);
+  const emptyPlaceholder = options?.emptyPlaceholder ?? "-";
   if (!answers) return [];
   const sections: DiscoverySummarySection[] = [];
 
@@ -1137,15 +1147,21 @@ export function extractDiscoverySummarySections(answers?: DiscoveryAnswers | nul
       const display = formatFieldDisplay(answers, field);
       if (display) {
         entries.push({ label: field.label, value: display });
+      } else if (includeEmpty) {
+        entries.push({ label: field.label, value: emptyPlaceholder });
       }
     }
 
     if (step.id === "D") {
       const procs = answers.selected_processes ?? [];
       for (const proc of procs) {
+        const summary = summarizeProcessBlock(answers.process_details?.[proc]);
         entries.push({
           label: `Rincian proses: ${proc}`,
-          value: summarizeProcessBlock(answers.process_details?.[proc]),
+          value:
+            summary === "Belum ada rincian tambahan" && includeEmpty
+              ? emptyPlaceholder
+              : summary,
         });
       }
       const mod = getIndustryModule(answers.industry);
@@ -1153,6 +1169,8 @@ export function extractDiscoverySummarySections(answers?: DiscoveryAnswers | nul
         const val = answers.industry_module?.[mf.key]?.trim();
         if (val) {
           entries.push({ label: mf.label, value: val });
+        } else if (includeEmpty) {
+          entries.push({ label: mf.label, value: emptyPlaceholder });
         }
       }
     }
