@@ -1212,3 +1212,213 @@ progress.discovery-progress::-moz-progress-bar {
   border-radius: 9999px;
   transition: inline-size 0.25s ease;
 }
+
+/* ==========================================================================
+   Landing Capability Showcase — White Seamless Surface & Minimal Edge Blur
+   ========================================================================== */
+.landing-wall-viewport {
+  --wall-progress: 0.5;
+  position: relative;
+  width: 100%;
+  height: clamp(23rem, 86vw, 31rem);
+  overflow: clip;
+  background-color: var(--landing-white-bg);
+}
+
+.landing-wall-clip-shell {
+  --wall-fade-y: linear-gradient(
+    to bottom,
+    transparent 0%,
+    rgba(0, 0, 0, 0.04) 2%,
+    rgba(0, 0, 0, 0.16) 5%,
+    rgba(0, 0, 0, 0.38) 8.5%,
+    rgba(0, 0, 0, 0.66) 12.5%,
+    rgba(0, 0, 0, 0.88) 17%,
+    #000 22%,
+    #000 78%,
+    rgba(0, 0, 0, 0.88) 83%,
+    rgba(0, 0, 0, 0.66) 87.5%,
+    rgba(0, 0, 0, 0.38) 91.5%,
+    rgba(0, 0, 0, 0.16) 95%,
+    rgba(0, 0, 0, 0.04) 98%,
+    transparent 100%
+  );
+  --wall-fade-x: linear-gradient(
+    to right,
+    transparent 0%,
+    rgba(0, 0, 0, 0.12) 2%,
+    rgba(0, 0, 0, 0.45) 4.5%,
+    rgba(0, 0, 0, 0.82) 7.5%,
+    #000 11%,
+    #000 89%,
+    rgba(0, 0, 0, 0.82) 92.5%,
+    rgba(0, 0, 0, 0.45) 95.5%,
+    rgba(0, 0, 0, 0.12) 98%,
+    transparent 100%
+  );
+  position: relative;
+  width: 100%;
+  height: 100%;
+  overflow: clip;
+  -webkit-mask-image: var(--wall-fade-y), var(--wall-fade-x);
+  mask-image: var(--wall-fade-y), var(--wall-fade-x);
+  -webkit-mask-composite: source-in;
+  mask-composite: intersect;
+}
+
+.landing-wall-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transform: scale(calc(1.08 - 0.08 * var(--wall-progress, 0.5))) translateZ(0);
+  transform-origin: center center;
+}
+
+.landing-wall-track {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.75rem;
+  width: 110vw;
+  flex-shrink: 0;
+}
+
+.landing-wall-col {
+  --col-start: 0rem;
+  --col-end: 0rem;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+  width: calc((110vw - 0.75rem) / 2);
+  flex-shrink: 0;
+  transform: translate3d(
+    0,
+    calc(var(--col-start) + (var(--col-end) - var(--col-start)) * var(--wall-progress, 0.5)),
+    0
+  );
+  will-change: transform;
+}
+
+.landing-wall-col[data-col="0"] {
+  --col-start: 4.25rem;
+  --col-end: -4.75rem;
+}
+
+.landing-wall-col[data-col="1"] {
+  --col-start: -4.75rem;
+  --col-end: 4.25rem;
+}
+
+.landing-wall-col[data-col="2"],
+.landing-wall-col[data-col="3"] {
+  display: none;
+}
+
+@media (min-width: 1024px) {
+  .landing-wall-viewport {
+    height: clamp(32rem, 48vw, 45rem);
+  }
+
+  .landing-wall-track {
+    gap: 1.25rem;
+    width: max(78rem, 114vw);
+  }
+
+  .landing-wall-col {
+    gap: 1.25rem;
+    width: calc((max(78rem, 114vw) - 3.75rem) / 4);
+  }
+
+  .landing-wall-col[data-col="0"] {
+    --col-start: 5.75rem;
+    --col-end: -6.25rem;
+  }
+
+  .landing-wall-col[data-col="1"] {
+    --col-start: -6.5rem;
+    --col-end: 5.5rem;
+  }
+
+  .landing-wall-col[data-col="2"] {
+    display: flex;
+    --col-start: 6.5rem;
+    --col-end: -5.5rem;
+  }
+
+  .landing-wall-col[data-col="3"] {
+    display: flex;
+    --col-start: -5.5rem;
+    --col-end: 6.25rem;
+  }
+}
+
+@keyframes landingWallScale {
+  from {
+    transform: scale(1.08) translateZ(0);
+  }
+  to {
+    transform: scale(1) translateZ(0);
+  }
+}
+
+@keyframes landingWallColumn {
+  from {
+    transform: translate3d(0, var(--col-start), 0);
+  }
+  to {
+    transform: translate3d(0, var(--col-end), 0);
+  }
+}
+
+@supports ((animation-timeline: view()) and (animation-range: entry)) {
+  .landing-wall-viewport {
+    view-timeline: --landing-wall block;
+  }
+
+  .landing-wall-stage {
+    animation: landingWallScale linear both;
+    animation-timeline: --landing-wall;
+    animation-range: entry 0% exit 100%;
+  }
+
+  .landing-wall-col {
+    animation: landingWallColumn linear both;
+    animation-timeline: --landing-wall;
+    animation-range: entry 0% exit 100%;
+  }
+}
+
+.landing-wall-card {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  width: 100%;
+  border-radius: var(--radius);
+  border: 0;
+  background-color: var(--landing-white-surface-sunken);
+  overflow: hidden;
+}
+
+.landing-wall-card-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: top center;
+  display: block;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-wall-stage,
+  .landing-wall-col {
+    animation: none !important;
+    transform: none !important;
+  }
+
+  .landing-wall-col[data-col="1"],
+  .landing-wall-col[data-col="3"] {
+    transform: translateY(-1.75rem) !important;
+  }
+}

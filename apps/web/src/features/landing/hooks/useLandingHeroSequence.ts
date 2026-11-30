@@ -44,6 +44,22 @@ function readTrianglePalette(el: HTMLElement | null): TrianglePalette {
   };
 }
 
+function isHeaderOverLightZone(showcaseBox: HTMLElement): boolean {
+  const headerProbeY = 72;
+  const boxRect = showcaseBox.getBoundingClientRect();
+  if (boxRect.top <= headerProbeY && boxRect.bottom > headerProbeY) {
+    return true;
+  }
+  const lightSections = document.querySelectorAll<HTMLElement>('[data-light-section="true"]');
+  for (let i = 0; i < lightSections.length; i++) {
+    const rect = lightSections[i].getBoundingClientRect();
+    if (rect.top <= headerProbeY && rect.bottom > headerProbeY) {
+      return true;
+    }
+  }
+  return false;
+}
+
 export function useLandingHeroSequence(): LandingHeroSequenceState {
   const shellRef = React.useRef<HTMLDivElement | null>(null);
   const stickyStageRef = React.useRef<HTMLDivElement | null>(null);
@@ -91,10 +107,9 @@ export function useLandingHeroSequence(): LandingHeroSequenceState {
 
       const handleReducedScroll = () => {
         const y = window.scrollY;
-        const boxRect = showcaseBox.getBoundingClientRect();
         if (y <= 24) {
           setHeaderSurface("hero");
-        } else if (boxRect.top <= 72 && boxRect.bottom > 72) {
+        } else if (isHeaderOverLightZone(showcaseBox)) {
           setHeaderSurface("light");
         } else {
           setHeaderSurface("dark");
@@ -169,7 +184,6 @@ export function useLandingHeroSequence(): LandingHeroSequenceState {
 
       const shellRect = shell.getBoundingClientRect();
       const pinZoneRect = pinZone.getBoundingClientRect();
-      const boxRect = showcaseBox.getBoundingClientRect();
 
       const totalTravelBeforePin = Math.max(1, pinZoneRect.top - shellRect.top);
       const heroDescProgress = clamp01(
@@ -264,7 +278,7 @@ export function useLandingHeroSequence(): LandingHeroSequenceState {
       let nextSurface: LandingHeaderSurface = "hero";
       if (revealProgress < 0.88) {
         nextSurface = "hero";
-      } else if (boxRect.top <= 72 && boxRect.bottom > 72) {
+      } else if (isHeaderOverLightZone(showcaseBox)) {
         nextSurface = "light";
       } else {
         nextSurface = "dark";

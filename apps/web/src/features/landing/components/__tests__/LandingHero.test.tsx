@@ -135,5 +135,24 @@ describe("HeroCategoryPill & LandingView hero layout", () => {
     expect(fullImg).not.toBeNull();
     expect(fullImg?.getAttribute("width")).toBe("1600");
     expect(fullImg?.getAttribute("height")).toBe("900");
+
+    // Section #kemampuan uses seamless white surface, minimalist copy, and triangle perimeter canvas
+    const kemampuanSection = container.querySelector("#kemampuan");
+    expect(kemampuanSection?.classList.contains("landing-surface-white")).toBe(true);
+    expect(screen.getByText(/Bukan hasil AI generate yang asal jadi/)).toBeTruthy();
+
+    const wallRegion = screen.getByRole("region", {
+      name: "Galeri hasil desain website dan landing page",
+    });
+    expect(wallRegion).toBeTruthy();
+    const wallCols = wallRegion.querySelectorAll(".landing-wall-col");
+    expect(wallCols.length).toBe(4);
+    const wallCards = wallRegion.querySelectorAll(".landing-wall-card");
+    expect(wallCards.length).toBe(16);
+    const firstWallImg = wallRegion.querySelector("img.landing-wall-card-img");
+    expect(firstWallImg?.getAttribute("loading")).toBe("lazy");
+    expect(firstWallImg?.getAttribute("fetchpriority")).toBeNull();
+    expect(firstWallImg?.getAttribute("width")).toBe("960");
+    expect(firstWallImg?.getAttribute("height")).toBe("540");
   });
 });

@@ -5,15 +5,21 @@ import { LayoutDashboard, LogOut, Menu, X } from "lucide-react";
 import { Link } from "@/i18n/routing";
 import { cn } from "@/shared/lib/cn";
 import { formatIDR } from "@/shared/lib/format";
-import type { LandingHeroSequenceState, LandingPlan } from "../types/landing.types";
+import type {
+  LandingHeroSequenceState,
+  LandingParallaxWallState,
+  LandingPlan,
+} from "../types/landing.types";
 import { HeroOpeningSection } from "./HeroOpeningSection";
 import { RequestShowcase } from "./RequestShowcase";
+import { LandingWebsiteWall } from "./LandingWebsiteWall";
 import { OwnershipSection } from "./OwnershipSection";
 import { FaqSection } from "./FaqSection";
 
 export interface LandingViewProps {
   plans: LandingPlan[];
   heroSequence?: LandingHeroSequenceState;
+  parallaxWall?: LandingParallaxWallState;
   isAuthenticated: boolean;
   user?: { name: string; email: string } | null;
   onLogout?: () => Promise<void> | void;
@@ -32,30 +38,6 @@ function getInitials(name?: string): string {
   );
 }
 
-const CAPABILITIES = [
-  {
-    title: "Website & Internal Tools",
-    detail:
-      "Landing page bisnis, company profile, form operasional, dan utilitas internal ringan yang cepat diakses dan mudah dirawat.",
-    imageSrc: "/images/capability-website-tools.webp",
-    imageAlt: "Ilustrasi Website & Internal Tools",
-  },
-  {
-    title: "Custom Applications & Integrasi",
-    detail:
-      "Dashboard manajemen, CRM, inventory, sistem kasir, serta integrasi API pihak ketiga seperti payment gateway dan WhatsApp.",
-    imageSrc: "/images/capability-custom-integration.webp",
-    imageAlt: "Ilustrasi Custom Applications & Integrasi",
-  },
-  {
-    title: "ERP & Pengembangan Multi-Sistem",
-    detail:
-      "Pengembangan modul ERP bertahap, sinkronisasi lintas divisi, arsitektur teruji, dan review kode ketat di setiap rilis.",
-    imageSrc: "/images/capability-erp-multisystem.webp",
-    imageAlt: "Ilustrasi ERP & Pengembangan Multi-Sistem",
-  },
-];
-
 const WORKFLOW_STEPS = [
   {
     num: "01",
@@ -66,7 +48,7 @@ const WORKFLOW_STEPS = [
   },
   {
     num: "02",
-    title: "Masukkan permintaan ke backlog",
+    title: "Kirim permintaan atau konsultasikan masalah bisnis Anda",
     detail:
       "Tulis daftar fitur, perbaikan, atau modul yang ingin dibangun dan atur urutan prioritasnya kapan saja.",
     output: "Hasil: Daftar antrean terstruktur sesuai prioritas Anda",
@@ -98,11 +80,11 @@ const NAV_LINKS = [
 export function LandingView({
   plans,
   heroSequence,
+  parallaxWall,
   isAuthenticated,
   user,
   onLogout,
 }: LandingViewProps) {
-  const capabilitiesRef = React.useRef<HTMLDivElement | null>(null);
   const menuRef = React.useRef<HTMLDivElement | null>(null);
   const mobileNavRef = React.useRef<HTMLDivElement | null>(null);
   const fallbackShellRef = React.useRef<HTMLDivElement | null>(null);
@@ -115,7 +97,6 @@ export function LandingView({
   const fallbackDesc0Ref = React.useRef<HTMLParagraphElement | null>(null);
   const fallbackDesc1Ref = React.useRef<HTMLParagraphElement | null>(null);
 
-  const [capabilitiesVisible, setCapabilitiesVisible] = React.useState(false);
   const [fallbackScrolled, setFallbackScrolled] = React.useState(false);
   const [menuOpen, setMenuOpen] = React.useState(false);
   const [mobileNavOpen, setMobileNavOpen] = React.useState(false);
@@ -155,27 +136,6 @@ export function LandingView({
       document.removeEventListener("keydown", handleKeyDown);
     };
   }, [menuOpen, mobileNavOpen]);
-
-  React.useEffect(() => {
-    if (typeof IntersectionObserver === "undefined") {
-      setCapabilitiesVisible(true);
-      return;
-    }
-
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (!entry.isIntersecting) continue;
-          if (entry.target === capabilitiesRef.current) setCapabilitiesVisible(true);
-        }
-      },
-      { threshold: 0.15 }
-    );
-
-    if (capabilitiesRef.current) observer.observe(capabilitiesRef.current);
-
-    return () => observer.disconnect();
-  }, []);
 
   const primaryHref = isAuthenticated ? "/checkout" : "/signup";
   const headerSurface = heroSequence?.headerSurface ?? (fallbackScrolled ? "dark" : "hero");
@@ -422,45 +382,13 @@ export function LandingView({
         <RequestShowcase />
       </HeroOpeningSection>
 
-      {/* SECTION: Kemampuan (Gambar 2 format: Long-form Grid 1 title + 3-col architectural grid) */}
+      {/* SECTION: Kemampuan — Seamless White Surface + Triangle Perimeter Showcase */}
       <section
         id="kemampuan"
-        ref={capabilitiesRef}
-        className="cv-auto relative z-10 py-16 sm:py-24 w-full max-w-6xl mx-auto px-6 sm:px-10 lg:px-12"
+        data-light-section="true"
+        className="landing-surface-white relative z-20 pt-8 sm:pt-14 pb-20 sm:pb-28 w-full"
       >
-        <h2 className="landing-title-longform text-2xl sm:text-4xl lg:text-5xl max-w-4xl mb-14">
-          <span className="text-foreground">Yang kami bangun.</span>{" "}
-          <span className="text-muted-foreground">
-            Mulai dari website bisnis dan internal tools hingga aplikasi custom, integrasi API, dan modul ERP sesuai kebutuhan operasional Anda.
-          </span>
-        </h2>
-
-        <div className="grid grid-cols-1 md:grid-cols-3 border-t border-border/60 md:divide-x md:divide-border/60">
-          {CAPABILITIES.map(({ title, detail, imageSrc, imageAlt }) => (
-            <div
-              key={title}
-              data-visible={capabilitiesVisible}
-              className="group scroll-reveal-fig py-8 md:px-7 first:md:pl-0 last:md:pr-0 flex flex-col justify-between gap-8 border-b md:border-b-0 border-border/60"
-            >
-              <div className="py-2">
-                <img
-                  src={imageSrc}
-                  alt={imageAlt}
-                  width={768}
-                  height={512}
-                  loading="lazy"
-                  decoding="async"
-                  className="w-full aspect-3/2 object-contain rounded-xl transition-transform duration-300 group-hover:-translate-y-1"
-                />
-              </div>
-
-              <div className="space-y-2">
-                <h3 className="text-base font-normal text-foreground">{title}</h3>
-                <p className="text-xs text-muted-foreground leading-relaxed">{detail}</p>
-              </div>
-            </div>
-          ))}
-        </div>
+        <LandingWebsiteWall parallaxWall={parallaxWall} />
       </section>
 
       {/* SECTION: Cara Kerja (Asymmetric sticky-left + numbered architectural ledger) */}

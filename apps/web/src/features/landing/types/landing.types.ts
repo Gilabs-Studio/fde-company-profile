@@ -23,6 +23,10 @@ export interface LandingHeroSequenceState {
   scrollToStoryStart: () => void;
 }
 
+export interface LandingParallaxWallState {
+  wallRef: React.RefObject<HTMLDivElement | null>;
+}
+
 export type LandingPlanCode = "starter" | "growth" | "scale";
 
 export interface ApiPublicPlan {
