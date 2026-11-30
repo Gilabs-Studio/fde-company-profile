@@ -185,12 +185,6 @@ const STARTER_PROMPTS = [
   "Kapan estimasi selesai?",
 ] as const;
 
-function getStreamMeta(status: StreamConnectionStatus): { label: string; dotClass: string } {
-  if (status === "connected") return { label: "Live", dotClass: "bg-success" };
-  if (status === "connecting") return { label: "Menghubungkan", dotClass: "bg-warning" };
-  return { label: "Menyambungkan ulang", dotClass: "bg-warning" };
-}
-
 function getJakartaDateKey(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "";
@@ -871,7 +865,6 @@ export function WorkspaceView({
     );
   }
 
-  const streamMeta = getStreamMeta(streamStatus);
   const canClientReorder =
     !isStaff && selectedRequest.status !== "cancelled";
   const canAddFeature =
@@ -2025,7 +2018,6 @@ export function WorkspaceView({
             >
               <PanelRightOpen className="h-4 w-4 text-muted-foreground shrink-0" aria-hidden="true" />
               <div className="flex flex-col items-center gap-2">
-                <span className={cn("h-2 w-2 rounded-full shrink-0", streamMeta.dotClass)} />
                 <MessageSquare className="h-4 w-4 text-foreground shrink-0" aria-hidden="true" />
                 <span className="workspace-rail-label text-xs font-medium text-muted-foreground">
                   Diskusi
@@ -2068,10 +2060,6 @@ export function WorkspaceView({
                   </span>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
-                  <span className="text-xs text-muted-foreground flex items-center gap-1.5">
-                    <span className={cn("h-1.5 w-1.5 rounded-full shrink-0", streamMeta.dotClass)} />
-                    <span>{streamMeta.label}</span>
-                  </span>
                   <button
                     type="button"
                     onClick={() => setIsChatCollapsed(true)}

@@ -142,6 +142,13 @@ const STRUCTURED_DATA = {
 export default function Page() {
   return (
     <>
+      <link
+        rel="preload"
+        as="image"
+        href="/images/hero-video-frame1.webp"
+        type="image/webp"
+        fetchPriority="high"
+      />
       <script
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(STRUCTURED_DATA) }}

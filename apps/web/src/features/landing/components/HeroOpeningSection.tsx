@@ -55,11 +55,20 @@ export function HeroOpeningSection({
       <section aria-label="Pengantar GiLabs" className="hero-sticky-stage" ref={refs.stickyStageRef}>
         <div className="hero-bg-layer" aria-hidden="true">
           <div className="hero-video-zoom-wrap">
+            <img
+              src="/images/hero-video-frame1.webp"
+              alt=""
+              width={1366}
+              height={720}
+              fetchPriority="high"
+              decoding="sync"
+              className="hero-bg-image"
+            />
             <video
               ref={heroVideoRef}
-              width={1920}
-              height={1080}
-              poster="/images/black_silk_curtain_bg.webp"
+              width={1366}
+              height={720}
+              poster="/images/hero-video-frame1.webp"
               autoPlay={!reducedMotion}
               muted
               loop
