@@ -73,7 +73,7 @@ const STRUCTURED_DATA = {
             name: "Starter",
             price: "1700000",
             priceCurrency: "IDR",
-            url: `${SITE_URL}/checkout?plan=starter`,
+            url: `${SITE_URL}/pricing`,
             description:
               "1 task aktif paralel untuk website bisnis, landing page, dan internal tools ringan dengan unlimited request backlog.",
           },
@@ -82,7 +82,7 @@ const STRUCTURED_DATA = {
             name: "Growth",
             price: "7700000",
             priceCurrency: "IDR",
-            url: `${SITE_URL}/checkout?plan=growth`,
+            url: `${SITE_URL}/pricing`,
             description:
               "2 task aktif paralel untuk aplikasi bisnis custom, dashboard operasional, dan integrasi API pihak ketiga.",
           },
@@ -91,7 +91,7 @@ const STRUCTURED_DATA = {
             name: "Scale",
             price: "17000000",
             priceCurrency: "IDR",
-            url: `${SITE_URL}/checkout?plan=scale`,
+            url: `${SITE_URL}/pricing`,
             description:
               "Hingga 4 task aktif paralel untuk pengembangan modul ERP bertahap, multi-sistem, dan review arsitektur.",
           },

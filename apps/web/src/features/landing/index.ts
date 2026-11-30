@@ -5,6 +5,7 @@ export * from "./hooks/useLandingHeroSequence";
 export * from "./hooks/useLandingParallaxWall";
 export * from "./hooks/useCheckout";
 export * from "./components/LandingView";
+export * from "./components/PricingView";
 export * from "./components/LandingWebsiteWall";
 export * from "./components/CheckoutView";
 export * from "./components/PrivacyPolicyView";

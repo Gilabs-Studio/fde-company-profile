@@ -43,9 +43,6 @@ export const metadata: Metadata = {
     "software house Indonesia",
     "internal tools",
   ],
-  alternates: {
-    canonical: "/",
-  },
   openGraph: {
     type: "website",
     locale: "id_ID",
