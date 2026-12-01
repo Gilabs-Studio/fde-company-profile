@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Link } from '@/i18n/routing';
 import { Skeleton } from '@/components/ui/skeleton';
+import { ProgressiveImage } from '@/shared/ui/progressive-image';
 import { cn } from '@/shared/lib/cn';
 import { formatDateID, formatIDR } from '@/shared/lib/format';
 import { daysUntilDate, getBillingPeriodSuffix, getTierSpec } from '../utils/pricing';
@@ -341,12 +342,15 @@ export function StaffMaintenanceView({
                         <th scope="row" className="px-4 py-3 text-left font-normal">
                           <div className="flex items-center gap-2.5">
                             {app.logo_url ? (
-                              <img
+                              <ProgressiveImage
                                 src={app.logo_url}
                                 alt={`Logo ${app.name}`}
                                 width={28}
                                 height={28}
-                                className="h-7 w-7 rounded-lg object-cover border border-border shrink-0"
+                                loading="lazy"
+                                decoding="async"
+                                wrapperClassName="h-7 w-7 rounded-lg border border-border shrink-0"
+                                className="h-7 w-7 rounded-lg object-cover"
                               />
                             ) : (
                               <Avatar name={app.name} size="sm" className="rounded-lg shrink-0" />

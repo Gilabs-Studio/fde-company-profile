@@ -4,6 +4,7 @@ import * as React from "react";
 import { FileArchive, FileText, Image as ImageIcon, RefreshCw, X, ZoomIn } from "lucide-react";
 import { cn } from "@/shared/lib/cn";
 import { formatBytes } from "@/shared/lib/format";
+import { ProgressiveImage } from "@/shared/ui/progressive-image";
 
 export interface FileUploadPreviewProps {
   file: File | null;
@@ -83,9 +84,11 @@ export function FileUploadPreview({
       >
         <div className={cn("relative flex items-center justify-center bg-surface-sunken", compact ? "h-28" : "max-h-48 min-h-28")}>
           {activeUrl ? (
-            <img
+            <ProgressiveImage
               src={activeUrl}
               alt={`Pratinjau ${fileName}`}
+              decoding="async"
+              wrapperClassName={cn("w-full flex items-center justify-center", compact ? "h-28" : "max-h-48")}
               className={cn(
                 "w-full object-contain",
                 compact ? "h-28" : "max-h-48"

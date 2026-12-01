@@ -1,5 +1,6 @@
 import * as React from "react";
 import { cn } from "@/shared/lib/cn";
+import { ProgressiveImage } from "@/shared/ui/progressive-image";
 
 export interface AvatarProps extends React.HTMLAttributes<HTMLDivElement> {
   name?: string;
@@ -31,7 +32,14 @@ export function Avatar({ name = "U", src, size = "default", className, ...props 
       {...props}
     >
       {src ? (
-        <img src={src} alt={name} className="h-full w-full object-cover rounded-circle" />
+        <ProgressiveImage
+          src={src}
+          alt={name}
+          loading="lazy"
+          decoding="async"
+          wrapperClassName="h-full w-full rounded-circle"
+          className="h-full w-full object-cover rounded-circle"
+        />
       ) : (
         <span>{initials}</span>
       )}

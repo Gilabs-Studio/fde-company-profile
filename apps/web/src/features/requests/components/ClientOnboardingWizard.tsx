@@ -2,6 +2,7 @@ import * as React from "react";
 import { ArrowLeft, ArrowRight, Plus } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/shared/lib/cn";
+import { ProgressiveImage, prefetchProgressiveImages } from "@/shared/ui/progressive-image";
 
 export interface ClientOnboardingWizardProps {
   onCreateProject: () => void;
@@ -61,6 +62,10 @@ export function ClientOnboardingWizard({ onCreateProject }: ClientOnboardingWiza
   const isFirst = activeIndex === 0;
   const isLast = activeIndex === ONBOARDING_STEPS.length - 1;
 
+  React.useEffect(() => {
+    return prefetchProgressiveImages(ONBOARDING_STEPS.slice(1).map((step) => step.imageSrc));
+  }, []);
+
   return (
     <section
       aria-label="Panduan mulai menggunakan portal GiLabs"
@@ -94,13 +99,14 @@ export function ClientOnboardingWizard({ onCreateProject }: ClientOnboardingWiza
       </nav>
 
       <div className="overflow-hidden rounded-2xl border border-border/60 bg-surface-sunken aspect-video">
-        <img
+        <ProgressiveImage
           src={currentStep.imageSrc}
           alt={currentStep.imageAlt}
           width={1280}
           height={800}
-          fetchPriority={activeIndex === 0 ? "high" : "auto"}
+          fetchPriority={activeIndex === 0 ? "high" : undefined}
           decoding="async"
+          wrapperClassName="w-full h-full"
           className="w-full h-full object-cover object-top"
         />
       </div>

@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { ProgressiveImage } from "@/shared/ui/progressive-image";
 import type { LandingParallaxWallState } from "../types/landing.types";
 
 export interface ShowcaseWebsiteItem {
@@ -134,9 +135,9 @@ export function LandingWebsiteWall({ parallaxWall }: LandingWebsiteWallProps) {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-12 items-center mb-8 sm:mb-10  justify-center max-w-6xl mx-auto px-6 sm:px-10 lg:px-12">
         <div className="lg:col-span-5">
           <h2 className="landing-title-grid2 text-3xl sm:text-4xl lg:text-5xl text-foreground">
-            Less AI slop
+            AI boleh bantu
             <br />
-            More design taste
+            Selera tetap utama
           </h2>
         </div>
 
@@ -164,13 +165,15 @@ export function LandingWebsiteWall({ parallaxWall }: LandingWebsiteWallProps) {
                 >
                   {items.map((item) => (
                     <div key={item.id} className="landing-wall-card">
-                      <img
+                      <ProgressiveImage
                         src={item.imageSrc}
                         alt={item.imageAlt}
                         width={960}
                         height={540}
                         loading="lazy"
                         decoding="async"
+                        wrapperClassName="h-full w-full"
+                        placeholderClassName="object-cover object-top"
                         className="landing-wall-card-img"
                       />
                     </div>

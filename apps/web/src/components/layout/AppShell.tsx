@@ -2,6 +2,7 @@
 
 import * as React from "react";
 import { useIsFetching, useQueryClient } from "@tanstack/react-query";
+import { ProgressiveImage } from "@/shared/ui/progressive-image";
 import {
   Bell,
   ClipboardList,
@@ -806,9 +807,13 @@ const AppShellFrame = React.memo(function AppShellFrame({
 
       <header className="fixed top-0 inset-x-0 z-40 flex md:hidden h-14 items-center justify-between px-4 bg-background/95 backdrop-blur-md border-b border-border/30">
         <Link href="/dashboard" className="flex items-center cursor-pointer">
-          <img
+          <ProgressiveImage
             src="/logo-gilabs.png"
             alt="GiLabs"
+            width={563}
+            height={138}
+            decoding="async"
+            wrapperClassName="inline-flex items-center"
             className="brand-logo h-5 w-auto object-contain"
           />
         </Link>

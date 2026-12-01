@@ -1,6 +1,7 @@
 "use client";
 
 import * as React from "react";
+import { ProgressiveImage } from "@/shared/ui/progressive-image";
 import {
   Bell,
   CalendarRange,
@@ -269,9 +270,13 @@ export const Sidebar = React.memo(function Sidebar({
       <div className="flex flex-col min-h-0 flex-1 space-y-5">
         <div className="flex items-center justify-between px-2">
           <Link href="/dashboard" className="flex items-center cursor-pointer">
-            <img
+            <ProgressiveImage
               src="/logo-gilabs.png"
               alt="GiLabs"
+              width={563}
+              height={138}
+              decoding="async"
+              wrapperClassName="inline-flex items-center"
               className="brand-logo h-6 w-auto max-w-full object-contain"
             />
           </Link>

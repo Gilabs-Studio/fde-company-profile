@@ -8,6 +8,7 @@ import { Modal } from "@/components/ui/modal";
 import {
   TypingPlaceholderOverlay,
 } from "@/shared/ui/typing-placeholder";
+import { ProgressiveImage } from "@/shared/ui/progressive-image";
 import { compressImageToHDWebP } from "@/shared/lib/mediaCompression";
 import { formatBytes } from "@/shared/lib/format";
 import { UIStylePreview } from "./UIStylePreview";
@@ -587,9 +588,11 @@ export function CreateRequestPageView({
                     className="relative rounded-lg border border-border bg-surface-raised overflow-hidden text-xs"
                   >
                     {media.previewUrl ? (
-                      <img
+                      <ProgressiveImage
                         src={media.previewUrl}
                         alt={media.file.name}
+                        decoding="async"
+                        wrapperClassName="h-20 w-full"
                         className="h-20 w-full object-cover"
                       />
                     ) : (

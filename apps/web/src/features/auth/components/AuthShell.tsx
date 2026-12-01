@@ -1,5 +1,6 @@
 import * as React from "react";
 import { Link } from "@/i18n/routing";
+import { ProgressiveImage } from "@/shared/ui/progressive-image";
 
 export interface AuthShellProps {
   title: string;
@@ -14,11 +15,15 @@ export function AuthShell({ title, subtitle, children }: AuthShellProps) {
         className="fixed inset-0 z-0 overflow-hidden pointer-events-none select-none opacity-35"
         aria-hidden="true"
       >
-        <img
+        <ProgressiveImage
           src="/images/black_silk_curtain_bg.webp"
           alt=""
-          width={1920}
-          height={1080}
+          width={1376}
+          height={768}
+          loading="lazy"
+          fetchPriority="low"
+          decoding="async"
+          wrapperClassName="w-full h-full"
           className="w-full h-full object-cover object-top"
         />
         <div className="absolute inset-0 bg-gradient-to-b from-background/60 via-background/85 to-background" />

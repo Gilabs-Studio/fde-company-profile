@@ -4,6 +4,7 @@ import * as React from "react";
 import { LayoutGroup, motion } from "framer-motion";
 import { ArrowRight, CheckCircle2, FileText, GripVertical, Plus } from "lucide-react";
 import { cn } from "@/shared/lib/cn";
+import { ProgressiveImage } from "@/shared/ui/progressive-image";
 
 type LeftPhase = "compose" | "gantt-allocate" | "gantt-done";
 
@@ -292,7 +293,7 @@ export function RequestShowcase() {
 
         <div className="lg:col-span-6 lg:col-start-7 space-y-2.5">
           <p className="text-sm sm:text-base text-muted-foreground leading-relaxed">
-            Tambahkan daftar fitur di portal klien, pantau penjadwalan tim engineer di timeline Gantt, lalu terima aplikasi siap pakai di server Anda.
+            Kami memahami kebutuhan bisnis kamu, lalu membangun software yang tepat dengan bantuan AI untuk mempercepat proses development, tanpa mengabaikan kualitas dan standar engineering.
           </p>
 
           <div>
@@ -493,17 +494,19 @@ export function RequestShowcase() {
                   : "waiting";
 
               return (
-                <img
+                <ProgressiveImage
                   key={item.id}
                   src={item.imageSrc}
                   alt={item.imageAlt}
                   width={1600}
                   height={900}
                   loading={idx === 0 ? undefined : "lazy"}
+                  fetchPriority={idx === 0 ? undefined : "low"}
                   decoding="async"
-                  data-state={imgState}
-                  aria-hidden={!isCurrentScenario}
-                  className="showcase-preview-img absolute inset-0 h-full w-full object-contain"
+                  wrapperClassName="showcase-preview-img absolute inset-0 h-full w-full"
+                  wrapperDataState={imgState}
+                  wrapperAriaHidden={!isCurrentScenario}
+                  className="h-full w-full object-contain"
                 />
               );
             })}

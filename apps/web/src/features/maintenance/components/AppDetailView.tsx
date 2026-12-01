@@ -4,6 +4,7 @@ import { Link } from '@/i18n/routing';
 import { Avatar } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
+import { ProgressiveImage } from '@/shared/ui/progressive-image';
 import { cn } from '@/shared/lib/cn';
 import { formatDateID, formatIDR } from '@/shared/lib/format';
 import { getBillingPeriodSuffix, getTierSpec } from '../utils/pricing';
@@ -160,12 +161,14 @@ export function AppDetailView({
         <header className="flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-center gap-3.5 min-w-0">
             {app.logo_url ? (
-              <img
+              <ProgressiveImage
                 src={app.logo_url}
                 alt={`Logo ${app.name}`}
                 width={44}
                 height={44}
-                className="h-11 w-11 rounded-xl object-cover border border-border shrink-0"
+                decoding="async"
+                wrapperClassName="h-11 w-11 rounded-xl border border-border shrink-0"
+                className="h-11 w-11 rounded-xl object-cover"
               />
             ) : (
               <Avatar name={app.name} size="default" className="h-11 w-11 rounded-xl shrink-0" />

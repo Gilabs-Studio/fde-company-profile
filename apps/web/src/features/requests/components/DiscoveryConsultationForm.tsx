@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { Link } from "@/i18n/routing";
+import { ProgressiveImage } from "@/shared/ui/progressive-image";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/shared/lib/cn";
@@ -440,11 +441,15 @@ export function DiscoveryConsultationForm({
                 className="flex items-center gap-2.5 min-w-0 flex-1 group cursor-pointer"
               >
                 {isImg ? (
-                  <img
+                  <ProgressiveImage
                     src={contentUrl}
                     alt={att.original_name}
+                    width={40}
+                    height={40}
                     loading="lazy"
-                    className="h-10 w-10 rounded-md object-cover border border-border bg-surface shrink-0"
+                    decoding="async"
+                    wrapperClassName="h-10 w-10 rounded-md border border-border bg-surface shrink-0"
+                    className="h-10 w-10 rounded-md object-cover"
                   />
                 ) : (
                   <span className="h-10 w-10 rounded-md border border-border bg-surface-raised flex items-center justify-center shrink-0 text-muted-foreground">

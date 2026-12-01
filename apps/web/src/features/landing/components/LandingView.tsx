@@ -4,6 +4,7 @@ import * as React from "react";
 import { LayoutDashboard, LogOut, Menu, X } from "lucide-react";
 import { Link } from "@/i18n/routing";
 import { cn } from "@/shared/lib/cn";
+import { ProgressiveImage } from "@/shared/ui/progressive-image";
 import type {
   LandingHeroSequenceState,
   LandingParallaxWallState,
@@ -177,14 +178,15 @@ export function LandingView({
 
       {/* Persistent subtle silk curtain backdrop (for dark sections below RequestShowcase) */}
       <div className="fixed inset-0 pointer-events-none z-0 opacity-20" aria-hidden="true">
-        <img
+        <ProgressiveImage
           src="/images/black_silk_curtain_bg.webp"
           alt=""
-          width={1600}
-          height={900}
+          width={1376}
+          height={768}
           loading="lazy"
           fetchPriority="low"
           decoding="async"
+          wrapperClassName="h-full w-full"
           className="h-full w-full object-cover object-center"
         />
         <div className="absolute inset-0 bg-linear-to-b from-background/60 via-background/90 to-background" />

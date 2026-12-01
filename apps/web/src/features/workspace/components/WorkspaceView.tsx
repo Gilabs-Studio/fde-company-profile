@@ -1,5 +1,6 @@
 import * as React from "react";
 import dynamic from "next/dynamic";
+import { ProgressiveImage } from "@/shared/ui/progressive-image";
 import {
   ArrowDown,
   ArrowUp,
@@ -251,11 +252,13 @@ function AttachmentMediaView({ attachment, url, onPreviewImage }: AttachmentMedi
           onClick={() => onPreviewImage(url, attachment.original_name)}
           className="block w-full cursor-pointer group"
         >
-          <img
+          <ProgressiveImage
             src={url}
             alt={attachment.original_name}
             loading="lazy"
+            decoding="async"
             onError={() => setFailed(true)}
+            wrapperClassName="max-h-56 w-full"
             className="max-h-56 w-full object-cover group-hover:opacity-95 transition-opacity"
           />
         </button>
@@ -1745,16 +1748,18 @@ export function WorkspaceView({
                             onClick={() => setLightboxImage({ url, name: media.original_name })}
                             className="text-left group cursor-pointer w-full"
                           >
-                            <img
+                            <ProgressiveImage
                               src={url}
                               alt={media.original_name}
                               loading="lazy"
+                              decoding="async"
                               onError={() =>
                                 setFailedRefMediaIds((prev) => ({
                                   ...prev,
                                   [media.asset_id]: true,
                                 }))
                               }
+                              wrapperClassName="h-20 w-full"
                               className="h-20 w-full object-cover group-hover:opacity-90 transition-opacity"
                             />
                           </button>
@@ -2312,9 +2317,13 @@ export function WorkspaceView({
                                 className="h-14 w-14 shrink-0 overflow-hidden bg-surface-sunken cursor-pointer"
                                 aria-label={`Pratinjau ${att.original_name}`}
                               >
-                                <img
+                                <ProgressiveImage
                                   src={attUrl}
                                   alt={att.original_name}
+                                  width={56}
+                                  height={56}
+                                  decoding="async"
+                                  wrapperClassName="h-14 w-14"
                                   className="h-14 w-14 object-cover"
                                 />
                               </button>
@@ -2820,9 +2829,11 @@ export function WorkspaceView({
         {lightboxImage && (
           <div className="space-y-3">
             <div className="rounded-xl border border-border bg-surface-sunken overflow-hidden flex items-center justify-center max-h-96">
-              <img
+              <ProgressiveImage
                 src={lightboxImage.url}
                 alt={lightboxImage.name}
+                decoding="async"
+                wrapperClassName="inline-flex items-center justify-center max-h-96 max-w-full"
                 className="max-h-96 w-auto max-w-full object-contain"
               />
             </div>

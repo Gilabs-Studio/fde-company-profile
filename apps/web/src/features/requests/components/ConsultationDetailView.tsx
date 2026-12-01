@@ -13,6 +13,7 @@ import { Link } from "@/i18n/routing";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/shared/lib/cn";
+import { ProgressiveImage } from "@/shared/ui/progressive-image";
 import type {
   AnswerClarificationPayload,
   ConsultationItem,
@@ -285,13 +286,15 @@ export function ConsultationDetailView({
                   className="block relative h-32 bg-surface-raised border-b border-border/60 overflow-hidden group cursor-pointer"
                 >
                   {isImg && !isMissingOrExpired ? (
-                    <img
+                    <ProgressiveImage
                       src={contentUrl}
                       alt={attachment.original_name}
                       loading="lazy"
+                      decoding="async"
                       onError={() =>
                         setBrokenAssetIds((prev) => ({ ...prev, [attachment.asset_id]: true }))
                       }
+                      wrapperClassName="h-full w-full"
                       className="h-full w-full object-cover group-hover:scale-105 transition-transform duration-300"
                     />
                   ) : isMissingOrExpired ? (

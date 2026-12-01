@@ -1,4 +1,5 @@
 import * as React from 'react';
+import { ProgressiveImage } from '@/shared/ui/progressive-image';
 import {
   ArrowDown,
   ArrowUp,
@@ -749,10 +750,12 @@ export function AssetsDriveView({
                         >
                           <div className="aspect-video w-full rounded-lg border border-border/60 bg-surface-sunken overflow-hidden flex items-center justify-center">
                             {isImage ? (
-                              <img
+                              <ProgressiveImage
                                 src={getContentUrl(asset.id)}
                                 alt={asset.original_name}
                                 loading="lazy"
+                                decoding="async"
+                                wrapperClassName="h-full w-full"
                                 className="h-full w-full object-cover"
                               />
                             ) : (

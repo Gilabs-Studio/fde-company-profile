@@ -4,6 +4,7 @@ import { Button } from '@/components/ui/button';
 import { Modal } from '@/components/ui/modal';
 import { ExpiredAssetCard } from '@/shared/ui/expired-asset-card';
 import { MarkdownText } from '@/shared/ui/markdown-text';
+import { ProgressiveImage } from '@/shared/ui/progressive-image';
 import {
   formatBytes,
   formatDateTimeID,
@@ -58,10 +59,12 @@ export function AssetPreviewModal({
           />
         ) : isImage && contentUrl ? (
           <div className="rounded-xl border border-border bg-surface-sunken overflow-hidden flex items-center justify-center max-h-96">
-            <img
+            <ProgressiveImage
               src={contentUrl}
               alt={asset.original_name}
+              decoding="async"
               onError={() => setImgLoadFailed(true)}
+              wrapperClassName="inline-flex items-center justify-center max-h-96 max-w-full"
               className="max-h-96 w-auto max-w-full object-contain"
             />
           </div>

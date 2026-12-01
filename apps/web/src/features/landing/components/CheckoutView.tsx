@@ -7,6 +7,7 @@ import { FieldGroup, Field, FieldLabel, FieldDescription, FieldError } from "@/c
 import { Input } from "@/components/ui/input";
 import { cn } from "@/shared/lib/cn";
 import { FileUploadPreview } from "@/shared/ui/file-preview";
+import { ProgressiveImage } from "@/shared/ui/progressive-image";
 import { formatIDR, formatDateID } from "@/shared/lib/format";
 import { checkoutGuestSchema } from "../schemas/checkout.schema";
 import type {
@@ -136,12 +137,15 @@ export function CheckoutView({
     <div className="relative min-h-screen bg-background text-foreground flex flex-col overflow-x-hidden">
       {/* Subtle monochrome silk backdrop */}
       <div className="fixed inset-0 pointer-events-none z-0 opacity-20" aria-hidden="true">
-        <img
+        <ProgressiveImage
           src="/images/black_silk_curtain_bg.webp"
           alt=""
-          width={1920}
-          height={1080}
-          fetchPriority="high"
+          width={1376}
+          height={768}
+          loading="lazy"
+          fetchPriority="low"
+          decoding="async"
+          wrapperClassName="h-full w-full"
           className="h-full w-full object-cover object-center"
         />
         <div className="absolute inset-0 bg-gradient-to-b from-background/80 via-background/95 to-background" />

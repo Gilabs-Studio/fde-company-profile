@@ -8,6 +8,7 @@ import {
 } from 'lucide-react';
 import { Link } from '@/i18n/routing';
 import { Avatar } from '@/components/ui/avatar';
+import { ProgressiveImage } from '@/shared/ui/progressive-image';
 import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/shared/lib/cn';
@@ -314,12 +315,15 @@ export function ClientMaintenanceView({
                     >
                       <div className="flex items-start gap-3.5 min-w-0">
                         {app.logo_url ? (
-                          <img
+                          <ProgressiveImage
                             src={app.logo_url}
                             alt={`Logo ${app.name}`}
                             width={40}
                             height={40}
-                            className="h-10 w-10 rounded-xl object-cover border border-border shrink-0"
+                            loading="lazy"
+                            decoding="async"
+                            wrapperClassName="h-10 w-10 rounded-xl border border-border shrink-0"
+                            className="h-10 w-10 rounded-xl object-cover"
                           />
                         ) : (
                           <Avatar name={app.name} size="default" className="rounded-xl shrink-0" />
