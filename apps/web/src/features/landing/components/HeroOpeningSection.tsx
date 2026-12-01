@@ -6,9 +6,10 @@ import { Link } from "@/i18n/routing";
 import type { HeroScrollRefs } from "../types/landing.types";
 import { HeroCategoryPill } from "./HeroCategoryPill";
 
-const SCROLL_DESCRIPTIONS = [
-  "Dari website dan internal tools hingga aplikasi custom dan sistem ERP",
-  "Seluruh kode sumber, database, dan data 100% milik Anda",
+const SCROLL_DESCRIPTION_LINES = [
+  "Dapatkan website, internal tools, hingga aplikasi custom, dan sistem ERP yang",
+  "siap digunakan, dikembangkan dengan standar engineering yang tepat, dan",
+  "tanpa biaya pengembangan besar di awal",
 ] as const;
 
 export interface HeroOpeningSectionProps {
@@ -108,19 +109,17 @@ export function HeroOpeningSection({
           </div>
         </div>
 
-        {/* Gambar 2-5: 2 Short Sentences Fading In/Out at Exact Fixed Center Y */}
+        {/* Gambar 2-5: Single Description Fading In/Out at Exact Fixed Center Y */}
         <div className="hero-scroll-descriptions" aria-label="Ringkasan layanan">
           <p
             ref={refs.desc0Ref}
-            className="hero-desc-item landing-title-longform text-2xl sm:text-3xl lg:text-4xl"
+            className="hero-desc-item landing-title-longform text-xl sm:text-2xl lg:text-3xl leading-snug"
           >
-            {SCROLL_DESCRIPTIONS[0]}
-          </p>
-          <p
-            ref={refs.desc1Ref}
-            className="hero-desc-item landing-title-longform text-2xl sm:text-3xl lg:text-4xl"
-          >
-            {SCROLL_DESCRIPTIONS[1]}
+            {SCROLL_DESCRIPTION_LINES[0]}{" "}
+            <br className="hidden lg:inline" />
+            {SCROLL_DESCRIPTION_LINES[1]}{" "}
+            <br className="hidden lg:inline" />
+            {SCROLL_DESCRIPTION_LINES[2]}
           </p>
         </div>
 

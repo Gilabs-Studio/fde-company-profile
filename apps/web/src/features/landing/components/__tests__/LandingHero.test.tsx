@@ -82,7 +82,7 @@ describe("HeroCategoryPill & LandingView hero layout", () => {
     expect(screen.getByText("Sistem ERP")).toBeTruthy();
   });
 
-  it("renders centered hero title, 1 CTA button, 2 scroll descriptions, and white showcase surface", () => {
+  it("renders centered hero title, 1 CTA button, 1 scroll description, and white showcase surface", () => {
     const { container } = render(
       <LandingView plans={MOCK_PLANS} isAuthenticated={false} user={null} />
     );
@@ -99,18 +99,53 @@ describe("HeroCategoryPill & LandingView hero layout", () => {
     expect(screen.queryByRole("link", { name: /Lihat paket & kapasitas/i })).toBeNull();
 
     expect(
-      screen.getByText(/Dari website dan internal tools hingga aplikasi custom dan sistem ERP/)
+      screen.getByText(
+        "Dapatkan website, internal tools, hingga aplikasi custom, dan sistem ERP yang siap digunakan, dikembangkan dengan standar engineering yang tepat, dan tanpa biaya pengembangan besar di awal"
+      )
     ).toBeTruthy();
     expect(
       screen.queryByText(/Pilih kapasitas pengerjaan sesuai kebutuhan bisnis Anda/)
     ).toBeNull();
     expect(
-      screen.getByText(/Seluruh kode sumber, database, dan data 100% milik Anda/)
-    ).toBeTruthy();
+      screen.queryByText(/Seluruh kode sumber, database, dan data 100% milik Anda/)
+    ).toBeNull();
 
     const whiteShowcase = container.querySelector(".landing-surface-white");
     expect(whiteShowcase).not.toBeNull();
     expect(whiteShowcase?.querySelector("#demo")).not.toBeNull();
+
+    // VibeCodingStatementSection & HumanAiPhilosophySection render in order above #demo
+    const vibeStatement = whiteShowcase?.querySelector("#vibe-statement");
+    const humanAiSection = whiteShowcase?.querySelector("#human-ai-philosophy");
+    const demoSection = whiteShowcase?.querySelector("#demo");
+    expect(vibeStatement).not.toBeNull();
+    expect(humanAiSection).not.toBeNull();
+    expect(
+      Boolean(
+        vibeStatement &&
+          humanAiSection &&
+          (vibeStatement.compareDocumentPosition(humanAiSection) & Node.DOCUMENT_POSITION_FOLLOWING)
+      )
+    ).toBe(true);
+    expect(
+      Boolean(
+        humanAiSection &&
+          demoSection &&
+          (humanAiSection.compareDocumentPosition(demoSection) & Node.DOCUMENT_POSITION_FOLLOWING)
+      )
+    ).toBe(true);
+    expect(screen.getByText("80% Human Creativity")).toBeTruthy();
+    expect(screen.getByText("20% Artificial Intelligence")).toBeTruthy();
+    expect(
+      screen.getByText(
+        /Kami membangun website, internal tools, aplikasi custom, hingga ERP\. Setiap solusi dirancang dengan perhatian pada visual, pengalaman pengguna, dan detail\. AI mempercepat proses tanpa menggantikan taste dan engineering judgment\./
+      )
+    ).toBeTruthy();
+    expect(
+      screen.getByText(/Vibe coding membuat aplikasi semakin mudah dibuat\. Namun, aplikasi bisnis/)
+    ).toBeTruthy();
+    const boldRevealWords = vibeStatement?.querySelectorAll("strong .vibe-statement-reveal-word");
+    expect(boldRevealWords?.length).toBe(16);
 
     // Hero renders instant frame-1 WebP poster image & video poster (not silk curtain)
     const heroPosterImg = container.querySelector(

@@ -69,7 +69,6 @@ export function useLandingHeroSequence(): LandingHeroSequenceState {
   const heroInitialRef = React.useRef<HTMLDivElement | null>(null);
   const cueRef = React.useRef<HTMLButtonElement | null>(null);
   const desc0Ref = React.useRef<HTMLParagraphElement | null>(null);
-  const desc1Ref = React.useRef<HTMLParagraphElement | null>(null);
 
   const [reducedMotion, setReducedMotion] = React.useState(false);
   const [headerSurface, setHeaderSurface] = React.useState<LandingHeaderSurface>("hero");
@@ -219,14 +218,12 @@ export function useLandingHeroSequence(): LandingHeroSequenceState {
         cueRef.current.dataset.hidden = timeline.cueHidden ? "true" : "false";
       }
 
-      const descRefs = [desc0Ref.current, desc1Ref.current];
-      for (let i = 0; i < 2; i++) {
-        const el = descRefs[i];
-        const state = timeline.descriptions[i];
-        if (!el || !state) continue;
-        el.style.setProperty("--desc-opacity", state.opacity.toFixed(3));
-        el.style.setProperty("--desc-blur", `${state.blurPx.toFixed(2)}px`);
-        el.style.setProperty("--desc-scale", state.scale.toFixed(4));
+      const descEl = desc0Ref.current;
+      const descState = timeline.descriptions[0];
+      if (descEl && descState) {
+        descEl.style.setProperty("--desc-opacity", descState.opacity.toFixed(3));
+        descEl.style.setProperty("--desc-blur", `${descState.blurPx.toFixed(2)}px`);
+        descEl.style.setProperty("--desc-scale", descState.scale.toFixed(4));
       }
 
       // Showcase visibility & triangle mosaic clip-path
@@ -342,7 +339,6 @@ export function useLandingHeroSequence(): LandingHeroSequenceState {
       heroInitialRef,
       cueRef,
       desc0Ref,
-      desc1Ref,
     },
     headerSurface,
     reducedMotion,

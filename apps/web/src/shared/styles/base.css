@@ -475,7 +475,7 @@ dialog::backdrop {
 
 .hero-desc-item {
   position: absolute;
-  max-width: 48rem;
+  max-width: 72rem;
   padding: 0 1.5rem;
   text-align: center;
   color: var(--landing-dark-ink);
@@ -517,6 +517,91 @@ dialog::backdrop {
   pointer-events: none;
 }
 
+.vibe-statement-track {
+  position: relative;
+  height: 165svh;
+}
+
+.vibe-statement-stage {
+  position: sticky;
+  top: 0;
+  min-height: 100svh;
+  display: flex;
+  align-items: center;
+}
+
+.vibe-statement-heading {
+  font-size: clamp(2rem, 4.4vw, 3.85rem);
+  line-height: 1.14;
+  letter-spacing: -0.032em;
+  text-wrap: pretty;
+}
+
+.vibe-statement-reveal-word {
+  opacity: 0.1;
+  will-change: opacity;
+}
+
+.vibe-statement-track[data-reduced-motion="true"] .vibe-statement-reveal-word {
+  opacity: 1;
+}
+
+.human-ai-section {
+  --human-ai-progress: 0.5;
+  --human-ai-travel: 120px;
+}
+
+.human-ai-heading {
+  font-size: clamp(2.25rem, 5.8vw, 4.75rem);
+  line-height: 1.04;
+  letter-spacing: -0.035em;
+}
+
+.human-ai-first-line {
+  display: block;
+  transform: translate3d(
+    calc((0.5 - var(--human-ai-progress, 0.5)) * var(--human-ai-travel)),
+    0,
+    0
+  );
+  will-change: transform;
+}
+
+.human-ai-second-line {
+  display: block;
+  padding-inline-start: 2.25em;
+  transform: translate3d(
+    calc((var(--human-ai-progress, 0.5) - 0.5) * var(--human-ai-travel)),
+    0,
+    0
+  );
+  will-change: transform;
+}
+
+.human-ai-description {
+  font-size: clamp(1rem, 1.45vw, 1.25rem);
+  line-height: 1.32;
+  letter-spacing: -0.02em;
+  text-wrap: pretty;
+}
+
+@media (max-width: 639px) {
+  .human-ai-section {
+    --human-ai-travel: 48px;
+  }
+
+  .human-ai-second-line {
+    padding-inline-start: 1.15em;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .human-ai-first-line,
+  .human-ai-second-line {
+    transform: none !important;
+  }
+}
+
 @media (max-width: 767px) {
   .hero-scroll-spacer {
     height: 125svh;
@@ -524,6 +609,10 @@ dialog::backdrop {
 
   .showcase-reveal-spacer {
     height: 95svh;
+  }
+
+  .vibe-statement-track {
+    height: 145svh;
   }
 }
 
@@ -648,6 +737,19 @@ dialog::backdrop {
     clip-path: none !important;
     visibility: visible !important;
     pointer-events: auto !important;
+  }
+
+  .vibe-statement-track {
+    height: auto;
+  }
+
+  .vibe-statement-stage {
+    position: relative;
+    min-height: auto;
+  }
+
+  .vibe-statement-reveal-word {
+    opacity: 1 !important;
   }
 }
 

@@ -7,10 +7,14 @@ import { cn } from "@/shared/lib/cn";
 import { ProgressiveImage } from "@/shared/ui/progressive-image";
 import type {
   LandingHeroSequenceState,
+  LandingHumanAiParallaxState,
   LandingParallaxWallState,
   LandingPlan,
+  LandingStatementRevealState,
 } from "../types/landing.types";
 import { HeroOpeningSection } from "./HeroOpeningSection";
+import { VibeCodingStatementSection } from "./VibeCodingStatementSection";
+import { HumanAiPhilosophySection } from "./HumanAiPhilosophySection";
 import { RequestShowcase } from "./RequestShowcase";
 import { LandingWebsiteWall } from "./LandingWebsiteWall";
 import { OwnershipSection } from "./OwnershipSection";
@@ -20,6 +24,8 @@ import { PricingSection } from "./PricingSection";
 export interface LandingViewProps {
   plans: LandingPlan[];
   heroSequence?: LandingHeroSequenceState;
+  statementReveal?: LandingStatementRevealState;
+  humanAiParallax?: LandingHumanAiParallaxState;
   parallaxWall?: LandingParallaxWallState;
   isAuthenticated: boolean;
   user?: { name: string; email: string } | null;
@@ -81,6 +87,8 @@ const NAV_LINKS = [
 export function LandingView({
   plans,
   heroSequence,
+  statementReveal,
+  humanAiParallax,
   parallaxWall,
   isAuthenticated,
   user,
@@ -96,7 +104,6 @@ export function LandingView({
   const fallbackHeroInitialRef = React.useRef<HTMLDivElement | null>(null);
   const fallbackCueRef = React.useRef<HTMLButtonElement | null>(null);
   const fallbackDesc0Ref = React.useRef<HTMLParagraphElement | null>(null);
-  const fallbackDesc1Ref = React.useRef<HTMLParagraphElement | null>(null);
 
   const [fallbackScrolled, setFallbackScrolled] = React.useState(false);
   const [menuOpen, setMenuOpen] = React.useState(false);
@@ -152,7 +159,6 @@ export function LandingView({
       heroInitialRef: fallbackHeroInitialRef,
       cueRef: fallbackCueRef,
       desc0Ref: fallbackDesc0Ref,
-      desc1Ref: fallbackDesc1Ref,
     },
     headerSurface,
     reducedMotion: true,
@@ -381,7 +387,9 @@ export function LandingView({
         showcaseInteractive={activeSequence.showcaseInteractive}
         onScrollCueClick={activeSequence.scrollToStoryStart}
       >
+        <VibeCodingStatementSection statementReveal={statementReveal} />
         <RequestShowcase />
+        <HumanAiPhilosophySection humanAiParallax={humanAiParallax} />
       </HeroOpeningSection>
 
       {/* SECTION: Kemampuan — Seamless White Surface + Triangle Perimeter Showcase */}

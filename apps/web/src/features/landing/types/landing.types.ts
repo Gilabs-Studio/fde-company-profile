@@ -11,7 +11,6 @@ export interface HeroScrollRefs {
   heroInitialRef: React.RefObject<HTMLDivElement | null>;
   cueRef: React.RefObject<HTMLButtonElement | null>;
   desc0Ref: React.RefObject<HTMLParagraphElement | null>;
-  desc1Ref: React.RefObject<HTMLParagraphElement | null>;
 }
 
 export interface LandingHeroSequenceState {
@@ -25,6 +24,16 @@ export interface LandingHeroSequenceState {
 
 export interface LandingParallaxWallState {
   wallRef: React.RefObject<HTMLDivElement | null>;
+}
+
+export interface LandingStatementRevealState {
+  trackRef: React.RefObject<HTMLDivElement | null>;
+  setWordRef: (index: number) => (el: HTMLSpanElement | null) => void;
+  reducedMotion: boolean;
+}
+
+export interface LandingHumanAiParallaxState {
+  sectionRef: React.RefObject<HTMLElement | null>;
 }
 
 export type LandingPlanCode = "starter" | "growth" | "scale";

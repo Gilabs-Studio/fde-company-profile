@@ -1,7 +1,6 @@
 export interface TriangleCell {
   row: number;
   col: number;
-  up: boolean;
   cx: number;
   cy: number;
   p0x: number;
@@ -10,6 +9,8 @@ export interface TriangleCell {
   p1y: number;
   p2x: number;
   p2y: number;
+  p3x: number;
+  p3y: number;
   dist: number;
   openAt: number;
   tone: number;
@@ -19,9 +20,7 @@ export interface TriangleCell {
 export interface TriangleGrid {
   width: number;
   height: number;
-  side: number;
-  dx: number;
-  triHeight: number;
+  cellSize: number;
   cols: number;
   rows: number;
   cells: TriangleCell[];
@@ -50,7 +49,7 @@ export interface HeroTimelineState {
   heroHidden: boolean;
   cueOpacity: number;
   cueHidden: boolean;
-  descriptions: [DescriptionFrameState, DescriptionFrameState];
+  descriptions: [DescriptionFrameState];
   preRevealShimmer: number;
 }
 
@@ -111,69 +110,102 @@ export function computeHeroTimeline(
     heroHidden: heroExit >= 0.99,
     cueOpacity: 1 - cueExit,
     cueHidden: cueExit >= 0.99,
-    descriptions: [
-      computeDescriptionSlice(p, 0.16, 0.53),
-      computeDescriptionSlice(p, 0.53, 0.90),
-    ],
+    descriptions: [computeDescriptionSlice(p, 0.16, 0.90)],
     preRevealShimmer: smoothstep(0.87, 1.0, p),
+  };
+}
+
+function warpGridVertex(
+  bx: number,
+  by: number,
+  centerX: number,
+  centerY: number,
+  halfW: number,
+  halfH: number,
+  cellSize: number
+): { x: number; y: number } {
+  const nx = (bx - centerX) / Math.max(1, halfW);
+  const ny = (by - centerY) / Math.max(1, halfH);
+
+  // Multi-harmonic wave field producing organic crumpled/folded square contours
+  const amp = cellSize * 0.34;
+  const foldA = Math.sin(nx * 3.1 + ny * 2.2 + 0.6) * Math.cos(ny * 2.7 - nx * 1.4);
+  const foldB = Math.sin(nx * 5.3 - ny * 4.1 + 1.9) * 0.42;
+  const foldC = Math.cos(nx * 2.6 - ny * 3.3 + 1.1) * Math.sin(nx * 1.8 + ny * 2.9);
+  const foldD = Math.cos(nx * 2.0 + ny * 4.8 - 0.8) * 0.42;
+
+  return {
+    x: bx + amp * (foldA * 0.9 + foldB * 0.55),
+    y: by + amp * (foldC * 0.9 + foldD * 0.55),
   };
 }
 
 export function buildTriangleGrid(width: number, height: number): TriangleGrid {
   const safeWidth = Math.max(1, Math.round(width));
   const safeHeight = Math.max(1, Math.round(height));
-  const side = safeWidth < 640 ? 28 : safeWidth < 1024 ? 34 : 38;
-  const dx = side / 2;
-  const triHeight = (side * Math.sqrt(3)) / 2;
+  const cellSize = safeWidth < 640 ? 34 : safeWidth < 1024 ? 42 : 48;
 
-  const cols = Math.ceil(safeWidth / dx) + 2;
-  const rows = Math.ceil(safeHeight / triHeight) + 1;
+  const cols = Math.ceil(safeWidth / cellSize) + 2;
+  const rows = Math.ceil(safeHeight / cellSize) + 2;
+  const startX = (safeWidth - cols * cellSize) / 2;
+  const startY = (safeHeight - rows * cellSize) / 2;
   const centerX = safeWidth / 2;
   const centerY = safeHeight / 2;
-  const maxRadius = Math.hypot(centerX, centerY) + side;
+  const halfW = safeWidth * 0.5 + cellSize;
+  const halfH = safeHeight * 0.5 + cellSize;
+  const maxRadius = Math.hypot(halfW, halfH);
+
+  // Precompute shared warped vertices so adjacent quads connect seamlessly
+  const vertices: Array<Array<{ x: number; y: number }>> = [];
+  for (let row = 0; row <= rows; row++) {
+    const rowVerts: Array<{ x: number; y: number }> = [];
+    const by = startY + row * cellSize;
+    for (let col = 0; col <= cols; col++) {
+      const bx = startX + col * cellSize;
+      rowVerts.push(warpGridVertex(bx, by, centerX, centerY, halfW, halfH, cellSize));
+    }
+    vertices.push(rowVerts);
+  }
 
   const cells: TriangleCell[] = [];
 
   for (let row = 0; row < rows; row++) {
-    const yTop = row * triHeight;
-    const yBot = (row + 1) * triHeight;
+    for (let col = 0; col < cols; col++) {
+      const p0 = vertices[row][col];
+      const p1 = vertices[row][col + 1];
+      const p2 = vertices[row + 1][col + 1];
+      const p3 = vertices[row + 1][col];
 
-    for (let col = -1; col < cols; col++) {
-      const up = Math.abs(row + col) % 2 === 0;
-      const xLeft = col * dx;
-      const xMid = (col + 1) * dx;
-      const xRight = (col + 2) * dx;
+      const cx = (p0.x + p1.x + p2.x + p3.x) / 4;
+      const cy = (p0.y + p1.y + p2.y + p3.y) / 4;
 
-      const p0x = up ? xMid : xLeft;
-      const p0y = yTop;
-      const p1x = up ? xRight : xRight;
-      const p1y = up ? yBot : yTop;
-      const p2x = up ? xLeft : xMid;
-      const p2y = yBot;
+      const chebyshev = Math.max(
+        Math.abs(cx - centerX) / Math.max(1, halfW),
+        Math.abs(cy - centerY) / Math.max(1, halfH)
+      );
+      const euclid = Math.hypot(cx - centerX, cy - centerY) / Math.max(1, maxRadius);
+      // Blended square-radial distance creates an abstract warped square opening frontier
+      const dist = clamp01(chebyshev * 0.62 + euclid * 0.38);
 
-      const cx = (p0x + p1x + p2x) / 3;
-      const cy = (p0y + p1y + p2y) / 3;
-
-      const dist = Math.hypot(cx - centerX, cy - centerY) / maxRadius;
       const noise = hash2D(row, col);
       const tone = hash2D(row + 37, col - 19);
       const glitchSeed = hash2D(row - 73, col + 53);
 
-      // Center opens first as a crisp circular mosaic ring
-      const openAt = dist * 0.88 + noise * 0.12;
+      const openAt = dist * 0.86 + noise * 0.14;
 
       cells.push({
         row,
         col,
-        up,
         cx,
         cy,
-        p0x,
-        p0y,
-        p1x,
-        p1y,
-        p2x,
-        p2y,
+        p0x: p0.x,
+        p0y: p0.y,
+        p1x: p1.x,
+        p1y: p1.y,
+        p2x: p2.x,
+        p2y: p2.y,
+        p3x: p3.x,
+        p3y: p3.y,
         dist,
         openAt,
         tone,
@@ -185,9 +217,7 @@ export function buildTriangleGrid(width: number, height: number): TriangleGrid {
   return {
     width: safeWidth,
     height: safeHeight,
-    side,
-    dx,
-    triHeight,
+    cellSize,
     cols,
     rows,
     cells,
@@ -207,45 +237,56 @@ export function computeTriangleClipPath(grid: TriangleGrid, revealProgress: numb
     return "none";
   }
 
-  const waveP = smoothstep(0.0, 0.96, p) * 1.12;
+  const waveP = smoothstep(0.0, 0.96, p) * 1.14;
   const parts: string[] = [];
-  const totalCols = grid.cols + 1;
 
   for (let row = 0; row < grid.rows; row++) {
-    const rowStartIdx = row * totalCols;
-    const yTop = Math.max(0, row * grid.triHeight - 0.35);
-    const yBot = (row + 1) * grid.triHeight + 0.35;
+    const rowStartIdx = row * grid.cols;
 
     let runStartCol: number | null = null;
     let runEndCol: number | null = null;
 
     const flushRun = () => {
       if (runStartCol === null || runEndCol === null) return;
-      const startUp = Math.abs(row + runStartCol) % 2 === 0;
-      const endUp = Math.abs(row + runEndCol) % 2 === 0;
+      const topPoints: string[] = [];
+      const botPoints: string[] = [];
 
-      const topLeftX = startUp ? (runStartCol + 1) * grid.dx : runStartCol * grid.dx;
-      const botLeftX = startUp ? runStartCol * grid.dx : (runStartCol + 1) * grid.dx;
-      const topRightX = endUp ? (runEndCol + 1) * grid.dx : (runEndCol + 2) * grid.dx;
-      const botRightX = endUp ? (runEndCol + 2) * grid.dx : (runEndCol + 1) * grid.dx;
+      const firstCell = grid.cells[rowStartIdx + runStartCol];
+      if (!firstCell) {
+        runStartCol = null;
+        runEndCol = null;
+        return;
+      }
+      topPoints.push(`${fmt(firstCell.p0x)} ${fmt(firstCell.p0y)}`);
 
-      parts.push(
-        `M ${fmt(topLeftX)} ${fmt(yTop)} L ${fmt(topRightX)} ${fmt(yTop)} L ${fmt(botRightX)} ${fmt(yBot)} L ${fmt(botLeftX)} ${fmt(yBot)} Z`
-      );
+      for (let c = runStartCol; c <= runEndCol; c++) {
+        const cell = grid.cells[rowStartIdx + c];
+        if (!cell) continue;
+        topPoints.push(`${fmt(cell.p1x)} ${fmt(cell.p1y)}`);
+      }
+
+      for (let c = runEndCol; c >= runStartCol; c--) {
+        const cell = grid.cells[rowStartIdx + c];
+        if (!cell) continue;
+        botPoints.push(`${fmt(cell.p2x)} ${fmt(cell.p2y)}`);
+      }
+      botPoints.push(`${fmt(firstCell.p3x)} ${fmt(firstCell.p3y)}`);
+
+      parts.push(`M ${topPoints.join(" L ")} L ${botPoints.join(" L ")} Z`);
       runStartCol = null;
       runEndCol = null;
     };
 
-    for (let i = 0; i < totalCols; i++) {
-      const cell = grid.cells[rowStartIdx + i];
+    for (let col = 0; col < grid.cols; col++) {
+      const cell = grid.cells[rowStartIdx + col];
       if (!cell) continue;
-      const localP = clamp01((waveP - cell.openAt) / 0.14);
+      const localP = clamp01((waveP - cell.openAt) / 0.15);
 
       if (localP >= 0.98) {
         if (runStartCol === null) {
-          runStartCol = cell.col;
+          runStartCol = col;
         }
-        runEndCol = cell.col;
+        runEndCol = col;
       } else {
         flushRun();
         if (localP > 0.04) {
@@ -256,8 +297,10 @@ export function computeTriangleClipPath(grid: TriangleGrid, revealProgress: numb
           const y1 = cell.cy + (cell.p1y - cell.cy) * s;
           const x2 = cell.cx + (cell.p2x - cell.cx) * s;
           const y2 = cell.cy + (cell.p2y - cell.cy) * s;
+          const x3 = cell.cx + (cell.p3x - cell.cx) * s;
+          const y3 = cell.cy + (cell.p3y - cell.cy) * s;
           parts.push(
-            `M ${fmt(x0)} ${fmt(y0)} L ${fmt(x1)} ${fmt(y1)} L ${fmt(x2)} ${fmt(y2)} Z`
+            `M ${fmt(x0)} ${fmt(y0)} L ${fmt(x1)} ${fmt(y1)} L ${fmt(x2)} ${fmt(y2)} L ${fmt(x3)} ${fmt(y3)} Z`
           );
         }
       }
@@ -273,7 +316,7 @@ export function computeTriangleClipPath(grid: TriangleGrid, revealProgress: numb
   return `path("${parts.join(" ")}")`;
 }
 
-function drawScaledTri(
+function drawScaledQuad(
   ctx: CanvasRenderingContext2D,
   cell: TriangleCell,
   scale: number,
@@ -286,11 +329,14 @@ function drawScaledTri(
   const y1 = cell.cy + (cell.p1y - cell.cy) * scale + offsetY;
   const x2 = cell.cx + (cell.p2x - cell.cx) * scale + offsetX;
   const y2 = cell.cy + (cell.p2y - cell.cy) * scale + offsetY;
+  const x3 = cell.cx + (cell.p3x - cell.cx) * scale + offsetX;
+  const y3 = cell.cy + (cell.p3y - cell.cy) * scale + offsetY;
 
   ctx.beginPath();
   ctx.moveTo(x0, y0);
   ctx.lineTo(x1, y1);
   ctx.lineTo(x2, y2);
+  ctx.lineTo(x3, y3);
   ctx.closePath();
 }
 
@@ -310,59 +356,63 @@ export function drawTriangleRingOverlay(
   if (p >= 0.995) return;
   if (p <= 0.001 && shimmer <= 0.01) return;
 
-  const waveP = smoothstep(0.0, 0.96, p) * 1.12;
+  const waveP = smoothstep(0.0, 0.96, p) * 1.14;
   const chromaStrength = smoothstep(0.38, 0.72, p) * (1 - smoothstep(0.94, 1.0, p));
 
   ctx.save();
   ctx.lineWidth = 1;
 
-  // 1. Pre-opening subtle wireframe shimmer & tight monochrome mosaic ring
+  // 1. Pre-opening abstract warped square wireframe & active frontier mosaic
   for (let i = 0; i < grid.cells.length; i++) {
     const cell = grid.cells[i];
     const delta = waveP - cell.openAt;
 
-    // Pre-reveal subtle wireframe glimmer near center before opening starts
-    if (p < 0.18 && shimmer > 0.02 && cell.dist < 0.34) {
-      const pulse = 0.5 + 0.5 * Math.sin(timeSec * 3.1 + cell.glitchSeed * 12);
-      const wireAlpha = shimmer * (1 - cell.dist / 0.34) * (0.07 + pulse * 0.14);
+    // Gentle live undulation matching the crumpled wireframe aesthetic
+    const liveWaveX = Math.sin(timeSec * 1.7 + cell.row * 0.45 + cell.col * 0.3) * 1.8;
+    const liveWaveY = Math.cos(timeSec * 1.5 + cell.col * 0.45 - cell.row * 0.3) * 1.8;
+
+    // Pre-reveal abstract warped square wireframe near center before opening starts
+    if (p < 0.18 && shimmer > 0.02 && cell.dist < 0.42) {
+      const pulse = 0.5 + 0.5 * Math.sin(timeSec * 2.8 + cell.glitchSeed * 12);
+      const wireAlpha = shimmer * (1 - cell.dist / 0.42) * (0.14 + pulse * 0.22);
       if (wireAlpha > 0.02) {
         ctx.globalAlpha = wireAlpha;
         ctx.strokeStyle = palette.silver;
-        drawScaledTri(ctx, cell, 0.96);
+        drawScaledQuad(ctx, cell, 1, liveWaveX, liveWaveY);
         ctx.stroke();
       }
     }
 
-    // Tight circular mosaic ring hugging the active clip-path frontier
-    if (delta > -0.14 && delta < 0.12) {
-      const ringFactor = 1 - Math.abs(delta + 0.01) / 0.13;
+    // Abstract warped square ring hugging the active clip-path frontier
+    if (delta > -0.16 && delta < 0.14) {
+      const ringFactor = 1 - Math.abs(delta + 0.01) / 0.15;
       if (ringFactor <= 0) continue;
 
-      const jitter = 0.88 + 0.12 * Math.sin(timeSec * 4 + cell.glitchSeed * 14);
+      const jitter = 0.88 + 0.12 * Math.sin(timeSec * 3.8 + cell.glitchSeed * 14);
 
       if (delta < 0.015) {
-        // Subtle crisp wireframe halo just outside the opening edge
-        ctx.globalAlpha = clamp01(ringFactor * 0.28 * jitter);
+        // Crisp warped square wireframe mesh just outside the opening edge
+        ctx.globalAlpha = clamp01(ringFactor * 0.42 * jitter);
         ctx.strokeStyle = palette.silver;
-        drawScaledTri(ctx, cell, 0.94);
+        drawScaledQuad(ctx, cell, 1, liveWaveX, liveWaveY);
         ctx.stroke();
       } else {
-        // Monochrome mosaic tiles (white, silver, charcoal) along opening frontier
-        const scale = clamp01((delta / 0.11) * 0.95 + 0.15);
-        const tileAlpha = clamp01(ringFactor * 0.9 * jitter);
+        // Monochrome abstract square tiles (white, silver, charcoal) along opening frontier
+        const scale = clamp01((delta / 0.12) * 0.94 + 0.14);
+        const tileAlpha = clamp01(ringFactor * 0.88 * jitter);
         ctx.globalAlpha = tileAlpha;
 
         if (cell.tone > 0.66) {
           ctx.fillStyle = palette.white;
-          drawScaledTri(ctx, cell, scale);
+          drawScaledQuad(ctx, cell, scale, liveWaveX * 0.5, liveWaveY * 0.5);
           ctx.fill();
         } else if (cell.tone > 0.32) {
           ctx.fillStyle = palette.silver;
-          drawScaledTri(ctx, cell, scale * 0.92);
+          drawScaledQuad(ctx, cell, scale * 0.92, liveWaveX * 0.5, liveWaveY * 0.5);
           ctx.fill();
         } else {
           ctx.fillStyle = palette.charcoal;
-          drawScaledTri(ctx, cell, scale);
+          drawScaledQuad(ctx, cell, scale, liveWaveX * 0.5, liveWaveY * 0.5);
           ctx.fill();
           ctx.globalAlpha = tileAlpha * 0.55;
           ctx.strokeStyle = palette.silver;
@@ -372,7 +422,7 @@ export function drawTriangleRingOverlay(
     }
   }
 
-  // 2. Chromatic aberration RGB edge glitch triangles (tight along outer opening edge)
+  // 2. Chromatic aberration RGB edge glitch quads (tight along outer opening edge)
   if (chromaStrength > 0.02) {
     ctx.globalCompositeOperation = "lighter";
     const centerX = grid.width / 2;
@@ -392,12 +442,12 @@ export function drawTriangleRingOverlay(
       if (edgeIntensity <= 0.05) continue;
 
       const shift = 4 + cell.glitchSeed * 7;
-      const scale = 0.74 + cell.tone * 0.3;
+      const scale = 0.76 + cell.tone * 0.28;
 
       ctx.globalAlpha = clamp01(edgeIntensity * 0.72);
       ctx.strokeStyle = palette.red;
       ctx.fillStyle = palette.red;
-      drawScaledTri(ctx, cell, scale, -shift, -shift * 0.2);
+      drawScaledQuad(ctx, cell, scale, -shift, -shift * 0.2);
       if (cell.tone > 0.58) {
         ctx.fill();
       } else {
@@ -407,7 +457,7 @@ export function drawTriangleRingOverlay(
       ctx.globalAlpha = clamp01(edgeIntensity * 0.6);
       ctx.strokeStyle = palette.green;
       ctx.fillStyle = palette.green;
-      drawScaledTri(ctx, cell, scale, 0, shift * 0.2);
+      drawScaledQuad(ctx, cell, scale, 0, shift * 0.2);
       if (cell.tone > 0.72) {
         ctx.fill();
       } else {
@@ -417,7 +467,7 @@ export function drawTriangleRingOverlay(
       ctx.globalAlpha = clamp01(edgeIntensity * 0.72);
       ctx.strokeStyle = palette.blue;
       ctx.fillStyle = palette.blue;
-      drawScaledTri(ctx, cell, scale, shift, shift * 0.2);
+      drawScaledQuad(ctx, cell, scale, shift, shift * 0.2);
       if (cell.tone > 0.62) {
         ctx.fill();
       } else {

@@ -19,12 +19,13 @@ describe("triangleReveal.utils", () => {
     expect(smoothstep(0.2, 0.8, 0.9)).toBe(1);
   });
 
-  it("computes hero exit, subtle video zoom, and 2 sequential description fades", () => {
+  it("computes hero exit, subtle video zoom, and single description fade", () => {
     const start = computeHeroTimeline(0, 0);
     expect(start.videoScale).toBe(1);
     expect(start.heroExitY).toBe(0);
     expect(start.heroExitOpacity).toBe(1);
     expect(start.heroHidden).toBe(false);
+    expect(start.descriptions).toHaveLength(1);
     expect(start.descriptions[0].opacity).toBe(0);
 
     // Phase 1: hero moves upward and fades out while video slightly zooms
@@ -34,26 +35,28 @@ describe("triangleReveal.utils", () => {
     expect(midHeroExit.heroExitOpacity).toBeLessThan(1);
     expect(midHeroExit.videoScale).toBeGreaterThan(1);
 
-    // Phase 2: 2 sequential descriptions fade in/out one at a time at the same fixed Y position
-    const desc1Peak = computeHeroTimeline(0.34, 0);
-    expect(desc1Peak.heroHidden).toBe(true);
-    expect(desc1Peak.descriptions[0].opacity).toBeGreaterThan(0.9);
-    expect(desc1Peak.descriptions[1].opacity).toBe(0);
-
-    const desc2Peak = computeHeroTimeline(0.71, 0);
-    expect(desc2Peak.descriptions[0].opacity).toBe(0);
-    expect(desc2Peak.descriptions[1].opacity).toBeGreaterThan(0.9);
+    // Phase 2: single description fades in and holds at the fixed Y position
+    const descPeak = computeHeroTimeline(0.53, 0);
+    expect(descPeak.heroHidden).toBe(true);
+    expect(descPeak.descriptions[0].opacity).toBeGreaterThan(0.9);
 
     // Pre-reveal shimmer ramps up right before triangle opening starts
     const endDesc = computeHeroTimeline(1, 0);
-    expect(endDesc.descriptions[1].opacity).toBe(0);
+    expect(endDesc.descriptions[0].opacity).toBe(0);
     expect(endDesc.preRevealShimmer).toBe(1);
     expect(endDesc.videoScale).toBeCloseTo(1.18, 2);
   });
 
-  it("builds a full-viewport equilateral triangle grid and progressive SVG path clip-path", () => {
+  it("builds a full-viewport abstract warped square grid and progressive SVG path clip-path", () => {
     const grid = buildTriangleGrid(1280, 800);
     expect(grid.cells.length).toBeGreaterThan(200);
+
+    const sampleCell = grid.cells[Math.floor(grid.cells.length / 2)];
+    expect(sampleCell).toBeDefined();
+    expect(typeof sampleCell.p3x).toBe("number");
+    expect(typeof sampleCell.p3y).toBe("number");
+    // Warped grid vertices should not be strictly axis-aligned
+    expect(sampleCell.p0y).not.toBe(sampleCell.p1y);
 
     expect(computeTriangleClipPath(grid, 0)).toBe("polygon(50% 50%, 50% 50%, 50% 50%)");
     expect(computeTriangleClipPath(grid, 1)).toBe("none");
