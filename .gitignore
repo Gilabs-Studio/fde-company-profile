@@ -51,3 +51,9 @@ graphify-out/
 
 # Production secrets
 .env.production
+
+# k6 load testing
+tools/k6/.env
+tools/k6/results/*.json
+tools/k6/results/*.html
+tools/k6/results/*.csv

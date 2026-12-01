@@ -17,7 +17,12 @@
     "check:boundaries": "node scripts/check-feature-boundaries.mjs",
     "verify:module-removal": "node scripts/verify-module-removal.mjs",
     "deploy": "bash scripts/vps/deploy-api.sh",
-    "rollback": "bash scripts/vps/rollback-api.sh"
+    "rollback": "bash scripts/vps/rollback-api.sh",
+    "k6:smoke": "k6 run tools/k6/tests/smoke.js",
+    "k6:load": "k6 run tools/k6/tests/load.js",
+    "k6:stress": "k6 run tools/k6/tests/stress.js",
+    "k6:spike": "k6 run tools/k6/tests/spike.js",
+    "k6:web": "k6 run tools/k6/tests/web-ssr.js"
   },
   "devDependencies": {
     "@usebruno/cli": "^4.3.0",

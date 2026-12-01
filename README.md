@@ -103,6 +103,11 @@ pnpm verify:module-removal billing
 
 # 6. Pengujian Backup & Restore Database
 node scripts/test-backup-restore.mjs
+
+# 7. deploy
+pnpm deploy
+# resync env
+SYNC_ENV=1 VPS_HOST=app.gilabs.id pnpm deploy
 ```
 
 ---

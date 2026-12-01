@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Rollback API ke image sebelumnya di VPS.
-# Pemakaian: VPS_HOST=api.gilabs.id [TARGET_TAG=<tag>] bash scripts/vps/rollback-api.sh
+# Pemakaian: VPS_HOST=app.gilabs.id [TARGET_TAG=<tag>] bash scripts/vps/rollback-api.sh
 set -euo pipefail
 VPS_HOST="${VPS_HOST:-}"
 VPS_USER="${VPS_USER:-root}"

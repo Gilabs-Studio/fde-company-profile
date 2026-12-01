@@ -5,7 +5,7 @@
 #   lalu membuat/memperbarui root admin staff dari ADMIN_* di .env.production
 #
 # Pemakaian:
-#   VPS_HOST=api.gilabs.id bash scripts/vps/deploy-api.sh
+#   VPS_HOST=app.gilabs.id bash scripts/vps/deploy-api.sh
 # Opsi env: VPS_USER, REMOTE_DIR, TAG, SYNC_ENV=1, SKIP_ADMIN=1, KEEP_IMAGES, API_ENV_FILE
 # ==============================================================================
 set -euo pipefail
@@ -18,7 +18,7 @@ KEEP_IMAGES="${KEEP_IMAGES:-4}"
 ENV_FILE="${API_ENV_FILE:-apps/api/.env.production}"
 IMAGE="gilabs-api"
 
-[[ -n "$VPS_HOST" ]] || read -rp "Hostname/IP VPS (contoh: api.gilabs.id): " VPS_HOST
+[[ -n "$VPS_HOST" ]] || read -rp "Hostname/IP VPS (contoh: app.gilabs.id): " VPS_HOST
 [[ -f "$ENV_FILE" ]] || { echo "Env file tidak ditemukan: $ENV_FILE (salin dari apps/api/.env.production.example)"; exit 1; }
 command -v docker >/dev/null || { echo "docker tidak ditemukan"; exit 1; }
 
