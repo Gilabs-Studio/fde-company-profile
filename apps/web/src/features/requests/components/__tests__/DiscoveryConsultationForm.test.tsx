@@ -21,13 +21,15 @@ afterEach(() => {
 });
 
 describe("DiscoveryConsultationForm", () => {
-  it("menampilkan peringatan keamanan, navigasi bebas A-L, modul industri kondisional, batas 5 proses, dan lompatan validasi", () => {
+  it("mendukung alur ringkas 5 langkah (tanpa Batas AI), kirim langsung dari Langkah A, modul industri & batas 5 proses di Langkah B", () => {
     const onAnswersChange = vi.fn();
     const onSubmitForm = vi.fn();
 
     render(
       <DiscoveryConsultationForm
         quota={{ limit: 1, used: 0, available: 1, active_count: 0 }}
+        adminWhatsAppUrl="https://wa.me/6281234567890"
+        adminName="Admin GiLabs"
         isSubmitting={false}
         onAnswersChange={onAnswersChange}
         onUploadFile={vi.fn()}
@@ -36,24 +38,33 @@ describe("DiscoveryConsultationForm", () => {
       />
     );
 
-    // 1. Security warning and native <progress> on Step A
+    // 1. Security warning, progressbar, and NO "Batas AI" step
     expect(screen.getByText(/Peringatan keamanan:/i)).toBeTruthy();
     expect(screen.getByRole("progressbar")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Batas AI/i })).toBeNull();
 
-    // Fill Step A required fields + industry=F&B
+    // Fill ONLY Step A core required fields (5 fields)
     fireEvent.change(screen.getByLabelText(/Nama usaha/i), {
       target: { value: "Kopi Makmur" },
     });
     fireEvent.change(screen.getByLabelText(/^Industri/i), {
       target: { value: "F&B" },
     });
-    fireEvent.change(screen.getByLabelText(/Jelaskan apa yang dijual/i), {
-      target: { value: "Kopi susu dan roti segar untuk pelanggan kafe." },
+    fireEvent.change(screen.getByLabelText(/Nama dan jabatan Anda/i), {
+      target: { value: "Budi - Pemilik" },
     });
-    fireEvent.click(screen.getByLabelText("6 sampai 20"));
+    fireEvent.change(screen.getByLabelText(/Masalah utama yang sedang dihadapi/i), {
+      target: { value: "Stok bahan baku antar outlet sering selisih." },
+    });
+    fireEvent.click(screen.getByLabelText("Kontrol stok lebih baik"));
 
-    // Jump straight to Step D to verify conditional F&B module & max 5 processes
-    fireEvent.click(screen.getByRole("button", { name: "D. Proses" }));
+    // Verify WhatsApp admin link includes prefilled business name
+    const waLink = screen.getByRole("link", { name: /Chat Admin via WhatsApp/i }) as HTMLAnchorElement;
+    expect(waLink.href).toContain("https://wa.me/6281234567890");
+    expect(waLink.href).toContain(encodeURIComponent("Kopi Makmur"));
+
+    // Check optional Step B conditional F&B module & max 5 processes
+    fireEvent.click(screen.getByRole("button", { name: /B\. Proses/i }));
     expect(screen.getByText("Pertanyaan Khusus Industri F&B")).toBeTruthy();
 
     const procs = [
@@ -69,26 +80,10 @@ describe("DiscoveryConsultationForm", () => {
     const sixthCheckbox = screen.getByLabelText("Pelaporan") as HTMLInputElement;
     expect(sixthCheckbox.disabled).toBe(true);
 
-    // Jump to Step L without filling Step B & C -> submit jumps to first missing Step (B)
-    fireEvent.click(screen.getByRole("button", { name: "L. Tinjau" }));
-    fireEvent.click(screen.getByRole("button", { name: "Kirim Formulir" }));
-    expect(onSubmitForm).not.toHaveBeenCalled();
-    expect(screen.getByRole("heading", { name: /Langkah B\. Kontak/i })).toBeTruthy();
+    // Click "Tinjau & Kirim" -> Step E, accept consents, and submit
+    fireEvent.click(screen.getByRole("button", { name: /Tinjau & Kirim/i }));
+    expect(screen.getByRole("heading", { name: /Langkah E\. Tinjau dan kirim/i })).toBeTruthy();
 
-    // Fill Step B required field & test "Belum tahu" toggle
-    fireEvent.change(screen.getByLabelText(/Nama dan jabatan Anda/i), {
-      target: { value: "Budi - Pemilik" },
-    });
-
-    // Navigate to Step C & fill required fields
-    fireEvent.click(screen.getByRole("button", { name: "C. Masalah" }));
-    fireEvent.change(screen.getByLabelText(/Tuliskan masalah utama/i), {
-      target: { value: "Stok bahan baku antar outlet sering selisih." },
-    });
-    fireEvent.click(screen.getByLabelText("Kontrol stok lebih baik"));
-
-    // Navigate to Step L, accept consents, and submit
-    fireEvent.click(screen.getByRole("button", { name: "L. Tinjau" }));
     fireEvent.click(
       screen.getByLabelText(/Saya setuju jawaban formulir ini dipakai tim GiLabs/i)
     );
@@ -102,12 +97,62 @@ describe("DiscoveryConsultationForm", () => {
       expect.objectContaining({
         business_name: "Kopi Makmur",
         industry: "F&B",
+        contact_name_role: "Budi - Pemilik",
         selected_processes: procs,
         consent_brief_usage: true,
         consent_no_secrets: true,
       })
     );
   }, 15000);
+
+  it("bisa langsung kirim dari Langkah A tanpa mengisi langkah opsional B-D", () => {
+    const onSubmitForm = vi.fn();
+
+    render(
+      <DiscoveryConsultationForm
+        quota={{ limit: 1, used: 0, available: 1, active_count: 0 }}
+        isSubmitting={false}
+        onAnswersChange={vi.fn()}
+        onUploadFile={vi.fn()}
+        onSubmitForm={onSubmitForm}
+        onCancel={vi.fn()}
+      />
+    );
+
+    // Clicking "Langsung Kirim" before filling core fields keeps user on Step A
+    fireEvent.click(screen.getByRole("button", { name: /Langsung Kirim/i }));
+    expect(screen.getByRole("heading", { name: /Langkah A\./i })).toBeTruthy();
+
+    // Fill 5 core fields on Step A
+    fireEvent.change(screen.getByLabelText(/Nama usaha/i), { target: { value: "Toko Jaya" } });
+    fireEvent.change(screen.getByLabelText(/^Industri/i), { target: { value: "Retail" } });
+    fireEvent.change(screen.getByLabelText(/Nama dan jabatan Anda/i), { target: { value: "Sari - Owner" } });
+    fireEvent.change(screen.getByLabelText(/Masalah utama/i), {
+      target: { value: "Rekap penjualan harian masih manual." },
+    });
+    fireEvent.click(screen.getByLabelText("Hemat waktu"));
+
+    // Click "Langsung Kirim" -> jumps straight to Step E
+    fireEvent.click(screen.getByRole("button", { name: /Langsung Kirim/i }));
+    expect(screen.getByRole("heading", { name: /Langkah E\. Tinjau dan kirim/i })).toBeTruthy();
+
+    fireEvent.click(
+      screen.getByLabelText(/Saya setuju jawaban formulir ini dipakai tim GiLabs/i)
+    );
+    fireEvent.click(
+      screen.getByLabelText(/Saya menyatakan tidak menuliskan kata sandi/i)
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Kirim Formulir" }));
+
+    expect(onSubmitForm).toHaveBeenCalledTimes(1);
+    expect(onSubmitForm).toHaveBeenCalledWith(
+      expect.objectContaining({
+        business_name: "Toko Jaya",
+        industry: "Retail",
+        contact_name_role: "Sari - Owner",
+      })
+    );
+  });
 
   it("menampilkan error unggah berkas secara inline di bawah kolom terkait, bukan di atas form", async () => {
     const onUploadFile = vi.fn().mockRejectedValue(
@@ -116,7 +161,7 @@ describe("DiscoveryConsultationForm", () => {
 
     render(
       <DiscoveryConsultationForm
-        initialStep="E"
+        initialStep="A"
         quota={{ limit: 1, used: 0, available: 1, active_count: 0 }}
         isSubmitting={false}
         onAnswersChange={vi.fn()}
@@ -126,7 +171,7 @@ describe("DiscoveryConsultationForm", () => {
       />
     );
 
-    const fileInput = screen.getByLabelText(/Contoh data/i) as HTMLInputElement;
+    const fileInput = screen.getByLabelText(/Lampiran awal/i) as HTMLInputElement;
     const badFile = new File(["not-a-pdf"], "fake.bin", { type: "application/octet-stream" });
     fireEvent.change(fileInput, { target: { files: [badFile] } });
 
@@ -136,21 +181,18 @@ describe("DiscoveryConsultationForm", () => {
       expect(errEl?.textContent).toContain("Format berkas tidak valid");
     });
 
-    // Only one alert exists (inline at the field, not duplicated in a top banner)
     const alerts = screen.getAllByRole("alert");
     expect(alerts).toHaveLength(1);
     expect(alerts[0].id).toBe("err-sample_data_files");
   });
 
-  it("memunculkan kolom input teks saat opsi Lainnya dipilih dan merangkumnya di Langkah L", () => {
-    const onAnswersChange = vi.fn();
-
+  it("memunculkan kolom input teks saat opsi Lainnya dipilih dan merangkumnya di Langkah E", () => {
     render(
       <DiscoveryConsultationForm
         initialStep="A"
         quota={{ limit: 1, used: 0, available: 1, active_count: 0 }}
         isSubmitting={false}
-        onAnswersChange={onAnswersChange}
+        onAnswersChange={vi.fn()}
         onUploadFile={vi.fn()}
         onSubmitForm={vi.fn()}
         onCancel={vi.fn()}
@@ -163,18 +205,20 @@ describe("DiscoveryConsultationForm", () => {
     const otherIndustryInput = screen.getByLabelText(/Sebutkan lainnya untuk Industri/i);
     fireEvent.change(otherIndustryInput, { target: { value: "Pertanian Hidroponik" } });
 
-    // Jump to Step F and check "Lainnya" on Bahasa antarmuka (multi_choice)
-    fireEvent.click(screen.getByRole("button", { name: "F. Pengguna" }));
-    const langFieldset = screen.getByText("Bahasa antarmuka").closest("fieldset")!;
-    const lainnyaCheckbox = langFieldset.querySelector('input[value="Lainnya"]') as HTMLInputElement;
+    // Jump to Step C and check "Lainnya" on Peran yang akan memakai sistem (multi_choice)
+    fireEvent.click(screen.getByRole("button", { name: /C\. Fitur/i }));
+    const roleFieldset = screen.getByText("Peran yang akan memakai sistem").closest("fieldset")!;
+    const lainnyaCheckbox = roleFieldset.querySelector('input[value="Lainnya"]') as HTMLInputElement;
     fireEvent.click(lainnyaCheckbox);
-    const otherLangInput = screen.getByLabelText(/Sebutkan lainnya untuk Bahasa antarmuka/i);
-    fireEvent.change(otherLangInput, { target: { value: "Bahasa Jawa" } });
+    const otherRoleInput = screen.getByLabelText(
+      /Sebutkan lainnya untuk Peran yang akan memakai sistem/i
+    );
+    fireEvent.change(otherRoleInput, { target: { value: "Kurir Lapangan" } });
 
-    // Verify summary on Step L displays "Lainnya (<teks>)"
-    fireEvent.click(screen.getByRole("button", { name: "L. Tinjau" }));
+    // Verify summary on Step E displays "Lainnya (<teks>)"
+    fireEvent.click(screen.getByRole("button", { name: /E\. Kirim/i }));
     expect(screen.getByText("Lainnya (Pertanian Hidroponik)")).toBeTruthy();
-    expect(screen.getByText("Lainnya (Bahasa Jawa)")).toBeTruthy();
+    expect(screen.getByText("Lainnya (Kurir Lapangan)")).toBeTruthy();
   });
 
   it("menampilkan pratinjau thumbnail gambar dan tautan pratinjau PDF untuk berkas yang diunggah", async () => {
@@ -195,7 +239,7 @@ describe("DiscoveryConsultationForm", () => {
 
     render(
       <DiscoveryConsultationForm
-        initialStep="E"
+        initialStep="A"
         quota={{ limit: 1, used: 0, available: 1, active_count: 0 }}
         isSubmitting={false}
         onAnswersChange={vi.fn()}
@@ -205,7 +249,7 @@ describe("DiscoveryConsultationForm", () => {
       />
     );
 
-    const fileInput = screen.getByLabelText(/Contoh data/i) as HTMLInputElement;
+    const fileInput = screen.getByLabelText(/Lampiran awal/i) as HTMLInputElement;
     const imgFile = new File(["img"], "mockup.webp", { type: "image/webp" });
     const pdfFile = new File(["%PDF-1.4"], "sop.pdf", { type: "application/pdf" });
     fireEvent.change(fileInput, { target: { files: [imgFile, pdfFile] } });
@@ -216,5 +260,57 @@ describe("DiscoveryConsultationForm", () => {
       const pdfLink = screen.getByTitle("Pratinjau sop.pdf") as HTMLAnchorElement;
       expect(pdfLink.getAttribute("href")).toBe("/api/v1/assets/pdf-1/content");
     });
+  });
+
+  it("menggunakan input hari/jam & kalender di Langkah D, tombol Belum tahu di bawah field, dan tanpa dikte suara", () => {
+    render(
+      <DiscoveryConsultationForm
+        initialStep="D"
+        quota={{ limit: 1, used: 0, available: 1, active_count: 0 }}
+        isSubmitting={false}
+        onAnswersChange={vi.fn()}
+        onUploadFile={vi.fn()}
+        onSubmitForm={vi.fn()}
+        onCancel={vi.fn()}
+      />
+    );
+
+    // Step D: day checkboxes + native time inputs
+    fireEvent.click(screen.getByLabelText("Senin"));
+    fireEvent.click(screen.getByLabelText("Rabu"));
+    const startTime = screen.getByLabelText("Jam mulai (WIB)") as HTMLInputElement;
+    const endTime = screen.getByLabelText("Jam selesai (WIB)") as HTMLInputElement;
+    expect(startTime.type).toBe("time");
+    expect(endTime.type).toBe("time");
+    fireEvent.change(startTime, { target: { value: "09:00" } });
+    fireEvent.change(endTime, { target: { value: "17:00" } });
+
+    // Step D: native calendar date input + optional event note
+    const dateInput = document.getElementById("field-fixed_date_event") as HTMLInputElement;
+    expect(dateInput.type).toBe("date");
+    fireEvent.change(dateInput, { target: { value: "2027-01-15" } });
+    fireEvent.change(screen.getByLabelText(/Keterangan peristiwa/i), {
+      target: { value: "Pembukaan cabang baru" },
+    });
+
+    // No voice dictation buttons on Step D
+    expect(screen.queryByRole("button", { name: /Rekam Suara|Dikte Suara/i })).toBeNull();
+
+    // Check "Belum tahu" button position below input on Step B
+    fireEvent.click(screen.getByRole("button", { name: /B\. Proses/i }));
+    const branchInput = screen.getByLabelText(/Jumlah cabang/i);
+    const fieldCol = branchInput.parentElement!;
+    const unknownBtn = fieldCol.querySelector("button[aria-pressed]") as HTMLButtonElement;
+    expect(unknownBtn).toBeTruthy();
+    expect(
+      branchInput.compareDocumentPosition(unknownBtn) & Node.DOCUMENT_POSITION_FOLLOWING
+    ).toBeTruthy();
+    fireEvent.click(unknownBtn);
+    expect(unknownBtn.getAttribute("aria-pressed")).toBe("true");
+
+    // Step E: summary shows formatted date & schedule
+    fireEvent.click(screen.getByRole("button", { name: /E\. Kirim/i }));
+    expect(screen.getByText("Senin, Rabu · 09:00–17:00 WIB")).toBeTruthy();
+    expect(screen.getByText("15 Januari 2027 — Pembukaan cabang baru")).toBeTruthy();
   });
 });

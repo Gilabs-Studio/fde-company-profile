@@ -32,7 +32,9 @@ export function CreateConsultationView({
   const [outcome, setOutcome] = React.useState("");
   const [targetDeadline, setTargetDeadline] = React.useState("");
   const [preferredMode, setPreferredMode] = React.useState<ConsultationMode>("written");
-  const [preferredTimeNote, setPreferredTimeNote] = React.useState("");
+  const [preferredCallDate, setPreferredCallDate] = React.useState("");
+  const [preferredCallStart, setPreferredCallStart] = React.useState("");
+  const [preferredCallEnd, setPreferredCallEnd] = React.useState("");
   const [touched, setTouched] = React.useState<{ problem?: boolean; outcome?: boolean }>({});
   const [submitted, setSubmitted] = React.useState(false);
 
@@ -49,6 +51,19 @@ export function CreateConsultationView({
       : null;
 
   const isQuotaFull = quota != null && quota.available <= 0;
+
+  const formatCallTimeNote = () => {
+    const parts: string[] = [];
+    if (preferredCallDate.trim()) parts.push(preferredCallDate.trim());
+    if (preferredCallStart && preferredCallEnd) {
+      parts.push(`${preferredCallStart}–${preferredCallEnd} WIB`);
+    } else if (preferredCallStart) {
+      parts.push(`mulai ${preferredCallStart} WIB`);
+    } else if (preferredCallEnd) {
+      parts.push(`sampai ${preferredCallEnd} WIB`);
+    }
+    return parts.join(" · ");
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -68,7 +83,7 @@ export function CreateConsultationView({
       desired_outcome: outcome.trim(),
       target_deadline: targetDeadline.trim() || undefined,
       preferred_mode: preferredMode,
-      preferred_time_note: preferredMode === "call" ? preferredTimeNote.trim() : "",
+      preferred_time_note: preferredMode === "call" ? formatCallTimeNote() : "",
     });
   };
 
@@ -223,10 +238,11 @@ export function CreateConsultationView({
           <Input
             id="consult-deadline"
             name="target_deadline"
+            type="date"
             value={targetDeadline}
             onChange={(e) => setTargetDeadline(e.target.value)}
-            placeholder="Contoh: Sebelum promo akhir bulan"
             disabled={isLoading}
+            className="min-h-11 sm:min-h-10 cursor-pointer"
           />
         </div>
       </fieldset>
@@ -244,7 +260,7 @@ export function CreateConsultationView({
               value="written"
               checked={preferredMode === "written"}
               onChange={() => setPreferredMode("written")}
-              className="mt-0.5 accent-primary"
+              className="mt-0.5 accent-primary cursor-pointer"
             />
             <span className="space-y-0.5 text-xs">
               <span className="block font-semibold text-foreground">Balasan Tertulis</span>
@@ -261,7 +277,7 @@ export function CreateConsultationView({
               value="call"
               checked={preferredMode === "call"}
               onChange={() => setPreferredMode("call")}
-              className="mt-0.5 accent-primary"
+              className="mt-0.5 accent-primary cursor-pointer"
             />
             <span className="space-y-0.5 text-xs">
               <span className="block font-semibold text-foreground">Jadwalkan Bicara</span>
@@ -273,18 +289,49 @@ export function CreateConsultationView({
         </div>
 
         {preferredMode === "call" && (
-          <div className="space-y-1.5 pt-1">
-            <label htmlFor="consult-time-note" className="block text-xs font-medium text-foreground">
-              Waktu luang Anda
-            </label>
-            <Input
-              id="consult-time-note"
-              name="preferred_time_note"
-              value={preferredTimeNote}
-              onChange={(e) => setPreferredTimeNote(e.target.value)}
-              placeholder="Contoh: Senin-Rabu pukul 13.00-16.00 WIB"
-              disabled={isLoading}
-            />
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 pt-1">
+            <div className="space-y-1">
+              <label htmlFor="consult-call-date" className="block text-xs font-medium text-foreground">
+                Tanggal luang
+              </label>
+              <Input
+                id="consult-call-date"
+                name="preferred_call_date"
+                type="date"
+                value={preferredCallDate}
+                onChange={(e) => setPreferredCallDate(e.target.value)}
+                disabled={isLoading}
+                className="min-h-11 sm:min-h-10 cursor-pointer"
+              />
+            </div>
+            <div className="space-y-1">
+              <label htmlFor="consult-call-start" className="block text-xs font-medium text-foreground">
+                Jam mulai (WIB)
+              </label>
+              <Input
+                id="consult-call-start"
+                name="preferred_call_start"
+                type="time"
+                value={preferredCallStart}
+                onChange={(e) => setPreferredCallStart(e.target.value)}
+                disabled={isLoading}
+                className="min-h-11 sm:min-h-10 cursor-pointer"
+              />
+            </div>
+            <div className="space-y-1">
+              <label htmlFor="consult-call-end" className="block text-xs font-medium text-foreground">
+                Jam selesai (WIB)
+              </label>
+              <Input
+                id="consult-call-end"
+                name="preferred_call_end"
+                type="time"
+                value={preferredCallEnd}
+                onChange={(e) => setPreferredCallEnd(e.target.value)}
+                disabled={isLoading}
+                className="min-h-11 sm:min-h-10 cursor-pointer"
+              />
+            </div>
           </div>
         )}
       </fieldset>

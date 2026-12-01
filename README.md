@@ -119,3 +119,5 @@ SYNC_ENV=1 VPS_HOST=app.gilabs.id pnpm deploy
 * 📋 **[Aturan Global Rekayasa (AGENTS.md)](AGENTS.md):** Standar arsitektur, isolasi multi-tenant, konvensi kode, dan keamanan.
 * 📝 **[Catatan Keputusan Desain (DECISIONS.md)](docs/DECISIONS.md):** Log keputusan arsitektural dan teknis.
 * 🧪 **[Laporan QA & Verifikasi P6](docs/qa/p6.md):** Laporan audit performa (CWV), aksesibilitas (Axe), keamanan (IDOR), dan ketahanan modul.
+* 🗺️ **[Mapping API, Action & Strategi Uji](docs/qa/api-action-test-mapping.md):** Daftar menyeluruh endpoint API, role permission, halaman web, alur E2E, dan strategi test.
+* 🛠️ **[Cheat Sheet Command Tools](tools/README.md):** Kumpulan command singkat untuk menjalankan dev, Bruno, k6 load/stress test, security check, backup, dan deploy.

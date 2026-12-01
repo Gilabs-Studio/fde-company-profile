@@ -101,6 +101,22 @@ func (r *Repository) UpdateUserProfile(ctx context.Context, userID, name, whatsa
 	return r.FindUserByID(ctx, userID)
 }
 
+// FindActiveAdminWithWhatsApp returns the primary active staff_admin user who has configured a WhatsApp number.
+func (r *Repository) FindActiveAdminWithWhatsApp(ctx context.Context) (*User, error) {
+	var user User
+	err := r.db.WithContext(ctx).
+		Where("deleted_at IS NULL AND staff_role = ? AND status = ? AND whatsapp <> ''", StaffRoleAdmin, UserStatusActive).
+		Order("created_at ASC").
+		First(&user).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, nil
+		}
+		return nil, fmt.Errorf("finding active admin whatsapp: %w", err)
+	}
+	return &user, nil
+}
+
 // --- Organizations ---
 
 func (r *Repository) FindOrgByID(ctx context.Context, id string) (*Organization, error) {

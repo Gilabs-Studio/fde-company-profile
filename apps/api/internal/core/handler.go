@@ -928,6 +928,20 @@ func (h *Handler) StaffListTeamMembers(c *gin.Context) {
 	}, nil)
 }
 
+// GetSupportContact returns the configured GiLabs admin WhatsApp contact (wa.me link) for authenticated users.
+func (h *Handler) GetSupportContact(c *gin.Context) {
+	contact, err := h.service.GetAdminSupportContact(c.Request.Context())
+	if err != nil {
+		httpx.Error(c, http.StatusInternalServerError, httpx.ErrCodeInternal,
+			"Gagal memuat kontak admin.",
+			"Failed to load support contact.",
+			nil,
+		)
+		return
+	}
+	httpx.Ok(c, contact, nil)
+}
+
 // EventsStream streams realtime organization-scoped events over SSE.
 func (h *Handler) EventsStream(c *gin.Context) {
 	orgID := c.GetString(ContextKeyOrgID)

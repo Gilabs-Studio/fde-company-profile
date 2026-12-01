@@ -6,8 +6,7 @@ import {
   CheckCircle2,
   ExternalLink,
   FileText,
-  Mic,
-  MicOff,
+  MessageCircle,
   Plus,
   ShieldAlert,
   X,
@@ -24,52 +23,25 @@ import type {
   DiscoveryProcessBlock,
 } from "../types/request.types";
 import {
+  CONTACT_DAY_OPTIONS,
   DISCOVERY_STEPS,
   PROCESS_BLOCK_FIELDS,
+  PROCESS_STEP_ID,
+  REVIEW_STEP_ID,
   countAnsweredSteps,
   extractDiscoverySummarySections,
+  formatDateEvent,
+  formatDayTimeRange,
   getIndustryModule,
+  normalizeDiscoveryStepId,
+  parseDateEvent,
+  parseDayTimeRange,
+  validateCoreDiscoveryFields,
   validateDiscoverySubmission,
   type DiscoveryFieldDef,
   type DiscoveryStepId,
   type DiscoveryValidationError,
 } from "../utils/discoverySchema";
-
-interface SpeechRecognitionAlternativeLike {
-  transcript: string;
-}
-
-interface SpeechRecognitionResultLike {
-  isFinal: boolean;
-  0?: SpeechRecognitionAlternativeLike;
-}
-
-interface SpeechRecognitionEventLike {
-  resultIndex: number;
-  results: ArrayLike<SpeechRecognitionResultLike>;
-}
-
-interface SpeechRecognitionLike {
-  lang: string;
-  continuous: boolean;
-  interimResults: boolean;
-  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
-  onerror: (() => void) | null;
-  onend: (() => void) | null;
-  start: () => void;
-  stop: () => void;
-}
-
-type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
-
-function getSpeechRecognitionCtor(): SpeechRecognitionCtor | null {
-  if (typeof window === "undefined") return null;
-  const win = window as unknown as {
-    SpeechRecognition?: SpeechRecognitionCtor;
-    webkitSpeechRecognition?: SpeechRecognitionCtor;
-  };
-  return win.SpeechRecognition || win.webkitSpeechRecognition || null;
-}
 
 export type DraftSaveStatus = "idle" | "saving" | "saved" | "error";
 
@@ -77,6 +49,8 @@ export interface DiscoveryConsultationFormProps {
   initialAnswers?: DiscoveryAnswers;
   initialStep?: DiscoveryStepId;
   quota?: ConsultationQuota | null;
+  adminWhatsAppUrl?: string | null;
+  adminName?: string | null;
   draftSaveStatus?: DraftSaveStatus;
   lastSavedAtLabel?: string | null;
   isSubmitting: boolean;
@@ -109,6 +83,8 @@ export function DiscoveryConsultationForm({
   initialAnswers,
   initialStep = "A",
   quota,
+  adminWhatsAppUrl,
+  adminName,
   draftSaveStatus = "idle",
   lastSavedAtLabel,
   isSubmitting,
@@ -124,20 +100,18 @@ export function DiscoveryConsultationForm({
   onSwitchToSelfService,
 }: DiscoveryConsultationFormProps) {
   const [answers, setAnswers] = React.useState<DiscoveryAnswers>(() => initialAnswers ?? {});
-  const [currentStep, setCurrentStep] = React.useState<DiscoveryStepId>(initialStep);
+  const [currentStep, setCurrentStep] = React.useState<DiscoveryStepId>(() =>
+    normalizeDiscoveryStepId(initialStep)
+  );
   const [touchedFields, setTouchedFields] = React.useState<Record<string, boolean>>({});
   const [submitAttempted, setSubmitAttempted] = React.useState(false);
   const [validationErrors, setValidationErrors] = React.useState<DiscoveryValidationError[]>([]);
   const [liveAnnouncement, setLiveAnnouncement] = React.useState("");
   const [uploadingKey, setUploadingKey] = React.useState<string | null>(null);
   const [uploadErrors, setUploadErrors] = React.useState<Record<string, string | null>>({});
-  const [recordingKey, setRecordingKey] = React.useState<string | null>(null);
-  const [recordSeconds, setRecordSeconds] = React.useState(0);
   const [pendingFocusField, setPendingFocusField] = React.useState<string | null>(null);
 
   const stepHeadingRef = React.useRef<HTMLHeadingElement>(null);
-  const recognitionRef = React.useRef<SpeechRecognitionLike | null>(null);
-  const recordTimerRef = React.useRef<ReturnType<typeof setInterval> | null>(null);
 
   const stepIndex = Math.max(
     0,
@@ -158,38 +132,6 @@ export function DiscoveryConsultationForm({
     stepHeadingRef.current?.focus();
   }, [currentStep, pendingFocusField]);
 
-  React.useEffect(() => {
-    return () => {
-      if (recognitionRef.current) {
-        try {
-          recognitionRef.current.stop();
-        } catch {
-          // ignore cleanup stop errors
-        }
-      }
-      if (recordTimerRef.current) {
-        clearInterval(recordTimerRef.current);
-      }
-    };
-  }, []);
-
-  const stopVoiceRecording = React.useCallback(() => {
-    if (recognitionRef.current) {
-      try {
-        recognitionRef.current.stop();
-      } catch {
-        // ignore stop error
-      }
-      recognitionRef.current = null;
-    }
-    if (recordTimerRef.current) {
-      clearInterval(recordTimerRef.current);
-      recordTimerRef.current = null;
-    }
-    setRecordingKey(null);
-    setRecordSeconds(0);
-  }, []);
-
   const updateAnswers = React.useCallback(
     (updater: (prev: DiscoveryAnswers) => DiscoveryAnswers) => {
       setAnswers((prev) => {
@@ -202,7 +144,6 @@ export function DiscoveryConsultationForm({
   );
 
   const goToStep = (nextStep: DiscoveryStepId, focusFieldKey?: string) => {
-    stopVoiceRecording();
     setCurrentStep(nextStep);
     if (focusFieldKey) {
       setPendingFocusField(focusFieldKey);
@@ -262,59 +203,6 @@ export function DiscoveryConsultationForm({
     } finally {
       setUploadingKey(null);
     }
-  };
-
-  const toggleVoiceRecording = (
-    key: string,
-    getCurrentText: () => string,
-    applyText: (nextText: string) => void
-  ) => {
-    if (recordingKey === key) {
-      stopVoiceRecording();
-      return;
-    }
-    stopVoiceRecording();
-    const Ctor = getSpeechRecognitionCtor();
-    if (!Ctor) {
-      setLiveAnnouncement(
-        "Browser ini belum mendukung transkrip suara otomatis. Anda dapat mengetik langsung di kolom teks."
-      );
-      return;
-    }
-
-    const rec = new Ctor();
-    rec.lang = "id-ID";
-    rec.continuous = true;
-    rec.interimResults = false;
-    rec.onresult = (event) => {
-      let appended = "";
-      for (let i = event.resultIndex; i < event.results.length; i++) {
-        const res = event.results[i];
-        if (res?.isFinal && res[0]?.transcript) {
-          appended += (appended ? " " : "") + res[0].transcript.trim();
-        }
-      }
-      if (appended) {
-        const prev = getCurrentText().trim();
-        applyText(prev ? `${prev}\n${appended}` : appended);
-      }
-    };
-    rec.onerror = () => stopVoiceRecording();
-    rec.onend = () => stopVoiceRecording();
-
-    recognitionRef.current = rec;
-    setRecordingKey(key);
-    setRecordSeconds(0);
-    recordTimerRef.current = setInterval(() => {
-      setRecordSeconds((s) => {
-        if (s + 1 >= 180) {
-          stopVoiceRecording();
-          return 0;
-        }
-        return s + 1;
-      });
-    }, 1000);
-    rec.start();
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -831,82 +719,178 @@ export function DiscoveryConsultationForm({
       );
     }
 
-    if (field.type === "voice") {
-      const isRec = recordingKey === field.key;
-      const speechSupported = getSpeechRecognitionCtor() !== null;
+    const isUnknown = strValue === UNKNOWN_VALUE;
+    const renderUnknownToggle = () => {
+      if (!field.allowUnknownToggle) return null;
+      return (
+        <div className="pt-0.5">
+          <button
+            type="button"
+            aria-pressed={isUnknown}
+            onClick={() =>
+              updateAnswers((prev) => ({
+                ...prev,
+                [field.key]: isUnknown ? "" : UNKNOWN_VALUE,
+              }))
+            }
+            className={cn(
+              "inline-flex items-center px-2.5 py-1 rounded-md text-xs border transition-colors cursor-pointer min-h-9 sm:min-h-8",
+              isUnknown
+                ? "border-primary bg-primary/10 text-foreground font-medium"
+                : "border-border bg-surface text-muted-foreground hover:text-foreground hover:bg-secondary/60"
+            )}
+          >
+            {isUnknown ? "✓ Belum tahu" : "Belum tahu"}
+          </button>
+        </div>
+      );
+    };
+
+    if (field.type === "day_time_range") {
+      const parsed = parseDayTimeRange(strValue);
+      const applySchedule = (next: { days: string[]; startTime: string; endTime: string }) => {
+        const formatted = formatDayTimeRange(next);
+        updateAnswers((prev) => ({ ...prev, [field.key]: formatted }));
+      };
+
+      return (
+        <fieldset key={field.key} className="px-5 sm:px-6 py-4">
+          <div className="grid grid-cols-1 md:grid-cols-12 gap-2.5 md:gap-6 items-start">
+            <div className="md:col-span-5 space-y-0.5">
+              <legend className="text-sm font-medium text-foreground">
+                {field.label}
+                {field.required && (
+                  <span className="text-destructive ml-1" aria-hidden="true">
+                    *
+                  </span>
+                )}
+              </legend>
+              <p id={hintId} className="text-xs text-muted-foreground leading-relaxed">
+                {field.hint}
+              </p>
+            </div>
+            <div className="md:col-span-7 space-y-2.5">
+              <div className="space-y-1.5">
+                <span className="block text-xs font-medium text-muted-foreground">
+                  Pilih hari
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {CONTACT_DAY_OPTIONS.map((day) => {
+                    const checked = !isUnknown && parsed.days.includes(day);
+                    const dayId = `${fieldId}-day-${day.toLowerCase()}`;
+                    return (
+                      <label
+                        key={day}
+                        htmlFor={dayId}
+                        className={cn(
+                          "inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1.5 text-xs transition-colors cursor-pointer min-h-11 sm:min-h-9",
+                          checked
+                            ? "border-primary bg-primary/10 text-foreground font-medium"
+                            : "border-border bg-surface text-muted-foreground hover:text-foreground hover:bg-secondary/50"
+                        )}
+                      >
+                        <input
+                          id={dayId}
+                          type="checkbox"
+                          name={`${field.key}_days`}
+                          value={day}
+                          checked={checked}
+                          onChange={() => {
+                            const nextDays = checked
+                              ? parsed.days.filter((d) => d !== day)
+                              : [...parsed.days, day];
+                            applySchedule({
+                              days: nextDays,
+                              startTime: isUnknown ? "" : parsed.startTime,
+                              endTime: isUnknown ? "" : parsed.endTime,
+                            });
+                          }}
+                          className="accent-primary h-3.5 w-3.5 shrink-0 cursor-pointer"
+                        />
+                        <span>{day}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <div className="space-y-1">
+                  <label
+                    htmlFor={`${fieldId}-start-time`}
+                    className="block text-xs font-medium text-muted-foreground"
+                  >
+                    Jam mulai (WIB)
+                  </label>
+                  <Input
+                    id={`${fieldId}-start-time`}
+                    name={`${field.key}_start_time`}
+                    type="time"
+                    value={isUnknown ? "" : parsed.startTime}
+                    aria-describedby={describedBy}
+                    onChange={(e) => {
+                      applySchedule({
+                        days: isUnknown ? [] : parsed.days,
+                        startTime: e.target.value,
+                        endTime: isUnknown ? "" : parsed.endTime,
+                      });
+                    }}
+                    onBlur={() => handleFieldBlur(field.key)}
+                    className="min-h-11 sm:min-h-10 cursor-pointer"
+                  />
+                </div>
+                <div className="space-y-1">
+                  <label
+                    htmlFor={`${fieldId}-end-time`}
+                    className="block text-xs font-medium text-muted-foreground"
+                  >
+                    Jam selesai (WIB)
+                  </label>
+                  <Input
+                    id={`${fieldId}-end-time`}
+                    name={`${field.key}_end_time`}
+                    type="time"
+                    value={isUnknown ? "" : parsed.endTime}
+                    aria-describedby={describedBy}
+                    onChange={(e) => {
+                      applySchedule({
+                        days: isUnknown ? [] : parsed.days,
+                        startTime: isUnknown ? "" : parsed.startTime,
+                        endTime: e.target.value,
+                      });
+                    }}
+                    onBlur={() => handleFieldBlur(field.key)}
+                    className="min-h-11 sm:min-h-10 cursor-pointer"
+                  />
+                </div>
+              </div>
+
+              {renderUnknownToggle()}
+
+              {errMsg && (
+                <p id={errId} role="alert" className="text-xs text-destructive font-medium">
+                  {errMsg}
+                </p>
+              )}
+            </div>
+          </div>
+        </fieldset>
+      );
+    }
+
+    if (field.type === "date_event") {
+      const parsed = parseDateEvent(strValue);
+      const applyDateEvent = (next: { date: string; note: string }) => {
+        const formatted = formatDateEvent(next);
+        updateAnswers((prev) => ({ ...prev, [field.key]: formatted }));
+      };
+
       return (
         <div
           key={field.key}
           className="grid grid-cols-1 md:grid-cols-12 gap-2.5 md:gap-6 px-5 sm:px-6 py-4 items-start"
         >
-          <div className="md:col-span-5 space-y-1.5">
-            <label htmlFor={fieldId} className="block text-sm font-medium text-foreground">
-              {field.label}
-            </label>
-            <p id={hintId} className="text-xs text-muted-foreground leading-relaxed">
-              {field.hint}
-            </p>
-            <Button
-              type="button"
-              size="sm"
-              variant={isRec ? "destructive" : "outline"}
-              onClick={() =>
-                toggleVoiceRecording(
-                  field.key,
-                  () => strValue,
-                  (nextText) => updateAnswers((prev) => ({ ...prev, [field.key]: nextText }))
-                )
-              }
-              className="min-h-[44px] sm:min-h-8 cursor-pointer"
-            >
-              {isRec ? (
-                <>
-                  <MicOff className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
-                  <span>Berhenti ({recordSeconds}s / 180s)</span>
-                </>
-              ) : (
-                <>
-                  <Mic className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
-                  <span>Rekam Suara</span>
-                </>
-              )}
-            </Button>
-          </div>
-          <div className="md:col-span-7 space-y-1.5">
-            {!speechSupported && (
-              <p className="text-xs text-muted-foreground">
-                Dikte suara otomatis tidak tersedia di browser ini - Anda tetap dapat mengetik penjelasan bebas di bawah.
-              </p>
-            )}
-            <textarea
-              id={fieldId}
-              name={field.key}
-              rows={4}
-              value={strValue}
-              placeholder={field.placeholder}
-              aria-invalid="false"
-              aria-describedby={hintId}
-              onChange={(e) => {
-                const val = e.target.value;
-                updateAnswers((prev) => ({ ...prev, [field.key]: val }));
-              }}
-              className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-focus-ring resize-y"
-            />
-          </div>
-        </div>
-      );
-    }
-
-    const isUnknown = strValue === UNKNOWN_VALUE;
-    const isLong = field.type === "long_text" || field.type === "links";
-
-    return (
-      <div
-        key={field.key}
-        className="grid grid-cols-1 md:grid-cols-12 gap-2.5 md:gap-6 px-5 sm:px-6 py-4 items-start"
-      >
-        <div className="md:col-span-5 space-y-1">
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="md:col-span-5 space-y-0.5">
             <label htmlFor={fieldId} className="block text-sm font-medium text-foreground">
               {field.label}
               {field.required && (
@@ -915,26 +899,89 @@ export function DiscoveryConsultationForm({
                 </span>
               )}
             </label>
-            {field.allowUnknownToggle && (
-              <button
-                type="button"
-                onClick={() =>
-                  updateAnswers((prev) => ({
-                    ...prev,
-                    [field.key]: isUnknown ? "" : UNKNOWN_VALUE,
-                  }))
-                }
-                className={cn(
-                  "px-2 py-0.5 rounded-md text-xs border transition-colors cursor-pointer",
-                  isUnknown
-                    ? "border-primary bg-primary/10 text-foreground font-medium"
-                    : "border-border bg-surface text-muted-foreground hover:text-foreground"
-                )}
-              >
-                {isUnknown ? "✓ Belum tahu" : "Belum tahu"}
-              </button>
+            <p id={hintId} className="text-xs text-muted-foreground leading-relaxed">
+              {field.hint}
+            </p>
+          </div>
+          <div className="md:col-span-7 space-y-2">
+            <div className="grid grid-cols-1 sm:grid-cols-12 gap-2">
+              <div className="sm:col-span-5 space-y-1">
+                <label
+                  htmlFor={fieldId}
+                  className="block text-xs font-medium text-muted-foreground"
+                >
+                  Tanggal
+                </label>
+                <Input
+                  id={fieldId}
+                  name={field.key}
+                  type="date"
+                  value={isUnknown ? "" : parsed.date}
+                  aria-invalid={errMsg ? "true" : "false"}
+                  aria-describedby={describedBy}
+                  onChange={(e) => {
+                    applyDateEvent({
+                      date: e.target.value,
+                      note: isUnknown ? "" : parsed.note,
+                    });
+                  }}
+                  onBlur={() => handleFieldBlur(field.key)}
+                  className="min-h-11 sm:min-h-10 cursor-pointer"
+                />
+              </div>
+              <div className="sm:col-span-7 space-y-1">
+                <label
+                  htmlFor={`${fieldId}-note`}
+                  className="block text-xs font-medium text-muted-foreground"
+                >
+                  Keterangan peristiwa (opsional)
+                </label>
+                <Input
+                  id={`${fieldId}-note`}
+                  name={`${field.key}_note`}
+                  type="text"
+                  value={isUnknown ? "" : parsed.note}
+                  placeholder={field.placeholder}
+                  onChange={(e) => {
+                    applyDateEvent({
+                      date: isUnknown ? "" : parsed.date,
+                      note: e.target.value,
+                    });
+                  }}
+                  onBlur={() => handleFieldBlur(field.key)}
+                  className="min-h-11 sm:min-h-10"
+                />
+              </div>
+            </div>
+
+            {renderUnknownToggle()}
+
+            {errMsg && (
+              <p id={errId} role="alert" className="text-xs text-destructive font-medium">
+                {errMsg}
+              </p>
             )}
           </div>
+        </div>
+      );
+    }
+
+    const isLong = field.type === "long_text" || field.type === "links";
+
+    return (
+      <div
+        key={field.key}
+        className="grid grid-cols-1 md:grid-cols-12 gap-2.5 md:gap-6 px-5 sm:px-6 py-4 items-start"
+      >
+        <div className="md:col-span-5 space-y-1">
+          <label htmlFor={fieldId} className="block text-sm font-medium text-foreground">
+            {field.label}
+            {field.required && (
+              <span className="text-destructive ml-1" aria-hidden="true">
+                *
+              </span>
+            )}
+          </label>
           <p id={hintId} className="text-xs text-muted-foreground leading-relaxed">
             {field.hint}
           </p>
@@ -978,9 +1025,11 @@ export function DiscoveryConsultationForm({
                 updateAnswers((prev) => ({ ...prev, [field.key]: val }));
               }}
               onBlur={() => handleFieldBlur(field.key)}
-              className="min-h-[44px] sm:min-h-10"
+              className="min-h-11 sm:min-h-10"
             />
           )}
+
+          {renderUnknownToggle()}
 
           {errMsg && (
             <p id={errId} role="alert" className="text-xs text-destructive font-medium">
@@ -1000,10 +1049,8 @@ export function DiscoveryConsultationForm({
       <>
         {selectedProcs.map((procName, procIdx) => {
           const block = answers.process_details?.[procName] ?? {};
-          const voiceKey = `proc-voice-${procIdx}`;
           const procUploadKey = `proc-${procIdx}`;
           const procUploadErr = uploadErrors[procUploadKey] ?? null;
-          const isRec = recordingKey === voiceKey;
           const procFiles = block.sample_files ?? [];
 
           return (
@@ -1011,36 +1058,9 @@ export function DiscoveryConsultationForm({
               key={procName}
               className="px-5 sm:px-6 py-5 space-y-4 bg-surface/40"
             >
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <legend className="text-sm font-semibold text-foreground">
-                  Rincian Proses {procIdx + 1}: {procName}
-                </legend>
-                <Button
-                  type="button"
-                  size="sm"
-                  variant={isRec ? "destructive" : "outline"}
-                  onClick={() =>
-                    toggleVoiceRecording(
-                      voiceKey,
-                      () => block.steps_story ?? "",
-                      (nextText) => updateProcessBlock(procName, { steps_story: nextText })
-                    )
-                  }
-                  className="min-h-8 cursor-pointer"
-                >
-                  {isRec ? (
-                    <>
-                      <MicOff className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
-                      <span>Stop ({recordSeconds}s)</span>
-                    </>
-                  ) : (
-                    <>
-                      <Mic className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
-                      <span>Dikte Suara</span>
-                    </>
-                  )}
-                </Button>
-              </div>
+              <legend className="text-sm font-semibold text-foreground">
+                Rincian Proses {procIdx + 1}: {procName}
+              </legend>
 
               <div className="space-y-1.5">
                 <label
@@ -1055,7 +1075,7 @@ export function DiscoveryConsultationForm({
                   rows={3}
                   value={block.steps_story ?? ""}
                   onChange={(e) => updateProcessBlock(procName, { steps_story: e.target.value })}
-                  placeholder="Boleh berupa poin singkat langkah 1, 2, 3 atau pakai dikte suara..."
+                  placeholder="Boleh berupa poin singkat langkah 1, 2, 3..."
                   className="w-full rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-focus-ring resize-y"
                 />
               </div>
@@ -1466,7 +1486,38 @@ export function DiscoveryConsultationForm({
         : "Draf tersimpan"
       : draftSaveStatus === "error"
       ? "Gagal simpan draf"
-      : `Draf · ${answeredCount}/12`;
+      : `Draf · ${answeredCount}/${DISCOVERY_STEPS.length}`;
+
+  const waHref = React.useMemo(() => {
+    const base = adminWhatsAppUrl?.trim();
+    if (!base) return null;
+    const biz = answers.business_name?.trim();
+    const msg = biz
+      ? `Halo Admin GiLabs, saya ingin berkonsultasi mengenai proyek untuk ${biz}.`
+      : "Halo Admin GiLabs, saya ingin berkonsultasi mengenai proyek di portal GiLabs.";
+    const sep = base.includes("?") ? "&" : "?";
+    return `${base}${sep}text=${encodeURIComponent(msg)}`;
+  }, [adminWhatsAppUrl, answers.business_name]);
+
+  const handleSkipToReview = () => {
+    const coreErrs = validateCoreDiscoveryFields(answers);
+    if (coreErrs.length > 0) {
+      setSubmitAttempted(true);
+      setValidationErrors(coreErrs);
+      const first = coreErrs[0];
+      setLiveAnnouncement(
+        `Lengkapi ${coreErrs.length} kolom inti terlebih dahulu. Mengarahkan ke ${first.label}.`
+      );
+      if (first.stepId !== currentStep) {
+        goToStep(first.stepId, first.fieldKey);
+      } else {
+        document.getElementById(`field-${first.fieldKey}`)?.focus();
+      }
+      return;
+    }
+    setValidationErrors([]);
+    goToStep(REVIEW_STEP_ID);
+  };
 
   return (
     <form onSubmit={handleSubmit} className="max-w-3xl mx-auto space-y-3" noValidate>
@@ -1483,11 +1534,26 @@ export function DiscoveryConsultationForm({
           <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
           <span>Dashboard</span>
         </Link>
-        {quota && (
-          <span className="text-xs text-muted-foreground tabular-nums">
-            Sisa {quota.available}/{quota.limit} sesi bulan ini
-          </span>
-        )}
+        <div className="flex flex-wrap items-center gap-3">
+          {waHref && (
+            <a
+              href={waHref}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card hover:bg-secondary px-2.5 py-1.5 text-xs font-medium text-foreground transition-colors cursor-pointer min-h-9"
+              title={adminName ? `Hubungi ${adminName} lewat WhatsApp` : "Hubungi Admin GiLabs lewat WhatsApp"}
+            >
+              <MessageCircle className="h-3.5 w-3.5 text-success shrink-0" aria-hidden="true" />
+              <span>Chat Admin via WhatsApp</span>
+              <ExternalLink className="h-3 w-3 text-muted-foreground shrink-0" aria-hidden="true" />
+            </a>
+          )}
+          {quota && (
+            <span className="text-xs text-muted-foreground tabular-nums">
+              Sisa {quota.available}/{quota.limit} sesi bulan ini
+            </span>
+          )}
+        </div>
       </div>
 
       {isQuotaFull && (
@@ -1531,7 +1597,7 @@ export function DiscoveryConsultationForm({
                 Formulir Konsultasi Proyek
               </h1>
               <p className="text-xs text-muted-foreground">
-                Langkah {stepDef.id} dari L · {stepDef.title} ({stepDef.durationLabel})
+                Langkah {stepIndex + 1} dari {DISCOVERY_STEPS.length} · {stepDef.title} ({stepDef.durationLabel})
               </p>
             </div>
             <span
@@ -1573,6 +1639,9 @@ export function DiscoveryConsultationForm({
                       )}
                     >
                       {s.id}. {s.shortTitle}
+                      {s.optional && !isCurrent && (
+                        <span className="ml-1 opacity-70">(opsional)</span>
+                      )}
                     </button>
                   </li>
                 );
@@ -1610,12 +1679,12 @@ export function DiscoveryConsultationForm({
             )}
           </div>
 
-          {stepDef.id === "L" ? (
+          {stepDef.id === REVIEW_STEP_ID ? (
             renderStepLReview()
           ) : (
             <div className="divide-y divide-border/50">
               {stepDef.fields.map((field) => renderField(field))}
-              {stepDef.id === "D" && renderStepDExtras()}
+              {stepDef.id === PROCESS_STEP_ID && renderStepDExtras()}
             </div>
           )}
         </section>
@@ -1631,49 +1700,67 @@ export function DiscoveryConsultationForm({
               const prev = DISCOVERY_STEPS[stepIndex - 1];
               if (prev) goToStep(prev.id);
             }}
-            className="min-h-[44px] sm:min-h-9 cursor-pointer"
+            className="min-h-11 sm:min-h-9 cursor-pointer"
           >
             <ArrowLeft className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
             <span>Sebelumnya</span>
           </Button>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Button
               type="button"
               variant="ghost"
               size="sm"
               onClick={onCancel}
               disabled={isSubmitting}
-              className="min-h-[44px] sm:min-h-9 cursor-pointer"
+              className="min-h-11 sm:min-h-9 cursor-pointer"
             >
               Keluar
             </Button>
 
-            {stepDef.id === "L" ? (
+            {stepDef.id === REVIEW_STEP_ID ? (
               <Button
                 type="submit"
                 size="sm"
                 disabled={isSubmitting || isQuotaFull}
                 isLoading={isSubmitting}
-                className="min-h-[44px] sm:min-h-9 cursor-pointer"
+                className="min-h-11 sm:min-h-9 cursor-pointer"
               >
                 <Check className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
                 <span>Kirim Formulir</span>
               </Button>
             ) : (
-              <Button
-                type="button"
-                size="sm"
-                disabled={isSubmitting}
-                onClick={() => {
-                  const next = DISCOVERY_STEPS[stepIndex + 1];
-                  if (next) goToStep(next.id);
-                }}
-                className="min-h-[44px] sm:min-h-9 cursor-pointer"
-              >
-                <span>Lanjut ({DISCOVERY_STEPS[stepIndex + 1]?.id})</span>
-                <ArrowRight className="h-3.5 w-3.5 ml-1.5" aria-hidden="true" />
-              </Button>
+              <>
+                {DISCOVERY_STEPS[stepIndex + 1]?.id !== REVIEW_STEP_ID && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={isSubmitting}
+                    onClick={() => {
+                      const next = DISCOVERY_STEPS[stepIndex + 1];
+                      if (next) goToStep(next.id);
+                    }}
+                    className="min-h-11 sm:min-h-9 cursor-pointer"
+                  >
+                    <span>Lengkapi Detail ({DISCOVERY_STEPS[stepIndex + 1]?.shortTitle})</span>
+                    <ArrowRight className="h-3.5 w-3.5 ml-1.5" aria-hidden="true" />
+                  </Button>
+                )}
+
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={isSubmitting}
+                  onClick={handleSkipToReview}
+                  className="min-h-11 sm:min-h-9 cursor-pointer"
+                >
+                  <span>
+                    {stepDef.id === "A" ? "Langsung Kirim" : "Tinjau & Kirim"}
+                  </span>
+                  <ArrowRight className="h-3.5 w-3.5 ml-1.5" aria-hidden="true" />
+                </Button>
+              </>
             )}
           </div>
         </footer>

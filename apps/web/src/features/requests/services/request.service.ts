@@ -538,4 +538,17 @@ export const requestService = {
     );
     return res.data;
   },
+
+  async getAdminSupportContact(): Promise<{
+    admin_name: string;
+    whatsapp: string;
+    wa_url: string;
+  }> {
+    const res = await apiClient<{
+      admin_name: string;
+      whatsapp: string;
+      wa_url: string;
+    }>('/api/v1/support/contact');
+    return res.data;
+  },
 };

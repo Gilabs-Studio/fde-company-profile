@@ -2307,15 +2307,13 @@ func mergeDiscoveryAnswers(base, patch map[string]any) map[string]any {
 func validateDiscoveryAnswersRequired(m map[string]any) error {
 	if discoveryStr(m, "business_name") == "" ||
 		discoveryStr(m, "industry") == "" ||
-		discoveryStr(m, "what_you_sell") == "" ||
-		discoveryStr(m, "employee_count") == "" ||
 		discoveryStr(m, "contact_name_role") == "" ||
 		len(discoveryStr(m, "main_problem")) < 5 ||
 		len(discoveryStrSlice(m, "expected_outcomes")) == 0 {
 		return ErrConsultationInvalidState
 	}
 	procs := discoveryStrSlice(m, "selected_processes")
-	if len(procs) == 0 || len(procs) > 5 {
+	if len(procs) > 5 {
 		return ErrConsultationInvalidState
 	}
 	if !discoveryBool(m, "consent_brief_usage") || !discoveryBool(m, "consent_no_secrets") {

@@ -115,6 +115,7 @@ function AccountSettingsContent() {
         return (
           <ProfileSettings
             user={user}
+            isAdmin={isAdmin}
             onUpdateProfile={(v) => updateProfile(v)}
             isLoading={isUpdatingProfile}
             successMessage={profileSuccess}

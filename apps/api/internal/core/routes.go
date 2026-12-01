@@ -77,6 +77,12 @@ func RegisterRoutes(rg *gin.RouterGroup, svc *Service) {
 		feedbackGroup.GET("/mine", h.ListMyFeedbacks)
 	}
 
+	// --- Support Contact (Admin WhatsApp configured in admin profile) ---
+	supportGroup := rg.Group("/support", authMW)
+	{
+		supportGroup.GET("/contact", h.GetSupportContact)
+	}
+
 	// --- Realtime Org Events ---
 	eventsGroup := rg.Group("/events", authMW, RequireOrg())
 	{

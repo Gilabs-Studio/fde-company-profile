@@ -14,6 +14,9 @@ import {
   ConsultationDetailView,
   DISCOVERY_SCHEMA_VERSION,
   DiscoveryConsultationForm,
+  REVIEW_STEP_ID,
+  normalizeDiscoveryStepId,
+  useAdminSupportContact,
   useConsultationDetail,
   useConsultationQuota,
   useConsultations,
@@ -153,6 +156,7 @@ function NewConsultationContent() {
   const isStaff = Boolean(user?.staff_role);
   const { subscription, refetch: refetchSub } = useSubscription({ enabled: !isStaff });
   const { quota } = useConsultationQuota({ enabled: !isStaff });
+  const { contact: adminSupportContact } = useAdminSupportContact({ enabled: !isStaff });
   const {
     createConsultation,
     submitConsultation,
@@ -244,14 +248,14 @@ function NewConsultationContent() {
         id: autosave.draftId,
         payload: {
           form_schema_version: DISCOVERY_SCHEMA_VERSION,
-          current_step: "L",
+          current_step: REVIEW_STEP_ID,
           discovery_answers: answers,
         },
       });
     } else {
       result = await createConsultation({
         form_schema_version: DISCOVERY_SCHEMA_VERSION,
-        current_step: "L",
+        current_step: REVIEW_STEP_ID,
         discovery_answers: answers,
       });
     }
@@ -263,6 +267,8 @@ function NewConsultationContent() {
       <DiscoveryConsultationForm
         initialAnswers={initialAnswers}
         quota={quota}
+        adminWhatsAppUrl={adminSupportContact?.wa_url}
+        adminName={adminSupportContact?.admin_name}
         draftSaveStatus={autosave.saveStatus}
         lastSavedAtLabel={autosave.lastSavedLabel}
         isSubmitting={isCreating || isSubmittingConsultation}
@@ -306,6 +312,7 @@ export function ConsultationDetailPage({ id }: { id: string }) {
   const { setActiveChannel } = useWorkspaceUIStore();
   const { subscription, refetch: refetchSub } = useSubscription({ enabled: !isStaff });
   const { quota } = useConsultationQuota({ enabled: !isStaff });
+  const { contact: adminSupportContact } = useAdminSupportContact({ enabled: !isStaff });
   const {
     consultation,
     isLoading,
@@ -370,8 +377,7 @@ export function ConsultationDetailPage({ id }: { id: string }) {
   }
 
   if (!isStaff && consultation.status === "draft") {
-    const initialStep =
-      (consultation.current_step as DiscoveryStepId | undefined) || "A";
+    const initialStep = normalizeDiscoveryStepId(consultation.current_step);
 
     const ensureActiveBilling = async (): Promise<boolean> => {
       let active = subscription?.status === "active";
@@ -415,6 +421,8 @@ export function ConsultationDetailPage({ id }: { id: string }) {
           initialAnswers={consultation.discovery_answers}
           initialStep={initialStep}
           quota={quota}
+          adminWhatsAppUrl={adminSupportContact?.wa_url}
+          adminName={adminSupportContact?.admin_name}
           draftSaveStatus={autosave.saveStatus}
           lastSavedAtLabel={autosave.lastSavedLabel}
           isSubmitting={isSubmittingConsultation}
@@ -432,7 +440,7 @@ export function ConsultationDetailPage({ id }: { id: string }) {
               id: consultation.id,
               payload: {
                 form_schema_version: DISCOVERY_SCHEMA_VERSION,
-                current_step: "L",
+                current_step: REVIEW_STEP_ID,
                 discovery_answers: answers,
               },
             });

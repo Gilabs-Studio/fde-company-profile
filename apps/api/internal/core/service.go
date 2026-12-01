@@ -677,6 +677,34 @@ func (s *Service) UpdateProfile(ctx context.Context, userID, name, whatsapp, ip,
 	return updated, nil
 }
 
+// SupportContact exposes the configured GiLabs admin WhatsApp contact for authenticated users.
+type SupportContact struct {
+	AdminName string `json:"admin_name"`
+	Whatsapp  string `json:"whatsapp"`
+	WaURL     string `json:"wa_url"`
+}
+
+// GetAdminSupportContact retrieves the primary active staff_admin WhatsApp number configured in admin profile settings.
+func (s *Service) GetAdminSupportContact(ctx context.Context) (*SupportContact, error) {
+	admin, err := s.repo.FindActiveAdminWithWhatsApp(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if admin == nil || strings.TrimSpace(admin.Whatsapp) == "" {
+		return &SupportContact{}, nil
+	}
+	digits := strings.TrimPrefix(strings.TrimSpace(admin.Whatsapp), "+")
+	waURL := ""
+	if digits != "" {
+		waURL = "https://wa.me/" + digits
+	}
+	return &SupportContact{
+		AdminName: admin.Name,
+		Whatsapp:  admin.Whatsapp,
+		WaURL:     waURL,
+	}, nil
+}
+
 // --- Invites ---
 
 // PreviewInvite returns preview information for an invitation token.

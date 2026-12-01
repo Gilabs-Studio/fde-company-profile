@@ -6,6 +6,7 @@ import { profileSchema } from "../schemas/account.schema";
 
 export interface ProfileSettingsProps {
   user?: { name: string; email: string; whatsapp?: string } | null;
+  isAdmin?: boolean;
   onUpdateProfile: (values: { name: string; whatsapp?: string }) => void;
   isLoading: boolean;
   successMessage?: string | null;
@@ -14,6 +15,7 @@ export interface ProfileSettingsProps {
 
 export function ProfileSettings({
   user,
+  isAdmin = false,
   onUpdateProfile,
   isLoading,
   successMessage,
@@ -99,7 +101,9 @@ export function ProfileSettings({
             aria-invalid={Boolean(fieldErrors.whatsapp)}
           />
           <FieldDescription>
-            Nomor WhatsApp aktif untuk koordinasi project bersama tim GiLabs.
+            {isAdmin
+              ? "Sebagai Admin GiLabs, nomor WhatsApp ini juga otomatis dipakai untuk tombol Chat Admin (wa.me) bagi klien di halaman konsultasi."
+              : "Nomor WhatsApp aktif untuk koordinasi project bersama tim GiLabs."}
           </FieldDescription>
           {fieldErrors.whatsapp && <FieldError>{fieldErrors.whatsapp}</FieldError>}
         </Field>
