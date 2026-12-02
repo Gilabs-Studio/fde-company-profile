@@ -8,6 +8,7 @@ import { ProgressiveImage } from "@/shared/ui/progressive-image";
 import type {
   LandingHeroSequenceState,
   LandingHumanAiParallaxState,
+  LandingIndustriesState,
   LandingPlan,
   LandingStatementRevealState,
   LandingWorkShowcaseState,
@@ -17,6 +18,7 @@ import { VibeCodingStatementSection } from "./VibeCodingStatementSection";
 import { HumanAiPhilosophySection } from "./HumanAiPhilosophySection";
 import { RequestShowcase } from "./RequestShowcase";
 import { WorkShowcaseSection } from "./WorkShowcaseSection";
+import { IndustriesShowcaseSection } from "./IndustriesShowcaseSection";
 import { OwnershipSection } from "./OwnershipSection";
 import { FaqSection } from "./FaqSection";
 import { PricingSection } from "./PricingSection";
@@ -27,6 +29,7 @@ export interface LandingViewProps {
   statementReveal?: LandingStatementRevealState;
   humanAiParallax?: LandingHumanAiParallaxState;
   workShowcase?: LandingWorkShowcaseState;
+  industriesState?: LandingIndustriesState;
   isAuthenticated: boolean;
   user?: { name: string; email: string } | null;
   onLogout?: () => Promise<void> | void;
@@ -90,6 +93,7 @@ export function LandingView({
   statementReveal,
   humanAiParallax,
   workShowcase,
+  industriesState,
   isAuthenticated,
   user,
   onLogout,
@@ -201,25 +205,22 @@ export function LandingView({
       {/* Sticky Top Navbar (adapts smoothly across dark hero, white showcase, and dark sections) */}
       <header
         data-surface={headerSurface}
-        className="landing-header fixed top-0 inset-x-0 z-40 border-b"
+        className="landing-header fixed top-0 inset-x-0 z-40"
       >
         <div
           className={cn(
-            "w-full max-w-6xl mx-auto px-6 sm:px-10 lg:px-12 flex items-center justify-between gap-4 transition-all duration-200",
+            "w-full max-w-6xl mx-auto px-6 sm:px-10 lg:px-12 flex items-center justify-between gap-6 transition-all duration-200",
             isCompactHeader ? "py-3.5 sm:py-4" : "py-5 sm:py-6"
           )}
         >
-          <Link href="/" className="flex items-center gap-3 cursor-pointer min-h-11">
+          <Link href="/" className="flex items-center cursor-pointer min-h-11">
             <span className="font-normal tracking-tight text-lg text-foreground">GiLabs</span>
-            <span className="hidden sm:inline-block text-xs text-muted-foreground pl-3 border-l border-border">
-              Layanan Pembuatan Aplikasi
-            </span>
           </Link>
 
           {/* Desktop Navigation */}
           <nav
             aria-label="Navigasi Utama"
-            className="hidden md:flex items-center gap-6 text-xs text-muted-foreground"
+            className="hidden md:flex items-center gap-8 lg:gap-10 text-xs text-muted-foreground"
           >
             {NAV_LINKS.map((item) => (
               <a
@@ -232,8 +233,11 @@ export function LandingView({
             ))}
 
             {!isAuthenticated || !user ? (
-              <div className="flex items-center gap-4 pl-2 border-l border-border/60">
-                <Link href="/login" className="hover:text-foreground transition-colors py-2 cursor-pointer">
+              <div className="flex items-center gap-3">
+                <Link
+                  href="/login"
+                  className="inline-flex items-center justify-center min-h-11 sm:min-h-0 px-4 py-2 rounded-full text-foreground/80 hover:text-foreground transition-colors cursor-pointer"
+                >
                   Masuk
                 </Link>
                 <Link
@@ -244,7 +248,7 @@ export function LandingView({
                 </Link>
               </div>
             ) : (
-              <div ref={menuRef} className="relative pl-2 border-l border-border/60">
+              <div ref={menuRef} className="relative">
                 <button
                   type="button"
                   onClick={() => setMenuOpen((prev) => !prev)}
@@ -392,7 +396,7 @@ export function LandingView({
         <HumanAiPhilosophySection humanAiParallax={humanAiParallax} />
       </HeroOpeningSection>
 
-      {/* SECTION: Hasil Pekerjaan — TiltedCard 3D Showcase + Scroll-Driven Ontology */}
+      {/* SECTION: Hasil Pekerjaan - TiltedCard 3D Showcase + Scroll-Driven Ontology */}
       <section
         id="kemampuan"
         aria-labelledby="kemampuan-heading"
@@ -402,43 +406,14 @@ export function LandingView({
         <WorkShowcaseSection workShowcase={workShowcase} />
       </section>
 
-      {/* SECTION: Cara Kerja (Asymmetric sticky-left + numbered architectural ledger) */}
+      {/* SECTION: Industri - Editorial Hover/Focus Industry Showcase */}
       <section
-        id="alur"
-        className="relative z-10 py-16 sm:py-24 w-full max-w-6xl mx-auto px-6 sm:px-10 lg:px-12"
+        id="industri"
+        aria-labelledby="industri-heading"
+        data-light-section="true"
+        className="landing-surface-white relative z-20 w-full"
       >
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start">
-          <div className="lg:col-span-4 lg:sticky lg:top-24 space-y-3">
-            <h2 className="landing-title-grid2 text-3xl sm:text-4xl text-foreground">
-              Cara kerja
-            </h2>
-            <p className="text-sm text-muted-foreground leading-relaxed">
-              Empat langkah sederhana dari aktivasi langganan hingga aplikasi berjalan di server perusahaan Anda.
-            </p>
-          </div>
-
-          <div className="lg:col-span-8 border-t border-border/60 divide-y divide-border/60">
-            {WORKFLOW_STEPS.map((step) => (
-              <div
-                key={step.num}
-                className="py-7 sm:py-8 grid grid-cols-1 sm:grid-cols-12 gap-3 sm:gap-6 items-start"
-              >
-                <span className="font-mono text-xs text-muted-foreground sm:col-span-2 pt-1">
-                  {step.num}
-                </span>
-                <div className="sm:col-span-10 space-y-2">
-                  <h3 className="text-base sm:text-lg font-normal text-foreground">
-                    {step.title}
-                  </h3>
-                  <p className="text-sm text-muted-foreground leading-relaxed">
-                    {step.detail}
-                  </p>
-                  <p className="text-xs text-text-subtle pt-1">{step.output}</p>
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
+        <IndustriesShowcaseSection industriesState={industriesState} />
       </section>
 
       {/* SECTION: Pricing (Grid-2 Header + 8 mandatory transparency specs) */}

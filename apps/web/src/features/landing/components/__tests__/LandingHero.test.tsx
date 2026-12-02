@@ -223,5 +223,27 @@ describe("HeroCategoryPill & LandingView hero layout", () => {
     expect(orbitItems?.[2]?.getAttribute("data-slot")).toBe("active");
     expect(orbitItems?.[0]?.getAttribute("data-slot")).toBe("next");
     expect(orbitItems?.[1]?.getAttribute("data-slot")).toBe("prev");
+
+    // Section #industri uses the same seamless white surface and crossfades on hover/click
+    const industriSection = container.querySelector("#industri");
+    expect(industriSection).not.toBeNull();
+    expect(industriSection?.classList.contains("landing-surface-white")).toBe(true);
+    expect(industriSection?.getAttribute("data-light-section")).toBe("true");
+
+    const fnbBtn = screen.getByRole("button", { name: "F&B" });
+    const retailBtn = screen.getByRole("button", { name: "Retail" });
+    const manufakturBtn = screen.getByRole("button", { name: "Manufaktur" });
+    expect(fnbBtn.getAttribute("aria-pressed")).toBe("true");
+    expect(retailBtn.getAttribute("aria-pressed")).toBe("false");
+
+    const industryImgs = industriSection?.querySelectorAll("img.industry-showcase-img");
+    expect(industryImgs?.length).toBe(7);
+    expect(industryImgs?.[0]?.getAttribute("data-state")).toBe("active");
+
+    fireEvent.mouseEnter(manufakturBtn);
+    expect(manufakturBtn.getAttribute("aria-pressed")).toBe("true");
+    expect(fnbBtn.getAttribute("aria-pressed")).toBe("false");
+    expect(industryImgs?.[4]?.getAttribute("data-state")).toBe("active");
+    expect(industryImgs?.[0]?.getAttribute("data-state")).toBe("under");
   });
 });

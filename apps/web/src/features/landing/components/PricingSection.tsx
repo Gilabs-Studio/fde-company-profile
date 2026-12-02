@@ -9,6 +9,12 @@ export interface PricingSectionProps {
   headingLevel?: "h1" | "h2";
 }
 
+const TIER_BORDER_CLASS: Record<LandingPlan["code"], string> = {
+  starter: "pricing-card-starter",
+  growth: "pricing-card-growth",
+  scale: "pricing-card-scale",
+};
+
 export function PricingSection({
   plans,
   isAuthenticated,
@@ -21,17 +27,12 @@ export function PricingSection({
         id="harga"
         className="relative z-10 py-16 sm:py-24 w-full max-w-6xl mx-auto px-6 sm:px-10 lg:px-12"
       >
-        <div className="mb-12 sm:mb-14 grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-12 items-end">
-          <div className="lg:col-span-5">
-            <Heading className="landing-title-grid2 text-3xl sm:text-4xl lg:text-5xl text-foreground">
-              Kapasitas engineering sesuai kebutuhan Anda
-            </Heading>
-          </div>
-          <div className="lg:col-span-6 lg:col-start-7">
-            <p className="text-sm sm:text-base text-muted-foreground leading-relaxed">
-              Satu biaya bulanan untuk terus mengembangkan software bisnis Anda. Pilih kapasitas pengerjaan sesuai kebutuhan dan tingkatkan paket kapan saja.
-            </p>
-          </div>
+        <div className="mb-6 sm:mb-8 pb-4 text-center">
+          <h2
+            className="landing-title-grid2 text-3xl sm:text-4xl lg:text-5xl text-foreground"
+          >
+            Harga &amp; Paket Langganan
+          </h2>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 items-stretch">
@@ -39,8 +40,9 @@ export function PricingSection({
             <div
               key={plan.code}
               className={cn(
-                "p-6 sm:p-7 flex flex-col justify-between gap-6 transition-colors hover:border-border-strong",
-                plan.isRecommended ? "pricing-card-featured" : "threads-container"
+                "p-6 sm:p-7 flex flex-col justify-between gap-6 transition-colors hover:border-border-strong pricing-card-tier",
+                plan.isRecommended ? "pricing-card-featured" : "threads-container",
+                TIER_BORDER_CLASS[plan.code]
               )}
             >
               <div className="space-y-5">
@@ -63,10 +65,10 @@ export function PricingSection({
                     </span>
                     <span className="text-xs text-muted-foreground">/ bulan</span>
                   </div>
-                  <p className="text-sm text-foreground/90 leading-snug mt-2">
+                  {/* <p className="text-sm text-foreground/90 leading-snug mt-2">
                     {plan.positioning}
-                  </p>
-                  <p className="text-xs text-muted-foreground mt-1.5">
+                  </p> */}
+                  <p className="text-sm text-foreground/90 leading-snug mt-2">
                     Kapasitas: {plan.capacityLabel} • Unlimited request backlog
                   </p>
                 </div>

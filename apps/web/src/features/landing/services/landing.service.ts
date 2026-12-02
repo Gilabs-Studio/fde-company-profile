@@ -17,51 +17,34 @@ const PLAN_METADATA: Record<
   starter: {
     defaultName: "Starter",
     defaultPriceIDR: 1700000,
-    positioning: "Website, internal tools, dan pengembangan sederhana",
     capacityLabel: "1 task aktif",
-    targetCustomer: "Website & internal tools ringan",
+    targetCustomer: "Semua jenis aplikasi, 1 task aktif",
     defaultDescription:
-      "Untuk website bisnis, landing page, internal tools ringan, dan penyesuaian bertahap dengan 1 slot pengerjaan aktif.",
+      "Bangun aplikasi atau fitur apa saja secara bertahap dengan 1 slot pengerjaan aktif.",
     scopeNote:
-      "Batasan scope: Khusus website, landing page, dan internal tools ringan. Tidak mencakup sistem bisnis custom kompleks, backup terkelola, atau maintenance operasional penuh.",
+      "Semua jenis aplikasi & fitur tanpa batas cakupan. Pengerjaan berjalan 1 task aktif dalam satu waktu.",
     features: [
-      "Unlimited request backlog (1 task aktif dalam satu waktu)",
-      "Website bisnis, landing page, dan internal tools ringan",
-      "Estimasi 3 sampai 7 hari kerja per task ringan",
-      "Repositori siap deploy, 100% code ownership milik klien",
+      "1 task aktif, unlimited request backlog",
+      "Bebas request semua jenis aplikasi & fitur",
+      "Estimasi progres 3-7 hari kerja per task",
+      "100% source code milik klien",
     ],
     specs: [
       {
-        label: "Request backlog",
-        value: "Unlimited request backlog (antre sesuai prioritas)",
+        label: "Cakupan",
+        value: "Tidak terbatas - semua jenis aplikasi & fitur",
       },
       {
-        label: "Batas pengerjaan aktif",
-        value: "1 task aktif dalam satu waktu",
+        label: "Kecepatan & kapasitas",
+        value: "1 task aktif dalam satu waktu (3-7 hari kerja/task)",
       },
       {
-        label: "Estimasi pengerjaan",
-        value: "3 sampai 7 hari kerja per task ringan",
+        label: "Respons & support",
+        value: "Portal asinkron, maks. 2 hari kerja",
       },
       {
-        label: "Deployment",
-        value: "Repositori siap deploy dan panduan pemasangan mandiri",
-      },
-      {
-        label: "Code ownership",
-        value: "100% source code dan repositori milik klien",
-      },
-      {
-        label: "Infrastruktur & pihak ke-3",
-        value: "Server, domain, dan API berbayar ditanggung klien",
-      },
-      {
-        label: "Maintenance",
-        value: "Perbaikan bug lewat antrean task aktif (tanpa backup/maintenance rutin)",
-      },
-      {
-        label: "SLA & support",
-        value: "Komunikasi portal asinkron, respons maks. 2 hari kerja",
+        label: "Kepemilikan kode",
+        value: "100% source code & repositori milik klien",
       },
     ],
     ctaLabel: "Pilih Starter",
@@ -70,52 +53,35 @@ const PLAN_METADATA: Record<
   growth: {
     defaultName: "Growth",
     defaultPriceIDR: 7700000,
-    positioning: "Custom applications, integrasi, dan business systems",
     capacityLabel: "2 task aktif paralel",
-    targetCustomer: "Dashboard, CRM, inventory & integrasi API",
+    targetCustomer: "Semua jenis aplikasi, 2x lebih cepat",
     isRecommended: true,
     defaultDescription:
-      "Paket utama untuk bisnis yang membangun dashboard operasional, CRM, inventory, aplikasi internal, dan integrasi API.",
+      "Kapasitas 2 task aktif paralel untuk pengembangan aplikasi dan fitur lebih cepat.",
     scopeNote:
-      "Cocok untuk: Dashboard manajemen, CRM, sistem inventory, aplikasi internal, serta integrasi payment gateway dan WhatsApp.",
+      "Semua jenis aplikasi & fitur tanpa batas cakupan, dengan 2 slot pengerjaan paralel.",
     features: [
-      "Unlimited request backlog (hingga 2 task aktif paralel)",
-      "Dashboard, CRM, inventory, dan integrasi API pihak ketiga",
-      "Dibantu deployment ke server atau cloud milik klien",
-      "Perawatan rutin aplikasi berjalan, 100% code ownership",
+      "Hingga 2 task aktif paralel, unlimited request backlog",
+      "Bebas request semua jenis aplikasi & fitur",
+      "Update progres rutin tiap 2-4 hari kerja",
+      "100% source code milik klien",
     ],
     specs: [
       {
-        label: "Request backlog",
-        value: "Unlimited request backlog (antre sesuai prioritas)",
+        label: "Cakupan",
+        value: "Tidak terbatas - semua jenis aplikasi & fitur",
       },
       {
-        label: "Batas pengerjaan aktif",
-        value: "Hingga 2 task aktif secara paralel",
+        label: "Kecepatan & kapasitas",
+        value: "2 task aktif paralel (update tiap 2-4 hari kerja)",
       },
       {
-        label: "Estimasi pengerjaan",
-        value: "Update progres rutin tiap 2 sampai 4 hari kerja",
+        label: "Respons & support",
+        value: "Portal & sinkronisasi berkala, maks. 1 hari kerja",
       },
       {
-        label: "Deployment",
-        value: "Dibantu deployment ke server atau akun cloud milik klien",
-      },
-      {
-        label: "Code ownership",
-        value: "100% source code dan repositori milik klien",
-      },
-      {
-        label: "Infrastruktur & pihak ke-3",
-        value: "Server, domain, payment gateway, dan API pihak ke-3 ditanggung klien",
-      },
-      {
-        label: "Maintenance",
-        value: "Perawatan rutin, update dependensi, dan perbaikan bug aplikasi berjalan",
-      },
-      {
-        label: "SLA & support",
-        value: "Portal dan sinkronisasi berkala, respons maks. 1 hari kerja",
+        label: "Kepemilikan kode",
+        value: "100% source code & repositori milik klien",
       },
     ],
     ctaLabel: "Pilih Growth",
@@ -124,51 +90,34 @@ const PLAN_METADATA: Record<
   scale: {
     defaultName: "Scale",
     defaultPriceIDR: 17000000,
-    positioning: "ERP, multi-system development, dan kebutuhan engineering lebih besar",
     capacityLabel: "Hingga 4 task aktif paralel",
-    targetCustomer: "ERP bertahap & multi-system",
+    targetCustomer: "Semua jenis aplikasi, kecepatan maksimal",
     defaultDescription:
-      "Kapasitas engineering lebih besar untuk pengembangan modul ERP bertahap, sinkronisasi multi-sistem, dan operasional kompleks.",
+      "Kapasitas hingga 4 task aktif paralel untuk eksekusi dan rilis fitur tercepat.",
     scopeNote:
-      "Catatan kapasitas: Menyediakan kapasitas paralel lebih tinggi (hingga 4 task aktif), bukan tim penuh waktu eksklusif untuk satu klien.",
+      "Semua jenis aplikasi & fitur tanpa batas cakupan, dengan hingga 4 slot pengerjaan paralel.",
     features: [
-      "Unlimited request backlog (hingga 4 task aktif paralel)",
-      "Pengembangan modul ERP bertahap dan integrasi multi-sistem",
-      "Setup staging & produksi di infrastruktur milik klien",
-      "Pemeliharaan berkelanjutan & jalur komunikasi prioritas",
+      "Hingga 4 task aktif paralel, unlimited request backlog",
+      "Bebas request semua jenis aplikasi & fitur",
+      "Review arsitektur & jalur komunikasi prioritas",
+      "100% source code milik klien",
     ],
     specs: [
       {
-        label: "Request backlog",
-        value: "Unlimited request backlog (antre sesuai prioritas)",
+        label: "Cakupan",
+        value: "Tidak terbatas - semua jenis aplikasi & fitur",
       },
       {
-        label: "Batas pengerjaan aktif",
-        value: "Hingga 4 task aktif paralel dengan kapasitas engineering lebih besar",
+        label: "Kecepatan & kapasitas",
+        value: "Hingga 4 task aktif paralel (rilis bertahap per sprint)",
       },
       {
-        label: "Estimasi pengerjaan",
-        value: "Progres paralel dan rilis bertahap per sprint atau modul",
+        label: "Respons & support",
+        value: "Jalur prioritas & review arsitektur, hari kerja sama",
       },
       {
-        label: "Deployment",
-        value: "Setup staging dan produksi multi-environment di infrastruktur klien",
-      },
-      {
-        label: "Code ownership",
-        value: "100% source code dan repositori milik klien",
-      },
-      {
-        label: "Infrastruktur & pihak ke-3",
-        value: "Cloud, server, layanan API, dan perangkat pendukung ditanggung klien",
-      },
-      {
-        label: "Maintenance",
-        value: "Pemeliharaan berkelanjutan, optimasi performa, dan dukungan lintas modul",
-      },
-      {
-        label: "SLA & support",
-        value: "Jalur komunikasi prioritas & review arsitektur, respons hari kerja yang sama",
+        label: "Kepemilikan kode",
+        value: "100% source code & repositori milik klien",
       },
     ],
     ctaLabel: "Pilih Scale",
@@ -184,7 +133,6 @@ export const DEFAULT_LANDING_PLANS: LandingPlan[] = (["starter", "growth", "scal
     priceIDR: meta.defaultPriceIDR,
     capacityLabel: meta.capacityLabel,
     targetCustomer: meta.targetCustomer,
-    positioning: meta.positioning,
     description: meta.defaultDescription,
     isRecommended: meta.isRecommended,
     scopeNote: meta.scopeNote,
@@ -213,7 +161,6 @@ export const landingService = {
         priceIDR: live?.price_idr ?? meta.defaultPriceIDR,
         capacityLabel: meta.capacityLabel,
         targetCustomer: meta.targetCustomer,
-        positioning: meta.positioning,
         description: meta.defaultDescription,
         isRecommended: meta.isRecommended,
         scopeNote: meta.scopeNote,

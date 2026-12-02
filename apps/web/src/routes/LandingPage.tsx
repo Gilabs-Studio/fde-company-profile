@@ -7,6 +7,7 @@ import {
   WORK_SHOWCASE_ITEMS,
   useLandingHeroSequence,
   useLandingHumanAiParallax,
+  useLandingIndustries,
   useLandingPlans,
   useLandingStatementReveal,
   useLandingWorkShowcase,
@@ -19,6 +20,7 @@ export function LandingPage() {
   const statementReveal = useLandingStatementReveal(VIBE_STATEMENT_REVEAL_WORDS.length);
   const humanAiParallax = useLandingHumanAiParallax();
   const workShowcase = useLandingWorkShowcase(WORK_SHOWCASE_ITEMS.length);
+  const industriesState = useLandingIndustries(0);
   const { status, user, logoutStub } = useSession();
 
   return (
@@ -28,6 +30,7 @@ export function LandingPage() {
       statementReveal={statementReveal}
       humanAiParallax={humanAiParallax}
       workShowcase={workShowcase}
+      industriesState={industriesState}
       isAuthenticated={status === "authenticated"}
       user={user}
       onLogout={logoutStub}

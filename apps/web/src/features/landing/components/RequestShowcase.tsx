@@ -282,7 +282,7 @@ export function RequestShowcase() {
       className="relative z-10 min-h-svh flex flex-col justify-center pt-20 pb-12 sm:pt-24 sm:pb-16 w-full max-w-6xl mx-auto px-6 sm:px-10 lg:px-12"
     >
       {/* Minimalist 2-Column Editorial Header (vertically balanced inside 100svh) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-12 items-end mb-8 sm:mb-10">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-12 items-start mb-8 sm:mb-10">
         <div className="lg:col-span-5">
           <h2 className="landing-title-grid2 text-3xl sm:text-4xl lg:text-5xl text-foreground">
             Kirim permintaan,

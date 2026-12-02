@@ -32,6 +32,12 @@ export interface LandingWorkShowcaseState {
   selectItem: (index: number) => void;
 }
 
+export interface LandingIndustriesState {
+  activeIndex: number;
+  previousIndex: number | null;
+  selectIndustry: (index: number) => void;
+}
+
 export interface LandingStatementRevealState {
   trackRef: React.RefObject<HTMLDivElement | null>;
   setWordRef: (index: number) => (el: HTMLSpanElement | null) => void;
@@ -65,7 +71,6 @@ export interface LandingPlan {
   priceIDR: number;
   capacityLabel: string;
   targetCustomer: string;
-  positioning: string;
   description: string;
   isRecommended?: boolean;
   scopeNote: string;
