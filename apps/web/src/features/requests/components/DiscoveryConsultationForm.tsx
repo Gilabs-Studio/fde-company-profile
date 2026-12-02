@@ -227,6 +227,17 @@ export function DiscoveryConsultationForm({
     await onSubmitForm(answers);
   };
 
+  const waHref = React.useMemo(() => {
+    const base = adminWhatsAppUrl?.trim();
+    if (!base) return null;
+    const biz = answers.business_name?.trim();
+    const msg = biz
+      ? `Halo Admin GiLabs, saya ingin berkonsultasi mengenai proyek untuk ${biz}.`
+      : "Halo Admin GiLabs, saya ingin berkonsultasi mengenai proyek di portal GiLabs.";
+    const sep = base.includes("?") ? "&" : "?";
+    return `${base}${sep}text=${encodeURIComponent(msg)}`;
+  }, [adminWhatsAppUrl, answers.business_name]);
+
   if (isSubmittedSuccess) {
     return (
       <section className="max-w-2xl mx-auto py-8">
@@ -1487,17 +1498,6 @@ export function DiscoveryConsultationForm({
       : draftSaveStatus === "error"
       ? "Gagal simpan draf"
       : `Draf · ${answeredCount}/${DISCOVERY_STEPS.length}`;
-
-  const waHref = React.useMemo(() => {
-    const base = adminWhatsAppUrl?.trim();
-    if (!base) return null;
-    const biz = answers.business_name?.trim();
-    const msg = biz
-      ? `Halo Admin GiLabs, saya ingin berkonsultasi mengenai proyek untuk ${biz}.`
-      : "Halo Admin GiLabs, saya ingin berkonsultasi mengenai proyek di portal GiLabs.";
-    const sep = base.includes("?") ? "&" : "?";
-    return `${base}${sep}text=${encodeURIComponent(msg)}`;
-  }, [adminWhatsAppUrl, answers.business_name]);
 
   const handleSkipToReview = () => {
     const coreErrs = validateCoreDiscoveryFields(answers);
