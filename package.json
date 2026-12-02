@@ -22,7 +22,15 @@
     "k6:load": "k6 run tools/k6/tests/load.js",
     "k6:stress": "k6 run tools/k6/tests/stress.js",
     "k6:spike": "k6 run tools/k6/tests/spike.js",
-    "k6:web": "k6 run tools/k6/tests/web-ssr.js"
+    "k6:web": "k6 run tools/k6/tests/web-ssr.js",
+    "k6:sse": "k6 run tools/k6/tests/sse.js",
+    "k6:security": "k6 run tools/k6/tests/security-rbac.js",
+    "k6:e2e:core": "k6 run tools/k6/tests/e2e-core.js",
+    "k6:e2e:backlog": "k6 run tools/k6/tests/e2e-backlog.js",
+    "k6:e2e:billing": "k6 run tools/k6/tests/e2e-billing.js",
+    "k6:e2e:maintenance": "k6 run tools/k6/tests/e2e-maintenance-workspace.js",
+    "k6:e2e:all": "k6 run tools/k6/tests/security-rbac.js && k6 run tools/k6/tests/e2e-core.js && k6 run tools/k6/tests/e2e-backlog.js && k6 run tools/k6/tests/e2e-billing.js && k6 run tools/k6/tests/e2e-maintenance-workspace.js",
+    "k6:full": "k6 run tools/k6/tests/full-production.js"
   },
   "devDependencies": {
     "@usebruno/cli": "^4.3.0",

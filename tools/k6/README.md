@@ -1,124 +1,97 @@
-# Panduan Load Testing k6 — GiLabs Portal (`daas-gilabs`)
+# Panduan Load & Full Testing k6 — GiLabs Portal (`daas-gilabs`)
 
-Suite pengujian beban lokal berbasis [Grafana k6](https://grafana.com/docs/k6/latest/) untuk menguji ketahanan **API Go** dan **Frontend Next.js SSR** terhadap ribuan pengguna konkuren (*virtual users* / VUs) serta mendeteksi error `5xx`, timeout/network error, rate limiting (`429`), dan bottleneck latensi sebelum crash.
+Suite pengujian lengkap berbasis [Grafana k6](https://grafana.com/docs/k6/latest/) yang mencakup **seluruh endpoint API (`/api/v1`)**, **30 halaman Next.js**, **4 stream realtime SSE**, **keamanan RBAC/CSRF/IDOR**, serta **uji beban ribuan user** hingga crash/bottleneck terdeteksi.
 
 ---
 
-## 1. Setup Lokal & Integrasi AI Assistant (Antigravity + k6 MCP)
+## 1. Setup Lokal & AI Assistant (Antigravity + k6 MCP)
 
-Mengikuti dokumentasi resmi Grafana k6 ([Configure your AI assistant](https://grafana.com/docs/k6/latest/set-up/configure-ai-assistant/)):
-
-- **Binary `k6` (v2.x):** Terpasang via Homebrew di `/home/linuxbrew/.linuxbrew/bin/k6`.
-- **MCP Server (`k6 x mcp`):** Terdaftar di `~/.gemini/config/mcp_config.json` pada key `"k6"` dengan `command: "/home/linuxbrew/.linuxbrew/bin/k6"` dan `args: ["x", "mcp"]`, sehingga AI assistant dapat memvalidasi skrip (`validate_script`), membaca dokumentasi k6 terbaru, dan menjalankan tes secara lokal.
-- **Bundled Skills (`k6 x agent`):** Tersedia di `~/.gemini/config/skills/k6-*/SKILL.md` (`k6-test-planner`, `k6-load-test`, `k6-smoke-test`, `k6-browser-test`, `k6-playwright-converter`).
-- **Jika memakai editor lain (Claude Code / Cursor / VS Code / Codex / OpenCode):** Anda bisa langsung menjalankan:
+- **Binary `k6` (v2.4.0):** `/home/linuxbrew/.linuxbrew/bin/k6`
+- **MCP Server (`k6 x mcp`):** Terdaftar di `~/.gemini/config/mcp_config.json` pada key `"k6"`.
+- **Bundled k6 Skills (11 skill):** `~/.gemini/config/skills/k6-*/SKILL.md`.
+- **Editor lain (Claude Code / Cursor / VS Code / Codex / OpenCode):**
   ```bash
-  k6 x agent init claude-code   # atau: cursor, vscode-copilot, codex-cli, opencode
+  k6 x agent init claude-code
   k6 x agent status
   ```
 
 ---
 
-## 2. Daftar Skrip Pengujian (`tools/k6/tests/`)
+## 2. Daftar Lengkap Skrip Pengujian (`tools/k6/tests/`)
 
-Semua skrip **hanya melakukan operasi baca (`GET`)** setelah autentikasi di `setup()` sehingga tidak mengotori database production.
-
-| Skrip | NPM Script | Tujuan | Default Skala |
+| Skrip | NPM Script | Cakupan | Safety Guard |
 |---|---|---|---|
-| `tools/k6/tests/smoke.js` | `pnpm k6:smoke` | Sanity check cepat + validasi JSON envelope `{ success: true }` | `2` VU selama `15s` |
-| `tools/k6/tests/load.js` | `pnpm k6:load` | Beban normal berkelanjutan | Ramp hingga `500` VU (`TARGET_VUS`) |
-| `tools/k6/tests/stress.js` | `pnpm k6:stress` | Cari titik jenuh / crash di ribuan user bertahap | Ramp hingga `2000` VU (`PEAK_VUS`) |
-| `tools/k6/tests/spike.js` | `pnpm k6:spike` | Lonjakan trafik mendadak (*burst*) + pemulihan | Lonjakan ke `1500` VU (`SPIKE_VUS`) |
-| `tools/k6/tests/web-ssr.js` | `pnpm k6:web` | Uji ketahanan halaman publik Next.js SSR | Ramp hingga `1000` VU (`TARGET_VUS`) |
-
-> **Safety Guard Production:** Untuk skrip berat (`load`, `stress`, `spike`, `web-ssr`), jika `BASE_URL` atau `WEB_BASE_URL` bukan `localhost` / `127.0.0.1`, k6 akan **menolak berjalan** kecuali Anda secara eksplisit menyertakan `-e ALLOW_PROD_LOAD=true`.
+| `smoke.js` | `pnpm k6:smoke` | Sanity check cepat + validasi JSON envelope `{ success: true }` | Bebas |
+| `load.js` | `pnpm k6:load` | Beban normal berkelanjutan semua rute read-only (`TARGET_VUS=500`) | `ALLOW_PROD_LOAD=true` |
+| `stress.js` | `pnpm k6:stress` | Stress test bertahap ribuan user (`PEAK_VUS=2000`) | `ALLOW_PROD_LOAD=true` |
+| `spike.js` | `pnpm k6:spike` | Lonjakan trafik mendadak (`SPIKE_VUS=1500`) + pemulihan | `ALLOW_PROD_LOAD=true` |
+| `web-ssr.js` | `pnpm k6:web` | Semua 9 rute publik + 21 rute portal Next.js SSR (`TARGET_VUS=1000`) | `ALLOW_PROD_LOAD=true` |
+| `sse.js` | `pnpm k6:sse` | Uji koneksi persisten ke semua 4 endpoint SSE (`SSE_VUS=200`) | `ALLOW_PROD_LOAD=true` |
+| `security-rbac.js` | `pnpm k6:security` | 401 unauth, 400 CSRF, 403 Xendit webhook & RBAC, 404 IDOR lintas tenant | `ALLOW_PROD_MUTATION=true` |
+| `e2e-core.js` | `pnpm k6:e2e:core` | 100% endpoint Health, Auth, Orgs, Team, Staff Team, Activity Logs, Feedback, Notif, Assets | `ALLOW_PROD_MUTATION=true` |
+| `e2e-backlog.js` | `pnpm k6:e2e:backlog` | 100% endpoint Requests, Roadmap, Change Requests, Consultations & Staff Backlog | `ALLOW_PROD_MUTATION=true` |
+| `e2e-billing.js` | `pnpm k6:e2e:billing` | 100% endpoint Plans, Xendit guard, Subscribe, Invoices, Payment Proof & Confirm/Reject | `ALLOW_PROD_MUTATION=true` |
+| `e2e-maintenance-workspace.js` | `pnpm k6:e2e:maintenance` | 100% endpoint VPS, Deploy Quote/Approve/Activate, Apps, Updates, Tickets & Workspace Chat | `ALLOW_PROD_MUTATION=true` |
+| `full-production.js` | `pnpm k6:full` | **Orchestrator Multi-Skenario Production Full Test** (Public + Multi-role Read + Web SSR + SSE + Security) | `ALLOW_PROD_LOAD=true` |
 
 ---
 
-## 3. Cara Menjalankan Pengujian
+## 3. Menjalankan Pengujian Lengkap
 
-### A. Pengujian Lokal (Default: API `127.0.0.1:8085`, Web `127.0.0.1:3000`)
-
+### A. Lokal (API `:8085`, Web `:3000`)
 ```bash
-# 1. Smoke test cepat
+# 1. Smoke & Full E2E seluruh modul (Core, Backlog, Billing, Maintenance, Workspace, Security)
 pnpm k6:smoke
+STAFF_ADMIN_EMAIL="staff-admin-k6@example.com" STAFF_ADMIN_PASSWORD="K6StaffAdmin12345" \
+STAFF_ENGINEER_EMAIL="staff-eng-k6@example.com" STAFF_ENGINEER_PASSWORD="K6StaffEng12345" \
+pnpm k6:e2e:all
 
-# 2. Load / Stress test lokal dengan simpan laporan JSON
-SUMMARY_OUT=tools/k6/results/local-stress.json PEAK_VUS=500 pnpm k6:stress
+# 2. Test SSE & Web SSR
+VUS=4 DURATION=5s k6 run tools/k6/tests/sse.js
+VUS=2 DURATION=5s WEB_P95_MS=5000 k6 run tools/k6/tests/web-ssr.js
 
-# 3. Override durasi & VU secara cepat tanpa stages panjang
-VUS=50 DURATION=30s k6 run tools/k6/tests/load.js
-
-# 4. Uji Web Next.js SSR lokal
-VUS=50 DURATION=30s k6 run tools/k6/tests/web-ssr.js
+# 3. Orchestrator Full Test mode cepat lokal
+QUICK_FULL=true WEB_P95_MS=5000 \
+STAFF_ADMIN_EMAIL="staff-admin-k6@example.com" STAFF_ADMIN_PASSWORD="K6StaffAdmin12345" \
+STAFF_ENGINEER_EMAIL="staff-eng-k6@example.com" STAFF_ENGINEER_PASSWORD="K6StaffEng12345" \
+pnpm k6:full
 ```
 
-### B. Pengujian Production (`https://app.gilabs.id` & `https://app.gilabs.id`)
-
+### B. Production Full Test (`https://api.gilabs.id` & `https://app.gilabs.id`)
 > [!CAUTION]
-> **Selalu naikkan beban secara bertahap!** Mulai dari `smoke`, lalu `PEAK_VUS=300` -> `1000` -> `2000+`. Jangan langsung menembak ribuan VU tanpa memantau CPU, RAM, dan koneksi database di VPS.
+> **Selalu naikkan beban bertahap!** Mulai dari `smoke` -> `PEAK_VUS=300` -> `1000` -> `2000+` sambil memantau `docker stats` dan `docker logs -f gilabs_prod_api` di VPS.
 
 ```bash
-# 1. Smoke test public endpoints production (aman, beban sangat ringan)
-BASE_URL=https://app.gilabs.id k6 run tools/k6/tests/smoke.js
-
-# 2. Stress test bertahap ke API production (tahap awal: 300 VU, lalu naikkan ke 1000/2000+)
-BASE_URL=https://app.gilabs.id \
-ALLOW_PROD_LOAD=true \
-PEAK_VUS=300 \
-SUMMARY_OUT=tools/k6/results/prod-stress-300.json \
-k6 run tools/k6/tests/stress.js
-
-# 3. Stress test dengan authenticated read-only journey (pakai akun test khusus!)
-BASE_URL=https://app.gilabs.id \
-ALLOW_PROD_LOAD=true \
-TEST_EMAIL="loadtest@contoh.id" \
-TEST_PASSWORD="PasswordRahasia123" \
-TEST_ROLE="client_owner" \
-PEAK_VUS=1000 \
-SUMMARY_OUT=tools/k6/results/prod-stress-auth-1000.json \
-k6 run tools/k6/tests/stress.js
-
-# 4. Spike test production
-BASE_URL=https://app.gilabs.id \
-ALLOW_PROD_LOAD=true \
-SPIKE_VUS=1500 \
-SUMMARY_OUT=tools/k6/results/prod-spike.json \
-k6 run tools/k6/tests/spike.js
-
-# 5. Web Next.js SSR production
+# 1. Production Full Test (semua rute baca multi-role + 30 rute Web SSR + 4 stream SSE + security probe)
+BASE_URL=https://api.gilabs.id \
 WEB_BASE_URL=https://app.gilabs.id \
 ALLOW_PROD_LOAD=true \
-TARGET_VUS=1000 \
-SUMMARY_OUT=tools/k6/results/prod-web-1000.json \
-k6 run tools/k6/tests/web-ssr.js
+PEAK_VUS=500 \
+WEB_VUS=300 \
+SSE_VUS=100 \
+CLIENT_EMAIL="client-loadtest@domain.id" CLIENT_PASSWORD="..." \
+STAFF_ADMIN_EMAIL="staff-admin@domain.id" STAFF_ADMIN_PASSWORD="..." \
+STAFF_ENGINEER_EMAIL="staff-eng@domain.id" STAFF_ENGINEER_PASSWORD="..." \
+SUMMARY_OUT=tools/k6/results/prod-full-500.json \
+k6 run tools/k6/tests/full-production.js
+
+# 2. Stress test bertahap khusus API untuk mencari breaking point ribuan VU
+BASE_URL=https://api.gilabs.id ALLOW_PROD_LOAD=true PEAK_VUS=2000 \
+  SUMMARY_OUT=tools/k6/results/prod-stress-2000.json \
+  k6 run tools/k6/tests/stress.js
+
+# 3. Spike test mendadak
+BASE_URL=https://api.gilabs.id ALLOW_PROD_LOAD=true SPIKE_VUS=1500 \
+  k6 run tools/k6/tests/spike.js
+
+# 4. Security check read-only di production (aman, tidak membuat data)
+BASE_URL=https://api.gilabs.id SECURITY_READ_ONLY=true k6 run tools/k6/tests/security-rbac.js
 ```
 
 ---
 
-## 4. Checklist Penting Sebelum Menembak Ribuan User ke Production
-
-1. **Pool Koneksi Database (`apps/api/internal/platform/db/db.go`):**
-   Default saat ini adalah `MaxOpenConns: 25` dan `MaxIdleConns: 10`. Pada beban ribuan VU konkuren, antrean koneksi DB akan menjadi bottleneck utama jika query lambat atau pool terlalu kecil dibanding `max_connections` PostgreSQL.
-2. **Rate Limiter & CPU Login (`apps/api/internal/core/ratelimit.go`):**
-   Endpoint `/api/v1/auth/login` memakai Argon2id (berat di CPU) dan mengunci IP/email selama 15 menit setelah 5 kali gagal login. Oleh karena itu, skrip suite ini hanya login **1 kali di `setup()`** dan menggunakan ulang token Bearer di seluruh VU.
-3. **Pantau VPS Selama Tes Berjalan:**
-   Buka SSH ke VPS di terminal terpisah dan jalankan:
-   ```bash
-   docker stats
-   docker logs -f --tail=100 gilabs_prod_api
-   ```
-   Perhatikan lonjakan RAM (OOM kill), CPU 100%, atau error `too many connections` / `context deadline exceeded`.
-4. **Tuning Mesin Lokal Jika Menjalankan > 2.000 VU:**
-   Pastikan *file descriptor* (`ulimit -n`, ideal >= `65536`) dan rentang ephemeral port TCP lokal cukup lebar agar mesin pengirim tidak kehabisan socket (`cannot assign requested address`):
-   ```bash
-   ulimit -n
-   sysctl net.ipv4.ip_local_port_range
-   ```
-   Lihat panduan resmi: [Fine-tuning OS for k6](https://grafana.com/docs/k6/latest/set-up/fine-tune-os/).
-5. **Interpretasi Hasil:**
-   Periksa ringkasan akhir di terminal:
-   - `5xx Server Errors` harus `0` (jika > 0, ada crash/panic/timeout DB di backend atau reverse proxy).
-   - `Network Errors` harus `0` (jika > 0, server/Nginx/Caddy menolak koneksi atau drop socket).
-   - `429 Rate Limited`: mendeteksi batas rate-limit reverse proxy / API.
-   - `Thresholds: PASSED` menandakan latensi p95/p99 dan error rate masih dalam batas aman.
+## 4. Checklist Penting Production
+1. **DB Pool (`apps/api/internal/platform/db/db.go`):** Default `MaxOpenConns: 25`, `MaxIdleConns: 10`. Jika antrean DB penuh pada `1000+` VU, perbesar pool sesuai `max_connections` PostgreSQL.
+2. **Rate Limiter & Argon2id (`apps/api/internal/core/ratelimit.go`):** Login terkunci 15 menit setelah 5x gagal. Skrip k6 hanya login 1x di `setup()` dan memakai ulang Bearer token di seluruh VU.
+3. **Monitoring VPS Saat Test:** Jalankan `docker stats` dan `docker logs -f --tail=100 gilabs_prod_api` untuk melihat OOM, CPU spike, atau error DB.
+4. **Tuning OS Lokal (> 2.000 VU):** Cek `ulimit -n` (sudah `1048576`) dan `sysctl net.ipv4.ip_local_port_range`.
