@@ -8,15 +8,15 @@ import { ProgressiveImage } from "@/shared/ui/progressive-image";
 import type {
   LandingHeroSequenceState,
   LandingHumanAiParallaxState,
-  LandingParallaxWallState,
   LandingPlan,
   LandingStatementRevealState,
+  LandingWorkShowcaseState,
 } from "../types/landing.types";
 import { HeroOpeningSection } from "./HeroOpeningSection";
 import { VibeCodingStatementSection } from "./VibeCodingStatementSection";
 import { HumanAiPhilosophySection } from "./HumanAiPhilosophySection";
 import { RequestShowcase } from "./RequestShowcase";
-import { LandingWebsiteWall } from "./LandingWebsiteWall";
+import { WorkShowcaseSection } from "./WorkShowcaseSection";
 import { OwnershipSection } from "./OwnershipSection";
 import { FaqSection } from "./FaqSection";
 import { PricingSection } from "./PricingSection";
@@ -26,7 +26,7 @@ export interface LandingViewProps {
   heroSequence?: LandingHeroSequenceState;
   statementReveal?: LandingStatementRevealState;
   humanAiParallax?: LandingHumanAiParallaxState;
-  parallaxWall?: LandingParallaxWallState;
+  workShowcase?: LandingWorkShowcaseState;
   isAuthenticated: boolean;
   user?: { name: string; email: string } | null;
   onLogout?: () => Promise<void> | void;
@@ -89,7 +89,7 @@ export function LandingView({
   heroSequence,
   statementReveal,
   humanAiParallax,
-  parallaxWall,
+  workShowcase,
   isAuthenticated,
   user,
   onLogout,
@@ -392,13 +392,14 @@ export function LandingView({
         <HumanAiPhilosophySection humanAiParallax={humanAiParallax} />
       </HeroOpeningSection>
 
-      {/* SECTION: Kemampuan — Seamless White Surface + Triangle Perimeter Showcase */}
+      {/* SECTION: Hasil Pekerjaan — TiltedCard 3D Showcase + Scroll-Driven Ontology */}
       <section
         id="kemampuan"
+        aria-labelledby="kemampuan-heading"
         data-light-section="true"
-        className="landing-surface-white relative z-20 pt-8 sm:pt-14 pb-20 sm:pb-28 w-full"
+        className="landing-surface-white relative z-20 w-full"
       >
-        <LandingWebsiteWall parallaxWall={parallaxWall} />
+        <WorkShowcaseSection workShowcase={workShowcase} />
       </section>
 
       {/* SECTION: Cara Kerja (Asymmetric sticky-left + numbered architectural ledger) */}

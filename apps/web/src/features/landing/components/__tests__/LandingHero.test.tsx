@@ -37,9 +37,12 @@ const MOCK_PLANS: LandingPlan[] = [
 
 beforeEach(() => {
   vi.useFakeTimers();
+  vi.spyOn(window.HTMLMediaElement.prototype, "play").mockImplementation(() => Promise.resolve());
+  vi.spyOn(window.HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   vi.useRealTimers();
   cleanup();
 });
@@ -114,24 +117,25 @@ describe("HeroCategoryPill & LandingView hero layout", () => {
     expect(whiteShowcase).not.toBeNull();
     expect(whiteShowcase?.querySelector("#demo")).not.toBeNull();
 
-    // VibeCodingStatementSection & HumanAiPhilosophySection render in order above #demo
+    // VibeCodingStatementSection, RequestShowcase, & HumanAiPhilosophySection render in order
     const vibeStatement = whiteShowcase?.querySelector("#vibe-statement");
-    const humanAiSection = whiteShowcase?.querySelector("#human-ai-philosophy");
     const demoSection = whiteShowcase?.querySelector("#demo");
+    const humanAiSection = whiteShowcase?.querySelector("#human-ai-philosophy");
     expect(vibeStatement).not.toBeNull();
+    expect(demoSection).not.toBeNull();
     expect(humanAiSection).not.toBeNull();
     expect(
       Boolean(
         vibeStatement &&
-          humanAiSection &&
-          (vibeStatement.compareDocumentPosition(humanAiSection) & Node.DOCUMENT_POSITION_FOLLOWING)
+          demoSection &&
+          (vibeStatement.compareDocumentPosition(demoSection) & Node.DOCUMENT_POSITION_FOLLOWING)
       )
     ).toBe(true);
     expect(
       Boolean(
-        humanAiSection &&
-          demoSection &&
-          (humanAiSection.compareDocumentPosition(demoSection) & Node.DOCUMENT_POSITION_FOLLOWING)
+        demoSection &&
+          humanAiSection &&
+          (demoSection.compareDocumentPosition(humanAiSection) & Node.DOCUMENT_POSITION_FOLLOWING)
       )
     ).toBe(true);
     expect(screen.getByText("80% Human Creativity")).toBeTruthy();
@@ -171,23 +175,53 @@ describe("HeroCategoryPill & LandingView hero layout", () => {
     expect(fullImg?.getAttribute("width")).toBe("1600");
     expect(fullImg?.getAttribute("height")).toBe("900");
 
-    // Section #kemampuan uses seamless white surface, minimalist copy, and triangle perimeter canvas
+    // Section #kemampuan uses seamless white surface, TiltedCard showcase, and Ontology accordion
     const kemampuanSection = container.querySelector("#kemampuan");
     expect(kemampuanSection?.classList.contains("landing-surface-white")).toBe(true);
-    expect(screen.getByText(/Bukan hasil AI generate yang asal jadi/)).toBeTruthy();
+    expect(screen.queryByText(/AI boleh bantu/i)).toBeNull();
+    expect(screen.queryByText(/Bukan hasil AI generate yang asal jadi/i)).toBeNull();
+    expect(
+      screen.getByRole("heading", { level: 2, name: "Hasil Pekerjaan" })
+    ).toBeTruthy();
 
-    const wallRegion = screen.getByRole("region", {
-      name: "Galeri hasil desain website dan landing page",
-    });
-    expect(wallRegion).toBeTruthy();
-    const wallCols = wallRegion.querySelectorAll(".landing-wall-col");
-    expect(wallCols.length).toBe(4);
-    const wallCards = wallRegion.querySelectorAll(".landing-wall-card");
-    expect(wallCards.length).toBe(16);
-    const firstWallImg = wallRegion.querySelector("img.landing-wall-card-img");
-    expect(firstWallImg?.getAttribute("loading")).toBe("lazy");
-    expect(firstWallImg?.getAttribute("fetchpriority")).toBeNull();
-    expect(firstWallImg?.getAttribute("width")).toBe("960");
-    expect(firstWallImg?.getAttribute("height")).toBe("540");
+    expect(kemampuanSection?.querySelectorAll(".work-orbit-item").length).toBe(3);
+    expect(kemampuanSection?.querySelectorAll(".tilted-card__caption").length).toBe(0);
+    const orbitVideos = kemampuanSection?.querySelectorAll<HTMLVideoElement>("video.work-orbit-video");
+    expect(orbitVideos?.length).toBe(3);
+    expect(Array.from(orbitVideos ?? []).map((video) => video.dataset.src)).toEqual([
+      "https://media.gilabs.id/gilabs-media/fde-company-profile/custom-software.webm",
+      "https://media.gilabs.id/gilabs-media/fde-company-profile/ai.webm",
+      "https://media.gilabs.id/gilabs-media/fde-company-profile/website.webm",
+    ]);
+    expect(Array.from(orbitVideos ?? []).every((video) => video.muted && video.preload === "none")).toBe(true);
+    expect(kemampuanSection?.querySelector('img[src="/images/showcase/work/ai.webp"]')).not.toBeNull();
+    const orbitItems = kemampuanSection?.querySelectorAll(".work-orbit-item");
+    expect(orbitItems?.[0]?.getAttribute("data-slot")).toBe("active");
+    expect(orbitItems?.[1]?.getAttribute("data-slot")).toBe("next");
+    expect(orbitItems?.[2]?.getAttribute("data-slot")).toBe("prev");
+
+    const activeBadge = kemampuanSection?.querySelector(
+      '.work-orbit-item[data-active="true"] .work-orbit-badge-title'
+    );
+    expect(activeBadge?.textContent?.trim()).toBe("Custom Software");
+    const activeCta = kemampuanSection?.querySelector(
+      '.work-orbit-item[data-active="true"] a.work-orbit-badge-cta[href="#alur"]'
+    );
+    expect(activeCta?.textContent?.trim()).toContain("Lihat cara kerja");
+
+    const customSoftBtn = screen.getByRole("button", { name: "Custom Software" });
+    const aiBtn = screen.getByRole("button", { name: "AI & Automation" });
+    const websiteBtn = screen.getByRole("button", { name: "Website & Digital Experience" });
+
+    expect(customSoftBtn.getAttribute("aria-expanded")).toBe("true");
+    expect(aiBtn.getAttribute("aria-expanded")).toBe("false");
+    expect(websiteBtn.getAttribute("aria-expanded")).toBe("false");
+
+    fireEvent.click(websiteBtn);
+    expect(websiteBtn.getAttribute("aria-expanded")).toBe("true");
+    expect(customSoftBtn.getAttribute("aria-expanded")).toBe("false");
+    expect(orbitItems?.[2]?.getAttribute("data-slot")).toBe("active");
+    expect(orbitItems?.[0]?.getAttribute("data-slot")).toBe("next");
+    expect(orbitItems?.[1]?.getAttribute("data-slot")).toBe("prev");
   });
 });

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { PricingPage } from "@/routes/PricingPage";
-import { DEFAULT_LANDING_PLANS } from "@/features/landing/services/landing.service";
+import { DEFAULT_LANDING_PLANS } from "@/features/landing";
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://gilabs.id";
 

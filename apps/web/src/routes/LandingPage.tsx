@@ -4,11 +4,12 @@ import * as React from "react";
 import {
   LandingView,
   VIBE_STATEMENT_REVEAL_WORDS,
+  WORK_SHOWCASE_ITEMS,
   useLandingHeroSequence,
   useLandingHumanAiParallax,
-  useLandingParallaxWall,
   useLandingPlans,
   useLandingStatementReveal,
+  useLandingWorkShowcase,
 } from "@/features/landing";
 import { useSession } from "@/app/session";
 
@@ -17,7 +18,7 @@ export function LandingPage() {
   const heroSequence = useLandingHeroSequence();
   const statementReveal = useLandingStatementReveal(VIBE_STATEMENT_REVEAL_WORDS.length);
   const humanAiParallax = useLandingHumanAiParallax();
-  const parallaxWall = useLandingParallaxWall();
+  const workShowcase = useLandingWorkShowcase(WORK_SHOWCASE_ITEMS.length);
   const { status, user, logoutStub } = useSession();
 
   return (
@@ -26,7 +27,7 @@ export function LandingPage() {
       heroSequence={heroSequence}
       statementReveal={statementReveal}
       humanAiParallax={humanAiParallax}
-      parallaxWall={parallaxWall}
+      workShowcase={workShowcase}
       isAuthenticated={status === "authenticated"}
       user={user}
       onLogout={logoutStub}

@@ -12,3 +12,4 @@ export * from "@/shared/ui/expired-asset-card";
 export * from "@/shared/ui/file-preview";
 export * from "@/shared/ui/markdown-text";
 export * from "@/shared/ui/progressive-image";
+export * from "@/shared/ui/tilted-card";

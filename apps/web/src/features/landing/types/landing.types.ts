@@ -22,8 +22,14 @@ export interface LandingHeroSequenceState {
   scrollToStoryStart: () => void;
 }
 
-export interface LandingParallaxWallState {
-  wallRef: React.RefObject<HTMLDivElement | null>;
+export interface LandingWorkShowcaseState {
+  trackRef: React.RefObject<HTMLDivElement | null>;
+  stageRef: React.RefObject<HTMLDivElement | null>;
+  setOrbitItemRef: (index: number) => (el: HTMLDivElement | null) => void;
+  setVideoRef: (index: number) => (el: HTMLVideoElement | null) => void;
+  activeIndex: number;
+  reducedMotion: boolean;
+  selectItem: (index: number) => void;
 }
 
 export interface LandingStatementRevealState {
