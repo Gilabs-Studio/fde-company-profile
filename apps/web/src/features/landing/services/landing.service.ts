@@ -32,11 +32,11 @@ const PLAN_METADATA: Record<
     specs: [
       {
         label: "Cakupan",
-        value: "Tidak terbatas - semua jenis aplikasi & fitur",
+        value: "Semua jenis aplikasi & fitur",
       },
       {
         label: "Kecepatan & kapasitas",
-        value: "1 task aktif dalam satu waktu (3-7 hari kerja/task)",
+        value: "1 task aktif (3-7 hari kerja/task)",
       },
       {
         label: "Respons & support",
@@ -44,7 +44,7 @@ const PLAN_METADATA: Record<
       },
       {
         label: "Kepemilikan kode",
-        value: "100% source code & repositori milik klien",
+        value: "100% source code milik klien",
       },
     ],
     ctaLabel: "Pilih Starter",
@@ -69,19 +69,19 @@ const PLAN_METADATA: Record<
     specs: [
       {
         label: "Cakupan",
-        value: "Tidak terbatas - semua jenis aplikasi & fitur",
+        value: "Semua jenis aplikasi & fitur",
       },
       {
         label: "Kecepatan & kapasitas",
-        value: "2 task aktif paralel (update tiap 2-4 hari kerja)",
+        value: "2 task paralel (update 2-4 hari kerja)",
       },
       {
         label: "Respons & support",
-        value: "Portal & sinkronisasi berkala, maks. 1 hari kerja",
+        value: "Portal berkala, maks. 1 hari kerja",
       },
       {
         label: "Kepemilikan kode",
-        value: "100% source code & repositori milik klien",
+        value: "100% source code milik klien",
       },
     ],
     ctaLabel: "Pilih Growth",
@@ -105,19 +105,19 @@ const PLAN_METADATA: Record<
     specs: [
       {
         label: "Cakupan",
-        value: "Tidak terbatas - semua jenis aplikasi & fitur",
+        value: "Semua jenis aplikasi & fitur",
       },
       {
         label: "Kecepatan & kapasitas",
-        value: "Hingga 4 task aktif paralel (rilis bertahap per sprint)",
+        value: "4 task paralel (rilis per sprint)",
       },
       {
         label: "Respons & support",
-        value: "Jalur prioritas & review arsitektur, hari kerja sama",
+        value: "Jalur prioritas, hari kerja sama",
       },
       {
         label: "Kepemilikan kode",
-        value: "100% source code & repositori milik klien",
+        value: "100% source code milik klien",
       },
     ],
     ctaLabel: "Pilih Scale",

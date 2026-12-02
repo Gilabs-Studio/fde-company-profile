@@ -1910,7 +1910,6 @@ progress.discovery-progress::-moz-progress-bar {
 .industry-showcase-wrap {
   padding-top: 4.5rem;
   padding-bottom: 5.5rem;
-  border-top: 1px solid var(--landing-white-border);
 }
 
 @media (min-width: 1024px) {

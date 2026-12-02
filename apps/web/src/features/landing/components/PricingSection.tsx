@@ -40,57 +40,56 @@ export function PricingSection({
             <div
               key={plan.code}
               className={cn(
-                "p-6 sm:p-7 flex flex-col justify-between gap-6 transition-colors hover:border-border-strong pricing-card-tier",
+                "p-6 sm:p-7 flex flex-col lg:row-span-8 lg:grid lg:grid-rows-subgrid gap-4 transition-colors hover:border-border-strong pricing-card-tier",
                 plan.isRecommended ? "pricing-card-featured" : "threads-container",
                 TIER_BORDER_CLASS[plan.code]
               )}
             >
-              <div className="space-y-5">
-                <div className="flex items-center justify-between gap-2">
-                  <h3 className="text-base font-normal text-foreground">{plan.name}</h3>
-                  <span
-                    className={cn(
-                      "text-xs",
-                      plan.isRecommended ? "text-foreground" : "text-muted-foreground"
-                    )}
-                  >
-                    {plan.isRecommended ? "Pilihan utama" : plan.capacityLabel}
+              <div className="flex items-center justify-between gap-2">
+                <h3 className="text-base font-normal text-foreground">{plan.name}</h3>
+                <span
+                  className={cn(
+                    "text-xs",
+                    plan.isRecommended ? "text-foreground" : "text-muted-foreground"
+                  )}
+                >
+                  {plan.isRecommended ? "Pilihan utama" : plan.capacityLabel}
+                </span>
+              </div>
+
+              <div>
+                <div className="flex items-baseline gap-1.5">
+                  <span className="text-3xl font-normal tracking-tight text-foreground tabular-nums">
+                    {formatIDR(plan.priceIDR)}
                   </span>
+                  <span className="text-xs text-muted-foreground">/ bulan</span>
                 </div>
+                <p className="text-sm text-foreground/90 leading-snug mt-2">
+                  Kapasitas: {plan.capacityLabel} • Unlimited request backlog
+                </p>
+              </div>
 
-                <div>
-                  <div className="flex items-baseline gap-1.5">
-                    <span className="text-3xl font-normal tracking-tight text-foreground tabular-nums">
-                      {formatIDR(plan.priceIDR)}
-                    </span>
-                    <span className="text-xs text-muted-foreground">/ bulan</span>
-                  </div>
-                  {/* <p className="text-sm text-foreground/90 leading-snug mt-2">
-                    {plan.positioning}
-                  </p> */}
-                  <p className="text-sm text-foreground/90 leading-snug mt-2">
-                    Kapasitas: {plan.capacityLabel} • Unlimited request backlog
-                  </p>
+              {plan.specs.map((spec, index) => (
+                <div
+                  key={spec.label}
+                  className={cn(
+                    "space-y-0.5",
+                    index === 0 && "border-t border-border/60 pt-4"
+                  )}
+                >
+                  <div className="text-xs text-muted-foreground">{spec.label}</div>
+                  <div className="text-xs text-foreground/90 leading-relaxed">{spec.value}</div>
                 </div>
+              ))}
 
-                <dl className="border-t border-border/60 pt-4 space-y-3">
-                  {plan.specs.map((spec) => (
-                    <div key={spec.label} className="space-y-0.5">
-                      <dt className="text-xs text-muted-foreground">{spec.label}</dt>
-                      <dd className="text-xs text-foreground/90 leading-relaxed">{spec.value}</dd>
-                    </div>
-                  ))}
-                </dl>
-
-                <div className="rounded-xl bg-surface-sunken/80 border border-border/60 px-3.5 py-3 text-xs text-muted-foreground leading-relaxed">
-                  {plan.scopeNote}
-                </div>
+              <div className="mt-auto lg:mt-0 rounded-xl bg-surface-sunken/80 border border-border/60 px-3.5 py-3 text-xs text-muted-foreground leading-relaxed">
+                {plan.scopeNote}
               </div>
 
               <Link
                 href={isAuthenticated ? plan.ctaHref : `/signup?plan=${plan.code}`}
                 className={cn(
-                  "w-full min-h-11 py-2.5 px-4 rounded-xl text-xs font-normal tracking-tight transition-colors flex items-center justify-center cursor-pointer",
+                  "w-full min-h-11 py-2.5 px-4 rounded-xl text-xs font-normal tracking-tight transition-colors flex items-center justify-center cursor-pointer self-end",
                   plan.isRecommended
                     ? "bg-primary text-primary-foreground hover:bg-primary-hover"
                     : "bg-secondary text-secondary-foreground border border-border hover:bg-secondary-hover"
