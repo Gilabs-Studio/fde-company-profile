@@ -71,7 +71,7 @@ const STRUCTURED_DATA = {
           {
             "@type": "Offer",
             name: "Starter",
-            price: "1700000",
+            price: "4500000",
             priceCurrency: "IDR",
             url: `${SITE_URL}/pricing`,
             description:
@@ -80,7 +80,7 @@ const STRUCTURED_DATA = {
           {
             "@type": "Offer",
             name: "Growth",
-            price: "7700000",
+            price: "8000000",
             priceCurrency: "IDR",
             url: `${SITE_URL}/pricing`,
             description:
@@ -89,7 +89,7 @@ const STRUCTURED_DATA = {
           {
             "@type": "Offer",
             name: "Scale",
-            price: "17000000",
+            price: "14000000",
             priceCurrency: "IDR",
             url: `${SITE_URL}/pricing`,
             description:

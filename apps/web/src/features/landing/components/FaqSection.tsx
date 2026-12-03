@@ -15,7 +15,7 @@ const FAQ_ITEMS: FaqItem[] = [
       "Anda dapat menambahkan daftar permintaan fitur, perbaikan, atau modul baru sebanyak yang dibutuhkan ke dalam antrean backlog portal kapan saja. Tim engineering kami akan mengerjakan sesuai batas tugas* aktif paralel di paket Anda (1 di Starter, 2 di Growth, dan hingga 4 di Scale) berdasarkan urutan prioritas yang Anda tentukan.",
   },
   {
-    question: "Apakah ada batasan jenis aplikasi untuk paket Starter Rp1,7 juta per bulan?",
+    question: "Apakah ada batasan jenis aplikasi untuk paket Starter Rp4,5 juta per bulan?",
     answer:
       "Tidak ada batasan jenis aplikasi maupun fitur. Di paket Starter, Anda tetap dapat mengajukan website bisnis, internal tools, aplikasi custom, integrasi API, hingga modul ERP bertahap. Perbedaannya hanya pada kapasitas pengerjaan (1 tugas* aktif dalam satu waktu) dan SLA respons portal maksimal 2 hari kerja, sementara fitur yang lebih kompleks dikerjakan secara bertahap sesuai prioritas backlog.",
   },

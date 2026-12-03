@@ -16,7 +16,7 @@ const PLAN_METADATA: Record<
 > = {
   starter: {
     defaultName: "Starter",
-    defaultPriceIDR: 1700000,
+    defaultPriceIDR: 4500000,
     capacityLabel: "1 tugas* aktif",
     targetCustomer: "Semua jenis aplikasi, 1 tugas* aktif",
     defaultDescription:
@@ -52,7 +52,7 @@ const PLAN_METADATA: Record<
   },
   growth: {
     defaultName: "Growth",
-    defaultPriceIDR: 7700000,
+    defaultPriceIDR: 8000000,
     capacityLabel: "2 tugas aktif paralel",
     targetCustomer: "Semua jenis aplikasi, 2x lebih cepat",
     isRecommended: true,
@@ -89,7 +89,7 @@ const PLAN_METADATA: Record<
   },
   scale: {
     defaultName: "Scale",
-    defaultPriceIDR: 17000000,
+    defaultPriceIDR: 14000000,
     capacityLabel: "Hingga 4 tugas* aktif paralel",
     targetCustomer: "Semua jenis aplikasi, kecepatan maksimal",
     defaultDescription:

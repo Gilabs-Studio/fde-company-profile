@@ -24,7 +24,7 @@ func (m *Module) Seed(ctx context.Context, db *gorm.DB) error {
 			ID:          starterID.String(),
 			Code:        PlanCodeStarter,
 			Name:        "Starter",
-			PriceIDR:    HypotheticalPriceStarter, // Rp1.700.000
+			PriceIDR:    HypotheticalPriceStarter, // Rp4.500.000
 			ActiveSlots: 1,
 			Description: "Untuk UMKM dan bisnis kecil (1 task aktif, unlimited request backlog).",
 			IsActive:    true,
@@ -35,7 +35,7 @@ func (m *Module) Seed(ctx context.Context, db *gorm.DB) error {
 			ID:          growthID.String(),
 			Code:        PlanCodeGrowth,
 			Name:        "Growth",
-			PriceIDR:    HypotheticalPriceGrowth, // Rp7.700.000
+			PriceIDR:    HypotheticalPriceGrowth, // Rp8.000.000
 			ActiveSlots: 2,
 			Description: "Untuk bisnis berkembang dan startup (hingga 2 task aktif, API & integrasi).",
 			IsActive:    true,
@@ -46,7 +46,7 @@ func (m *Module) Seed(ctx context.Context, db *gorm.DB) error {
 			ID:          scaleID.String(),
 			Code:        PlanCodeScale,
 			Name:        "Scale",
-			PriceIDR:    HypotheticalPriceScale, // Rp17.000.000
+			PriceIDR:    HypotheticalPriceScale, // Rp14.000.000
 			ActiveSlots: 4,                      // Slot engineering pod dapat disesuaikan per kesepakatan
 			Description: "Engineering pod dengan kapasitas sesuai kesepakatan untuk kebutuhan berkelanjutan.",
 			IsActive:    true,

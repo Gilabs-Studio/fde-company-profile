@@ -82,7 +82,7 @@ func TestXenditClient_CreateInvoiceAndVerifyWebhook(t *testing.T) {
 
 	res, err := client.CreateInvoice(context.Background(), billing.XenditCreateInvoiceParams{
 		ExternalID:  "INV-2026-0001",
-		Amount:      1700000,
+		Amount:      4500000,
 		Description: "Starter Plan",
 		PayerEmail:  "owner@example.com",
 		InvoiceID:   "inv_1",
@@ -113,7 +113,7 @@ func TestXenditWebhookHandler_TokenRejection(t *testing.T) {
 		"id":          "evt_bad_1",
 		"external_id": "INV-NONEXISTENT",
 		"status":      "PAID",
-		"amount":      1700000,
+		"amount":      4500000,
 	})
 
 	// Invalid callback token -> 403
@@ -217,7 +217,7 @@ func TestGetClientSubscription_AutoSyncsPaidXenditInvoice(t *testing.T) {
 			return
 		}
 		if r.Method == http.MethodGet && r.URL.Path == "/v2/invoices/"+xndID {
-			_, _ = w.Write([]byte(`{"id":"` + xndID + `","invoice_url":"https://checkout.xendit.co/web/` + xndID + `","status":"PAID","amount":7700000}`))
+			_, _ = w.Write([]byte(`{"id":"` + xndID + `","invoice_url":"https://checkout.xendit.co/web/` + xndID + `","status":"PAID","amount":8000000}`))
 			return
 		}
 		w.WriteHeader(http.StatusNotFound)

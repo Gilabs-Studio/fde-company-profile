@@ -13,9 +13,9 @@ const (
 	PlanCodeScale   = "scale"
 
 	// Harga indikatif katalog sesuai docs
-	HypotheticalPriceStarter int64 = 1700000  // Rp1.700.000 (1 task aktif)
-	HypotheticalPriceGrowth  int64 = 7700000  // Rp7.700.000 (2 task aktif)
-	HypotheticalPriceScale   int64 = 17000000 // Rp17.000.000 (Engineering pod / slot kesepakatan)
+	HypotheticalPriceStarter int64 = 4500000  // Rp4.500.000 (1 task aktif)
+	HypotheticalPriceGrowth  int64 = 8000000  // Rp8.000.000 (2 task aktif)
+	HypotheticalPriceScale   int64 = 14000000 // Rp14.000.000 (Engineering pod / slot kesepakatan)
 )
 
 // Status Langganan

@@ -22,7 +22,7 @@ const MOCK_PLANS: LandingPlan[] = [
   {
     code: "starter",
     name: "Starter",
-    priceIDR: 1700000,
+    priceIDR: 4500000,
     capacityLabel: "1 task aktif",
     targetCustomer: "Bisnis berkembang",
     positioning: "Untuk website dan internal tools ringan",
