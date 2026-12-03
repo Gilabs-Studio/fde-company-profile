@@ -27,7 +27,6 @@ describe("DiscoveryConsultationForm", () => {
 
     render(
       <DiscoveryConsultationForm
-        quota={{ limit: 1, used: 0, available: 1, active_count: 0 }}
         adminWhatsAppUrl="https://wa.me/6281234567890"
         adminName="Admin GiLabs"
         isSubmitting={false}
@@ -110,7 +109,6 @@ describe("DiscoveryConsultationForm", () => {
 
     render(
       <DiscoveryConsultationForm
-        quota={{ limit: 1, used: 0, available: 1, active_count: 0 }}
         isSubmitting={false}
         onAnswersChange={vi.fn()}
         onUploadFile={vi.fn()}
@@ -162,7 +160,6 @@ describe("DiscoveryConsultationForm", () => {
     render(
       <DiscoveryConsultationForm
         initialStep="A"
-        quota={{ limit: 1, used: 0, available: 1, active_count: 0 }}
         isSubmitting={false}
         onAnswersChange={vi.fn()}
         onUploadFile={onUploadFile}
@@ -190,7 +187,6 @@ describe("DiscoveryConsultationForm", () => {
     render(
       <DiscoveryConsultationForm
         initialStep="A"
-        quota={{ limit: 1, used: 0, available: 1, active_count: 0 }}
         isSubmitting={false}
         onAnswersChange={vi.fn()}
         onUploadFile={vi.fn()}
@@ -240,7 +236,6 @@ describe("DiscoveryConsultationForm", () => {
     render(
       <DiscoveryConsultationForm
         initialStep="A"
-        quota={{ limit: 1, used: 0, available: 1, active_count: 0 }}
         isSubmitting={false}
         onAnswersChange={vi.fn()}
         onUploadFile={onUploadFile}
@@ -266,7 +261,6 @@ describe("DiscoveryConsultationForm", () => {
     render(
       <DiscoveryConsultationForm
         initialStep="D"
-        quota={{ limit: 1, used: 0, available: 1, active_count: 0 }}
         isSubmitting={false}
         onAnswersChange={vi.fn()}
         onUploadFile={vi.fn()}

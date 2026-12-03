@@ -348,11 +348,7 @@ export function ClientConsultationsSection({
         isOpen={Boolean(cancelTarget)}
         onClose={() => setCancelTarget(null)}
         title="Batalkan Konsultasi?"
-        description={
-          cancelTarget?.quota_consumed
-            ? "Sesi sudah diproses tim, sehingga pembatalan tidak mengembalikan kuota sesi bulan ini."
-            : "Sesi belum dijadwalkan, pembatalan akan mengembalikan kuota sesi bulan ini."
-        }
+        description="Sesi konsultasi yang dibatalkan tidak akan diproses lebih lanjut oleh tim."
       >
         <div className="flex justify-end gap-2 pt-2">
           <Button

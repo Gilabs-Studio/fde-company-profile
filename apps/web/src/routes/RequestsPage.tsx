@@ -11,7 +11,6 @@ import {
   BillingRequiredModal,
   NewProjectChoiceModal,
   RequestDetailModal,
-  useConsultationQuota,
   useConsultations,
   useRequests,
   useCreateRequest,
@@ -64,9 +63,6 @@ export function RequestsPage() {
   const totalSlots = organization?.active_slot_limit ?? 1;
 
   const isStaff = Boolean(user?.staff_role);
-  const { quota: consultationQuota, isLoading: isQuotaLoading } = useConsultationQuota({
-    enabled: !isStaff && isChoiceModalOpen,
-  });
   const hasActiveBilling = isStaff || subscription?.status === "active";
   const billingReason: BillingRequirementReason = !subscription
     ? "none"
@@ -132,8 +128,6 @@ export function RequestsPage() {
         isOpen={isChoiceModalOpen}
         onClose={() => setIsChoiceModalOpen(false)}
         isFirstProject={allRequests.length === 0}
-        quota={consultationQuota}
-        isQuotaLoading={isQuotaLoading}
         onChooseConsult={() => {
           setIsChoiceModalOpen(false);
           router.push("/consultations/new");
@@ -189,9 +183,6 @@ function CreateRequestPageContent() {
     isCreating: isCreatingConsult,
     createError: consultError,
   } = useConsultations({}, { enabled: false });
-  const { quota: consultationQuota } = useConsultationQuota({
-    enabled: !isStaff && modeParam === "consult",
-  });
   const [isBillingModalOpen, setIsBillingModalOpen] = React.useState(false);
   const [isUploadingRefs, setIsUploadingRefs] = React.useState(false);
 
@@ -327,10 +318,8 @@ function CreateRequestPageContent() {
       {modeParam === "consult" ? (
         <CreateConsultationView
           initialProblem={draftParam}
-          quota={consultationQuota}
           onSubmit={handleCreateConsult}
           onCancel={() => router.push("/dashboard")}
-          onSwitchToSelfService={() => router.push("/requests/new?mode=self")}
           isLoading={isCreatingConsult}
           errorMessage={consultError}
         />

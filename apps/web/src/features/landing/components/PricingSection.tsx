@@ -110,7 +110,7 @@ export function PricingSection({
 
         <div className="mt-6 threads-container-raised px-6 py-5 text-xs text-muted-foreground leading-relaxed space-y-2">
           <p>
-            <strong className="text-foreground font-medium">Tugas:</strong> Setiap permintaan yang dikerjakan oleh tim kami akan menjadi satu tugas aktif. Tugas aktif akan dikerjakan secara paralel sesuai kapasitas paket Anda, dan setiap tugas memiliki estimasi waktu pengerjaan 1-3 hari kerja.
+            <strong className="text-foreground font-medium">Tugas*:</strong> Setiap permintaan yang dikerjakan oleh tim kami akan menjadi satu tugas aktif. Tugas aktif akan dikerjakan secara paralel sesuai kapasitas paket Anda, dan setiap tugas memiliki estimasi waktu pengerjaan 1-3 hari kerja. Jadi semisal anda mempunyai 30 fitur yang ingin dikerjakan, maka akan menjadi 30 tugas aktif yang akan dikerjakan secara paralel sesuai kapasitas paket Anda.
           </p>
         </div>
       </section>

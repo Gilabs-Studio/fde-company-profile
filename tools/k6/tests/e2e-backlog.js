@@ -397,13 +397,6 @@ export default function (data) {
     }
 
     // 3. Consultations Lifecycle (Draft -> Submit -> Clarify -> Schedule -> Brief -> Revise -> Brief -> Approve + Direct Cancel)
-    apiRequest('GET', `${baseUrl}/api/v1/consultations/quota`, null, {
-      token: clientToken,
-      expectedStatuses: [200],
-      label: 'GET /api/v1/consultations/quota',
-      validateEnvelope: true,
-    });
-
     const draftRes = apiRequest(
       'POST',
       `${baseUrl}/api/v1/consultations/draft`,

@@ -5,26 +5,21 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type {
   ConsultationMode,
-  ConsultationQuota,
   CreateConsultationPayload,
 } from "../types/request.types";
 
 export interface CreateConsultationViewProps {
   initialProblem?: string;
-  quota?: ConsultationQuota | null;
   onSubmit: (values: CreateConsultationPayload) => Promise<unknown> | void;
   onCancel: () => void;
-  onSwitchToSelfService?: () => void;
   isLoading: boolean;
   errorMessage?: string | null;
 }
 
 export function CreateConsultationView({
   initialProblem = "",
-  quota,
   onSubmit,
   onCancel,
-  onSwitchToSelfService,
   isLoading,
   errorMessage,
 }: CreateConsultationViewProps) {
@@ -49,8 +44,6 @@ export function CreateConsultationView({
     (touched.outcome || submitted) && outcome.trim().length < 5
       ? "Tuliskan hasil yang diinginkan minimal 5 karakter."
       : null;
-
-  const isQuotaFull = quota != null && quota.available <= 0;
 
   const formatCallTimeNote = () => {
     const parts: string[] = [];
@@ -121,7 +114,7 @@ export function CreateConsultationView({
           </Button>
           <Button
             type="submit"
-            disabled={isLoading || isQuotaFull}
+            disabled={isLoading}
             isLoading={isLoading}
             className="min-h-[44px]"
           >
@@ -129,39 +122,6 @@ export function CreateConsultationView({
           </Button>
         </div>
       </header>
-
-      {quota && (
-        <div className="rounded-xl border border-border bg-surface-raised px-4 py-3 flex flex-wrap items-center justify-between gap-2 text-xs">
-          <span className="text-muted-foreground">
-            Kuota konsultasi bulan ini mengikuti kapasitas project aktif paket Anda (termasuk dalam kapasitas paket).
-          </span>
-          <span className="font-semibold text-foreground tabular-nums">
-            Sisa {quota.available}/{quota.limit} sesi
-          </span>
-        </div>
-      )}
-
-      {isQuotaFull && (
-        <div
-          role="alert"
-          className="rounded-xl border border-warning/40 bg-warning-subtle px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs"
-        >
-          <span className="text-foreground">
-            Kuota sesi konsultasi bulan ini sudah terpakai semua. Anda masih dapat mengirim kebutuhan lewat jalur mandiri.
-          </span>
-          {onSwitchToSelfService && (
-            <Button
-              type="button"
-              size="sm"
-              variant="secondary"
-              onClick={onSwitchToSelfService}
-              className="min-h-[44px] sm:min-h-8 shrink-0"
-            >
-              Buat Mandiri
-            </Button>
-          )}
-        </div>
-      )}
 
       {errorMessage && (
         <div role="alert" className="p-3 text-xs rounded-xl bg-danger-subtle text-destructive border border-danger/30">

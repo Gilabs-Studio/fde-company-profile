@@ -54,7 +54,6 @@ const consultations: ConsultationItem[] = [
     desired_outcome: "Sinkronisasi stok real-time",
     preferred_mode: "written",
     status: "submitted",
-    quota_consumed: false,
     requested_by: "u-2",
     requested_by_name: "Sari",
     created_at: "2026-11-28T00:00:00Z",

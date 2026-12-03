@@ -1171,15 +1171,10 @@ func TestConsultationFlowAndQuotaPerActiveSlot(t *testing.T) {
 	}
 
 	ctx := context.Background()
-	orgID, userID := createTestOrg(t, env.db, 1) // 1 slot aktif -> 1 sesi konsultasi/bulan
+	orgID, userID := createTestOrg(t, env.db, 1)
 	otherOrgID, _ := createTestOrg(t, env.db, 1)
 
-	quota0, err := env.svc.GetConsultationQuota(ctx, orgID)
-	if err != nil || quota0.Limit != 1 || quota0.Available != 1 {
-		t.Fatalf("expected quota limit=1 available=1, got %+v err=%v", quota0, err)
-	}
-
-	// 1. Create & cancel while still requested -> quota must be refunded
+	// 1. Create & cancel while still requested
 	c1, err := env.svc.CreateConsultation(ctx, orgID, userID, "Owner", backlog.CreateConsultationInput{
 		BusinessProblem: "Stok antar cabang sering selisih dan pencatatan masih manual di spreadsheet.",
 		DesiredOutcome:  "Laporan stok real-time per cabang dan notifikasi stok menipis.",
@@ -1188,8 +1183,8 @@ func TestConsultationFlowAndQuotaPerActiveSlot(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create consultation 1: %v", err)
 	}
-	if c1.Status != backlog.ConsultationStatusRequested || c1.QuotaConsumed {
-		t.Fatalf("expected requested & quota_consumed=false, got status=%s consumed=%v", c1.Status, c1.QuotaConsumed)
+	if c1.Status != backlog.ConsultationStatusRequested {
+		t.Fatalf("expected requested, got status=%s", c1.Status)
 	}
 
 	// Cross-tenant lookup must return ErrConsultationNotFound
@@ -1197,16 +1192,12 @@ func TestConsultationFlowAndQuotaPerActiveSlot(t *testing.T) {
 		t.Fatalf("expected ErrConsultationNotFound across tenant, got %v", err)
 	}
 
-	// Cancel before scheduled -> frees quota
+	// Cancel before scheduled
 	if _, err := env.svc.CancelConsultation(ctx, orgID, c1.ID); err != nil {
 		t.Fatalf("cancel requested consultation: %v", err)
 	}
-	quotaAfterFreeCancel, _ := env.svc.GetConsultationQuota(ctx, orgID)
-	if quotaAfterFreeCancel.Available != 1 {
-		t.Fatalf("expected available=1 after cancel in requested state, got %+v", quotaAfterFreeCancel)
-	}
 
-	// 2. Create c2, staff schedules & sends brief -> quota consumed permanently
+	// 2. Create c2 & c3 without any consultation quota limit, then staff schedules & sends brief
 	c2, err := env.svc.CreateConsultation(ctx, orgID, userID, "Owner", backlog.CreateConsultationInput{
 		BusinessProblem:   "Kasir cabang sering lambat saat jam ramai dan struk perlu sinkron dengan pembukuan.",
 		DesiredOutcome:    "POS cepat dengan sinkronisasi jurnal otomatis harian.",
@@ -1218,16 +1209,16 @@ func TestConsultationFlowAndQuotaPerActiveSlot(t *testing.T) {
 		t.Fatalf("create consultation 2: %v", err)
 	}
 	if _, err := env.svc.CreateConsultation(ctx, orgID, userID, "Owner", backlog.CreateConsultationInput{
-		BusinessProblem: "Mencoba membuat sesi kedua melebihi batas paket 1 slot.",
-		DesiredOutcome:  "Harus ditolak oleh batas kuota paket.",
-	}); err != backlog.ErrConsultationQuotaFull {
-		t.Fatalf("expected ErrConsultationQuotaFull on 2nd active consultation, got %v", err)
+		BusinessProblem: "Pengajuan konsultasi kedua tetap diperbolehkan tanpa batas kuota.",
+		DesiredOutcome:  "Konsultasi kedua berhasil dibuat.",
+	}); err != nil {
+		t.Fatalf("expected 2nd active consultation to succeed without quota limit, got %v", err)
 	}
 
 	sched, err := env.svc.ScheduleConsultation(ctx, c2.ID, "staff_1", "Engineer Lead", backlog.ScheduleConsultationInput{
 		ScheduledNote: "Diskusi via Google Meet Selasa 14:00 WIB",
 	})
-	if err != nil || !sched.QuotaConsumed || sched.Status != backlog.ConsultationStatusScheduled {
+	if err != nil || sched.Status != backlog.ConsultationStatusScheduled {
 		t.Fatalf("schedule consultation failed: %+v err=%v", sched, err)
 	}
 
@@ -1450,13 +1441,8 @@ func TestWrittenDiscoveryDraftSubmitClarifyAndConvert(t *testing.T) {
 	if err != nil {
 		t.Fatalf("create draft failed: %v", err)
 	}
-	if draft.Status != backlog.ConsultationStatusDraft || draft.QuotaConsumed {
-		t.Fatalf("expected draft status and quota_consumed=false, got %s consumed=%v", draft.Status, draft.QuotaConsumed)
-	}
-
-	quotaAfterDraft, err := env.svc.GetConsultationQuota(ctx, orgID)
-	if err != nil || quotaAfterDraft.Available != 1 || quotaAfterDraft.Used != 0 {
-		t.Fatalf("expected draft NOT to consume quota, got %+v err=%v", quotaAfterDraft, err)
+	if draft.Status != backlog.ConsultationStatusDraft {
+		t.Fatalf("expected draft status, got %s", draft.Status)
 	}
 
 	// Cross-tenant draft lookup & update must return ErrConsultationNotFound
@@ -1546,10 +1532,6 @@ func TestWrittenDiscoveryDraftSubmitClarifyAndConvert(t *testing.T) {
 	}
 	if submitted.Status != backlog.ConsultationStatusSubmitted || submitted.SubmittedAt == nil {
 		t.Fatalf("expected submitted status with SubmittedAt, got status=%s submittedAt=%v", submitted.Status, submitted.SubmittedAt)
-	}
-	quotaAfterSubmit, _ := env.svc.GetConsultationQuota(ctx, orgID)
-	if quotaAfterSubmit.Available != 0 || quotaAfterSubmit.ActiveCount != 1 {
-		t.Fatalf("expected quota reserved after submit, got %+v", quotaAfterSubmit)
 	}
 
 	// 4. Clarification rounds: Round 1 & Round 2 allowed, Round 3 rejected

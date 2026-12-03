@@ -35,7 +35,6 @@ type Service interface {
 	WithdrawChangeRequest(ctx context.Context, orgID, requestID, crID string) error
 	ReviewChangeRequest(ctx context.Context, crID, staffID, staffName string, input ReviewChangeRequestInput) (*ChangeRequest, error)
 
-	GetConsultationQuota(ctx context.Context, orgID string) (*ConsultationQuotaInfo, error)
 	CreateConsultation(ctx context.Context, orgID, userID, userName string, input CreateConsultationInput) (*Consultation, error)
 	CreateConsultationDraft(ctx context.Context, orgID, userID, userName string, input SaveConsultationDraftInput) (*Consultation, error)
 	UpdateConsultationDraft(ctx context.Context, orgID, id string, input SaveConsultationDraftInput) (*Consultation, error)
@@ -2057,35 +2056,7 @@ func (s *service) ReviewChangeRequest(ctx context.Context, crID, staffID, staffN
 	return cr, nil
 }
 
-// --- Consultations (Jalur "Ceritakan masalahnya" dengan kuota per project aktif) ---
-
-var jakartaTZ = time.FixedZone("WIB", 7*3600)
-
-func currentJakartaMonthStartUTC(now time.Time) time.Time {
-	wib := now.In(jakartaTZ)
-	return time.Date(wib.Year(), wib.Month(), 1, 0, 0, 0, 0, jakartaTZ).UTC()
-}
-
-func (s *service) GetConsultationQuota(ctx context.Context, orgID string) (*ConsultationQuotaInfo, error) {
-	limit, err := s.orgs.GetActiveSlotLimit(ctx, orgID)
-	if err != nil || limit < 1 {
-		limit = 1
-	}
-	used, activeOpen, err := s.repo.CountConsultationUsage(ctx, nil, orgID, currentJakartaMonthStartUTC(time.Now()))
-	if err != nil {
-		return nil, err
-	}
-	avail := limit - used
-	if avail < 0 {
-		avail = 0
-	}
-	return &ConsultationQuotaInfo{
-		Limit:       limit,
-		Used:        used,
-		Available:   avail,
-		ActiveCount: activeOpen,
-	}, nil
-}
+// --- Consultations (Jalur "Ceritakan masalahnya" tanpa batas kuota) ---
 
 func discoveryStr(m map[string]any, key string) string {
 	if m == nil {
@@ -2430,7 +2401,6 @@ func (s *service) CreateConsultationDraft(ctx context.Context, orgID, userID, us
 		PreferredMode:       ConsultationModeWritten,
 		ProposedRoadmap:     []RoadmapItem{},
 		Status:              ConsultationStatusDraft,
-		QuotaConsumed:       false,
 		RequestedBy:         userID,
 		RequestedByName:     userName,
 		CreatedAt:           now,
@@ -2512,19 +2482,6 @@ func (s *service) SubmitConsultation(ctx context.Context, orgID, id, userID, use
 		tx.Rollback()
 		return nil, fmt.Errorf("locking org for consultation submit: %w", err)
 	}
-	limit := org.ActiveSlotLimit
-	if limit < 1 {
-		limit = 1
-	}
-	used, activeOpen, err := s.repo.CountConsultationUsage(ctx, tx, orgID, currentJakartaMonthStartUTC(time.Now()))
-	if err != nil {
-		tx.Rollback()
-		return nil, err
-	}
-	if used >= limit || activeOpen >= limit {
-		tx.Rollback()
-		return nil, ErrConsultationQuotaFull
-	}
 
 	problem, outcome, deadline := deriveDiscoverySummaries(existing.DiscoveryAnswers)
 	now := time.Now().UTC()
@@ -2599,20 +2556,6 @@ func (s *service) CreateConsultation(ctx context.Context, orgID, userID, userNam
 		tx.Rollback()
 		return nil, fmt.Errorf("locking org for consultation: %w", err)
 	}
-	limit := org.ActiveSlotLimit
-	if limit < 1 {
-		limit = 1
-	}
-
-	used, activeOpen, err := s.repo.CountConsultationUsage(ctx, tx, orgID, currentJakartaMonthStartUTC(time.Now()))
-	if err != nil {
-		tx.Rollback()
-		return nil, err
-	}
-	if used >= limit || activeOpen >= limit {
-		tx.Rollback()
-		return nil, ErrConsultationQuotaFull
-	}
 
 	cID, err := uuid.NewV7()
 	if err != nil {
@@ -2662,7 +2605,6 @@ func (s *service) CreateConsultation(ctx context.Context, orgID, userID, userNam
 		PreferredTimeNote:   strings.TrimSpace(input.PreferredTimeNote),
 		ProposedRoadmap:     []RoadmapItem{},
 		Status:              status,
-		QuotaConsumed:       false,
 		RequestedBy:         userID,
 		RequestedByName:     userName,
 		SubmittedAt:         submittedAt,
@@ -2732,7 +2674,6 @@ func (s *service) RequestConsultationClarification(ctx context.Context, id, staf
 	}
 	c.ClarificationRounds = append(c.ClarificationRounds, round)
 	c.Status = ConsultationStatusNeedsClarification
-	c.QuotaConsumed = true
 	c.HandledByName = staffName
 	c.UpdatedAt = now
 	c.SyncProposedRoadmapJSON()
@@ -2837,7 +2778,6 @@ func (s *service) ScheduleConsultation(ctx context.Context, id, staffID, staffNa
 
 	c.Status = ConsultationStatusScheduled
 	c.ScheduledNote = strings.TrimSpace(input.ScheduledNote)
-	c.QuotaConsumed = true
 	c.HandledByName = staffName
 	c.UpdatedAt = time.Now().UTC()
 	c.SyncProposedRoadmapJSON()
@@ -2909,7 +2849,6 @@ func (s *service) SubmitConsultationBrief(ctx context.Context, id, staffID, staf
 	c.ProposedRoadmap = items
 	c.ClientRevisionNote = ""
 	c.Status = ConsultationStatusBriefReady
-	c.QuotaConsumed = true
 	c.HandledByName = staffName
 	c.UpdatedAt = time.Now().UTC()
 	c.SyncProposedRoadmapJSON()
@@ -3116,7 +3055,6 @@ func (s *service) ApproveConsultationBrief(ctx context.Context, orgID, id, userI
 
 	c.Status = ConsultationStatusConverted
 	c.ConvertedRequestID = req.ID
-	c.QuotaConsumed = true
 	c.UpdatedAt = now
 	c.SyncProposedRoadmapJSON()
 	if err := s.repo.UpdateConsultation(ctx, tx, c); err != nil {

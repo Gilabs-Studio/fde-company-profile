@@ -52,7 +52,6 @@ func (m *Module) RegisterRoutes(rg *gin.RouterGroup, db *gorm.DB) {
 	// --- Client Consultation Routes ---
 	consultGroup := rg.Group("/consultations", authMW, orgMW)
 	{
-		consultGroup.GET("/quota", core.RequirePermission(core.PermBacklogRead), h.GetConsultationQuota)
 		consultGroup.GET("", core.RequirePermission(core.PermBacklogRead), h.ListConsultations)
 		consultGroup.POST("", core.RequirePermission(core.PermBacklogCreate), h.CreateConsultation)
 		consultGroup.POST("/draft", core.RequirePermission(core.PermBacklogCreate), h.CreateConsultationDraft)

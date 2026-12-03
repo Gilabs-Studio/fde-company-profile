@@ -75,7 +75,7 @@ const STRUCTURED_DATA = {
             priceCurrency: "IDR",
             url: `${SITE_URL}/pricing`,
             description:
-              "1 tugas aktif paralel untuk website bisnis, landing page, dan internal tools ringan dengan unlimited request backlog.",
+              "1 tugas aktif dalam satu waktu untuk semua jenis aplikasi & fitur dengan unlimited request backlog.",
           },
           {
             "@type": "Offer",
@@ -84,7 +84,7 @@ const STRUCTURED_DATA = {
             priceCurrency: "IDR",
             url: `${SITE_URL}/pricing`,
             description:
-              "2 tugas aktif paralel untuk aplikasi bisnis custom, dashboard operasional, dan integrasi API pihak ketiga.",
+              "2 tugas aktif paralel untuk semua jenis aplikasi & fitur dengan update progres rutin tiap 2-4 hari kerja.",
           },
           {
             "@type": "Offer",
@@ -93,7 +93,7 @@ const STRUCTURED_DATA = {
             priceCurrency: "IDR",
             url: `${SITE_URL}/pricing`,
             description:
-              "Hingga 4 tugas aktif paralel untuk pengembangan modul ERP bertahap, multi-sistem, dan review arsitektur.",
+              "Hingga 4 tugas aktif paralel untuk semua jenis aplikasi & fitur dengan review arsitektur dan jalur komunikasi prioritas.",
           },
         ],
       },

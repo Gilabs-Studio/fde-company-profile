@@ -17,7 +17,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/shared/lib/cn";
 import type {
-  ConsultationQuota,
   DiscoveryAnswers,
   DiscoveryAttachment,
   DiscoveryProcessBlock,
@@ -48,7 +47,6 @@ export type DraftSaveStatus = "idle" | "saving" | "saved" | "error";
 export interface DiscoveryConsultationFormProps {
   initialAnswers?: DiscoveryAnswers;
   initialStep?: DiscoveryStepId;
-  quota?: ConsultationQuota | null;
   adminWhatsAppUrl?: string | null;
   adminName?: string | null;
   draftSaveStatus?: DraftSaveStatus;
@@ -82,7 +80,6 @@ function getAttachmentContentUrl(assetId: string): string {
 export function DiscoveryConsultationForm({
   initialAnswers,
   initialStep = "A",
-  quota,
   adminWhatsAppUrl,
   adminName,
   draftSaveStatus = "idle",
@@ -118,7 +115,6 @@ export function DiscoveryConsultationForm({
     DISCOVERY_STEPS.findIndex((s) => s.id === currentStep)
   );
   const stepDef = DISCOVERY_STEPS[stepIndex] ?? DISCOVERY_STEPS[0];
-  const isQuotaFull = quota != null && quota.available <= 0;
 
   React.useEffect(() => {
     if (pendingFocusField) {
@@ -1548,35 +1544,8 @@ export function DiscoveryConsultationForm({
               <ExternalLink className="h-3 w-3 text-muted-foreground shrink-0" aria-hidden="true" />
             </a>
           )}
-          {quota && (
-            <span className="text-xs text-muted-foreground tabular-nums">
-              Sisa {quota.available}/{quota.limit} sesi bulan ini
-            </span>
-          )}
         </div>
       </div>
-
-      {isQuotaFull && (
-        <div
-          role="alert"
-          className="rounded-xl border border-warning/40 bg-warning-subtle px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 text-xs"
-        >
-          <span className="text-foreground">
-            Kuota sesi konsultasi bulan ini sudah terpakai semua. Anda masih bisa menyimpan draf atau membuat project lewat jalur mandiri.
-          </span>
-          {onSwitchToSelfService && (
-            <Button
-              type="button"
-              size="sm"
-              variant="secondary"
-              onClick={onSwitchToSelfService}
-              className="min-h-8 shrink-0 cursor-pointer"
-            >
-              Buat Mandiri
-            </Button>
-          )}
-        </div>
-      )}
 
       {errorMessage && (
         <div
@@ -1722,7 +1691,7 @@ export function DiscoveryConsultationForm({
               <Button
                 type="submit"
                 size="sm"
-                disabled={isSubmitting || isQuotaFull}
+                disabled={isSubmitting}
                 isLoading={isSubmitting}
                 className="min-h-11 sm:min-h-9 cursor-pointer"
               >

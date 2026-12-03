@@ -51,7 +51,6 @@ import {
   StaffInboxHub,
   useChangeRequests,
   useConfirmEstimate,
-  useConsultationQuota,
   useConsultations,
   useEngineerTodoStore,
   useReorderRequests,
@@ -198,9 +197,6 @@ function HomePageContent() {
     { staff: false, actionable: true, include_drafts: true, per_page: 20 },
     { enabled: !isStaff && Boolean(organization?.id) }
   );
-  const { quota: consultationQuota, isLoading: isQuotaLoading } = useConsultationQuota({
-    enabled: !isStaff && Boolean(organization?.id),
-  });
 
   const staffConsultationsQuery = useConsultations(
     { staff: true, actionable: true, real_orgs: true, per_page: 50 },
@@ -1433,8 +1429,6 @@ function HomePageContent() {
         isOpen={isChoiceModalOpen}
         onClose={() => setIsChoiceModalOpen(false)}
         isFirstProject={projects.length === 0}
-        quota={consultationQuota}
-        isQuotaLoading={isQuotaLoading}
         onChooseConsult={() => {
           setIsChoiceModalOpen(false);
           router.push("/consultations/new");

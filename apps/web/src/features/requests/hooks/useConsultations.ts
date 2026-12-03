@@ -9,7 +9,6 @@ import type {
 } from '../types/request.types';
 
 export const CONSULTATIONS_QUERY_KEY = ['consultations'] as const;
-export const CONSULTATION_QUOTA_KEY = ['consultations', 'quota'] as const;
 export const ADMIN_SUPPORT_CONTACT_KEY = ['support', 'contact'] as const;
 
 export function useAdminSupportContact(options: { enabled?: boolean } = {}) {
@@ -22,19 +21,6 @@ export function useAdminSupportContact(options: { enabled?: boolean } = {}) {
   return {
     contact: query.data,
     isLoading: query.isLoading,
-  };
-}
-
-export function useConsultationQuota(options: { enabled?: boolean } = {}) {
-  const query = useQuery({
-    queryKey: CONSULTATION_QUOTA_KEY,
-    queryFn: () => requestService.getConsultationQuota(),
-    enabled: options.enabled ?? true,
-  });
-  return {
-    quota: query.data,
-    isLoading: query.isLoading,
-    refetch: query.refetch,
   };
 }
 

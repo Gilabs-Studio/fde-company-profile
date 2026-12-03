@@ -10,7 +10,6 @@ import { useStaffClientOverviews, useSubscription } from "@/features/billing";
 import {
   GanttTimeline,
   NewProjectChoiceModal,
-  useConsultationQuota,
   useRequests,
   useUpdateRoadmap,
   type BillingRequirementReason,
@@ -41,9 +40,6 @@ function SchedulePageContent() {
   const [isChoiceModalOpen, setIsChoiceModalOpen] = React.useState(false);
 
   const { subscription, refetch: refetchSub } = useSubscription({ enabled: !isStaff });
-  const { quota: consultationQuota, isLoading: isQuotaLoading } = useConsultationQuota({
-    enabled: !isStaff && isChoiceModalOpen,
-  });
   const staffClients = useStaffClientOverviews(
     { status: "active", page: 1, per_page: 100 },
     { enabled: isStaff }
@@ -185,8 +181,6 @@ function SchedulePageContent() {
         isOpen={isChoiceModalOpen}
         onClose={() => setIsChoiceModalOpen(false)}
         isFirstProject={requests.length === 0}
-        quota={consultationQuota}
-        isQuotaLoading={isQuotaLoading}
         onChooseConsult={() => {
           setIsChoiceModalOpen(false);
           router.push("/requests/new?mode=consult");

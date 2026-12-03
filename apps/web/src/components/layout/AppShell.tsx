@@ -57,7 +57,6 @@ import {
 import {
   NewProjectChoiceModal,
   requestService,
-  useConsultationQuota,
   useEngineerTodoStore,
   useReorderRequests,
   useRequests,
@@ -323,9 +322,6 @@ const AppShellFrame = React.memo(function AppShellFrame({
   const [isChoiceModalOpen, setIsChoiceModalOpen] = React.useState(false);
 
   const isStaff = isStaffProp ?? Boolean(sessionUser?.staff_role);
-  const { quota: consultationQuota, isLoading: isQuotaLoading } = useConsultationQuota({
-    enabled: !isStaff && isChoiceModalOpen,
-  });
   const isAdmin = sessionUser?.staff_role === "staff_admin";
   const isEngineer = isStaff && !isAdmin;
   useRealtimeEvents({
@@ -1032,8 +1028,6 @@ const AppShellFrame = React.memo(function AppShellFrame({
           isOpen={isChoiceModalOpen}
           onClose={() => setIsChoiceModalOpen(false)}
           isFirstProject={projects.length === 0}
-          quota={consultationQuota}
-          isQuotaLoading={isQuotaLoading}
           onChooseConsult={() => {
             setIsChoiceModalOpen(false);
             router.push("/consultations/new");

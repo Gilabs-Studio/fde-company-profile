@@ -123,7 +123,6 @@ var (
 	ErrInvalidScheduleDates        = errors.New("INVALID_SCHEDULE_DATES")
 	ErrStaffScopeMutationForbidden = errors.New("STAFF_SCOPE_MUTATION_FORBIDDEN")
 	ErrConsultationNotFound         = errors.New("CONSULTATION_NOT_FOUND")
-	ErrConsultationQuotaFull        = errors.New("CONSULTATION_QUOTA_FULL")
 	ErrConsultationInvalidState     = errors.New("CONSULTATION_INVALID_STATE")
 	ErrConsultationMaxClarifications = errors.New("CONSULTATION_MAX_CLARIFICATIONS")
 	ErrChangeRequestNotFound       = errors.New("CHANGE_REQUEST_NOT_FOUND")
@@ -594,7 +593,6 @@ type Consultation struct {
 	ProposedRoadmap         []RoadmapItem        `gorm:"-" json:"proposed_roadmap"`
 	ClientRevisionNote      string               `gorm:"not null;default:''" json:"client_revision_note"`
 	Status                  string               `gorm:"not null;default:'submitted'" json:"status"`
-	QuotaConsumed           bool                 `gorm:"not null;default:false" json:"quota_consumed"`
 	ConvertedRequestID      string               `gorm:"not null;default:''" json:"converted_request_id,omitempty"`
 	RequestedBy             string               `gorm:"not null" json:"requested_by"`
 	RequestedByName         string               `gorm:"not null" json:"requested_by_name"`
@@ -684,14 +682,6 @@ func (c *Consultation) AfterFind(tx *gorm.DB) error {
 		}
 	}
 	return nil
-}
-
-// ConsultationQuotaInfo reports monthly and concurrent consultation capacity tied to active slots.
-type ConsultationQuotaInfo struct {
-	Limit       int `json:"limit"`
-	Used        int `json:"used"`
-	Available   int `json:"available"`
-	ActiveCount int `json:"active_count"`
 }
 
 // SaveConsultationDraftInput defines autosave payload for a consultation draft.

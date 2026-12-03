@@ -376,7 +376,6 @@ export interface ConsultationItem {
   proposed_roadmap?: RoadmapItem[];
   client_revision_note?: string;
   status: ConsultationStatus;
-  quota_consumed: boolean;
   converted_request_id?: string;
   requested_by: string;
   requested_by_name: string;
@@ -384,13 +383,6 @@ export interface ConsultationItem {
   submitted_at?: string;
   created_at: string;
   updated_at: string;
-}
-
-export interface ConsultationQuota {
-  limit: number;
-  used: number;
-  available: number;
-  active_count: number;
 }
 
 export interface SaveConsultationDraftPayload {

@@ -17,7 +17,7 @@ const PLAN_METADATA: Record<
   starter: {
     defaultName: "Starter",
     defaultPriceIDR: 1700000,
-    capacityLabel: "1 tugas aktif",
+    capacityLabel: "1 tugas* aktif",
     targetCustomer: "Semua jenis aplikasi, 1 tugas aktif",
     defaultDescription:
       "Bangun aplikasi atau fitur apa saja secara bertahap dengan 1 slot pengerjaan aktif.",
@@ -36,7 +36,7 @@ const PLAN_METADATA: Record<
       },
       {
         label: "Kecepatan & kapasitas",
-        value: "1 tugas aktif",
+        value: "1 tugas* aktif",
       },
       {
         label: "Respons & support",
@@ -73,7 +73,7 @@ const PLAN_METADATA: Record<
       },
       {
         label: "Kecepatan & kapasitas",
-        value: "2 tugas paralel",
+        value: "2 tugas* paralel",
       },
       {
         label: "Respons & support",
@@ -109,7 +109,7 @@ const PLAN_METADATA: Record<
       },
       {
         label: "Kecepatan & kapasitas",
-        value: "4 tugas paralel",
+        value: "4 tugas* paralel",
       },
       {
         label: "Respons & support",

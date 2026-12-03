@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"strings"
-	"time"
 
 	"gilabs.id/portal/api/internal/platform/db"
 	"gorm.io/gorm"
@@ -30,7 +29,6 @@ type Repository interface {
 	GetConsultationByID(ctx context.Context, orgID, id string) (*Consultation, error)
 	ListConsultations(ctx context.Context, filter ListConsultationsFilter) ([]Consultation, int64, error)
 	UpdateConsultation(ctx context.Context, tx *gorm.DB, c *Consultation) error
-	CountConsultationUsage(ctx context.Context, tx *gorm.DB, orgID string, monthStartUTC time.Time) (monthlyUsed int, activeOpen int, err error)
 
 	CreateChangeRequest(ctx context.Context, tx *gorm.DB, cr *ChangeRequest) error
 	GetChangeRequestByID(ctx context.Context, orgID, id string) (*ChangeRequest, error)
@@ -520,7 +518,6 @@ func (r *repository) UpdateConsultation(ctx context.Context, tx *gorm.DB, c *Con
 			"proposed_roadmap":     c.ProposedRoadmapJSON,
 			"client_revision_note": c.ClientRevisionNote,
 			"status":               c.Status,
-			"quota_consumed":       c.QuotaConsumed,
 			"converted_request_id": c.ConvertedRequestID,
 			"handled_by_name":      c.HandledByName,
 			"submitted_at":         c.SubmittedAt,
@@ -533,53 +530,6 @@ func (r *repository) UpdateConsultation(ctx context.Context, tx *gorm.DB, c *Con
 		return ErrConsultationNotFound
 	}
 	return nil
-}
-
-func (r *repository) CountConsultationUsage(ctx context.Context, tx *gorm.DB, orgID string, monthStartUTC time.Time) (int, int, error) {
-	target := r.db
-	if tx != nil {
-		target = tx
-	}
-
-	var monthlyUsed int64
-	err := target.WithContext(ctx).
-		Model(&Consultation{}).
-		Scopes(db.TenantScope(orgID)).
-		Where("COALESCE(submitted_at, created_at) >= ? AND status <> ? AND (status IN ? OR quota_consumed = ?)",
-			monthStartUTC,
-			ConsultationStatusDraft,
-			[]string{
-				ConsultationStatusRequested,
-				ConsultationStatusSubmitted,
-				ConsultationStatusNeedsClarification,
-				ConsultationStatusScheduled,
-				ConsultationStatusBriefReady,
-				ConsultationStatusConverted,
-			},
-			true,
-		).
-		Count(&monthlyUsed).Error
-	if err != nil {
-		return 0, 0, err
-	}
-
-	var activeOpen int64
-	err = target.WithContext(ctx).
-		Model(&Consultation{}).
-		Scopes(db.TenantScope(orgID)).
-		Where("status IN ?", []string{
-			ConsultationStatusRequested,
-			ConsultationStatusSubmitted,
-			ConsultationStatusNeedsClarification,
-			ConsultationStatusScheduled,
-			ConsultationStatusBriefReady,
-		}).
-		Count(&activeOpen).Error
-	if err != nil {
-		return 0, 0, err
-	}
-
-	return int(monthlyUsed), int(activeOpen), nil
 }
 
 func (r *repository) CreateChangeRequest(ctx context.Context, tx *gorm.DB, cr *ChangeRequest) error {

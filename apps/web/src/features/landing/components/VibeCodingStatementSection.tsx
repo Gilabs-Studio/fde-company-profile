@@ -4,10 +4,10 @@ import * as React from "react";
 import type { LandingStatementRevealState } from "../types/landing.types";
 
 const VIBE_STATEMENT_SOLID_PREFIX =
-  "Vibe coding membuat aplikasi semakin mudah dibuat. Namun, aplikasi bisnis";
+  "Vibe coding membuat aplikasi semakin mudah dibuat.";
 
 const VIBE_STATEMENT_REVEAL_TEXT =
-  "tetap membutuhkan environment production yang proper, biaya pengembangan yang masuk akal, dan engineering yang memperhatikan keamanan";
+  "Namun, aplikasi bisnis tetap membutuhkan environment production yang proper, biaya pengembangan yang masuk akal, dan engineering yang memperhatikan keamanan";
 
 export const VIBE_STATEMENT_REVEAL_WORDS = VIBE_STATEMENT_REVEAL_TEXT.split(" ");
 

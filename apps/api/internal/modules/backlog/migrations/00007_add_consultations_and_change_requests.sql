@@ -23,7 +23,6 @@ CREATE TABLE IF NOT EXISTS bl_consultations (
     proposed_roadmap JSONB NOT NULL DEFAULT '[]',
     client_revision_note TEXT NOT NULL DEFAULT '',
     status TEXT NOT NULL DEFAULT 'requested' CHECK (status IN ('requested', 'scheduled', 'brief_ready', 'converted', 'cancelled')),
-    quota_consumed BOOLEAN NOT NULL DEFAULT FALSE,
     converted_request_id TEXT NOT NULL DEFAULT '',
     requested_by TEXT NOT NULL,
     requested_by_name TEXT NOT NULL,

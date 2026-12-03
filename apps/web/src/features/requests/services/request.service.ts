@@ -9,7 +9,6 @@ import type {
   ConfirmEstimatePayload,
   RoadmapItem,
   ConsultationItem,
-  ConsultationQuota,
   CreateConsultationPayload,
   SaveConsultationDraftPayload,
   RequestClarificationPayload,
@@ -362,11 +361,6 @@ export const requestService = {
         body: JSON.stringify({ decision, review_note: reviewNote }),
       }
     );
-    return res.data;
-  },
-
-  async getConsultationQuota(): Promise<ConsultationQuota> {
-    const res = await apiClient<ConsultationQuota>('/api/v1/consultations/quota');
     return res.data;
   },
 

@@ -446,7 +446,6 @@ export function getReadPathsForRole(role = 'client_owner') {
     '/api/v1/assets/summary',
     '/api/v1/requests',
     '/api/v1/requests/capacity',
-    '/api/v1/consultations/quota',
     '/api/v1/consultations',
     '/api/v1/maintenance/summary',
     '/api/v1/maintenance/apps',

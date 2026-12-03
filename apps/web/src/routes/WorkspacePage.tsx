@@ -15,7 +15,6 @@ import {
   useAddRoadmapItem,
   useChangeRequests,
   useConfirmEstimate,
-  useConsultationQuota,
   useMarkRoadmapRead,
   useReorderRequests,
   useRequests,
@@ -257,9 +256,6 @@ function WorkspacePageContent() {
 
   const [isBillingModalOpen, setIsBillingModalOpen] = React.useState(false);
   const [isChoiceModalOpen, setIsChoiceModalOpen] = React.useState(false);
-  const { quota: consultationQuota, isLoading: isQuotaLoading } = useConsultationQuota({
-    enabled: !isStaff && isChoiceModalOpen,
-  });
 
   const hasActiveBilling = isStaff || subscription?.status === "active";
   const billingReason: BillingRequirementReason = !subscription
@@ -665,8 +661,6 @@ function WorkspacePageContent() {
         isOpen={isChoiceModalOpen}
         onClose={() => setIsChoiceModalOpen(false)}
         isFirstProject={allRequests.length === 0}
-        quota={consultationQuota}
-        isQuotaLoading={isQuotaLoading}
         onChooseConsult={() => {
           setIsChoiceModalOpen(false);
           router.push("/requests/new?mode=consult");

@@ -115,15 +115,6 @@ func (h *Handler) handleError(c *gin.Context, err error) {
 		return
 	}
 
-	if errors.Is(err, ErrConsultationQuotaFull) {
-		httpx.BadRequest(c, "CONSULTATION_QUOTA_FULL",
-			"Kuota sesi konsultasi bulan ini untuk paket aktif Anda sudah habis.",
-			"Monthly consultation quota for your active plan is exhausted.",
-			nil,
-		)
-		return
-	}
-
 	if errors.Is(err, ErrConsultationInvalidState) {
 		httpx.BadRequest(c, httpx.ErrCodeValidationFailed,
 			"Data atau status sesi konsultasi tidak valid untuk tindakan ini.",
@@ -875,16 +866,6 @@ func (h *Handler) StaffReviewChangeRequest(c *gin.Context) {
 		return
 	}
 	httpx.Ok(c, cr, nil)
-}
-
-func (h *Handler) GetConsultationQuota(c *gin.Context) {
-	orgID := c.GetString(core.ContextKeyOrgID)
-	quota, err := h.svc.GetConsultationQuota(c.Request.Context(), orgID)
-	if err != nil {
-		h.handleError(c, err)
-		return
-	}
-	httpx.Ok(c, quota, nil)
 }
 
 func (h *Handler) ListConsultations(c *gin.Context) {

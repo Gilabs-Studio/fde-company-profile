@@ -18,7 +18,6 @@ import {
   normalizeDiscoveryStepId,
   useAdminSupportContact,
   useConsultationDetail,
-  useConsultationQuota,
   useConsultations,
   type BillingRequirementReason,
   type ConsultationItem,
@@ -155,7 +154,6 @@ function NewConsultationContent() {
   const { user } = useSession();
   const isStaff = Boolean(user?.staff_role);
   const { subscription, refetch: refetchSub } = useSubscription({ enabled: !isStaff });
-  const { quota } = useConsultationQuota({ enabled: !isStaff });
   const { contact: adminSupportContact } = useAdminSupportContact({ enabled: !isStaff });
   const {
     createConsultation,
@@ -266,7 +264,6 @@ function NewConsultationContent() {
     <main className="min-h-dvh bg-surface text-text py-6 px-4 sm:px-6 lg:px-8">
       <DiscoveryConsultationForm
         initialAnswers={initialAnswers}
-        quota={quota}
         adminWhatsAppUrl={adminSupportContact?.wa_url}
         adminName={adminSupportContact?.admin_name}
         draftSaveStatus={autosave.saveStatus}
@@ -311,7 +308,6 @@ export function ConsultationDetailPage({ id }: { id: string }) {
   const isStaff = Boolean(user?.staff_role);
   const { setActiveChannel } = useWorkspaceUIStore();
   const { subscription, refetch: refetchSub } = useSubscription({ enabled: !isStaff });
-  const { quota } = useConsultationQuota({ enabled: !isStaff });
   const { contact: adminSupportContact } = useAdminSupportContact({ enabled: !isStaff });
   const {
     consultation,
@@ -420,7 +416,6 @@ export function ConsultationDetailPage({ id }: { id: string }) {
         <DiscoveryConsultationForm
           initialAnswers={consultation.discovery_answers}
           initialStep={initialStep}
-          quota={quota}
           adminWhatsAppUrl={adminSupportContact?.wa_url}
           adminName={adminSupportContact?.admin_name}
           draftSaveStatus={autosave.saveStatus}

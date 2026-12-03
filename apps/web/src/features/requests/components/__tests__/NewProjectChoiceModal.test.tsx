@@ -9,7 +9,7 @@ afterEach(() => {
 });
 
 describe("NewProjectChoiceModal", () => {
-  it("menampilkan 2 pilihan bahasa pemilik usaha, badge Disarankan pada project pertama, kuota sesi, dan tombol <= 2 kata", () => {
+  it("menampilkan 2 pilihan jalur project dan badge Disarankan pada project pertama", () => {
     const onChooseConsult = vi.fn();
     const onChooseSelf = vi.fn();
 
@@ -20,19 +20,16 @@ describe("NewProjectChoiceModal", () => {
         onChooseConsult={onChooseConsult}
         onChooseSelfService={onChooseSelf}
         isFirstProject={true}
-        quota={{ limit: 2, used: 1, available: 1, active_count: 1 }}
       />
     );
 
     expect(screen.getByText("Ceritakan masalahnya")).toBeTruthy();
     expect(screen.getByText("Disarankan")).toBeTruthy();
     expect(screen.getByText("Saya sudah tahu yang dibutuhkan")).toBeTruthy();
-    expect(screen.getByText(/Sisa 1\/2 sesi bulan ini/i)).toBeTruthy();
+    expect(screen.queryByText(/kuota/i)).toBeNull();
 
-    const consultBtn = screen.getByRole("button", { name: "Mulai Konsultasi" });
-    const selfBtn = screen.getByRole("button", { name: "Buat Mandiri" });
-    expect(consultBtn.textContent?.trim().split(/\s+/).length).toBeLessThanOrEqual(2);
-    expect(selfBtn.textContent?.trim().split(/\s+/).length).toBeLessThanOrEqual(2);
+    const consultBtn = screen.getByRole("button", { name: /Ceritakan masalahnya/i });
+    const selfBtn = screen.getByRole("button", { name: /Saya sudah tahu yang dibutuhkan/i });
 
     fireEvent.click(consultBtn);
     expect(onChooseConsult).toHaveBeenCalledTimes(1);
@@ -41,7 +38,7 @@ describe("NewProjectChoiceModal", () => {
     expect(onChooseSelf).toHaveBeenCalledTimes(1);
   });
 
-  it("menonaktifkan Mulai Konsultasi saat kuota sesi habis", () => {
+  it("tidak menampilkan badge Disarankan jika bukan project pertama", () => {
     render(
       <NewProjectChoiceModal
         isOpen={true}
@@ -49,13 +46,11 @@ describe("NewProjectChoiceModal", () => {
         onChooseConsult={vi.fn()}
         onChooseSelfService={vi.fn()}
         isFirstProject={false}
-        quota={{ limit: 1, used: 1, available: 0, active_count: 1 }}
       />
     );
 
     expect(screen.queryByText("Disarankan")).toBeNull();
-    const consultBtn = screen.getByRole("button", { name: "Mulai Konsultasi" }) as HTMLButtonElement;
-    expect(consultBtn.disabled).toBe(true);
-    expect(screen.getByText(/Kuota sesi bulan ini habis/i)).toBeTruthy();
+    const consultBtn = screen.getByRole("button", { name: /Ceritakan masalahnya/i }) as HTMLButtonElement;
+    expect(consultBtn.disabled).toBe(false);
   });
 });
