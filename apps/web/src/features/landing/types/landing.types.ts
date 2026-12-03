@@ -48,6 +48,11 @@ export interface LandingHumanAiParallaxState {
   sectionRef: React.RefObject<HTMLElement | null>;
 }
 
+export interface LandingPricingParallaxState {
+  industriesRef: React.RefObject<HTMLElement | null>;
+  pricingRef: React.RefObject<HTMLElement | null>;
+}
+
 export type LandingPlanCode = "starter" | "growth" | "scale";
 
 export interface ApiPublicPlan {

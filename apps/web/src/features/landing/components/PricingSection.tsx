@@ -1,3 +1,4 @@
+import type * as React from "react";
 import { Link } from "@/i18n/routing";
 import { cn } from "@/shared/lib/cn";
 import { formatIDR } from "@/shared/lib/format";
@@ -7,6 +8,7 @@ export interface PricingSectionProps {
   plans: LandingPlan[];
   isAuthenticated: boolean;
   headingLevel?: "h1" | "h2";
+  sectionRef?: React.RefObject<HTMLElement | null>;
 }
 
 const TIER_BORDER_CLASS: Record<LandingPlan["code"], string> = {
@@ -19,13 +21,18 @@ export function PricingSection({
   plans,
   isAuthenticated,
   headingLevel = "h2",
+  sectionRef,
 }: PricingSectionProps) {
   const Heading = headingLevel;
 
   return (
       <section
         id="harga"
-        className="relative z-10 py-16 sm:py-24 w-full max-w-6xl mx-auto px-6 sm:px-10 lg:px-12"
+        ref={sectionRef}
+        className={cn(
+          "relative py-16 sm:py-24 w-full max-w-6xl mx-auto px-6 sm:px-10 lg:px-12",
+          sectionRef ? "z-30 pricing-parallax-section" : "z-10"
+        )}
       >
         <div className="mb-6 sm:mb-8 pb-4 text-center">
           <h2

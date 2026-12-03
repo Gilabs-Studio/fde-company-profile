@@ -7,6 +7,7 @@ export * from "./hooks/useLandingWorkShowcase";
 export * from "./hooks/useLandingIndustries";
 export * from "./hooks/useLandingStatementReveal";
 export * from "./hooks/useLandingHumanAiParallax";
+export * from "./hooks/useLandingPricingParallax";
 export * from "./hooks/useCheckout";
 export * from "./components/LandingView";
 export * from "./components/VibeCodingStatementSection";

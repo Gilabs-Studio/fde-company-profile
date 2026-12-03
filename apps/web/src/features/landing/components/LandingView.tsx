@@ -10,6 +10,7 @@ import type {
   LandingHumanAiParallaxState,
   LandingIndustriesState,
   LandingPlan,
+  LandingPricingParallaxState,
   LandingStatementRevealState,
   LandingWorkShowcaseState,
 } from "../types/landing.types";
@@ -30,6 +31,7 @@ export interface LandingViewProps {
   humanAiParallax?: LandingHumanAiParallaxState;
   workShowcase?: LandingWorkShowcaseState;
   industriesState?: LandingIndustriesState;
+  pricingParallax?: LandingPricingParallaxState;
   isAuthenticated: boolean;
   user?: { name: string; email: string } | null;
   onLogout?: () => Promise<void> | void;
@@ -94,6 +96,7 @@ export function LandingView({
   humanAiParallax,
   workShowcase,
   industriesState,
+  pricingParallax,
   isAuthenticated,
   user,
   onLogout,
@@ -409,15 +412,20 @@ export function LandingView({
       {/* SECTION: Industri - Editorial Hover/Focus Industry Showcase */}
       <section
         id="industri"
+        ref={pricingParallax?.industriesRef}
         aria-labelledby="industri-heading"
         data-light-section="true"
-        className="landing-surface-white relative z-20 w-full"
+        className="landing-surface-white industry-parallax-section relative z-20 w-full"
       >
         <IndustriesShowcaseSection industriesState={industriesState} />
       </section>
 
       {/* SECTION: Pricing (Grid-2 Header + 8 mandatory transparency specs) */}
-      <PricingSection plans={plans} isAuthenticated={isAuthenticated} />
+      <PricingSection
+        plans={plans}
+        isAuthenticated={isAuthenticated}
+        sectionRef={pricingParallax?.pricingRef}
+      />
 
       {/* SECTION: Ownership (Gambar 3 colored showcase cards) */}
       <OwnershipSection />

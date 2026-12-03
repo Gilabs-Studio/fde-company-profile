@@ -9,6 +9,7 @@ import {
   useLandingHumanAiParallax,
   useLandingIndustries,
   useLandingPlans,
+  useLandingPricingParallax,
   useLandingStatementReveal,
   useLandingWorkShowcase,
 } from "@/features/landing";
@@ -21,6 +22,7 @@ export function LandingPage() {
   const humanAiParallax = useLandingHumanAiParallax();
   const workShowcase = useLandingWorkShowcase(WORK_SHOWCASE_ITEMS.length);
   const industriesState = useLandingIndustries(0);
+  const pricingParallax = useLandingPricingParallax();
   const { status, user, logoutStub } = useSession();
 
   return (
@@ -31,6 +33,7 @@ export function LandingPage() {
       humanAiParallax={humanAiParallax}
       workShowcase={workShowcase}
       industriesState={industriesState}
+      pricingParallax={pricingParallax}
       isAuthenticated={status === "authenticated"}
       user={user}
       onLogout={logoutStub}

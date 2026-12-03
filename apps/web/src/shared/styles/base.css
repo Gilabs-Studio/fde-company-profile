@@ -2172,3 +2172,68 @@ progress.discovery-progress::-moz-progress-bar {
     transition: none;
   }
 }
+
+/* ==========================================================================
+   Industries -> Pricing Scroll-Driven Parallax (Modern Web Guidance)
+   ========================================================================== */
+.industry-parallax-section {
+  --industry-lag-max: 220px;
+  overflow: clip;
+}
+
+.pricing-parallax-section {
+  --pricing-rise-max: 96px;
+}
+
+@media (max-width: 639px) {
+  .industry-parallax-section {
+    --industry-lag-max: 56px;
+  }
+
+  .pricing-parallax-section {
+    --pricing-rise-max: 48px;
+  }
+}
+
+@keyframes industry-parallax-lag {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(0, var(--industry-lag-max), 0);
+  }
+}
+
+@keyframes pricing-parallax-rise {
+  from {
+    transform: translate3d(0, var(--pricing-rise-max), 0);
+  }
+  to {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@supports ((animation-timeline: view()) and (animation-range: entry)) {
+  .industry-parallax-section .industry-showcase-wrap {
+    animation: industry-parallax-lag linear both;
+    animation-timeline: view();
+    animation-range: exit-crossing 0% exit 100%;
+    will-change: transform;
+  }
+
+  .pricing-parallax-section {
+    animation: pricing-parallax-rise linear both;
+    animation-timeline: view();
+    animation-range: entry 0% cover 45%;
+    will-change: transform;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .industry-parallax-section .industry-showcase-wrap,
+  .pricing-parallax-section {
+    animation: none !important;
+    transform: none !important;
+    will-change: auto;
+  }
+}
