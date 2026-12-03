@@ -2,6 +2,7 @@ import * as React from "react";
 import { ArrowLeft } from "lucide-react";
 import { Link } from "@/i18n/routing";
 import { cn } from "@/shared/lib/cn";
+import { LandingBrandLogo } from "./LandingBrandLogo";
 
 export interface LegalTocItem {
   id: string;
@@ -39,7 +40,7 @@ export function LegalDocumentLayout({
       <header className="sticky top-0 z-30 bg-background/90 backdrop-blur-md border-b border-border/60">
         <div className="w-full max-w-6xl mx-auto px-6 sm:px-10 lg:px-12 py-4 flex items-center justify-between gap-4">
           <Link href="/" className="flex items-center gap-3 min-h-11 cursor-pointer">
-            <span className="font-semibold tracking-tight text-base text-foreground">GiLabs</span>
+            <LandingBrandLogo />
             <span className="hidden sm:inline-block text-xs text-muted-foreground pl-3 border-l border-border">
               PT Griya Innovations Labs
             </span>

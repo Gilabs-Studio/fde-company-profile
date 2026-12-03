@@ -4,5 +4,5 @@ export const requestsId = {
   searchPlaceholder: "Cari request...",
   activeSlot: "Slot Aktif",
   emptyTitle: "Belum ada request",
-  emptyDesc: "Kirimkan tugas engineering pertama Anda untuk segera dikerjakan.",
+  emptyDesc: "Kirimkan tugas* engineering pertama Anda untuk segera dikerjakan.",
 };

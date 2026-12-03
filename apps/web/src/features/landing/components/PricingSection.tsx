@@ -1,8 +1,8 @@
 import type * as React from "react";
-import { Link } from "@/i18n/routing";
 import { cn } from "@/shared/lib/cn";
 import { formatIDR } from "@/shared/lib/format";
 import type { LandingPlan } from "../types/landing.types";
+import { LandingFillLink } from "./LandingFillLink";
 
 export interface PricingSectionProps {
   plans: LandingPlan[];
@@ -93,24 +93,20 @@ export function PricingSection({
                 {plan.scopeNote}
               </div>
 
-              <Link
+              <LandingFillLink
                 href={isAuthenticated ? plan.ctaHref : `/signup?plan=${plan.code}`}
-                className={cn(
-                  "w-full min-h-11 py-2.5 px-4 rounded-xl text-xs font-normal tracking-tight transition-colors flex items-center justify-center cursor-pointer self-end",
-                  plan.isRecommended
-                    ? "bg-primary text-primary-foreground hover:bg-primary-hover"
-                    : "bg-secondary text-secondary-foreground border border-border hover:bg-secondary-hover"
-                )}
+                variant={plan.isRecommended ? "primary" : "outline"}
+                className="w-full min-h-11 py-2.5 px-4 rounded-xl text-xs font-normal tracking-tight flex items-center justify-center cursor-pointer self-end"
               >
                 {plan.ctaLabel}
-              </Link>
+              </LandingFillLink>
             </div>
           ))}
         </div>
 
         <div className="mt-6 threads-container-raised px-6 py-5 text-xs text-muted-foreground leading-relaxed space-y-2">
           <p>
-            <strong className="text-foreground font-medium">Tugas*:</strong> Setiap permintaan yang dikerjakan oleh tim kami akan menjadi satu tugas aktif. Tugas aktif akan dikerjakan secara paralel sesuai kapasitas paket Anda, dan setiap tugas memiliki estimasi waktu pengerjaan 1-3 hari kerja. Jadi semisal anda mempunyai 30 fitur yang ingin dikerjakan, maka akan menjadi 30 tugas aktif yang akan dikerjakan secara paralel sesuai kapasitas paket Anda.
+            <strong className="text-foreground font-medium">Tugas*:</strong> Setiap permintaan yang dikerjakan oleh tim kami akan menjadi satu tugas* aktif. Tugas aktif akan dikerjakan secara paralel sesuai kapasitas paket Anda, dan setiap tugas* memiliki estimasi waktu pengerjaan 1-3 hari kerja. Jadi semisal anda mempunyai 30 fitur yang ingin dikerjakan, maka akan menjadi 30 tugas* aktif yang akan dikerjakan secara paralel sesuai kapasitas paket Anda.
           </p>
         </div>
       </section>

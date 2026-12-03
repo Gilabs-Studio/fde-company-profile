@@ -29,36 +29,36 @@ const FALLBACK_PLANS: Array<{
     name: "Starter",
     price_idr: 1700000,
     active_slots: 1,
-    description: "1 tugas aktif, unlimited backlog",
+    description: "1 tugas* aktif, unlimited backlog",
   },
   {
     code: "growth",
     name: "Growth",
     price_idr: 7700000,
     active_slots: 2,
-    description: "2 tugas aktif, API & integrasi",
+    description: "2 tugas* aktif, API & integrasi",
   },
   {
     code: "scale",
     name: "Scale",
     price_idr: 17000000,
     active_slots: 4,
-    description: "Engineering pod paralel",
+    description: "4 tugas* aktif paralel, Engineering pod paralel",
   },
 ];
 
 const PLAN_FEATURES: Record<PlanCode, string[]> = {
   starter: [
     "Unlimited request backlog",
-    "1 tugas aktif dalam satu waktu",
+    "1 tugas* aktif dalam satu waktu",
     "Website, landing page & internal tools",
-    "Estimasi 3-7 hari kerja per tugas",
+    "Estimasi 3-7 hari kerja per tugas*",
     "100% kepemilikan source code",
     "Respons portal maks. 2 hari kerja",
   ],
   growth: [
     "Semua fitur Starter +",
-    "Hingga 2 tugas aktif paralel",
+    "Hingga 2 tugas* aktif paralel",
     "Custom apps, CRM, inventory & integrasi API",
     "Dibantu deployment ke server / cloud klien",
     "Perawatan rutin & update dependensi",
@@ -66,7 +66,7 @@ const PLAN_FEATURES: Record<PlanCode, string[]> = {
   ],
   scale: [
     "Semua fitur Growth +",
-    "Hingga 4 tugas aktif paralel",
+    "Hingga 4 tugas* aktif paralel",
     "Pengembangan modul ERP & multi-sistem",
     "Setup staging & produksi multi-environment",
     "Jalur komunikasi prioritas & review arsitektur",
@@ -168,7 +168,7 @@ export function SubscriptionCard({
                 <span className="text-xs text-muted-foreground">/ bulan</span>
               </div>
               <p className="text-xs text-muted-foreground">
-                {plan.active_slots} tugas aktif paralel
+                {plan.active_slots} tugas* aktif paralel
               </p>
               {isCurrentPlan && subscription && (
                 <p className="text-xs text-text-subtle">

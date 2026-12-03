@@ -12,17 +12,17 @@ const FAQ_ITEMS: FaqItem[] = [
   {
     question: "Apa arti unlimited request backlog jika tetap ada batas pengerjaan aktif?",
     answer:
-      "Anda dapat menambahkan daftar permintaan fitur, perbaikan, atau modul baru sebanyak yang dibutuhkan ke dalam antrean backlog portal kapan saja. Tim engineering kami akan mengerjakan sesuai batas tugas aktif paralel di paket Anda (1 di Starter, 2 di Growth, dan hingga 4 di Scale) berdasarkan urutan prioritas yang Anda tentukan.",
+      "Anda dapat menambahkan daftar permintaan fitur, perbaikan, atau modul baru sebanyak yang dibutuhkan ke dalam antrean backlog portal kapan saja. Tim engineering kami akan mengerjakan sesuai batas tugas* aktif paralel di paket Anda (1 di Starter, 2 di Growth, dan hingga 4 di Scale) berdasarkan urutan prioritas yang Anda tentukan.",
   },
   {
     question: "Apakah ada batasan jenis aplikasi untuk paket Starter Rp1,7 juta per bulan?",
     answer:
-      "Tidak ada batasan jenis aplikasi maupun fitur. Di paket Starter, Anda tetap dapat mengajukan website bisnis, internal tools, aplikasi custom, integrasi API, hingga modul ERP bertahap. Perbedaannya hanya pada kapasitas pengerjaan (1 tugas aktif dalam satu waktu) dan SLA respons portal maksimal 2 hari kerja, sementara fitur yang lebih kompleks dikerjakan secara bertahap sesuai prioritas backlog.",
+      "Tidak ada batasan jenis aplikasi maupun fitur. Di paket Starter, Anda tetap dapat mengajukan website bisnis, internal tools, aplikasi custom, integrasi API, hingga modul ERP bertahap. Perbedaannya hanya pada kapasitas pengerjaan (1 tugas* aktif dalam satu waktu) dan SLA respons portal maksimal 2 hari kerja, sementara fitur yang lebih kompleks dikerjakan secara bertahap sesuai prioritas backlog.",
   },
   {
     question: "Apakah paket Scale berarti saya mendapat dedicated team penuh waktu?",
     answer:
-      "Tidak. Paket Scale menyediakan kapasitas pengerjaan paralel lebih besar (hingga 4 tugas aktif bersamaan) dengan jalur komunikasi prioritas dan review arsitektur. Kapasitas dikelola secara fleksibel oleh tim engineering GiLabs, bukan menempatkan tim eksklusif penuh waktu untuk satu klien.",
+      "Tidak. Paket Scale menyediakan kapasitas pengerjaan paralel lebih besar (hingga 4 tugas* aktif bersamaan) dengan jalur komunikasi prioritas dan review arsitektur. Kapasitas dikelola secara fleksibel oleh tim engineering GiLabs, bukan menempatkan tim eksklusif penuh waktu untuk satu klien.",
   },
   {
     question: "Siapa yang menanggung biaya server, domain, dan layanan pihak ketiga?",

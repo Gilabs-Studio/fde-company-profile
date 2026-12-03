@@ -12,7 +12,7 @@ import {
 } from "@/features/staff-activity";
 
 const EXTERNAL_AI_HANDOFF_PROMPT = [
-  "Analisis berkas CSV kontribusi developer GiLabs berikut untuk menyusun rekomendasi pembagian tugas dan porsi kompensasi yang adil.",
+  "Analisis berkas CSV kontribusi developer GiLabs berikut untuk menyusun rekomendasi pembagian tugas* dan porsi kompensasi yang adil.",
   "Gunakan data faktual dari setiap baris:",
   "1. Bobot utama berdasarkan fitur yang selesai (kode_aksi = FEATURE_SHIPPED, APP_TICKET_RESOLVED, APP_UPDATE_LOGGED, DEPLOY_ACTIVATED) dengan menilai kompleksitas teknis dari kolom `konteks_deskripsi_kerja`, `catatan_hasil_developer`, `jenis_item`, dan `prioritas`.",
   "2. Kurangi atau sesuaikan kredit jika terdapat `FEATURE_REOPENED` pada fitur yang sama, dan perhitungkan kerja kolaboratif jika satu project dikerjakan beberapa developer.",

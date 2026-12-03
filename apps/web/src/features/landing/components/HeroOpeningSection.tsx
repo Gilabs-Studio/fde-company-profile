@@ -2,14 +2,14 @@
 
 import * as React from "react";
 import { ChevronDown } from "lucide-react";
-import { Link } from "@/i18n/routing";
 import type { HeroScrollRefs } from "../types/landing.types";
 import { HeroCategoryPill } from "./HeroCategoryPill";
+import { LandingFillLink } from "./LandingFillLink";
 
 const SCROLL_DESCRIPTION_LINES = [
-  "Dapatkan website, internal tools, hingga aplikasi custom, dan sistem ERP yang",
-  "siap digunakan, dikembangkan dengan standar engineering yang tepat, dan",
-  "tanpa biaya pengembangan besar di awal",
+  "Kami membawa tim engineer langsung ke sistem bisnis Anda,",
+  "membangun dan merilis fitur di server serta data Anda sendiri.",
+  "100% kode milik Anda, tanpa biaya besar di awal.",
 ] as const;
 
 export interface HeroOpeningSectionProps {
@@ -91,20 +91,21 @@ export function HeroOpeningSection({
 
         {/* Gambar 1: Centered Pill + Title + Single CTA Button */}
         <div ref={refs.heroInitialRef} className="hero-initial-layer" data-hidden="false">
-          <div className="max-w-4xl mx-auto flex flex-col items-center gap-6 sm:gap-7">
+          <div className="mx-auto flex flex-col items-center gap-6 sm:gap-7">
             <HeroCategoryPill active={heroActive} reducedMotion={reducedMotion} />
 
-            <h1 className="landing-title-hero text-4xl sm:text-5xl lg:text-6xl text-foreground max-w-3xl">
-              Bangun aplikasi dengan tim engineering berlangganan
+            <h1 className="landing-title-hero text-4xl sm:text-5xl lg:text-6xl text-foreground max-w-6xl">
+              Tim engineer yang turun langsung membangun sistem bisnis Anda
             </h1>
 
             <div className="pt-1">
-              <Link
+              <LandingFillLink
                 href={primaryHref}
-                className="inline-flex items-center justify-center min-h-11 px-7 py-3 rounded-full bg-primary text-primary-foreground hover:bg-primary-hover text-sm font-normal transition-colors cursor-pointer"
+                variant="primary"
+                className="inline-flex items-center justify-center min-h-11 px-7 py-3 rounded-full text-sm font-normal cursor-pointer"
               >
                 Mulai berlangganan
-              </Link>
+              </LandingFillLink>
             </div>
           </div>
         </div>

@@ -81,17 +81,17 @@ export function TermsOfUseView() {
         </p>
         <ul className="list-disc pl-5 space-y-1.5">
           <li>
-            <strong className="text-foreground font-medium">Starter:</strong> 1 tugas aktif dalam
+            <strong className="text-foreground font-medium">Starter:</strong> 1 tugas* aktif dalam
             satu waktu untuk semua jenis aplikasi &amp; fitur tanpa batas cakupan, dengan estimasi
-            progres 3–7 hari kerja per tugas dan respons portal asinkron maksimal 2 hari kerja.
+            progres 3–7 hari kerja per tugas* dan respons portal asinkron maksimal 2 hari kerja.
           </li>
           <li>
-            <strong className="text-foreground font-medium">Growth:</strong> 2 tugas aktif paralel
+            <strong className="text-foreground font-medium">Growth:</strong> 2 tugas* aktif paralel
             untuk semua jenis aplikasi &amp; fitur tanpa batas cakupan, dengan pembaruan progres
             rutin tiap 2–4 hari kerja dan respons portal berkala maksimal 1 hari kerja.
           </li>
           <li>
-            <strong className="text-foreground font-medium">Scale:</strong> hingga 4 tugas aktif
+            <strong className="text-foreground font-medium">Scale:</strong> hingga 4 tugas* aktif
             paralel untuk semua jenis aplikasi &amp; fitur tanpa batas cakupan, dilengkapi review
             arsitektur dan jalur komunikasi prioritas pada hari kerja yang sama. Paket Scale
             menyediakan kapasitas paralel yang lebih besar dari tim engineering GiLabs, bukan

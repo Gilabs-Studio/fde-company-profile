@@ -1,6 +1,7 @@
 import { Link } from "@/i18n/routing";
 import type { LandingPlan } from "../types/landing.types";
 import { FaqSection } from "./FaqSection";
+import { LandingBrandLogo } from "./LandingBrandLogo";
 import { PricingSection } from "./PricingSection";
 
 export interface PricingViewProps {
@@ -20,8 +21,8 @@ export function PricingView({ plans, isAuthenticated }: PricingViewProps) {
 
       <header className="border-b border-border/60">
         <div className="w-full max-w-6xl mx-auto px-6 sm:px-10 lg:px-12 py-3 flex items-center justify-between gap-4">
-          <Link href="/" className="min-h-11 flex items-center text-sm font-medium cursor-pointer">
-            GiLabs
+          <Link href="/" className="min-h-11 flex items-center cursor-pointer">
+            <LandingBrandLogo />
           </Link>
           <nav
             aria-label="Navigasi Utama"
@@ -54,7 +55,10 @@ export function PricingView({ plans, isAuthenticated }: PricingViewProps) {
       </main>
 
       <footer className="py-10 max-w-6xl mx-auto px-6 sm:px-10 lg:px-12 w-full flex flex-col md:flex-row items-center justify-between text-xs text-muted-foreground gap-4 border-t border-border/60">
-        <span>GiLabs - PT Griya Innovations Labs</span>
+        <Link href="/" className="inline-flex items-center gap-2.5 hover:text-foreground transition-colors cursor-pointer">
+          <LandingBrandLogo className="h-5" />
+          <span>PT Griya Innovations Labs</span>
+        </Link>
         <div className="flex flex-wrap items-center justify-center gap-x-6 gap-y-2">
           <Link href="/" className="hover:text-foreground transition-colors cursor-pointer">
             Beranda

@@ -8,6 +8,7 @@ import { Input } from "@/components/ui/input";
 import { cn } from "@/shared/lib/cn";
 import { FileUploadPreview } from "@/shared/ui/file-preview";
 import { ProgressiveImage } from "@/shared/ui/progressive-image";
+import { LandingBrandLogo } from "./LandingBrandLogo";
 import { formatIDR, formatDateID } from "@/shared/lib/format";
 import { checkoutGuestSchema } from "../schemas/checkout.schema";
 import type {
@@ -153,8 +154,8 @@ export function CheckoutView({
 
       {/* Minimal Borderless Navbar (Thread-management checkout style) */}
       <header className="relative z-20 px-6 sm:px-10 lg:px-12 py-5 sm:py-6 max-w-5xl mx-auto w-full flex items-center justify-between">
-        <Link href="/" className="font-semibold tracking-tight text-lg text-foreground hover:opacity-80 transition-opacity cursor-pointer">
-          GiLabs
+        <Link href="/" className="flex items-center min-h-11 hover:opacity-80 transition-opacity cursor-pointer">
+          <LandingBrandLogo />
         </Link>
         <div className="flex items-center gap-5 text-xs text-muted-foreground">
           {!isAuthenticated ? (

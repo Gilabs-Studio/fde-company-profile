@@ -23,6 +23,8 @@ import { IndustriesShowcaseSection } from "./IndustriesShowcaseSection";
 import { OwnershipSection } from "./OwnershipSection";
 import { FaqSection } from "./FaqSection";
 import { PricingSection } from "./PricingSection";
+import { LandingBrandLogo } from "./LandingBrandLogo";
+import { LandingFillLink } from "./LandingFillLink";
 
 export interface LandingViewProps {
   plans: LandingPlan[];
@@ -81,13 +83,11 @@ const WORKFLOW_STEPS = [
   },
 ];
 
-const NAV_LINKS = [
-  { href: "#kemampuan", label: "Kemampuan" },
-  { href: "#alur", label: "Cara Kerja" },
-  { href: "/pricing", label: "Pricing" },
-  { href: "#ownership", label: "Ownership" },
-  { href: "#faq", label: "FAQ" },
-];
+export const LANDING_NAV_LINKS = [
+  { href: "/cara-kerja", label: "Cara Kerja" },
+  { href: "/industry", label: "Industry" },
+  { href: "/about-us", label: "About Us" },
+] as const;
 
 export function LandingView({
   plans,
@@ -217,38 +217,39 @@ export function LandingView({
           )}
         >
           <Link href="/" className="flex items-center cursor-pointer min-h-11">
-            <span className="font-normal tracking-tight text-lg text-foreground">GiLabs</span>
+            <LandingBrandLogo />
           </Link>
 
           {/* Desktop Navigation */}
           <nav
             aria-label="Navigasi Utama"
-            className="hidden md:flex items-center gap-8 lg:gap-10 text-xs text-muted-foreground"
+            className="hidden md:flex items-center gap-3 lg:gap-4 text-xs text-muted-foreground"
           >
-            {NAV_LINKS.map((item) => (
-              <a
+            {LANDING_NAV_LINKS.map((item) => (
+              <Link
                 key={item.href}
                 href={item.href}
-                className="hover:text-foreground transition-colors py-2 cursor-pointer"
+                className="landing-nav-link px-3.5 py-2 cursor-pointer"
               >
                 {item.label}
-              </a>
+              </Link>
             ))}
 
             {!isAuthenticated || !user ? (
-              <div className="flex items-center gap-3">
+              <div className="flex items-center gap-2 pl-2">
                 <Link
                   href="/login"
-                  className="inline-flex items-center justify-center min-h-11 sm:min-h-0 px-4 py-2 rounded-full text-foreground/80 hover:text-foreground transition-colors cursor-pointer"
+                  className="landing-nav-link min-h-11 sm:min-h-0 px-4 py-2 text-foreground/85 cursor-pointer"
                 >
                   Masuk
                 </Link>
-                <Link
+                <LandingFillLink
                   href="/signup"
-                  className="inline-flex items-center justify-center min-h-11 sm:min-h-0 px-4 py-2 rounded-full bg-primary text-primary-foreground font-normal hover:bg-primary-hover transition-colors cursor-pointer"
+                  variant="primary"
+                  className="inline-flex items-center justify-center min-h-11 sm:min-h-0 px-4 py-2 rounded-full font-normal cursor-pointer"
                 >
                   Daftar
-                </Link>
+                </LandingFillLink>
               </div>
             ) : (
               <div ref={menuRef} className="relative">
@@ -302,12 +303,13 @@ export function LandingView({
           {/* Mobile Navigation Controls */}
           <div ref={mobileNavRef} className="flex md:hidden items-center gap-2 relative">
             {!isAuthenticated || !user ? (
-              <Link
+              <LandingFillLink
                 href="/signup"
-                className="inline-flex items-center justify-center min-h-11 px-4 py-2 rounded-full bg-primary text-primary-foreground text-xs font-normal hover:bg-primary-hover transition-colors cursor-pointer"
+                variant="primary"
+                className="inline-flex items-center justify-center min-h-11 px-4 py-2 rounded-full text-xs font-normal cursor-pointer"
               >
                 Daftar
-              </Link>
+              </LandingFillLink>
             ) : (
               <Link
                 href="/dashboard"
@@ -337,15 +339,15 @@ export function LandingView({
                 aria-label="Navigasi Seluler"
                 className="absolute right-0 top-14 w-64 rounded-2xl border border-border bg-surface-raised p-2 shadow-lg z-50 flex flex-col gap-1"
               >
-                {NAV_LINKS.map((item) => (
-                  <a
+                {LANDING_NAV_LINKS.map((item) => (
+                  <Link
                     key={item.href}
                     href={item.href}
                     onClick={() => setMobileNavOpen(false)}
                     className="min-h-11 px-3 py-2.5 rounded-xl text-xs text-foreground hover:bg-secondary flex items-center transition-colors cursor-pointer"
                   >
                     {item.label}
-                  </a>
+                  </Link>
                 ))}
 
                 <div className="my-1 border-t border-border/60" />
@@ -450,18 +452,20 @@ export function LandingView({
           </div>
 
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 shrink-0">
-            <Link
+            <LandingFillLink
               href={primaryHref}
-              className="inline-flex items-center justify-center min-h-11 px-6 py-3 rounded-full bg-primary text-primary-foreground hover:bg-primary-hover text-sm font-normal transition-colors cursor-pointer"
+              variant="primary"
+              className="inline-flex items-center justify-center min-h-11 px-6 py-3 rounded-full text-sm font-normal cursor-pointer"
             >
               Mulai berlangganan
-            </Link>
-            <a
+            </LandingFillLink>
+            <LandingFillLink
               href="/pricing"
-              className="inline-flex items-center justify-center min-h-11 px-6 py-3 rounded-full border border-border-strong bg-background hover:bg-secondary text-foreground text-sm font-normal transition-colors cursor-pointer"
+              variant="outline"
+              className="inline-flex items-center justify-center min-h-11 px-6 py-3 rounded-full text-sm font-normal cursor-pointer"
             >
               Lihat paket &amp; harga
-            </a>
+            </LandingFillLink>
           </div>
         </div>
       </section>
@@ -469,17 +473,23 @@ export function LandingView({
 
       {/* Minimal Borderless Footer */}
       <footer className="relative z-10 py-10 max-w-6xl mx-auto px-6 sm:px-10 lg:px-12 w-full flex flex-col md:flex-row items-center justify-between text-xs text-muted-foreground gap-4 border-t border-border/40">
-        <span>GiLabs - PT Griya Innovations Labs</span>
+        <Link href="/" className="inline-flex items-center gap-2.5 hover:text-foreground transition-colors cursor-pointer">
+          <LandingBrandLogo className="h-5" />
+          <span>PT Griya Innovations Labs</span>
+        </Link>
         <div className="flex flex-wrap items-center justify-center md:justify-end gap-x-6 gap-y-2">
-          {NAV_LINKS.map((item) => (
-            <a
+          {LANDING_NAV_LINKS.map((item) => (
+            <Link
               key={item.href}
               href={item.href}
               className="hover:text-foreground transition-colors cursor-pointer"
             >
               {item.label}
-            </a>
+            </Link>
           ))}
+          <Link href="/pricing" className="hover:text-foreground transition-colors cursor-pointer">
+            Pricing
+          </Link>
           <Link href="/terms" className="hover:text-foreground transition-colors cursor-pointer">
             Syarat &amp; Ketentuan
           </Link>

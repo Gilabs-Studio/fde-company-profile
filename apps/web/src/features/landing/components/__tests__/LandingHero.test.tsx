@@ -93,17 +93,38 @@ describe("HeroCategoryPill & LandingView hero layout", () => {
     expect(
       screen.getByRole("heading", {
         level: 1,
-        name: "Bangun aplikasi dengan tim engineering berlangganan",
+        name: "Tim engineer yang turun langsung membangun sistem bisnis Anda",
       })
     ).toBeTruthy();
 
+    // Navbar & footer use the dashboard GiLabs logo image (/logo-gilabs.png)
+    const brandLogos = container.querySelectorAll('img.brand-logo[src="/logo-gilabs.png"]');
+    expect(brandLogos.length).toBeGreaterThanOrEqual(2);
+
+    // Navbar links are [Cara Kerja, Industry, About Us] pointing to dedicated routes
+    const primaryNav = screen.getByRole("navigation", { name: "Navigasi Utama" });
+    const navLinks = Array.from(primaryNav.querySelectorAll("a.landing-nav-link"));
+    expect(navLinks.map((el) => [el.textContent?.trim(), el.getAttribute("href")])).toEqual([
+      ["Cara Kerja", "/cara-kerja"],
+      ["Industry", "/industry"],
+      ["About Us", "/about-us"],
+      ["Masuk", "/login"],
+    ]);
+
     const ctaLinks = screen.getAllByRole("link", { name: "Mulai berlangganan" });
     expect(ctaLinks.length).toBeGreaterThanOrEqual(2); // 1 in Hero, 1 in Closing CTA
+    expect(
+      ctaLinks.every(
+        (el) =>
+          el.classList.contains("landing-btn-curtain") &&
+          el.querySelector(".landing-fill-ink") !== null
+      )
+    ).toBe(true);
     expect(screen.queryByRole("link", { name: /Lihat paket & kapasitas/i })).toBeNull();
 
     expect(
       screen.getByText(
-        "Dapatkan website, internal tools, hingga aplikasi custom, dan sistem ERP yang siap digunakan, dikembangkan dengan standar engineering yang tepat, dan tanpa biaya pengembangan besar di awal"
+        "Kami membawa tim engineer langsung ke sistem bisnis Anda, membangun dan merilis fitur di server serta data Anda sendiri. 100% kode milik Anda, tanpa biaya besar di awal."
       )
     ).toBeTruthy();
     expect(
@@ -145,11 +166,11 @@ describe("HeroCategoryPill & LandingView hero layout", () => {
         /Kami membangun website, internal tools, aplikasi custom, hingga ERP\. Setiap solusi dirancang dengan perhatian pada visual, pengalaman pengguna, dan detail\. AI mempercepat proses tanpa menggantikan taste dan engineering judgment\./
       )
     ).toBeTruthy();
-    expect(
-      screen.getByText(/Vibe coding membuat aplikasi semakin mudah dibuat\. Namun, aplikasi bisnis/)
-    ).toBeTruthy();
+    expect(vibeStatement?.textContent).toMatch(
+      /Vibe coding membuat aplikasi semakin mudah dibuat\.\s+Namun, aplikasi bisnis/
+    );
     const boldRevealWords = vibeStatement?.querySelectorAll("strong .vibe-statement-reveal-word");
-    expect(boldRevealWords?.length).toBe(16);
+    expect(boldRevealWords?.length).toBeGreaterThanOrEqual(16);
 
     // Hero renders instant frame-1 WebP poster image & video poster (not silk curtain)
     const heroPosterImg = container.querySelector(

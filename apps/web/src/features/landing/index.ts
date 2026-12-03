@@ -9,6 +9,8 @@ export * from "./hooks/useLandingStatementReveal";
 export * from "./hooks/useLandingHumanAiParallax";
 export * from "./hooks/useLandingPricingParallax";
 export * from "./hooks/useCheckout";
+export * from "./components/LandingBrandLogo";
+export * from "./components/LandingPlaceholderPageView";
 export * from "./components/LandingView";
 export * from "./components/VibeCodingStatementSection";
 export * from "./components/HumanAiPhilosophySection";

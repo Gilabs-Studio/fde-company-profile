@@ -117,7 +117,7 @@ apps/web/src/
 • Kata sandi memakai argon2id. Tidak ada kredensial bawaan; akun staf pertama dibuat lewat perintah create-staff. Rate limit dan penguncian sementara pada login dan reset sandi. Secret hanya dari environment, tidak ada di log maupun repo.
 • Header keamanan (CSP, X-Content-Type-Options, Referrer-Policy, frame-ancestors) diterapkan. Semua input divalidasi. Setiap mutasi menulis audit log.
 2.8 Panduan performa: modern-web-guidance
-• Sebelum mengerjakan tugas frontend apa pun (komponen, routing, gambar, font, bundle, form, aksesibilitas) dan sebelum audit performa, AI wajib menjalankan panduan modern-web-guidance dari Google (slash command /modern-web-guidance) dan menerapkan rekomendasinya.
+• Sebelum mengerjakan tugas* frontend apa pun (komponen, routing, gambar, font, bundle, form, aksesibilitas) dan sebelum audit performa, AI wajib menjalankan panduan modern-web-guidance dari Google (slash command /modern-web-guidance) dan menerapkan rekomendasinya.
 • Catat di docs/qa/<id-prompt>.md bagian "Panduan performa diterapkan": panduan apa yang dibaca dan keputusan apa yang diambil karenanya.
 • Jika perintah itu tidak tersedia di klien, catat di docs/qa/BLOCKERS.md dan lanjutkan dengan praktik standar (code splitting per rute, lazy loading, dimensi gambar eksplisit, font seperlunya, hindari re-render besar) tanpa mengarang isi panduan.
 • Anggaran performa (catat dan tegakkan lewat laporan build): JavaScript awal maksimal 200 KB gzip, LCP di bawah 2,5 detik pada profil mobile terbatas, CLS di bawah 0,1, INP di bawah 200 ms. Semua halaman dimuat lazy per rute.
