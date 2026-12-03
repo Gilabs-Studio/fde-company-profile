@@ -13,7 +13,7 @@ export function HumanAiPhilosophySection({
       id="human-ai-philosophy"
       ref={humanAiParallax?.sectionRef}
       aria-labelledby="human-ai-heading"
-      className="human-ai-section relative z-10 overflow-x-clip py-16 sm:py-24 lg:py-28 w-full max-w-6xl mx-auto px-6 sm:px-10 lg:px-12"
+      className="human-ai-section relative z-10 overflow-x-clip py-16 sm:py-24 lg:py-28 w-full max-w-7xl mx-auto px-6 sm:px-10 lg:px-12"
     >
       <h2 id="human-ai-heading" className="human-ai-heading font-normal text-foreground">
         <span className="human-ai-first-line">80% Human Creativity</span>

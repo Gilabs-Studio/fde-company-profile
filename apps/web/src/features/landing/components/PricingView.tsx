@@ -20,7 +20,7 @@ export function PricingView({ plans, isAuthenticated }: PricingViewProps) {
       </a>
 
       <header className="border-b border-border/60">
-        <div className="w-full max-w-6xl mx-auto px-6 sm:px-10 lg:px-12 py-3 flex items-center justify-between gap-4">
+        <div className="w-full max-w-7xl mx-auto px-6 sm:px-10 lg:px-12 py-3 flex items-center justify-between gap-4">
           <Link href="/" className="min-h-11 flex items-center cursor-pointer">
             <LandingBrandLogo />
           </Link>
@@ -54,7 +54,7 @@ export function PricingView({ plans, isAuthenticated }: PricingViewProps) {
         <FaqSection />
       </main>
 
-      <footer className="py-10 max-w-6xl mx-auto px-6 sm:px-10 lg:px-12 w-full flex flex-col md:flex-row items-center justify-between text-xs text-muted-foreground gap-4 border-t border-border/60">
+      <footer className="py-10 max-w-7xl mx-auto px-6 sm:px-10 lg:px-12 w-full flex flex-col md:flex-row items-center justify-between text-xs text-muted-foreground gap-4 border-t border-border/60">
         <Link href="/" className="inline-flex items-center gap-2.5 hover:text-foreground transition-colors cursor-pointer">
           <LandingBrandLogo className="h-5" />
           <span>PT Griya Innovations Labs</span>

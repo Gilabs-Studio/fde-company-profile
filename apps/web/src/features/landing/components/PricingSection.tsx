@@ -30,7 +30,7 @@ export function PricingSection({
         id="harga"
         ref={sectionRef}
         className={cn(
-          "relative py-16 sm:py-24 w-full max-w-6xl mx-auto px-6 sm:px-10 lg:px-12",
+          "relative py-16 sm:py-24 w-full max-w-7xl mx-auto px-6 sm:px-10 lg:px-12",
           sectionRef ? "z-30 pricing-parallax-section" : "z-10"
         )}
       >

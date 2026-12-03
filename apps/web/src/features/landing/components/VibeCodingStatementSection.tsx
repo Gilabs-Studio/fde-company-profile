@@ -28,7 +28,7 @@ export function VibeCodingStatementSection({
       data-reduced-motion={isReduced ? "true" : "false"}
       className="vibe-statement-track relative z-10 w-full"
     >
-      <div className="vibe-statement-stage w-full max-w-6xl mx-auto px-6 sm:px-10 lg:px-12 pt-24 pb-16 sm:pt-28 sm:pb-20">
+      <div className="vibe-statement-stage w-full max-w-7xl mx-auto px-6 sm:px-10 lg:px-12 pt-24 pb-16 sm:pt-28 sm:pb-20">
         <h2 className="vibe-statement-heading font-normal text-foreground max-w-5xl">
           <span className="font-normal">{VIBE_STATEMENT_SOLID_PREFIX} </span>
           <strong className="font-bold">

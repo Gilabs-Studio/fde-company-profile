@@ -111,6 +111,34 @@ describe("HeroCategoryPill & LandingView hero layout", () => {
       ["Masuk", "/login"],
     ]);
 
+    // Unified Industry pill wraps both link and chevron; toggling opens the simplified 2-grid floating container
+    const industryWrap = primaryNav.querySelector(".nav-industry-wrap");
+    const industryPill = primaryNav.querySelector(".nav-industry-pill");
+    const industryPopover = primaryNav.querySelector(".nav-industry-popover");
+    expect(industryWrap).not.toBeNull();
+    expect(industryPill?.querySelector('a[href="/industry"]')).not.toBeNull();
+    expect(industryPill?.querySelector('button[aria-label="Buka daftar industri"]')).not.toBeNull();
+    expect(industryPopover?.getAttribute("data-open")).toBe("false");
+
+    const toggleIndustryBtn = screen.getByRole("button", { name: "Buka daftar industri" });
+    fireEvent.click(toggleIndustryBtn);
+    expect(industryPopover?.getAttribute("data-open")).toBe("true");
+    expect(industryPopover?.querySelector(".nav-industry-left")?.textContent).toContain(
+      "Software yang mengikuti alur kerja industri Anda."
+    );
+    const popoverIndustryLinks = Array.from(
+      industryPopover?.querySelectorAll("a.nav-industry-link") ?? []
+    );
+    expect(popoverIndustryLinks.map((el) => el.getAttribute("href"))).toEqual([
+      "/industry/fnb",
+      "/industry/retail",
+      "/industry/distribusi-logistik",
+      "/industry/jasa-profesional",
+      "/industry/manufaktur",
+      "/industry/pendidikan-kesehatan",
+      "/industry/properti-konstruksi",
+    ]);
+
     const ctaLinks = screen.getAllByRole("link", { name: "Mulai berlangganan" });
     expect(ctaLinks.length).toBeGreaterThanOrEqual(2); // 1 in Hero, 1 in Closing CTA
     expect(
@@ -226,9 +254,10 @@ describe("HeroCategoryPill & LandingView hero layout", () => {
     );
     expect(activeBadge?.textContent?.trim()).toBe("Custom Software");
     const activeCta = kemampuanSection?.querySelector(
-      '.work-orbit-item[data-active="true"] a.work-orbit-badge-cta[href="#alur"]'
+      '.work-orbit-item[data-active="true"] a.work-orbit-badge-cta[href="/cara-kerja"]'
     );
     expect(activeCta?.textContent?.trim()).toContain("Lihat cara kerja");
+    expect(container.querySelectorAll('a[href="#alur"]').length).toBe(0);
 
     const customSoftBtn = screen.getByRole("button", { name: "Custom Software" });
     const aiBtn = screen.getByRole("button", { name: "AI & Automation" });
@@ -245,25 +274,38 @@ describe("HeroCategoryPill & LandingView hero layout", () => {
     expect(orbitItems?.[0]?.getAttribute("data-slot")).toBe("next");
     expect(orbitItems?.[1]?.getAttribute("data-slot")).toBe("prev");
 
-    // Section #industri uses the same seamless white surface and crossfades on hover/click
+    // Section #industri uses the same seamless white surface, links to /industry/<slug>,
+    // crossfades on hover, and wraps images in .industry-showcase-parallax-stage
     const industriSection = container.querySelector("#industri");
     expect(industriSection).not.toBeNull();
     expect(industriSection?.classList.contains("landing-surface-white")).toBe(true);
     expect(industriSection?.getAttribute("data-light-section")).toBe("true");
 
-    const fnbBtn = screen.getByRole("button", { name: "F&B" });
-    const retailBtn = screen.getByRole("button", { name: "Retail" });
-    const manufakturBtn = screen.getByRole("button", { name: "Manufaktur" });
-    expect(fnbBtn.getAttribute("aria-pressed")).toBe("true");
-    expect(retailBtn.getAttribute("aria-pressed")).toBe("false");
+    const fnbLink = industriSection?.querySelector('a.industry-showcase-name[href="/industry/fnb"]');
+    const retailLink = industriSection?.querySelector('a.industry-showcase-name[href="/industry/retail"]');
+    const manufakturLink = industriSection?.querySelector(
+      'a.industry-showcase-name[href="/industry/manufaktur"]'
+    );
+    expect(fnbLink?.getAttribute("data-active")).toBe("true");
+    expect(retailLink?.getAttribute("data-active")).toBe("false");
 
-    const industryImgs = industriSection?.querySelectorAll("img.industry-showcase-img");
+    const parallaxStage = industriSection?.querySelector(
+      ".industry-showcase-card .industry-showcase-parallax-stage"
+    );
+    expect(parallaxStage).not.toBeNull();
+    const previewCardLink = industriSection?.querySelector("a.industry-showcase-card");
+    expect(previewCardLink?.getAttribute("href")).toBe("/industry/fnb");
+
+    const industryImgs = parallaxStage?.querySelectorAll("img.industry-showcase-img");
     expect(industryImgs?.length).toBe(7);
     expect(industryImgs?.[0]?.getAttribute("data-state")).toBe("active");
 
-    fireEvent.mouseEnter(manufakturBtn);
-    expect(manufakturBtn.getAttribute("aria-pressed")).toBe("true");
-    expect(fnbBtn.getAttribute("aria-pressed")).toBe("false");
+    if (manufakturLink) {
+      fireEvent.mouseEnter(manufakturLink);
+    }
+    expect(manufakturLink?.getAttribute("data-active")).toBe("true");
+    expect(fnbLink?.getAttribute("data-active")).toBe("false");
+    expect(previewCardLink?.getAttribute("href")).toBe("/industry/manufaktur");
     expect(industryImgs?.[4]?.getAttribute("data-state")).toBe("active");
     expect(industryImgs?.[0]?.getAttribute("data-state")).toBe("under");
   });

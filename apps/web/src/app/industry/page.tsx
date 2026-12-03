@@ -1,12 +1,25 @@
 import type { Metadata } from "next";
-import { LandingPlaceholderPage } from "@/routes/LandingPlaceholderPage";
+import { getIndustryDetail, isValidIndustrySlug } from "@/features/landing";
+import { IndustryPage } from "@/routes/IndustryPage";
 
 export const metadata: Metadata = {
-  title: "Industry",
-  description: "Solusi software dan sistem bisnis GiLabs untuk berbagai industri.",
+  title: "Pendekatan Per Industri",
+  description:
+    "Pendekatan sistem bisnis dan software GiLabs untuk F&B, Retail, Distribusi & Logistik, Jasa Profesional, Manufaktur, Pendidikan & Kesehatan, serta Properti & Konstruksi.",
   alternates: { canonical: "/industry" },
 };
 
-export default function IndustryPage() {
-  return <LandingPlaceholderPage activePath="/industry" title="Industry" />;
+interface IndustryIndexPageProps {
+  searchParams?: Promise<{ sektor?: string }>;
+}
+
+export default async function IndustryIndexPage({
+  searchParams,
+}: IndustryIndexPageProps) {
+  const resolved = searchParams ? await searchParams : undefined;
+  const sektor = resolved?.sektor;
+  const slug = sektor && isValidIndustrySlug(sektor) ? sektor : "fnb";
+  const detail = getIndustryDetail(slug);
+
+  return <IndustryPage initialSlug={detail.id} />;
 }

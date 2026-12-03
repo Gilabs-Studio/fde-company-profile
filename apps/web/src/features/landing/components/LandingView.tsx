@@ -1,9 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { LayoutDashboard, LogOut, Menu, X } from "lucide-react";
 import { Link } from "@/i18n/routing";
-import { cn } from "@/shared/lib/cn";
 import { ProgressiveImage } from "@/shared/ui/progressive-image";
 import type {
   LandingHeroSequenceState,
@@ -25,6 +23,9 @@ import { FaqSection } from "./FaqSection";
 import { PricingSection } from "./PricingSection";
 import { LandingBrandLogo } from "./LandingBrandLogo";
 import { LandingFillLink } from "./LandingFillLink";
+import { LANDING_NAV_LINKS, LandingHeader } from "./LandingHeader";
+
+export { LANDING_NAV_LINKS };
 
 export interface LandingViewProps {
   plans: LandingPlan[];
@@ -39,56 +40,6 @@ export interface LandingViewProps {
   onLogout?: () => Promise<void> | void;
 }
 
-function getInitials(name?: string): string {
-  if (!name) return "U";
-  return (
-    name
-      .trim()
-      .split(/\s+/)
-      .map((part) => part[0])
-      .slice(0, 2)
-      .join("")
-      .toUpperCase() || "U"
-  );
-}
-
-const WORKFLOW_STEPS = [
-  {
-    num: "01",
-    title: "Pilih paket dan aktifkan akun",
-    detail:
-      "Pilih kapasitas pengerjaan yang sesuai kebutuhan, buat akun perusahaan, lalu selesaikan pembayaran lewat Xendit.",
-    output: "Hasil: Akses portal dan slot pengerjaan aktif",
-  },
-  {
-    num: "02",
-    title: "Kirim permintaan atau konsultasikan masalah bisnis Anda",
-    detail:
-      "Tulis daftar fitur, perbaikan, atau modul yang ingin dibangun dan atur urutan prioritasnya kapan saja.",
-    output: "Hasil: Daftar antrean terstruktur sesuai prioritas Anda",
-  },
-  {
-    num: "03",
-    title: "Dikerjakan dan diuji bertahap",
-    detail:
-      "Permintaan teratas dikerjakan sesuai kapasitas slot aktif paket Anda, lengkap dengan review kode dan pengujian.",
-    output: "Hasil: Update progres berkala dan pratinjau staging",
-  },
-  {
-    num: "04",
-    title: "Tinjau dan rilis ke server Anda",
-    detail:
-      "Setelah disetujui, perubahan dirilis ke repositori serta server atau akun cloud milik perusahaan Anda sendiri.",
-    output: "Hasil: Aplikasi berjalan di server Anda, 100% kode milik Anda",
-  },
-];
-
-export const LANDING_NAV_LINKS = [
-  { href: "/cara-kerja", label: "Cara Kerja" },
-  { href: "/industry", label: "Industry" },
-  { href: "/about-us", label: "About Us" },
-] as const;
-
 export function LandingView({
   plans,
   heroSequence,
@@ -101,8 +52,6 @@ export function LandingView({
   user,
   onLogout,
 }: LandingViewProps) {
-  const menuRef = React.useRef<HTMLDivElement | null>(null);
-  const mobileNavRef = React.useRef<HTMLDivElement | null>(null);
   const fallbackShellRef = React.useRef<HTMLDivElement | null>(null);
   const fallbackStickyStageRef = React.useRef<HTMLDivElement | null>(null);
   const fallbackPinZoneRef = React.useRef<HTMLDivElement | null>(null);
@@ -113,8 +62,6 @@ export function LandingView({
   const fallbackDesc0Ref = React.useRef<HTMLParagraphElement | null>(null);
 
   const [fallbackScrolled, setFallbackScrolled] = React.useState(false);
-  const [menuOpen, setMenuOpen] = React.useState(false);
-  const [mobileNavOpen, setMobileNavOpen] = React.useState(false);
 
   React.useEffect(() => {
     if (heroSequence) return;
@@ -126,35 +73,8 @@ export function LandingView({
     return () => window.removeEventListener("scroll", handleScroll);
   }, [heroSequence]);
 
-  React.useEffect(() => {
-    if (!menuOpen && !mobileNavOpen) return;
-
-    const handleClickOutside = (e: MouseEvent) => {
-      if (menuOpen && menuRef.current && !menuRef.current.contains(e.target as Node)) {
-        setMenuOpen(false);
-      }
-      if (mobileNavOpen && mobileNavRef.current && !mobileNavRef.current.contains(e.target as Node)) {
-        setMobileNavOpen(false);
-      }
-    };
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setMenuOpen(false);
-        setMobileNavOpen(false);
-      }
-    };
-
-    document.addEventListener("mousedown", handleClickOutside);
-    document.addEventListener("keydown", handleKeyDown);
-    return () => {
-      document.removeEventListener("mousedown", handleClickOutside);
-      document.removeEventListener("keydown", handleKeyDown);
-    };
-  }, [menuOpen, mobileNavOpen]);
-
   const primaryHref = isAuthenticated ? "/checkout" : "/signup";
   const headerSurface = heroSequence?.headerSurface ?? (fallbackScrolled ? "dark" : "hero");
-  const isCompactHeader = headerSurface !== "hero";
 
   const activeSequence: LandingHeroSequenceState = heroSequence ?? {
     refs: {
@@ -172,12 +92,6 @@ export function LandingView({
     heroActive: true,
     showcaseInteractive: true,
     scrollToStoryStart: () => {},
-  };
-
-  const handleLogout = async () => {
-    setMenuOpen(false);
-    setMobileNavOpen(false);
-    await onLogout?.();
   };
 
   return (
@@ -206,185 +120,13 @@ export function LandingView({
       </div>
 
       {/* Sticky Top Navbar (adapts smoothly across dark hero, white showcase, and dark sections) */}
-      <header
-        data-surface={headerSurface}
-        className="landing-header fixed top-0 inset-x-0 z-40"
-      >
-        <div
-          className={cn(
-            "w-full max-w-6xl mx-auto px-6 sm:px-10 lg:px-12 flex items-center justify-between gap-6 transition-all duration-200",
-            isCompactHeader ? "py-3.5 sm:py-4" : "py-5 sm:py-6"
-          )}
-        >
-          <Link href="/" className="flex items-center cursor-pointer min-h-11">
-            <LandingBrandLogo />
-          </Link>
-
-          {/* Desktop Navigation */}
-          <nav
-            aria-label="Navigasi Utama"
-            className="hidden md:flex items-center gap-3 lg:gap-4 text-xs text-muted-foreground"
-          >
-            {LANDING_NAV_LINKS.map((item) => (
-              <Link
-                key={item.href}
-                href={item.href}
-                className="landing-nav-link px-3.5 py-2 cursor-pointer"
-              >
-                {item.label}
-              </Link>
-            ))}
-
-            {!isAuthenticated || !user ? (
-              <div className="flex items-center gap-2 pl-2">
-                <Link
-                  href="/login"
-                  className="landing-nav-link min-h-11 sm:min-h-0 px-4 py-2 text-foreground/85 cursor-pointer"
-                >
-                  Masuk
-                </Link>
-                <LandingFillLink
-                  href="/signup"
-                  variant="primary"
-                  className="inline-flex items-center justify-center min-h-11 sm:min-h-0 px-4 py-2 rounded-full font-normal cursor-pointer"
-                >
-                  Daftar
-                </LandingFillLink>
-              </div>
-            ) : (
-              <div ref={menuRef} className="relative">
-                <button
-                  type="button"
-                  onClick={() => setMenuOpen((prev) => !prev)}
-                  aria-label="Menu akun"
-                  aria-haspopup="menu"
-                  aria-expanded={menuOpen}
-                  className="h-11 w-11 rounded-full border border-border bg-surface-raised hover:border-border-strong text-foreground text-xs font-normal flex items-center justify-center transition-colors cursor-pointer"
-                >
-                  {getInitials(user.name)}
-                </button>
-
-                {menuOpen && (
-                  <div
-                    role="menu"
-                    aria-label="Menu pengguna"
-                    className="absolute right-0 mt-2 w-56 rounded-2xl border border-border bg-surface-raised p-1.5 shadow-lg z-50"
-                  >
-                    <div className="px-3 py-2 border-b border-border/60 mb-1">
-                      <div className="text-xs font-normal text-foreground truncate">{user.name}</div>
-                      <div className="text-xs text-muted-foreground truncate">{user.email}</div>
-                    </div>
-
-                    <Link
-                      href="/dashboard"
-                      role="menuitem"
-                      onClick={() => setMenuOpen(false)}
-                      className="w-full min-h-11 sm:min-h-0 px-3 py-2 rounded-xl text-xs font-medium text-foreground hover:bg-secondary flex items-center gap-2 transition-colors cursor-pointer"
-                    >
-                      <LayoutDashboard className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
-                      <span>Dashboard</span>
-                    </Link>
-
-                    <button
-                      type="button"
-                      role="menuitem"
-                      onClick={handleLogout}
-                      className="w-full min-h-11 sm:min-h-0 px-3 py-2 rounded-xl text-xs font-medium text-destructive hover:bg-destructive/10 flex items-center gap-2 transition-colors cursor-pointer"
-                    >
-                      <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Keluar</span>
-                    </button>
-                  </div>
-                )}
-              </div>
-            )}
-          </nav>
-
-          {/* Mobile Navigation Controls */}
-          <div ref={mobileNavRef} className="flex md:hidden items-center gap-2 relative">
-            {!isAuthenticated || !user ? (
-              <LandingFillLink
-                href="/signup"
-                variant="primary"
-                className="inline-flex items-center justify-center min-h-11 px-4 py-2 rounded-full text-xs font-normal cursor-pointer"
-              >
-                Daftar
-              </LandingFillLink>
-            ) : (
-              <Link
-                href="/dashboard"
-                aria-label="Buka Dashboard"
-                className="h-11 w-11 rounded-full border border-border bg-surface-raised text-foreground text-xs font-normal flex items-center justify-center cursor-pointer"
-              >
-                {getInitials(user.name)}
-              </Link>
-            )}
-
-            <button
-              type="button"
-              onClick={() => setMobileNavOpen((prev) => !prev)}
-              aria-label={mobileNavOpen ? "Tutup menu navigasi" : "Buka menu navigasi"}
-              aria-expanded={mobileNavOpen}
-              className="h-11 w-11 rounded-full border border-border bg-surface-raised/90 text-foreground flex items-center justify-center transition-colors hover:border-border-strong cursor-pointer"
-            >
-              {mobileNavOpen ? (
-                <X className="h-4 w-4" aria-hidden="true" />
-              ) : (
-                <Menu className="h-4 w-4" aria-hidden="true" />
-              )}
-            </button>
-
-            {mobileNavOpen && (
-              <nav
-                aria-label="Navigasi Seluler"
-                className="absolute right-0 top-14 w-64 rounded-2xl border border-border bg-surface-raised p-2 shadow-lg z-50 flex flex-col gap-1"
-              >
-                {LANDING_NAV_LINKS.map((item) => (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    onClick={() => setMobileNavOpen(false)}
-                    className="min-h-11 px-3 py-2.5 rounded-xl text-xs text-foreground hover:bg-secondary flex items-center transition-colors cursor-pointer"
-                  >
-                    {item.label}
-                  </Link>
-                ))}
-
-                <div className="my-1 border-t border-border/60" />
-
-                {!isAuthenticated || !user ? (
-                  <Link
-                    href="/login"
-                    onClick={() => setMobileNavOpen(false)}
-                    className="min-h-11 px-3 py-2.5 rounded-xl text-xs text-muted-foreground hover:text-foreground hover:bg-secondary flex items-center transition-colors cursor-pointer"
-                  >
-                    Masuk ke akun
-                  </Link>
-                ) : (
-                  <>
-                    <Link
-                      href="/dashboard"
-                      onClick={() => setMobileNavOpen(false)}
-                      className="min-h-11 px-3 py-2.5 rounded-xl text-xs text-foreground hover:bg-secondary flex items-center gap-2 transition-colors cursor-pointer"
-                    >
-                      <LayoutDashboard className="h-3.5 w-3.5 text-muted-foreground" aria-hidden="true" />
-                      <span>Dashboard</span>
-                    </Link>
-                    <button
-                      type="button"
-                      onClick={handleLogout}
-                      className="min-h-11 px-3 py-2.5 rounded-xl text-xs text-destructive hover:bg-destructive/10 flex items-center gap-2 text-left transition-colors cursor-pointer"
-                    >
-                      <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-                      <span>Keluar</span>
-                    </button>
-                  </>
-                )}
-              </nav>
-            )}
-          </div>
-        </div>
-      </header>
+      <LandingHeader
+        headerSurface={headerSurface}
+        positionMode="fixed"
+        isAuthenticated={isAuthenticated}
+        user={user}
+        onLogout={onLogout}
+      />
 
       <main id="main-content" tabIndex={-1} className="flex-1 flex flex-col">
       {/* HERO OPENING SEQUENCE + TRIANGLE MOSAIC REVEAL INTO WHITE REQUEST SHOWCASE */}
@@ -439,7 +181,7 @@ export function LandingView({
       <section
         id="mulai"
         aria-labelledby="cta-heading"
-        className="relative z-10 py-16 sm:py-24 w-full max-w-6xl mx-auto px-6 sm:px-10 lg:px-12"
+        className="relative z-10 py-16 sm:py-24 w-full max-w-7xl mx-auto px-6 sm:px-10 lg:px-12"
       >
         <div className="threads-container-raised p-8 sm:p-12 lg:p-16 flex flex-col lg:flex-row lg:items-end justify-between gap-8">
           <div className="max-w-2xl space-y-3">
@@ -472,7 +214,7 @@ export function LandingView({
       </main>
 
       {/* Minimal Borderless Footer */}
-      <footer className="relative z-10 py-10 max-w-6xl mx-auto px-6 sm:px-10 lg:px-12 w-full flex flex-col md:flex-row items-center justify-between text-xs text-muted-foreground gap-4 border-t border-border/40">
+      <footer className="relative z-10 py-10 max-w-7xl mx-auto px-6 sm:px-10 lg:px-12 w-full flex flex-col md:flex-row items-center justify-between text-xs text-muted-foreground gap-4 border-t border-border/40">
         <Link href="/" className="inline-flex items-center gap-2.5 hover:text-foreground transition-colors cursor-pointer">
           <LandingBrandLogo className="h-5" />
           <span>PT Griya Innovations Labs</span>

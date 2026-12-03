@@ -38,7 +38,7 @@ export function LegalDocumentLayout({
       </a>
 
       <header className="sticky top-0 z-30 bg-background/90 backdrop-blur-md border-b border-border/60">
-        <div className="w-full max-w-6xl mx-auto px-6 sm:px-10 lg:px-12 py-4 flex items-center justify-between gap-4">
+        <div className="w-full max-w-7xl mx-auto px-6 sm:px-10 lg:px-12 py-4 flex items-center justify-between gap-4">
           <Link href="/" className="flex items-center gap-3 min-h-11 cursor-pointer">
             <LandingBrandLogo />
             <span className="hidden sm:inline-block text-xs text-muted-foreground pl-3 border-l border-border">
@@ -85,7 +85,7 @@ export function LegalDocumentLayout({
       <main
         id="main-content"
         tabIndex={-1}
-        className="flex-1 w-full max-w-6xl mx-auto px-6 sm:px-10 lg:px-12 py-12 sm:py-16"
+        className="flex-1 w-full max-w-7xl mx-auto px-6 sm:px-10 lg:px-12 py-12 sm:py-16"
       >
         <div className="max-w-3xl space-y-4 pb-10 border-b border-border/60">
           <p className="text-xs font-mono uppercase tracking-wider text-muted-foreground">
@@ -146,7 +146,7 @@ export function LegalDocumentLayout({
         </div>
       </main>
 
-      <footer className="py-10 max-w-6xl mx-auto px-6 sm:px-10 lg:px-12 w-full flex flex-col md:flex-row items-center justify-between text-xs text-muted-foreground gap-4 border-t border-border/60">
+      <footer className="py-10 max-w-7xl mx-auto px-6 sm:px-10 lg:px-12 w-full flex flex-col md:flex-row items-center justify-between text-xs text-muted-foreground gap-4 border-t border-border/60">
         <span>© {new Date().getFullYear()} GiLabs - PT Griya Innovations Labs</span>
         <div className="flex flex-wrap items-center gap-6">
           <Link href="/" className="hover:text-foreground transition-colors cursor-pointer">

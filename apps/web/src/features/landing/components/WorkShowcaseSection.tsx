@@ -47,8 +47,9 @@ export const WORK_SHOWCASE_ITEMS: ReadonlyArray<WorkShowcaseItem> = [
     caption: "AI Assistant & Workflow Automation",
     description:
       "Otomatiskan proses berulang lewat AI assistant, chatbot bisnis, pemrosesan dokumen otomatis, dan workflow automation yang terhubung langsung ke sistem Anda.",
-    ctaLabel: "Pelajari cara kerja",
-    ctaHref: "#alur",
+    ctaLabel: "Lihat cara kerja",
+    ctaHref: "/cara-kerja",
+    ctaIsRoute: true,
     imageSrc: "/images/showcase/work/ai.webp",
     imageAlt:
       "Editor workflow AI & Automation untuk AI assistant, chatbot bisnis, document processing, dan workflow automation",
@@ -160,15 +161,15 @@ export function WorkShowcaseSection({ workShowcase }: WorkShowcaseSectionProps) 
                       <TiltedCardLayer depth={18} className="pointer-events-none">
                         <span className="work-orbit-badge-title">{item.title}</span>
 
-                        <a
-                          href="#alur"
+                        <Link
+                          href="/cara-kerja"
                           tabIndex={isActive ? undefined : -1}
                           aria-hidden={!isActive ? true : undefined}
                           className="work-orbit-badge-cta"
                         >
                           <span>Lihat cara kerja</span>
                           <ArrowUpRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                        </a>
+                        </Link>
                       </TiltedCardLayer>
                     }
                   >
