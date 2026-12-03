@@ -7,7 +7,7 @@ const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://gilabs.id";
 export const metadata: Metadata = {
   title: "Harga Paket Langganan Pengembangan Software",
   description:
-    "Paket langganan GiLabs mulai Rp1,7 juta per bulan: Starter, Growth, dan Scale dengan unlimited request backlog, kapasitas task aktif paralel, dan 100% kepemilikan source code.",
+    "Paket langganan GiLabs mulai Rp1,7 juta per bulan: Starter, Growth, dan Scale dengan unlimited request backlog, kapasitas tugas aktif paralel, dan 100% kepemilikan source code.",
   alternates: { canonical: "/pricing" },
   openGraph: {
     title: "Harga Paket Langganan | GiLabs - PT Griya Innovations Labs",

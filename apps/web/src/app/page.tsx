@@ -63,7 +63,7 @@ const STRUCTURED_DATA = {
         name: "Indonesia",
       },
       description:
-        "Pengembangan website bisnis, internal tools, aplikasi custom, integrasi API, dan modul ERP secara bertahap dengan kapasitas task aktif paralel sesuai paket dan 100% kepemilikan source code.",
+        "Pengembangan website bisnis, internal tools, aplikasi custom, integrasi API, dan modul ERP secara bertahap dengan kapasitas tugas aktif paralel sesuai paket dan 100% kepemilikan source code.",
       hasOfferCatalog: {
         "@type": "OfferCatalog",
         name: "Paket Langganan Pengembangan Software GiLabs",
@@ -75,7 +75,7 @@ const STRUCTURED_DATA = {
             priceCurrency: "IDR",
             url: `${SITE_URL}/pricing`,
             description:
-              "1 task aktif paralel untuk website bisnis, landing page, dan internal tools ringan dengan unlimited request backlog.",
+              "1 tugas aktif paralel untuk website bisnis, landing page, dan internal tools ringan dengan unlimited request backlog.",
           },
           {
             "@type": "Offer",
@@ -84,7 +84,7 @@ const STRUCTURED_DATA = {
             priceCurrency: "IDR",
             url: `${SITE_URL}/pricing`,
             description:
-              "2 task aktif paralel untuk aplikasi bisnis custom, dashboard operasional, dan integrasi API pihak ketiga.",
+              "2 tugas aktif paralel untuk aplikasi bisnis custom, dashboard operasional, dan integrasi API pihak ketiga.",
           },
           {
             "@type": "Offer",
@@ -93,7 +93,7 @@ const STRUCTURED_DATA = {
             priceCurrency: "IDR",
             url: `${SITE_URL}/pricing`,
             description:
-              "Hingga 4 task aktif paralel untuk pengembangan modul ERP bertahap, multi-sistem, dan review arsitektur.",
+              "Hingga 4 tugas aktif paralel untuk pengembangan modul ERP bertahap, multi-sistem, dan review arsitektur.",
           },
         ],
       },
@@ -107,7 +107,7 @@ const STRUCTURED_DATA = {
           name: "Apa arti unlimited request backlog jika tetap ada batas pengerjaan aktif?",
           acceptedAnswer: {
             "@type": "Answer",
-            text: "Anda dapat menambahkan daftar permintaan fitur, perbaikan, atau modul baru sebanyak yang dibutuhkan ke dalam antrean backlog portal kapan saja. Tim engineering kami akan mengerjakan sesuai batas task aktif paralel di paket Anda (1 di Starter, 2 di Growth, dan hingga 4 di Scale) berdasarkan urutan prioritas yang Anda tentukan.",
+            text: "Anda dapat menambahkan daftar permintaan fitur, perbaikan, atau modul baru sebanyak yang dibutuhkan ke dalam antrean backlog portal kapan saja. Tim engineering kami akan mengerjakan sesuai batas tugas aktif paralel di paket Anda (1 di Starter, 2 di Growth, dan hingga 4 di Scale) berdasarkan urutan prioritas yang Anda tentukan.",
           },
         },
         {

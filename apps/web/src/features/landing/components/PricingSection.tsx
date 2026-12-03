@@ -103,10 +103,7 @@ export function PricingSection({
 
         <div className="mt-6 threads-container-raised px-6 py-5 text-xs text-muted-foreground leading-relaxed space-y-2">
           <p>
-            <strong className="text-foreground font-medium">Unlimited request vs batas kapasitas aktif:</strong> Anda dapat mengirim permintaan tanpa batas ke backlog kapan saja, namun pengerjaan berjalan sesuai kapasitas task aktif paralel di paket Anda (1 di Starter, 2 di Growth, dan hingga 4 di Scale).
-          </p>
-          <p>
-            <strong className="text-foreground font-medium">Infrastruktur &amp; biaya pihak ketiga:</strong> Harga langganan belum termasuk biaya sewa server/cloud, domain, layanan berbayar pihak ketiga (payment gateway, WhatsApp API, email provider), migrasi data besar, maupun audit keamanan khusus di luar scope paket.
+            <strong className="text-foreground font-medium">Tugas:</strong> Setiap permintaan yang dikerjakan oleh tim kami akan menjadi satu tugas aktif. Tugas aktif akan dikerjakan secara paralel sesuai kapasitas paket Anda, dan setiap tugas memiliki estimasi waktu pengerjaan 1-3 hari kerja.
           </p>
         </div>
       </section>

@@ -81,17 +81,17 @@ export function TermsOfUseView() {
         </p>
         <ul className="list-disc pl-5 space-y-1.5">
           <li>
-            <strong className="text-foreground font-medium">Starter:</strong> 1 task aktif paralel
+            <strong className="text-foreground font-medium">Starter:</strong> 1 tugas aktif paralel
             untuk website bisnis, landing page, dan internal tools ringan (tidak mencakup sistem ERP
             kompleks, integrasi multi-sistem berat, backup terkelola, atau maintenance operasional
             rutin).
           </li>
           <li>
-            <strong className="text-foreground font-medium">Growth:</strong> 2 task aktif paralel
+            <strong className="text-foreground font-medium">Growth:</strong> 2 tugas aktif paralel
             untuk aplikasi bisnis custom, dashboard operasional, dan integrasi API pihak ketiga.
           </li>
           <li>
-            <strong className="text-foreground font-medium">Scale:</strong> hingga 4 task aktif
+            <strong className="text-foreground font-medium">Scale:</strong> hingga 4 tugas aktif
             paralel untuk pengembangan modul ERP bertahap, multi-sistem, dan review arsitektur. Paket
             Scale menyediakan kapasitas paralel yang lebih besar dari tim engineering GiLabs, bukan
             penempatan tim eksklusif penuh waktu (<em>dedicated full-time headcount</em>).

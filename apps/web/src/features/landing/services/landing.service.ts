@@ -17,16 +17,16 @@ const PLAN_METADATA: Record<
   starter: {
     defaultName: "Starter",
     defaultPriceIDR: 1700000,
-    capacityLabel: "1 task aktif",
-    targetCustomer: "Semua jenis aplikasi, 1 task aktif",
+    capacityLabel: "1 tugas aktif",
+    targetCustomer: "Semua jenis aplikasi, 1 tugas aktif",
     defaultDescription:
       "Bangun aplikasi atau fitur apa saja secara bertahap dengan 1 slot pengerjaan aktif.",
     scopeNote:
-      "Semua jenis aplikasi & fitur tanpa batas cakupan. Pengerjaan berjalan 1 task aktif dalam satu waktu.",
+      "Semua jenis aplikasi & fitur tanpa batas cakupan. Pengerjaan berjalan 1 tugas aktif dalam satu waktu.",
     features: [
-      "1 task aktif, unlimited request backlog",
+      "1 tugas aktif, unlimited request backlog",
       "Bebas request semua jenis aplikasi & fitur",
-      "Estimasi progres 3-7 hari kerja per task",
+      "Estimasi progres 3-7 hari kerja per tugas",
       "100% source code milik klien",
     ],
     specs: [
@@ -36,7 +36,7 @@ const PLAN_METADATA: Record<
       },
       {
         label: "Kecepatan & kapasitas",
-        value: "1 task aktif (3-7 hari kerja/task)",
+        value: "1 tugas aktif",
       },
       {
         label: "Respons & support",
@@ -53,15 +53,15 @@ const PLAN_METADATA: Record<
   growth: {
     defaultName: "Growth",
     defaultPriceIDR: 7700000,
-    capacityLabel: "2 task aktif paralel",
+    capacityLabel: "2 tugas aktif paralel",
     targetCustomer: "Semua jenis aplikasi, 2x lebih cepat",
     isRecommended: true,
     defaultDescription:
-      "Kapasitas 2 task aktif paralel untuk pengembangan aplikasi dan fitur lebih cepat.",
+      "Kapasitas 2 tugas aktif paralel untuk pengembangan aplikasi dan fitur lebih cepat.",
     scopeNote:
       "Semua jenis aplikasi & fitur tanpa batas cakupan, dengan 2 slot pengerjaan paralel.",
     features: [
-      "Hingga 2 task aktif paralel, unlimited request backlog",
+      "Hingga 2 tugas aktif paralel, unlimited request backlog",
       "Bebas request semua jenis aplikasi & fitur",
       "Update progres rutin tiap 2-4 hari kerja",
       "100% source code milik klien",
@@ -73,7 +73,7 @@ const PLAN_METADATA: Record<
       },
       {
         label: "Kecepatan & kapasitas",
-        value: "2 task paralel (update 2-4 hari kerja)",
+        value: "2 tugas paralel",
       },
       {
         label: "Respons & support",
@@ -90,14 +90,14 @@ const PLAN_METADATA: Record<
   scale: {
     defaultName: "Scale",
     defaultPriceIDR: 17000000,
-    capacityLabel: "Hingga 4 task aktif paralel",
+    capacityLabel: "Hingga 4 tugas aktif paralel",
     targetCustomer: "Semua jenis aplikasi, kecepatan maksimal",
     defaultDescription:
-      "Kapasitas hingga 4 task aktif paralel untuk eksekusi dan rilis fitur tercepat.",
+      "Kapasitas hingga 4 tugas aktif paralel untuk eksekusi dan rilis fitur tercepat.",
     scopeNote:
       "Semua jenis aplikasi & fitur tanpa batas cakupan, dengan hingga 4 slot pengerjaan paralel.",
     features: [
-      "Hingga 4 task aktif paralel, unlimited request backlog",
+      "Hingga 4 tugas aktif paralel, unlimited request backlog",
       "Bebas request semua jenis aplikasi & fitur",
       "Review arsitektur & jalur komunikasi prioritas",
       "100% source code milik klien",
@@ -109,7 +109,7 @@ const PLAN_METADATA: Record<
       },
       {
         label: "Kecepatan & kapasitas",
-        value: "4 task paralel (rilis per sprint)",
+        value: "4 tugas paralel",
       },
       {
         label: "Respons & support",
