@@ -3,6 +3,7 @@
 // Excludes /images/hero-video-frame1.webp (hero background image).
 
 export const STATIC_IMAGE_LQIP: Readonly<Record<string, string>> = {
+  "/images/about/hero-craft.webp": "data:image/webp;base64,UklGRqAAAABXRUJQVlA4IJQAAADwAwCdASoYAA4APpE6mEeloyKhMAgAsBIJaQAD49l+CiOUod+HpmyAAM4/OBCv/tQen8f4n50Ov9fEEzCQzz3W0jNHJo94SoL/9ISizXBtRNR/LG1olh2DJNCb4Rh87+n8tOfJcz17OsmdZH+t4HnMF+RUAlMFvYYHIYblbguBlA3VZp8huKxD/SpUFbBnQPizpzgA",
   "/images/black_silk_curtain_bg.webp": "data:image/webp;base64,UklGRm4AAABXRUJQVlA4IGIAAAAQBACdASoYAA0APpE4l0eloyIhMAgAsBIJaQAOcAPI/qU52t6/aCFLAAD+9tmO7HD8ZK3ykqs8PkctBsWuNPoQOD+V4F1RagIdLjgFkl61njVw+Kjbj53nsDMmh+WnHh5AAA==",
   "/images/industries/distribusi-logistik-hero.webp": "data:image/webp;base64,UklGRtIAAABXRUJQVlA4IMYAAAAwBACdASoYAA8APpE4l0eloyIhMAgAsBIJYwCsAYvCqwnt2RSkNbuPfQAA/uyXuRO2LYRsUNqERQfYcILb7tFdzjQd4rzCotJb8XrDTKP8ux4ovrvUrKz1fWj7bwuk9lqstxuM9zJLWuXh6Ct5aqPSqV4BGbgGhZipNnq1B8RopqVEJIfbYgkaHtDO/mcvYIa8tczf6gb1TqOFEUzzsQGvW6mhE2JC86B9NvEyfnVZnG56QpakZs7Ud+0tBF8PlD9JtAHKgAA=",
   "/images/industries/distribusi-logistik-scene-1.webp": "data:image/webp;base64,UklGRpQAAABXRUJQVlA4IIgAAADwAwCdASoYAA8APpE4l0eloyIhMAgAsBIJaQAAW+0Os9sYhf1Sn0jAAP74JgsWp5PT0ZajMreOOA3jw9PwEM7FP5vCJQsH8cWEG8a84S+r7+ihorQx3eTzCrr4DmLZI6/u59txTFJ3GU/A9HWLvxjY2+vEraQicnQM0e575n6MGfPeM1Q2y4AA",

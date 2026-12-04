@@ -14,8 +14,8 @@ import { LandingFillLink } from "./LandingFillLink";
 
 export const LANDING_NAV_LINKS = [
   { href: "/cara-kerja", label: "Cara Kerja" },
-  { href: "/industry", label: "Industry" },
-  { href: "/about-us", label: "About Us" },
+  { href: "/industry", label: "Industri" },
+  { href: "/about-us", label: "Tentang Kami" },
 ] as const;
 
 export interface LandingHeaderProps {
@@ -274,7 +274,7 @@ export function LandingHeader({
                 onClick={() => closeIndustryPanel()}
                 className="landing-nav-link nav-industry-pill-link cursor-pointer"
               >
-                Industry
+                Industri
               </Link>
 
               <button
@@ -360,7 +360,7 @@ export function LandingHeader({
             aria-current={activePath === "/about-us" ? "page" : undefined}
             className="landing-nav-link px-3.5 py-2 cursor-pointer"
           >
-            About Us
+            Tentang Kami
           </Link>
 
           {!isAuthenticated || !user ? (
@@ -491,7 +491,7 @@ export function LandingHeader({
                     onClick={() => setMobileNavOpen(false)}
                     className="flex-1 min-h-11 px-3 py-2.5 rounded-xl text-xs text-foreground hover:bg-secondary flex items-center transition-colors cursor-pointer"
                   >
-                    Industry
+                    Industri
                   </Link>
                   <button
                     type="button"
@@ -534,7 +534,7 @@ export function LandingHeader({
                 onClick={() => setMobileNavOpen(false)}
                 className="min-h-11 px-3 py-2.5 rounded-xl text-xs text-foreground hover:bg-secondary flex items-center transition-colors cursor-pointer"
               >
-                About Us
+                Tentang Kami
               </Link>
 
               <div className="my-1 border-t border-border/60" />

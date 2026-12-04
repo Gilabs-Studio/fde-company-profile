@@ -289,3 +289,14 @@ export interface CaraKerjaSimulationState {
   selectStep: (index: number, scrollToStep?: boolean) => void;
   scrollToTheater: () => void;
 }
+
+export interface AboutUsPageState {
+  storyTrackRef: React.RefObject<HTMLDivElement | null>;
+  storyFrameRef: React.RefObject<HTMLDivElement | null>;
+  storyImgWrapRef: React.RefObject<HTMLDivElement | null>;
+  storyScrimRef: React.RefObject<HTMLDivElement | null>;
+  setBeatRef: (index: number) => (el: HTMLElement | null) => void;
+  headerSurface: LandingHeaderSurface;
+  reducedMotion: boolean;
+  activeBeatIndex: number;
+}

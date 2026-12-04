@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
-import { LandingPlaceholderPage } from "@/routes/LandingPlaceholderPage";
+import { ABOUT_US_CONTENT } from "@/features/landing";
+import { AboutUsPage } from "@/routes/AboutUsPage";
 
 export const metadata: Metadata = {
-  title: "About Us",
-  description: "Tentang GiLabs - PT Griya Innovations Labs.",
+  title: ABOUT_US_CONTENT.meta.title,
+  description: ABOUT_US_CONTENT.meta.description,
   alternates: { canonical: "/about-us" },
 };
 
-export default function AboutUsPage() {
-  return <LandingPlaceholderPage activePath="/about-us" title="About Us" />;
+export default function Page() {
+  return <AboutUsPage />;
 }
