@@ -16,6 +16,8 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"gilabs.id/portal/api/internal/platform/resilience"
 )
 
 // R2Config configures Cloudflare R2 S3-compatible object storage.
@@ -55,7 +57,7 @@ func NewR2Storage(cfg R2Config) (*R2Storage, error) {
 
 	httpClient := cfg.HTTPClient
 	if httpClient == nil {
-		httpClient = &http.Client{Timeout: 45 * time.Second}
+		httpClient = resilience.NewHTTPClient(45 * time.Second)
 	}
 	nowFn := cfg.Now
 	if nowFn == nil {

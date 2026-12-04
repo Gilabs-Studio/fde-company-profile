@@ -132,6 +132,12 @@ func (h *Handler) ClientUploadPayment(c *gin.Context) {
 				"Ukuran berkas melebihi batas 5 MB.", "File size exceeds 5 MB limit.", nil)
 			return
 		}
+		if errors.Is(err, ErrInvalidAmount) {
+			httpx.Error(c, http.StatusBadRequest, httpx.ErrCodeValidationFailed,
+				"Jumlah pembayaran tidak valid atau melebihi batas maksimum.",
+				"Payment amount is invalid or exceeds maximum allowed.", map[string]string{"amount": "jumlah tidak valid"})
+			return
+		}
 		if errors.Is(err, ErrInvoiceNotSent) {
 			httpx.Error(c, http.StatusBadRequest, httpx.ErrCodeBadRequest,
 				"Hanya tagihan berstatus sent yang dapat dibayar.",
@@ -485,6 +491,7 @@ func (h *Handler) PublicListPlans(c *gin.Context) {
 			"Gagal mengambil katalog paket.", "Failed to fetch plans catalog.", nil)
 		return
 	}
+	c.Header("Cache-Control", "public, max-age=60, stale-while-revalidate=300")
 	httpx.Ok(c, plans, nil)
 }
 
@@ -544,6 +551,12 @@ func (h *Handler) ClientCreateXenditPayment(c *gin.Context) {
 			httpx.Error(c, http.StatusServiceUnavailable, "XENDIT_NOT_CONFIGURED",
 				"Pembayaran otomatis Xendit belum dikonfigurasi. Silakan unggah bukti transfer manual.",
 				"Xendit payment gateway is not configured.", nil)
+			return
+		}
+		if errors.Is(err, ErrInvalidAmount) {
+			httpx.Error(c, http.StatusBadRequest, httpx.ErrCodeValidationFailed,
+				"Jumlah pembayaran tidak valid atau melebihi batas maksimum.",
+				"Payment amount is invalid or exceeds maximum allowed.", map[string]string{"amount": "jumlah tidak valid"})
 			return
 		}
 		if errors.Is(err, ErrInvoiceNotSent) {

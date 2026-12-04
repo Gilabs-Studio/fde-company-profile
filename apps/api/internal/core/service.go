@@ -7,9 +7,12 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"strings"
+	"sync"
 	"time"
 
+	"gilabs.id/portal/api/internal/platform/cache"
 	"github.com/google/uuid"
 	"gorm.io/gorm"
 )
@@ -34,6 +37,66 @@ var (
 	ErrLastAdminProtected                   = errors.New("STAFF_LAST_ADMIN_PROTECTED")
 )
 
+type authCacheEntry struct {
+	Session    Session
+	User       User
+	PrimaryOrg *Organization
+	ClientRole string
+}
+
+func cloneAuthCacheEntry(src authCacheEntry) authCacheEntry {
+	out := authCacheEntry{
+		Session:    src.Session,
+		User:       src.User,
+		ClientRole: src.ClientRole,
+	}
+	out.Session.User = nil
+	if src.PrimaryOrg != nil {
+		orgCopy := *src.PrimaryOrg
+		out.PrimaryOrg = &orgCopy
+	}
+	return out
+}
+
+var (
+	defaultServiceMu sync.RWMutex
+	defaultService   *Service
+)
+
+// SetDefaultService registers the process-wide core Service shared across core and module route groups.
+func SetDefaultService(svc *Service) {
+	defaultServiceMu.Lock()
+	defer defaultServiceMu.Unlock()
+	defaultService = svc
+}
+
+// GetDefaultService returns the registered core Service or lazily constructs one backed by gormDB.
+func GetDefaultService(gormDB *gorm.DB) *Service {
+	defaultServiceMu.RLock()
+	svc := defaultService
+	defaultServiceMu.RUnlock()
+	if svc != nil {
+		return svc
+	}
+	if gormDB == nil {
+		return nil
+	}
+	defaultServiceMu.Lock()
+	defer defaultServiceMu.Unlock()
+	if defaultService != nil {
+		return defaultService
+	}
+	l := slog.Default()
+	repo := NewRepository(gormDB)
+	audit := NewAuditRecorder(gormDB, l)
+	numbering := NewNumberingService(gormDB)
+	orgs := NewOrgsService(gormDB)
+	notifier := GetDefaultNotifier(gormDB)
+	svc = NewService(repo, audit, numbering, orgs, notifier, nil)
+	defaultService = svc
+	return svc
+}
+
 // Service provides high-level business logic for authentication, tenant, and team administration.
 type Service struct {
 	repo        *Repository
@@ -42,6 +105,11 @@ type Service struct {
 	orgs        *OrgsService
 	notifier    *Notifier
 	rateLimiter *RateLimiter
+
+	authCacheMu   sync.RWMutex
+	authCache     *cache.TTLCache[authCacheEntry]
+	lastSeenMu    sync.Mutex
+	lastSeenTouch map[string]time.Time
 }
 
 // NewService constructs a new core Service.
@@ -66,7 +134,78 @@ func NewService(
 		orgs:        orgs,
 		notifier:    notifier,
 		rateLimiter: rateLimiter,
+		authCache: cache.NewTTLCache(cache.Options[authCacheEntry]{
+			TTL:         5 * time.Second,
+			MaxEntries:  4096,
+			LoadTimeout: 10 * time.Second,
+			Clone:       cloneAuthCacheEntry,
+		}),
+		lastSeenTouch: make(map[string]time.Time),
 	}
+}
+
+// ConfigureAuthCache replaces the session auth cache with custom TTL and capacity bounds.
+func (s *Service) ConfigureAuthCache(ttl time.Duration, maxEntries int) {
+	if s == nil {
+		return
+	}
+	s.authCacheMu.Lock()
+	defer s.authCacheMu.Unlock()
+	if ttl <= 0 {
+		s.authCache = nil
+		return
+	}
+	s.authCache = cache.NewTTLCache(cache.Options[authCacheEntry]{
+		TTL:         ttl,
+		MaxEntries:  maxEntries,
+		LoadTimeout: 10 * time.Second,
+		Clone:       cloneAuthCacheEntry,
+	})
+}
+
+func (s *Service) currentAuthCache() *cache.TTLCache[authCacheEntry] {
+	if s == nil {
+		return nil
+	}
+	s.authCacheMu.RLock()
+	c := s.authCache
+	s.authCacheMu.RUnlock()
+	return c
+}
+
+// InvalidateUserSessions evicts all cached auth entries belonging to userID.
+func (s *Service) InvalidateUserSessions(userID string) {
+	if c := s.currentAuthCache(); c != nil && userID != "" {
+		c.DeleteIf(func(e authCacheEntry) bool {
+			return e.User.ID == userID || e.Session.UserID == userID
+		})
+	}
+}
+
+// InvalidateOrgSessions evicts all cached auth entries belonging to orgID.
+func (s *Service) InvalidateOrgSessions(orgID string) {
+	if c := s.currentAuthCache(); c != nil && orgID != "" {
+		c.DeleteIf(func(e authCacheEntry) bool {
+			return e.PrimaryOrg != nil && e.PrimaryOrg.ID == orgID
+		})
+	}
+}
+
+// InvalidateSessionByID evicts a specific cached session entry by session ID.
+func (s *Service) InvalidateSessionByID(sessionID string) {
+	if c := s.currentAuthCache(); c != nil && sessionID != "" {
+		c.DeleteIf(func(e authCacheEntry) bool {
+			return e.Session.ID == sessionID
+		})
+	}
+}
+
+// PurgeExpiredAuthArtifacts cleans up stale sessions, password resets, and expired invites.
+func (s *Service) PurgeExpiredAuthArtifacts(ctx context.Context) (int64, error) {
+	if s == nil || s.repo == nil {
+		return 0, nil
+	}
+	return s.repo.PurgeExpiredAuthArtifacts(ctx)
 }
 
 // Numbering returns the numbering service instance.
@@ -234,9 +373,9 @@ func (s *Service) Register(ctx context.Context, name, orgName, email, password, 
 		return nil, nil, "", "", ErrUserAlreadyExists
 	}
 
-	hash, err := HashPassword(password)
+	hash, err := HashPasswordContext(ctx, password)
 	if err != nil {
-		return nil, nil, "", "", fmt.Errorf("hashing password: %w", err)
+		return nil, nil, "", "", err
 	}
 
 	rawToken, err := GenerateRandomToken(32)
@@ -351,8 +490,16 @@ func (s *Service) LoginWithContact(ctx context.Context, email, password, whatsap
 		return nil, nil, "", "", ErrUserSuspended
 	}
 
-	valid, err := VerifyPassword(password, user.PasswordHash)
-	if err != nil || !valid {
+	valid, err := VerifyPasswordContext(ctx, password, user.PasswordHash)
+	if err != nil {
+		if errors.Is(err, ErrServerBusy) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return nil, nil, "", "", err
+		}
+		s.rateLimiter.RecordFailure("ip:" + ip)
+		s.rateLimiter.RecordFailure("email:" + email)
+		return nil, nil, "", "", ErrInvalidCredentials
+	}
+	if !valid {
 		s.rateLimiter.RecordFailure("ip:" + ip)
 		s.rateLimiter.RecordFailure("email:" + email)
 		return nil, nil, "", "", ErrInvalidCredentials
@@ -441,51 +588,65 @@ func (s *Service) Logout(ctx context.Context, sessionID, userID string, orgID *s
 	if err := s.repo.DeleteSession(ctx, sessionID); err != nil {
 		return err
 	}
+	s.InvalidateSessionByID(sessionID)
 	_ = s.audit.Log(ctx, nil, orgID, &userID, "AUTH_LOGOUT", "session", sessionID, nil, ip, ua)
 	return nil
 }
 
-// AuthenticateToken verifies a session token, enforces 30-day absolute & 7-day idle timeout, and touches last_seen.
-func (s *Service) AuthenticateToken(ctx context.Context, rawToken string) (*Session, *User, *Organization, string, error) {
-	tokenHash := HashToken(rawToken)
+func (s *Service) touchSessionLastSeen(ctx context.Context, sessionID string, dbLastSeen, now time.Time) {
+	if now.Sub(dbLastSeen) <= 2*time.Minute {
+		return
+	}
+	s.lastSeenMu.Lock()
+	if len(s.lastSeenTouch) > 4096 {
+		cutoff := now.Add(-5 * time.Minute)
+		for k, ts := range s.lastSeenTouch {
+			if ts.Before(cutoff) {
+				delete(s.lastSeenTouch, k)
+			}
+		}
+	}
+	if prev, ok := s.lastSeenTouch[sessionID]; ok && now.Sub(prev) <= 2*time.Minute {
+		s.lastSeenMu.Unlock()
+		return
+	}
+	s.lastSeenTouch[sessionID] = now
+	s.lastSeenMu.Unlock()
+
+	_ = s.repo.UpdateSessionLastSeen(ctx, sessionID)
+}
+
+func (s *Service) loadAuthEntry(ctx context.Context, tokenHash string) (authCacheEntry, error) {
 	session, err := s.repo.FindSessionByTokenHash(ctx, tokenHash)
 	if err != nil || session == nil {
-		return nil, nil, nil, "", ErrInvalidCredentials
+		return authCacheEntry{}, ErrInvalidCredentials
 	}
 
 	now := time.Now().UTC()
-	// Absolute expiration (30 days)
-	if now.After(session.ExpiresAt) {
+	if now.After(session.ExpiresAt) || now.Sub(session.LastSeenAt) > 7*24*time.Hour {
 		_ = s.repo.DeleteSession(ctx, session.ID)
-		return nil, nil, nil, "", ErrInvalidCredentials
-	}
-
-	// Idle timeout (7 days)
-	if now.Sub(session.LastSeenAt) > 7*24*time.Hour {
-		_ = s.repo.DeleteSession(ctx, session.ID)
-		return nil, nil, nil, "", ErrInvalidCredentials
+		return authCacheEntry{}, ErrInvalidCredentials
 	}
 
 	user := session.User
 	if user == nil {
 		user, err = s.repo.FindUserByID(ctx, session.UserID)
 		if err != nil || user == nil {
-			return nil, nil, nil, "", ErrInvalidCredentials
+			return authCacheEntry{}, ErrInvalidCredentials
 		}
 	}
 
 	if user.Status == UserStatusSuspended {
-		return nil, nil, nil, "", ErrUserSuspended
+		return authCacheEntry{}, ErrUserSuspended
 	}
 
-	// Determine organization and role
 	var primaryOrg *Organization
 	var clientRole string
 
 	if user.StaffRole == "" {
 		memberships, err := s.repo.FindMembershipsByUserID(ctx, user.ID)
 		if err != nil {
-			return nil, nil, nil, "", err
+			return authCacheEntry{}, err
 		}
 
 		if len(memberships) > 0 {
@@ -493,32 +654,66 @@ func (s *Service) AuthenticateToken(ctx context.Context, rawToken string) (*Sess
 			allSuspended := true
 
 			for _, m := range memberships {
-				if m.Org != nil {
-					if m.Org.Status == OrgStatusActive {
-						activeMembership = &m
-						allSuspended = false
-						break
-					}
+				if m.Org != nil && m.Org.Status == OrgStatusActive {
+					activeMembership = &m
+					allSuspended = false
+					break
 				}
 			}
 
 			if allSuspended {
-				return nil, nil, nil, "", ErrOrgSuspended
+				return authCacheEntry{}, ErrOrgSuspended
 			}
 
 			if activeMembership != nil {
-				primaryOrg = activeMembership.Org
+				orgCopy := *activeMembership.Org
+				primaryOrg = &orgCopy
 				clientRole = activeMembership.Role
 			}
 		}
 	}
 
-	// Update last_seen_at if more than 2 minutes since last update
-	if now.Sub(session.LastSeenAt) > 2*time.Minute {
-		_ = s.repo.UpdateSessionLastSeen(ctx, session.ID)
+	sessCopy := *session
+	sessCopy.User = nil
+	return authCacheEntry{
+		Session:    sessCopy,
+		User:       *user,
+		PrimaryOrg: primaryOrg,
+		ClientRole: clientRole,
+	}, nil
+}
+
+// AuthenticateToken verifies a session token, enforces 30-day absolute & 7-day idle timeout, and touches last_seen.
+func (s *Service) AuthenticateToken(ctx context.Context, rawToken string) (*Session, *User, *Organization, string, error) {
+	tokenHash := HashToken(rawToken)
+
+	var entry authCacheEntry
+	var err error
+	if ac := s.currentAuthCache(); ac != nil {
+		entry, err = ac.GetOrLoad(ctx, tokenHash, func(loadCtx context.Context) (authCacheEntry, error) {
+			return s.loadAuthEntry(loadCtx, tokenHash)
+		})
+	} else {
+		entry, err = s.loadAuthEntry(ctx, tokenHash)
+	}
+	if err != nil {
+		return nil, nil, nil, "", err
 	}
 
-	return session, user, primaryOrg, clientRole, nil
+	now := time.Now().UTC()
+	if now.After(entry.Session.ExpiresAt) || now.Sub(entry.Session.LastSeenAt) > 7*24*time.Hour {
+		if ac := s.currentAuthCache(); ac != nil {
+			ac.Delete(tokenHash)
+		}
+		_ = s.repo.DeleteSession(ctx, entry.Session.ID)
+		return nil, nil, nil, "", ErrInvalidCredentials
+	}
+
+	s.touchSessionLastSeen(ctx, entry.Session.ID, entry.Session.LastSeenAt, now)
+
+	sess := entry.Session
+	usr := entry.User
+	return &sess, &usr, entry.PrimaryOrg, entry.ClientRole, nil
 }
 
 // ForgotPassword initiates a password reset flow without leaking email existence.
@@ -563,52 +758,59 @@ func (s *Service) ForgotPassword(ctx context.Context, email, resetBaseURL, ip, u
 	return nil
 }
 
-// ResetPassword completes a password reset using a reset token, revoking all sessions.
+// ResetPassword completes a password reset using a reset token, revoking all sessions atomically.
 func (s *Service) ResetPassword(ctx context.Context, rawToken, newPassword, ip, ua string) error {
 	if len(newPassword) < 10 {
 		return ErrPasswordTooShort
 	}
 
 	tokenHash := HashToken(rawToken)
-	pr, err := s.repo.FindPasswordResetByTokenHash(ctx, tokenHash)
-	if err != nil || pr == nil {
+	prPreview, err := s.repo.FindPasswordResetByTokenHash(ctx, tokenHash)
+	if err != nil || prPreview == nil {
+		return ErrInvalidResetToken
+	}
+	if prPreview.UsedAt != nil || time.Now().UTC().After(prPreview.ExpiresAt) {
 		return ErrInvalidResetToken
 	}
 
-	if pr.UsedAt != nil || time.Now().UTC().After(pr.ExpiresAt) {
-		return ErrInvalidResetToken
-	}
-
-	hash, err := HashPassword(newPassword)
+	// Perform expensive Argon2id hashing outside DB transaction/locks
+	hash, err := HashPasswordContext(ctx, newPassword)
 	if err != nil {
-		return fmt.Errorf("hashing password: %w", err)
-	}
-
-	tx := s.repo.DB().Begin()
-	defer tx.Rollback()
-
-	if err := s.repo.UpdateUserPassword(ctx, tx, pr.UserID, hash); err != nil {
 		return err
 	}
 
-	if err := s.repo.MarkPasswordResetUsed(ctx, tx, pr.ID); err != nil {
+	var targetUserID string
+	err = s.repo.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		pr, lErr := s.repo.LockPasswordResetByTokenHashForUpdate(ctx, tx, tokenHash)
+		if lErr != nil {
+			return lErr
+		}
+		if pr == nil || pr.UsedAt != nil || time.Now().UTC().After(pr.ExpiresAt) {
+			return ErrInvalidResetToken
+		}
+		targetUserID = pr.UserID
+
+		if err := s.repo.UpdateUserPassword(ctx, tx, pr.UserID, hash); err != nil {
+			return err
+		}
+		if err := s.repo.MarkPasswordResetUsed(ctx, tx, pr.ID); err != nil {
+			return err
+		}
+		if err := s.repo.RevokeAllUserSessionsTx(ctx, tx, pr.UserID); err != nil {
+			return err
+		}
+		return nil
+	})
+	if err != nil {
 		return err
 	}
 
-	// Revoke all existing sessions
-	if err := s.repo.RevokeAllUserSessions(ctx, pr.UserID); err != nil {
-		return err
-	}
-
-	if err := tx.Commit().Error; err != nil {
-		return err
-	}
-
-	_ = s.audit.Log(ctx, nil, nil, &pr.UserID, "AUTH_PASSWORD_RESET", "user", pr.UserID, nil, ip, ua)
+	s.InvalidateUserSessions(targetUserID)
+	_ = s.audit.Log(ctx, nil, nil, &targetUserID, "AUTH_PASSWORD_RESET", "user", targetUserID, nil, ip, ua)
 	return nil
 }
 
-// ChangePassword changes the current user's password, revoking other sessions.
+// ChangePassword changes the current user's password, revoking other sessions atomically.
 func (s *Service) ChangePassword(ctx context.Context, userID, currentSessionID, currentPassword, newPassword, ip, ua string) error {
 	if len(newPassword) < 10 {
 		return ErrPasswordTooShort
@@ -619,32 +821,36 @@ func (s *Service) ChangePassword(ctx context.Context, userID, currentSessionID, 
 		return ErrInvalidCredentials
 	}
 
-	valid, err := VerifyPassword(currentPassword, user.PasswordHash)
-	if err != nil || !valid {
+	valid, err := VerifyPasswordContext(ctx, currentPassword, user.PasswordHash)
+	if err != nil {
+		if errors.Is(err, ErrServerBusy) || errors.Is(err, context.Canceled) || errors.Is(err, context.DeadlineExceeded) {
+			return err
+		}
+		return ErrInvalidCredentials
+	}
+	if !valid {
 		return ErrInvalidCredentials
 	}
 
-	hash, err := HashPassword(newPassword)
+	hash, err := HashPasswordContext(ctx, newPassword)
 	if err != nil {
-		return fmt.Errorf("hashing new password: %w", err)
-	}
-
-	tx := s.repo.DB().Begin()
-	defer tx.Rollback()
-
-	if err := s.repo.UpdateUserPassword(ctx, tx, user.ID, hash); err != nil {
 		return err
 	}
 
-	// Revoke all OTHER sessions
-	if err := s.repo.RevokeOtherUserSessions(ctx, user.ID, currentSessionID); err != nil {
+	err = s.repo.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := s.repo.UpdateUserPassword(ctx, tx, user.ID, hash); err != nil {
+			return err
+		}
+		if err := s.repo.RevokeOtherUserSessionsTx(ctx, tx, user.ID, currentSessionID); err != nil {
+			return err
+		}
+		return nil
+	})
+	if err != nil {
 		return err
 	}
 
-	if err := tx.Commit().Error; err != nil {
-		return err
-	}
-
+	s.InvalidateUserSessions(user.ID)
 	_ = s.audit.Log(ctx, nil, nil, &user.ID, "AUTH_PASSWORD_CHANGE", "user", user.ID, nil, ip, ua)
 	return nil
 }
@@ -673,6 +879,7 @@ func (s *Service) UpdateProfile(ctx context.Context, userID, name, whatsapp, ip,
 		return nil, gorm.ErrRecordNotFound
 	}
 
+	s.InvalidateUserSessions(userID)
 	_ = s.audit.Log(ctx, nil, nil, &userID, "USER_PROFILE_UPDATE", "user", userID, map[string]string{"name": cleanName, "whatsapp": normalizedWA}, ip, ua)
 	return updated, nil
 }
@@ -738,105 +945,128 @@ func (s *Service) AcceptInviteWithContact(ctx context.Context, rawToken, name, p
 		}
 	}
 
-	invite, err := s.PreviewInvite(ctx, rawToken)
+	invitePreview, err := s.PreviewInvite(ctx, rawToken)
 	if err != nil {
 		return nil, nil, "", "", err
 	}
 
-	tx := s.repo.DB().Begin()
-	defer tx.Rollback()
-
-	user, err := s.repo.FindUserByEmail(ctx, invite.Email)
+	// Pre-hash new user password outside DB transaction if user does not exist yet
+	existingPreview, err := s.repo.FindUserByEmail(ctx, invitePreview.Email)
 	if err != nil {
 		return nil, nil, "", "", err
 	}
-
-	if user == nil {
+	var preHashedPassword string
+	if existingPreview == nil {
 		if len(password) < 10 {
 			return nil, nil, "", "", ErrPasswordTooShort
 		}
-		hash, err := HashPassword(password)
+		preHashedPassword, err = HashPasswordContext(ctx, password)
 		if err != nil {
 			return nil, nil, "", "", err
 		}
-
-		userID, _ := uuid.NewV7()
-		now := time.Now().UTC()
-		user = &User{
-			ID:           userID.String(),
-			Email:        invite.Email,
-			Name:         strings.TrimSpace(name),
-			Whatsapp:     normalizedWA,
-			PasswordHash: hash,
-			StaffRole:    "",
-			CreatedAt:    now,
-			UpdatedAt:    now,
-		}
-		if err := s.repo.CreateUser(ctx, tx, user); err != nil {
-			return nil, nil, "", "", err
-		}
-	} else if normalizedWA != "" && user.Whatsapp != normalizedWA {
-		if err := s.repo.UpdateUserWhatsapp(ctx, tx, user.ID, normalizedWA); err != nil {
-			return nil, nil, "", "", err
-		}
-		user.Whatsapp = normalizedWA
 	}
 
-	// Create membership if not already existing
-	existingM, err := s.repo.FindMembership(ctx, invite.OrgID, user.ID)
-	if err != nil {
-		return nil, nil, "", "", err
-	}
-
-	if existingM == nil {
-		mID, _ := uuid.NewV7()
-		now := time.Now().UTC()
-		newM := Membership{
-			ID:        mID.String(),
-			UserID:    user.ID,
-			OrgID:     invite.OrgID,
-			Role:      invite.Role,
-			CreatedAt: now,
-			UpdatedAt: now,
-		}
-		if err := s.repo.CreateMembership(ctx, tx, &newM); err != nil {
-			return nil, nil, "", "", err
-		}
-	}
-
-	if err := s.repo.MarkInviteAccepted(ctx, tx, invite.ID); err != nil {
-		return nil, nil, "", "", err
-	}
-
-	// Create a new session
 	rawSessionToken, err := GenerateRandomToken(32)
 	if err != nil {
 		return nil, nil, "", "", err
 	}
 
-	sessionID, _ := uuid.NewV7()
-	now := time.Now().UTC()
-	session := Session{
-		ID:         sessionID.String(),
-		UserID:     user.ID,
-		TokenHash:  HashToken(rawSessionToken),
-		IPAddress:  ip,
-		UserAgent:  ua,
-		ExpiresAt:  now.Add(30 * 24 * time.Hour),
-		LastSeenAt: now,
-		CreatedAt:  now,
-	}
-	if err := tx.Create(&session).Error; err != nil {
+	tokenHash := HashToken(rawToken)
+	var outUser *User
+	var outInvite *Invite
+
+	err = s.repo.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		invite, lErr := s.repo.LockInviteByTokenHashForUpdate(ctx, tx, tokenHash)
+		if lErr != nil {
+			return lErr
+		}
+		if invite == nil || invite.AcceptedAt != nil || time.Now().UTC().After(invite.ExpiresAt) {
+			return ErrInviteNotFound
+		}
+
+		user, uErr := s.repo.FindUserByEmailTx(ctx, tx, invite.Email)
+		if uErr != nil {
+			return uErr
+		}
+
+		if user == nil {
+			if preHashedPassword == "" {
+				return ErrPasswordTooShort
+			}
+			userID, _ := uuid.NewV7()
+			now := time.Now().UTC()
+			user = &User{
+				ID:           userID.String(),
+				Email:        invite.Email,
+				Name:         strings.TrimSpace(name),
+				Whatsapp:     normalizedWA,
+				PasswordHash: preHashedPassword,
+				StaffRole:    "",
+				CreatedAt:    now,
+				UpdatedAt:    now,
+			}
+			if err := s.repo.CreateUser(ctx, tx, user); err != nil {
+				return err
+			}
+		} else if normalizedWA != "" && user.Whatsapp != normalizedWA {
+			if err := s.repo.UpdateUserWhatsapp(ctx, tx, user.ID, normalizedWA); err != nil {
+				return err
+			}
+			user.Whatsapp = normalizedWA
+		}
+
+		existingM, mErr := s.repo.FindMembershipTx(ctx, tx, invite.OrgID, user.ID)
+		if mErr != nil {
+			return mErr
+		}
+		if existingM == nil {
+			mID, _ := uuid.NewV7()
+			now := time.Now().UTC()
+			newM := Membership{
+				ID:        mID.String(),
+				UserID:    user.ID,
+				OrgID:     invite.OrgID,
+				Role:      invite.Role,
+				CreatedAt: now,
+				UpdatedAt: now,
+			}
+			if err := s.repo.CreateMembership(ctx, tx, &newM); err != nil {
+				return err
+			}
+		}
+
+		if err := s.repo.MarkInviteAccepted(ctx, tx, invite.ID); err != nil {
+			return err
+		}
+
+		sessionID, _ := uuid.NewV7()
+		now := time.Now().UTC()
+		session := Session{
+			ID:         sessionID.String(),
+			UserID:     user.ID,
+			TokenHash:  HashToken(rawSessionToken),
+			IPAddress:  ip,
+			UserAgent:  ua,
+			ExpiresAt:  now.Add(30 * 24 * time.Hour),
+			LastSeenAt: now,
+			CreatedAt:  now,
+		}
+		if err := tx.Create(&session).Error; err != nil {
+			return err
+		}
+
+		outUser = user
+		outInvite = invite
+		return nil
+	})
+	if err != nil {
 		return nil, nil, "", "", err
 	}
 
-	if err := tx.Commit().Error; err != nil {
-		return nil, nil, "", "", err
-	}
+	s.InvalidateUserSessions(outUser.ID)
+	_ = s.audit.Log(ctx, nil, &outInvite.OrgID, &outUser.ID, "INVITE_ACCEPTED", "invite", outInvite.ID, nil, ip, ua)
 
-	_ = s.audit.Log(ctx, nil, &invite.OrgID, &user.ID, "INVITE_ACCEPTED", "invite", invite.ID, nil, ip, ua)
-
-	return user, invite.Org, invite.Role, rawSessionToken, nil
+	return outUser, outInvite.Org, outInvite.Role, rawSessionToken, nil
 }
 
 // --- Organizations & Team ---
@@ -854,6 +1084,7 @@ func (s *Service) UpdateCurrentOrg(ctx context.Context, orgID, userID, newName, 
 		return nil, err
 	}
 
+	s.InvalidateOrgSessions(orgID)
 	_ = s.audit.Log(ctx, nil, &orgID, &userID, "ORG_UPDATE", "org", org.ID, map[string]string{"name": org.Name}, ip, ua)
 	return org, nil
 }
@@ -924,58 +1155,66 @@ func (s *Service) DeleteInvite(ctx context.Context, orgID, userID, inviteID, ip,
 	return nil
 }
 
-// UpdateMemberRole updates a member's role with last-owner protection.
+// UpdateMemberRole updates a member's role with last-owner protection serialized via FOR UPDATE locks.
 func (s *Service) UpdateMemberRole(ctx context.Context, orgID, userID, membershipID, newRole, ip, ua string) error {
 	if newRole != RoleClientOwner && newRole != RoleClientMember {
 		return fmt.Errorf("invalid role: %s", newRole)
 	}
 
-	m, err := s.repo.FindMembershipByID(ctx, orgID, membershipID)
-	if err != nil || m == nil {
-		return gorm.ErrRecordNotFound
-	}
-
-	// Last-owner protection
-	if m.Role == RoleClientOwner && newRole == RoleClientMember {
-		ownersCount, err := s.repo.CountOwners(ctx, orgID)
+	var targetUserID string
+	err := s.repo.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		ownerIDs, err := s.repo.LockOrgOwnerIDsForUpdate(ctx, tx, orgID)
 		if err != nil {
 			return err
 		}
-		if ownersCount <= 1 {
+
+		m, err := s.repo.FindMembershipByIDTx(ctx, tx, orgID, membershipID)
+		if err != nil || m == nil {
+			return gorm.ErrRecordNotFound
+		}
+		targetUserID = m.UserID
+
+		if m.Role == RoleClientOwner && newRole == RoleClientMember && len(ownerIDs) <= 1 {
 			return ErrLastOwnerCannotBeDemoted
 		}
-	}
 
-	if err := s.repo.UpdateMembershipRole(ctx, orgID, membershipID, newRole); err != nil {
+		return s.repo.UpdateMembershipRoleTx(ctx, tx, orgID, membershipID, newRole)
+	})
+	if err != nil {
 		return err
 	}
 
+	s.InvalidateUserSessions(targetUserID)
 	_ = s.audit.Log(ctx, nil, &orgID, &userID, "TEAM_ROLE_CHANGED", "membership", membershipID, map[string]string{"new_role": newRole}, ip, ua)
 	return nil
 }
 
-// DeleteMember removes a member from the organization with last-owner protection.
+// DeleteMember removes a member from the organization with last-owner protection serialized via FOR UPDATE locks.
 func (s *Service) DeleteMember(ctx context.Context, orgID, userID, membershipID, ip, ua string) error {
-	m, err := s.repo.FindMembershipByID(ctx, orgID, membershipID)
-	if err != nil || m == nil {
-		return gorm.ErrRecordNotFound
-	}
-
-	// Last-owner protection
-	if m.Role == RoleClientOwner {
-		ownersCount, err := s.repo.CountOwners(ctx, orgID)
+	var targetUserID string
+	err := s.repo.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		ownerIDs, err := s.repo.LockOrgOwnerIDsForUpdate(ctx, tx, orgID)
 		if err != nil {
 			return err
 		}
-		if ownersCount <= 1 {
+
+		m, err := s.repo.FindMembershipByIDTx(ctx, tx, orgID, membershipID)
+		if err != nil || m == nil {
+			return gorm.ErrRecordNotFound
+		}
+		targetUserID = m.UserID
+
+		if m.Role == RoleClientOwner && len(ownerIDs) <= 1 {
 			return ErrLastOwnerCannotBeRemoved
 		}
-	}
 
-	if err := s.repo.DeleteMembership(ctx, orgID, membershipID); err != nil {
+		return s.repo.DeleteMembershipTx(ctx, tx, orgID, membershipID)
+	})
+	if err != nil {
 		return err
 	}
 
+	s.InvalidateUserSessions(targetUserID)
 	_ = s.audit.Log(ctx, nil, &orgID, &userID, "TEAM_MEMBER_REMOVED", "membership", membershipID, nil, ip, ua)
 	return nil
 }
@@ -1048,6 +1287,7 @@ func (s *Service) UpdateOrg(ctx context.Context, staffUserID, id string, name, s
 		return nil, err
 	}
 
+	s.InvalidateOrgSessions(org.ID)
 	_ = s.audit.Log(ctx, nil, &org.ID, &staffUserID, "STAFF_ORG_UPDATE", "org", org.ID, changes, ip, ua)
 	return org, nil
 }
@@ -1072,7 +1312,7 @@ func (s *Service) CreateStaff(ctx context.Context, email, name, password, staffR
 	}
 
 	email = strings.ToLower(strings.TrimSpace(email))
-	hash, err := HashPassword(password)
+	hash, err := HashPasswordContext(ctx, password)
 	if err != nil {
 		return nil, err
 	}
@@ -1107,6 +1347,7 @@ func (s *Service) CreateStaff(ctx context.Context, email, name, password, staffR
 		}
 	}
 
+	s.InvalidateUserSessions(user.ID)
 	_ = s.audit.Log(ctx, nil, nil, &user.ID, "STAFF_USER_UPSERT", "user", user.ID, map[string]string{"staff_role": staffRole}, "cli", "cli")
 	return user, nil
 }
@@ -1127,7 +1368,7 @@ func (s *Service) SyncDevUser(ctx context.Context, seed DevUserSeed) (*User, err
 		return nil, nil
 	}
 
-	hash, err := HashPassword(seed.Password)
+	hash, err := HashPasswordContext(ctx, seed.Password)
 	if err != nil {
 		return nil, err
 	}

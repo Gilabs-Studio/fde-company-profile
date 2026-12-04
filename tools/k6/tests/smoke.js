@@ -9,8 +9,8 @@ import {
 } from '../lib/config.js';
 
 export const options = {
-  vus: Number(__ENV.VUS || 2),
-  duration: __ENV.DURATION || '15s',
+  vus: Number(__ENV.SMOKE_VUS || 2),
+  duration: __ENV.SMOKE_DURATION || '15s',
   discardResponseBodies: false,
   thresholds: {
     http_req_failed: ['rate<0.01'],

@@ -1,12 +1,16 @@
 package httpx_test
 
 import (
+	"bytes"
 	"encoding/json"
 	"io"
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"gilabs.id/portal/api/internal/platform/httpx"
@@ -159,5 +163,132 @@ func TestRequireRequestedWith_WebhookExemption(t *testing.T) {
 	r.ServeHTTP(wOther, reqOther)
 	if wOther.Code != http.StatusBadRequest {
 		t.Errorf("expected 400 for non-webhook mutation without X-Requested-With, got %d", wOther.Code)
+	}
+}
+
+func TestMaxBodyBytes_LimitsPayload(t *testing.T) {
+	r := gin.New()
+	r.Use(httpx.MaxBodyBytes(16))
+	r.POST("/api/v1/requests", func(c *gin.Context) {
+		if _, err := io.ReadAll(c.Request.Body); err != nil {
+			httpx.Error(c, http.StatusRequestEntityTooLarge, httpx.ErrCodePayloadTooLarge, "terlalu besar", "too large", nil)
+			return
+		}
+		httpx.Ok(c, gin.H{"ok": true}, nil)
+	})
+
+	w := httptest.NewRecorder()
+	req, _ := http.NewRequest(http.MethodPost, "/api/v1/requests", bytes.NewBufferString("0123456789abcdef0123"))
+	r.ServeHTTP(w, req)
+	if w.Code != http.StatusRequestEntityTooLarge {
+		t.Fatalf("expected 413 for oversized body, got %d", w.Code)
+	}
+}
+
+func TestIPRateLimiter_SeparatesReadAndMutation(t *testing.T) {
+	rl := httpx.NewIPRateLimiter(httpx.IPRateLimiterConfig{
+		ReadRPS:       100,
+		ReadBurst:     5,
+		MutationRPS:   1,
+		MutationBurst: 2,
+		MaxEntries:    100,
+	})
+	defer rl.Stop()
+
+	r := gin.New()
+	r.Use(rl.Middleware())
+	r.GET("/api/v1/health", func(c *gin.Context) { httpx.Ok(c, gin.H{"ok": true}, nil) })
+	r.POST("/api/v1/requests", func(c *gin.Context) { httpx.Ok(c, gin.H{"ok": true}, nil) })
+
+	for i := 0; i < 2; i++ {
+		w := httptest.NewRecorder()
+		req, _ := http.NewRequest(http.MethodPost, "/api/v1/requests", nil)
+		req.RemoteAddr = "203.0.113.10:1234"
+		r.ServeHTTP(w, req)
+		if w.Code != http.StatusOK {
+			t.Fatalf("expected initial mutation %d to pass, got %d", i, w.Code)
+		}
+	}
+
+	wLimited := httptest.NewRecorder()
+	reqLimited, _ := http.NewRequest(http.MethodPost, "/api/v1/requests", nil)
+	reqLimited.RemoteAddr = "203.0.113.10:1234"
+	r.ServeHTTP(wLimited, reqLimited)
+	if wLimited.Code != http.StatusTooManyRequests {
+		t.Fatalf("expected 429 after mutation burst exhausted, got %d", wLimited.Code)
+	}
+
+	// Health endpoint must remain exempt even after rate limit
+	wHealth := httptest.NewRecorder()
+	reqHealth, _ := http.NewRequest(http.MethodGet, "/api/v1/health", nil)
+	reqHealth.RemoteAddr = "203.0.113.10:1234"
+	r.ServeHTTP(wHealth, reqHealth)
+	if wHealth.Code != http.StatusOK {
+		t.Fatalf("expected health probe to remain exempt, got %d", wHealth.Code)
+	}
+}
+
+func TestIdempotencyStore_InFlightAndReplay(t *testing.T) {
+	store := httpx.NewIdempotencyStore(30*time.Second, 128)
+	defer store.Stop()
+
+	started := make(chan struct{})
+	release := make(chan struct{})
+	var execCount atomic.Int32
+
+	r := gin.New()
+	r.Use(store.Middleware())
+	r.POST("/api/v1/checkout", func(c *gin.Context) {
+		n := execCount.Add(1)
+		if n == 1 {
+			close(started)
+			<-release
+		}
+		httpx.Created(c, gin.H{"order_seq": n})
+	})
+
+	var wg sync.WaitGroup
+	wg.Add(1)
+	w1 := httptest.NewRecorder()
+	go func() {
+		defer wg.Done()
+		req1, _ := http.NewRequest(http.MethodPost, "/api/v1/checkout", nil)
+		req1.RemoteAddr = "198.51.100.1:5000"
+		req1.Header.Set(httpx.HeaderIdempotencyKey, "key-abc-123")
+		r.ServeHTTP(w1, req1)
+	}()
+
+	<-started
+	// Concurrent duplicate while request 1 is in-flight -> 409 Conflict
+	wInFlight := httptest.NewRecorder()
+	reqInFlight, _ := http.NewRequest(http.MethodPost, "/api/v1/checkout", nil)
+	reqInFlight.RemoteAddr = "198.51.100.1:5000"
+	reqInFlight.Header.Set(httpx.HeaderIdempotencyKey, "key-abc-123")
+	r.ServeHTTP(wInFlight, reqInFlight)
+	if wInFlight.Code != http.StatusConflict {
+		t.Fatalf("expected 409 while in-flight, got %d", wInFlight.Code)
+	}
+
+	close(release)
+	wg.Wait()
+
+	if w1.Code != http.StatusCreated {
+		t.Fatalf("expected 201 for first request, got %d", w1.Code)
+	}
+
+	// Sequential retry with same Idempotency-Key -> replayed 201 without re-executing handler
+	wReplay := httptest.NewRecorder()
+	reqReplay, _ := http.NewRequest(http.MethodPost, "/api/v1/checkout", nil)
+	reqReplay.RemoteAddr = "198.51.100.1:5000"
+	reqReplay.Header.Set(httpx.HeaderIdempotencyKey, "key-abc-123")
+	r.ServeHTTP(wReplay, reqReplay)
+	if wReplay.Code != http.StatusCreated {
+		t.Fatalf("expected replayed 201, got %d", wReplay.Code)
+	}
+	if wReplay.Header().Get(httpx.HeaderIdempotencyReplayed) != "true" {
+		t.Fatalf("expected %s=true header", httpx.HeaderIdempotencyReplayed)
+	}
+	if execCount.Load() != 1 {
+		t.Fatalf("expected handler to execute exactly once, got %d", execCount.Load())
 	}
 }

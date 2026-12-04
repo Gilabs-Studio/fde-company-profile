@@ -67,6 +67,10 @@ Kami membangun modul backend `maintenance` beserta fitur frontend `maintenance` 
 ## ADR-021: Formulir Konsultasi Proyek Tertulis (Discovery 12 Langkah A-L) Pengganti Link Meet
 Untuk menggantikan jadwal rapat sinkron dengan alur discovery tertulis yang dapat disimpan otomatis lintas perangkat tanpa membuang kuota saat masih berstatus draf, kami memperluas `bl_consultations` (migrasi `00008`) dengan kolom `form_schema_version`, `current_step`, `discovery_answers` (JSONB per kunci field), `clarification_rounds` (maksimal 2 putaran pertanyaan lanjutan tertulis beserta alasan ditanyakan), dan `submitted_at`, serta memindahkan pengisian ke halaman khusus `/consultations/new` dan `/consultations/[id]`. Lampiran formulir klien menggunakan ulang jalur `core_assets` (`client_reference`) dengan membuka dukungan PDF terverifikasi magic-byte di samping PNG/JPEG/WebP pada `storage.InspectAndSanitizeUpload`, sedangkan tanggapan staf (`StaffInboxHub`) dan tinjauan brief klien disederhanakan tanpa kolom jadwal/link meeting agar langsung mengarah pada klarifikasi tertulis dan persetujuan brief menjadi project `planned`.
 
+## ADR-022: Hardening Konkurensi, Database Pool, & Reverse Proxy Tanpa Redis/Broker Eksternal
+Menindaklanjuti hasil load test k6 produksi (`162x` alert `768 worker_connections are not enough` pada Nginx host, kejenuhan hash Argon2id 2 vCPU, ketiadaan cache sesi/katalog, serta potensi *race condition* & *N+1 queries*), seluruh parameter pool, timeout HTTP, backpressure semafor Argon2id, TTL singleflight in-memory (`plans`, `session`, `R2 usage`, `/ready`), pool worker email terikat, batas koneksi SSE + write deadline, *optimistic locking* (`bl_requests.version`), penguncian transaksi `FOR UPDATE`, *circuit breaker* panggilan Xendit/Resend, pembatas laju per-IP, dan `Idempotency-Key` in-memory digerakkan melalui konfigurasi `internal/platform/config` yang dikalibrasi khusus untuk VPS 2 vCPU / 7,7 GiB RAM tanpa menambah layanan terpisah seperti Redis atau message broker eksternal sesuai Prinsip 2.1.
+
+
 
 
 

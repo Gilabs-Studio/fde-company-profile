@@ -9,7 +9,10 @@ const (
 	ErrCodeForbidden        = "FORBIDDEN"
 	ErrCodeValidationFailed = "VALIDATION_FAILED"
 	ErrCodeConflict         = "CONFLICT"
-	ErrCodeRateLimited      = "RATE_LIMITED"
-	ErrCodeOrgSuspended     = "AUTH_ORG_SUSPENDED"
-	ErrCodeSlotFull         = "BACKLOG_SLOT_FULL"
+	ErrCodeRateLimited         = "RATE_LIMITED"
+	ErrCodePayloadTooLarge     = "PAYLOAD_TOO_LARGE"
+	ErrCodeServiceUnavailable  = "SERVICE_UNAVAILABLE"
+	ErrCodeIdempotencyConflict = "IDEMPOTENCY_IN_PROGRESS"
+	ErrCodeOrgSuspended        = "AUTH_ORG_SUSPENDED"
+	ErrCodeSlotFull            = "BACKLOG_SLOT_FULL"
 )

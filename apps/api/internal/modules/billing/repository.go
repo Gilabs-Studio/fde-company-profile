@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"gilabs.id/portal/api/internal/platform/db"
+	"gilabs.id/portal/api/internal/platform/resilience"
 	"gorm.io/gorm"
 	"gorm.io/gorm/clause"
 )
@@ -77,7 +78,22 @@ func (r *Repository) GetSubscriptionByOrgID(ctx context.Context, orgID string) (
 	var sub Subscription
 	err := r.db.WithContext(ctx).
 		Preload("Plan").
-		First(&sub, "org_id = ?", orgID).Error
+		Take(&sub, "org_id = ?", orgID).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrNotFound
+		}
+		return nil, err
+	}
+	return &sub, nil
+}
+
+func (r *Repository) GetSubscriptionByOrgIDForUpdate(ctx context.Context, tx *gorm.DB, orgID string) (*Subscription, error) {
+	var sub Subscription
+	err := tx.WithContext(ctx).
+		Clauses(clause.Locking{Strength: "UPDATE"}).
+		Preload("Plan").
+		Take(&sub, "org_id = ?", orgID).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrNotFound
@@ -176,7 +192,7 @@ func (r *Repository) StaffGetInvoice(ctx context.Context, invoiceID string) (*In
 	err := r.db.WithContext(ctx).
 		Preload("Items").
 		Preload("Payments").
-		First(&inv, "id = ?", invoiceID).Error
+		Take(&inv, "id = ?", invoiceID).Error
 
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -185,6 +201,59 @@ func (r *Repository) StaffGetInvoice(ctx context.Context, invoiceID string) (*In
 		return nil, err
 	}
 	return &inv, nil
+}
+
+func (r *Repository) StaffGetInvoiceForUpdate(ctx context.Context, tx *gorm.DB, invoiceID string) (*Invoice, error) {
+	var inv Invoice
+	err := tx.WithContext(ctx).
+		Clauses(clause.Locking{Strength: "UPDATE"}).
+		Preload("Items").
+		Preload("Payments").
+		Take(&inv, "id = ?", invoiceID).Error
+
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrNotFound
+		}
+		return nil, err
+	}
+	return &inv, nil
+}
+
+func (r *Repository) GetInvoiceStatusQuick(ctx context.Context, orgID, invoiceID string) (string, error) {
+	var status string
+	err := r.db.WithContext(ctx).
+		Model(&Invoice{}).
+		Scopes(db.TenantScope(orgID)).
+		Where("id = ? AND status IN ?", invoiceID, []string{InvoiceStatusSent, InvoiceStatusPaid, InvoiceStatusVoid}).
+		Limit(1).
+		Pluck("status", &status).Error
+	if err != nil {
+		return "", err
+	}
+	return status, nil
+}
+
+func (r *Repository) GetInvoiceStatusesByIDs(ctx context.Context, invoiceIDs []string) (map[string]string, error) {
+	out := make(map[string]string, len(invoiceIDs))
+	if len(invoiceIDs) == 0 {
+		return out, nil
+	}
+	var rows []struct {
+		ID     string
+		Status string
+	}
+	if err := r.db.WithContext(ctx).
+		Model(&Invoice{}).
+		Select("id, status").
+		Where("id IN ?", invoiceIDs).
+		Scan(&rows).Error; err != nil {
+		return nil, err
+	}
+	for _, row := range rows {
+		out[row.ID] = row.Status
+	}
+	return out, nil
 }
 
 func (r *Repository) CreateInvoiceWithItems(ctx context.Context, tx *gorm.DB, inv *Invoice, items []InvoiceItem) error {
@@ -680,8 +749,41 @@ func (r *Repository) GetPaymentByID(ctx context.Context, paymentID string) (*Pay
 	var p Payment
 	err := r.db.WithContext(ctx).
 		Preload("Invoice").
-		First(&p, "id = ?", paymentID).Error
+		Take(&p, "id = ?", paymentID).Error
 
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrNotFound
+		}
+		return nil, err
+	}
+	return &p, nil
+}
+
+func (r *Repository) GetPaymentByIDForUpdate(ctx context.Context, tx *gorm.DB, paymentID string) (*Payment, error) {
+	var p Payment
+	err := tx.WithContext(ctx).
+		Clauses(clause.Locking{Strength: "UPDATE"}).
+		Preload("Invoice").
+		Take(&p, "id = ?", paymentID).Error
+
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, ErrNotFound
+		}
+		return nil, err
+	}
+	return &p, nil
+}
+
+func (r *Repository) GetLatestPendingPaymentByOrgIDForUpdate(ctx context.Context, tx *gorm.DB, orgID string) (*Payment, error) {
+	var p Payment
+	err := tx.WithContext(ctx).
+		Clauses(clause.Locking{Strength: "UPDATE"}).
+		Preload("Invoice").
+		Where("org_id = ? AND status = ?", orgID, PaymentStatusPending).
+		Order("created_at DESC").
+		Take(&p).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrNotFound
@@ -732,12 +834,25 @@ func (r *Repository) UpdateInvoiceXenditFields(ctx context.Context, invoiceID, x
 }
 
 func (r *Repository) GetInvoiceByNumberOrXenditID(ctx context.Context, externalID, xenditInvoiceID string) (*Invoice, error) {
+	return r.getInvoiceByNumberOrXenditID(ctx, r.db, false, externalID, xenditInvoiceID)
+}
+
+func (r *Repository) GetInvoiceByNumberOrXenditIDForUpdate(ctx context.Context, tx *gorm.DB, externalID, xenditInvoiceID string) (*Invoice, error) {
+	return r.getInvoiceByNumberOrXenditID(ctx, tx, true, externalID, xenditInvoiceID)
+}
+
+func (r *Repository) getInvoiceByNumberOrXenditID(ctx context.Context, gdb *gorm.DB, forUpdate bool, externalID, xenditInvoiceID string) (*Invoice, error) {
 	var inv Invoice
+	buildQ := func() *gorm.DB {
+		q := gdb.WithContext(ctx)
+		if forUpdate {
+			q = q.Clauses(clause.Locking{Strength: "UPDATE"})
+		}
+		return q.Preload("Items").Preload("Payments")
+	}
+
 	if xenditInvoiceID != "" {
-		err := r.db.WithContext(ctx).
-			Preload("Items").
-			Preload("Payments").
-			First(&inv, "xendit_invoice_id = ?", xenditInvoiceID).Error
+		err := buildQ().Take(&inv, "xendit_invoice_id = ?", xenditInvoiceID).Error
 		if err == nil {
 			return &inv, nil
 		}
@@ -747,11 +862,7 @@ func (r *Repository) GetInvoiceByNumberOrXenditID(ctx context.Context, externalI
 	}
 
 	if externalID != "" {
-		err := r.db.WithContext(ctx).
-			Preload("Items").
-			Preload("Payments").
-			Order("created_at DESC").
-			First(&inv, "number = ?", externalID).Error
+		err := buildQ().Order("created_at DESC").Take(&inv, "number = ?", externalID).Error
 		if err == nil {
 			return &inv, nil
 		}
@@ -778,6 +889,24 @@ func (r *Repository) RecordWebhookEvent(ctx context.Context, tx *gorm.DB, evt *W
 		target = tx
 	}
 	return target.WithContext(ctx).Create(evt).Error
+}
+
+// RecordWebhookEventIdempotent inserts evt atomically with ON CONFLICT DO NOTHING, returning true iff inserted.
+func (r *Repository) RecordWebhookEventIdempotent(ctx context.Context, tx *gorm.DB, evt *WebhookEvent) (bool, error) {
+	target := r.db
+	if tx != nil {
+		target = tx
+	}
+	res := target.WithContext(ctx).
+		Clauses(clause.OnConflict{
+			Columns:   []clause.Column{{Name: "event_id"}},
+			DoNothing: true,
+		}).
+		Create(evt)
+	if res.Error != nil {
+		return false, res.Error
+	}
+	return res.RowsAffected > 0, nil
 }
 
 func (r *Repository) ListUnpaidXenditInvoicesByOrg(ctx context.Context, orgID string) ([]Invoice, error) {
@@ -833,10 +962,7 @@ func (r *Repository) GetStaffBillingAnalytics(ctx context.Context, now time.Time
 		}
 	}
 
-	loc, err := time.LoadLocation("Asia/Jakarta")
-	if err != nil {
-		loc = time.FixedZone("WIB", 7*3600)
-	}
+	loc := resilience.JakartaLocation()
 	nowLoc := now.In(loc)
 	firstOfCurrMonth := time.Date(nowLoc.Year(), nowLoc.Month(), 1, 0, 0, 0, 0, loc)
 

@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"gilabs.id/portal/api/internal/platform/cache"
 	"gilabs.id/portal/api/internal/platform/db"
 	"gilabs.id/portal/api/internal/platform/httpx"
 	"gilabs.id/portal/api/internal/platform/storage"
@@ -157,10 +158,11 @@ type UploadAssetInput struct {
 
 // AssetService manages asset uploads, tenant-isolated reads, and automatic expiration sweeping.
 type AssetService struct {
-	db     *gorm.DB
-	store  storage.Storage
-	policy AssetRetentionPolicy
-	logger *slog.Logger
+	db         *gorm.DB
+	store      storage.Storage
+	policy     AssetRetentionPolicy
+	logger     *slog.Logger
+	usageCache *cache.TTLCache[storage.BucketUsage]
 }
 
 // NewAssetService creates a new AssetService.
@@ -173,6 +175,11 @@ func NewAssetService(gdb *gorm.DB, store storage.Storage, policy AssetRetentionP
 		store:  store,
 		policy: normalizePolicy(policy),
 		logger: logger,
+		usageCache: cache.NewTTLCache(cache.Options[storage.BucketUsage]{
+			TTL:         2 * time.Minute,
+			MaxEntries:  4,
+			LoadTimeout: 4 * time.Second,
+		}),
 	}
 }
 
@@ -259,6 +266,7 @@ func (s *AssetService) UploadAsset(ctx context.Context, input UploadAssetInput) 
 		_ = s.store.Delete(ctx, storageKey)
 		return nil, fmt.Errorf("recording asset metadata: %w", err)
 	}
+	s.usageCache.Delete("r2_usage")
 
 	notifTitle := "Asset baru diunggah"
 	if asset.RequestTitleSnapshot != "" {
@@ -352,6 +360,7 @@ func (s *AssetService) expireSingleAsset(ctx context.Context, asset *Asset, now 
 			s.logger.Warn("Failed deleting expired asset from storage", slog.String("asset_id", asset.ID), slog.Any("error", err))
 		}
 	}
+	s.usageCache.Delete("r2_usage")
 	asset.Status = AssetStatusExpired
 	asset.PurgedAt = &now
 	asset.SizeBytes = 0
@@ -408,13 +417,23 @@ func (s *AssetService) ListAssets(ctx context.Context, filter AssetFilter, isSta
 }
 
 func (s *AssetService) GetSummary(ctx context.Context, orgID string, isStaff bool) (*AssetStorageSummary, error) {
-	q := s.db.WithContext(ctx).Model(&Asset{})
+	baseQ := s.db.WithContext(ctx).Model(&Asset{})
 	if !isStaff || orgID != "" {
-		q = q.Scopes(db.TenantScope(orgID))
+		baseQ = baseQ.Scopes(db.TenantScope(orgID))
 	}
 
-	var rows []Asset
-	if err := q.Order("created_at DESC").Find(&rows).Error; err != nil {
+	type catStatRow struct {
+		Category          string
+		Status            string
+		ItemCount         int64
+		ActiveBytes       int64
+		OriginalSizeBytes int64
+	}
+	var catRows []catStatRow
+	if err := baseQ.Session(&gorm.Session{}).
+		Select("category, status, COUNT(*) AS item_count, COALESCE(SUM(size_bytes), 0) AS active_bytes, COALESCE(SUM(original_size_bytes), 0) AS original_size_bytes").
+		Group("category, status").
+		Scan(&catRows).Error; err != nil {
 		return nil, err
 	}
 
@@ -426,47 +445,55 @@ func (s *AssetService) GetSummary(ctx context.Context, orgID string, isStaff boo
 		ProjectFolders:   []AssetFolderSummary{},
 	}
 
-	projMap := make(map[string]*AssetFolderSummary)
-
-	for i := range rows {
-		a := rows[i]
-		summary.TotalCount++
-		summary.CountsByCategory[a.Category]++
-		if a.Status == AssetStatusActive {
-			summary.ActiveCount++
-			summary.ActiveBytes += a.SizeBytes
-			summary.BytesByCategory[a.Category] += a.SizeBytes
+	for _, r := range catRows {
+		summary.TotalCount += r.ItemCount
+		summary.CountsByCategory[r.Category] += r.ItemCount
+		if r.Status == AssetStatusActive {
+			summary.ActiveCount += r.ItemCount
+			summary.ActiveBytes += r.ActiveBytes
+			summary.BytesByCategory[r.Category] += r.ActiveBytes
 		} else {
-			summary.ExpiredCount++
-			summary.SavedBytes += a.OriginalSizeBytes
+			summary.ExpiredCount += r.ItemCount
+			summary.SavedBytes += r.OriginalSizeBytes
 		}
+	}
 
-		if a.RequestRef != "" {
-			projKey := a.OrgID + "::" + a.RequestRef
-			pf, ok := projMap[projKey]
-			if !ok {
-				title := a.RequestTitleSnapshot
-				if title == "" {
-					title = a.RequestRef
-				}
-				t := a.CreatedAt
-				pf = &AssetFolderSummary{
-					Key:        a.RequestRef,
-					Label:      title,
-					OrgID:      a.OrgID,
-					OrgName:    a.OrgNameSnapshot,
-					RequestRef: a.RequestRef,
-					ItemCount:  0,
-					LatestAt:   &t,
-				}
-				projMap[projKey] = pf
-			}
-			pf.ItemCount++
-			if a.Status == AssetStatusActive {
-				pf.ActiveCount++
-			}
-			pf.TotalBytes += a.SizeBytes
+	type projAggRow struct {
+		OrgID                string
+		OrgNameSnapshot      string
+		RequestRef           string
+		RequestTitleSnapshot string
+		ItemCount            int64
+		ActiveCount          int64
+		TotalBytes           int64
+		LatestAt             *time.Time
+	}
+	var projRows []projAggRow
+	if err := baseQ.Session(&gorm.Session{}).
+		Select("org_id, MAX(org_name_snapshot) AS org_name_snapshot, request_ref, MAX(request_title_snapshot) AS request_title_snapshot, COUNT(*) AS item_count, SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) AS active_count, COALESCE(SUM(CASE WHEN status = ? THEN size_bytes ELSE 0 END), 0) AS total_bytes, MAX(created_at) AS latest_at", AssetStatusActive, AssetStatusActive).
+		Where("request_ref <> ''").
+		Group("org_id, request_ref").
+		Order("MAX(created_at) DESC").
+		Scan(&projRows).Error; err != nil {
+		return nil, err
+	}
+
+	for _, pr := range projRows {
+		title := strings.TrimSpace(pr.RequestTitleSnapshot)
+		if title == "" {
+			title = pr.RequestRef
 		}
+		summary.ProjectFolders = append(summary.ProjectFolders, AssetFolderSummary{
+			Key:         pr.RequestRef,
+			Label:       title,
+			OrgID:       pr.OrgID,
+			OrgName:     pr.OrgNameSnapshot,
+			RequestRef:  pr.RequestRef,
+			ItemCount:   pr.ItemCount,
+			ActiveCount: pr.ActiveCount,
+			TotalBytes:  pr.TotalBytes,
+			LatestAt:    pr.LatestAt,
+		})
 	}
 
 	// For staff, build complete per-org folder stats across real organizations (membership/invite)
@@ -559,19 +586,17 @@ func (s *AssetService) GetSummary(ctx context.Context, orgID string, isStaff boo
 		})
 
 		if provider, ok := s.store.(storage.BucketUsageProvider); ok {
-			usageCtx, cancel := context.WithTimeout(ctx, 3*time.Second)
-			usage, uErr := provider.BucketUsage(usageCtx)
-			cancel()
+			usage, uErr := s.usageCache.GetOrLoad(ctx, "r2_usage", func(loadCtx context.Context) (storage.BucketUsage, error) {
+				usageCtx, cancel := context.WithTimeout(loadCtx, 3*time.Second)
+				defer cancel()
+				return provider.BucketUsage(usageCtx)
+			})
 			if uErr == nil {
 				summary.CloudStorage = &usage
 			} else {
 				s.logger.Warn("Cloudflare R2 BucketUsage lookup skipped", slog.Any("error", uErr))
 			}
 		}
-	}
-
-	for _, pf := range projMap {
-		summary.ProjectFolders = append(summary.ProjectFolders, *pf)
 	}
 
 	return summary, nil
@@ -598,6 +623,9 @@ func (s *AssetService) RunRetentionSweep(ctx context.Context, now time.Time) (ex
 		Delete(&Asset{})
 	if res.Error != nil {
 		return expiredCount, 0, res.Error
+	}
+	if expiredCount > 0 {
+		s.usageCache.Delete("r2_usage")
 	}
 	return expiredCount, int(res.RowsAffected), nil
 }

@@ -3,10 +3,12 @@ package core
 import (
 	"bytes"
 	"context"
+	"crypto/tls"
 	"encoding/json"
 	"fmt"
 	"io"
 	"log/slog"
+	"net"
 	"net/http"
 	"net/smtp"
 	"os"
@@ -14,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	"gilabs.id/portal/api/internal/platform/resilience"
 	"gorm.io/gorm"
 )
 
@@ -138,10 +141,54 @@ func NewSMTPMailer(host string, port int, username, password, from string) *SMTP
 	}
 }
 
-// SendMail sends an email over SMTP.
-func (m *SMTPMailer) SendMail(_ context.Context, to string, subject string, bodyText string, bodyHTML string) error {
+// SendMail sends an email over SMTP with explicit dial and socket deadlines.
+func (m *SMTPMailer) SendMail(ctx context.Context, to string, subject string, bodyText string, bodyHTML string) error {
 	addr := fmt.Sprintf("%s:%d", m.host, m.port)
-	auth := smtp.PlainAuth("", m.username, m.password, m.host)
+	if ctx == nil {
+		ctx = context.Background()
+	}
+
+	dialer := &net.Dialer{Timeout: 10 * time.Second}
+	conn, err := dialer.DialContext(ctx, "tcp", addr)
+	if err != nil {
+		return fmt.Errorf("dialing smtp %s: %w", addr, err)
+	}
+	defer conn.Close()
+
+	deadline := time.Now().Add(15 * time.Second)
+	if ctxDeadline, ok := ctx.Deadline(); ok && ctxDeadline.Before(deadline) {
+		deadline = ctxDeadline
+	}
+	_ = conn.SetDeadline(deadline)
+
+	client, err := smtp.NewClient(conn, m.host)
+	if err != nil {
+		return fmt.Errorf("creating smtp client: %w", err)
+	}
+	defer func() { _ = client.Close() }()
+
+	if ok, _ := client.Extension("STARTTLS"); ok {
+		if err := client.StartTLS(&tls.Config{ServerName: m.host, MinVersion: tls.VersionTLS12}); err != nil {
+			return fmt.Errorf("starting tls: %w", err)
+		}
+	}
+
+	if m.username != "" {
+		auth := smtp.PlainAuth("", m.username, m.password, m.host)
+		if err := client.Auth(auth); err != nil {
+			return fmt.Errorf("smtp auth: %w", err)
+		}
+	}
+	if err := client.Mail(m.from); err != nil {
+		return fmt.Errorf("smtp mail from: %w", err)
+	}
+	if err := client.Rcpt(to); err != nil {
+		return fmt.Errorf("smtp rcpt to: %w", err)
+	}
+	wc, err := client.Data()
+	if err != nil {
+		return fmt.Errorf("smtp data: %w", err)
+	}
 
 	mime := "MIME-version: 1.0;\nContent-Type: text/html; charset=\"UTF-8\";\n\n"
 	msg := []byte(fmt.Sprintf("To: %s\r\nFrom: %s\r\nSubject: %s\r\n%s\r\n%s", to, m.from, subject, mime, bodyHTML))
@@ -150,7 +197,14 @@ func (m *SMTPMailer) SendMail(_ context.Context, to string, subject string, body
 		msg = []byte(fmt.Sprintf("To: %s\r\nFrom: %s\r\nSubject: %s\r\n%s\r\n%s", to, m.from, subject, mime, bodyText))
 	}
 
-	return smtp.SendMail(addr, auth, m.from, []string{to}, msg)
+	if _, err := wc.Write(msg); err != nil {
+		_ = wc.Close()
+		return fmt.Errorf("smtp write: %w", err)
+	}
+	if err := wc.Close(); err != nil {
+		return fmt.Errorf("smtp close data: %w", err)
+	}
+	return client.Quit()
 }
 
 const defaultResendBaseURL = "https://api.resend.com"
@@ -161,6 +215,7 @@ type ResendMailer struct {
 	from       string
 	baseURL    string
 	httpClient *http.Client
+	breaker    *resilience.CircuitBreaker
 	logger     *slog.Logger
 }
 
@@ -170,13 +225,12 @@ func NewResendMailer(apiKey, from string, logger *slog.Logger) *ResendMailer {
 		from = "GiLabs Portal <noreply@gilabs.id>"
 	}
 	return &ResendMailer{
-		apiKey:  strings.TrimSpace(apiKey),
-		from:    strings.TrimSpace(from),
-		baseURL: defaultResendBaseURL,
-		httpClient: &http.Client{
-			Timeout: 10 * time.Second,
-		},
-		logger: logger,
+		apiKey:     strings.TrimSpace(apiKey),
+		from:       strings.TrimSpace(from),
+		baseURL:    defaultResendBaseURL,
+		httpClient: resilience.NewHTTPClient(10 * time.Second),
+		breaker:    resilience.NewCircuitBreaker(5, 30*time.Second),
+		logger:     logger,
 	}
 }
 
@@ -213,22 +267,39 @@ func (m *ResendMailer) SendMail(ctx context.Context, to string, subject string, 
 		return fmt.Errorf("marshaling resend payload: %w", err)
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, m.baseURL+"/emails", bytes.NewReader(bodyBytes))
-	if err != nil {
-		return fmt.Errorf("building resend request: %w", err)
-	}
-	req.Header.Set("Authorization", "Bearer "+m.apiKey)
-	req.Header.Set("Content-Type", "application/json")
+	var statusCode int
+	var errRespBody string
+	execErr := m.breaker.Execute(func() error {
+		req, err := http.NewRequestWithContext(ctx, http.MethodPost, m.baseURL+"/emails", bytes.NewReader(bodyBytes))
+		if err != nil {
+			return fmt.Errorf("building resend request: %w", err)
+		}
+		req.Header.Set("Authorization", "Bearer "+m.apiKey)
+		req.Header.Set("Content-Type", "application/json")
 
-	resp, err := m.httpClient.Do(req)
-	if err != nil {
-		return fmt.Errorf("sending resend request: %w", err)
-	}
-	defer resp.Body.Close()
+		resp, err := m.httpClient.Do(req)
+		if err != nil {
+			return fmt.Errorf("sending resend request: %w", err)
+		}
+		defer resp.Body.Close()
 
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		respBody, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
-		return fmt.Errorf("resend API error (status %d): %s", resp.StatusCode, strings.TrimSpace(string(respBody)))
+		statusCode = resp.StatusCode
+		if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+			respBody, _ := io.ReadAll(io.LimitReader(resp.Body, 1024))
+			errRespBody = strings.TrimSpace(string(respBody))
+			if resp.StatusCode >= 500 || resp.StatusCode == http.StatusTooManyRequests {
+				return fmt.Errorf("resend API error (status %d): %s", resp.StatusCode, errRespBody)
+			}
+			return nil
+		}
+		_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, 4096))
+		return nil
+	})
+	if execErr != nil {
+		return execErr
+	}
+	if statusCode < 200 || statusCode >= 300 {
+		return fmt.Errorf("resend API error (status %d): %s", statusCode, errRespBody)
 	}
 
 	if m.logger != nil {
@@ -265,12 +336,36 @@ type EmailAuditLogger interface {
 	Log(ctx context.Context, tx *gorm.DB, orgID *string, userID *string, action, targetType, targetID string, details any, ipAddress, userAgent string) error
 }
 
-// Notifier safely dispatches email notifications while respecting user preferences.
+// NotifierConfig configures the bounded asynchronous email dispatch pool.
+type NotifierConfig struct {
+	Workers     int
+	QueueSize   int
+	SendTimeout time.Duration
+}
+
+type emailJob struct {
+	to       string
+	prefKey  string
+	subject  string
+	bodyText string
+	bodyHTML string
+}
+
+// Notifier safely dispatches email notifications via a bounded worker pool while respecting user preferences.
 type Notifier struct {
 	mailer      Mailer
 	logger      *slog.Logger
 	prefChecker PreferencesChecker
 	auditLogger EmailAuditLogger
+
+	poolMu      sync.Mutex
+	workers     int
+	queueSize   int
+	sendTimeout time.Duration
+	jobs        chan emailJob
+	started     bool
+	closed      bool
+	wg          sync.WaitGroup
 }
 
 var (
@@ -296,16 +391,163 @@ func GetDefaultNotifier(gormDB *gorm.DB) *Notifier {
 	if gormDB == nil {
 		return nil
 	}
+	defaultNotifierMu.Lock()
+	defer defaultNotifierMu.Unlock()
+	if defaultNotifier != nil {
+		return defaultNotifier
+	}
 	l := slog.Default()
 	built := NewNotifier(NewMailerFromEnv(l), l)
 	built.SetPreferencesChecker(NewRepository(gormDB))
 	built.SetAuditLogger(NewAuditRecorder(gormDB, l))
-	return built
+	defaultNotifier = built
+	return defaultNotifier
 }
 
-// NewNotifier creates a new Notifier.
+// NewNotifier creates a new Notifier with default bounded worker pool configuration.
 func NewNotifier(mailer Mailer, logger *slog.Logger) *Notifier {
-	return &Notifier{mailer: mailer, logger: logger}
+	return NewNotifierWithConfig(mailer, logger, NotifierConfig{
+		Workers:     2,
+		QueueSize:   256,
+		SendTimeout: 15 * time.Second,
+	})
+}
+
+// NewNotifierWithConfig creates a new Notifier with explicit worker pool bounds.
+func NewNotifierWithConfig(mailer Mailer, logger *slog.Logger, cfg NotifierConfig) *Notifier {
+	workers := cfg.Workers
+	if workers < 1 {
+		workers = 2
+	}
+	qSize := cfg.QueueSize
+	if qSize < 8 {
+		qSize = 256
+	}
+	sendTimeout := cfg.SendTimeout
+	if sendTimeout <= 0 {
+		sendTimeout = 15 * time.Second
+	}
+	return &Notifier{
+		mailer:      mailer,
+		logger:      logger,
+		workers:     workers,
+		queueSize:   qSize,
+		sendTimeout: sendTimeout,
+	}
+}
+
+// ConfigurePool updates worker pool bounds before the worker pool starts.
+func (n *Notifier) ConfigurePool(cfg NotifierConfig) {
+	if n == nil {
+		return
+	}
+	n.poolMu.Lock()
+	defer n.poolMu.Unlock()
+	if n.started {
+		return
+	}
+	if cfg.Workers > 0 {
+		n.workers = cfg.Workers
+	}
+	if cfg.QueueSize > 0 {
+		n.queueSize = cfg.QueueSize
+	}
+	if cfg.SendTimeout > 0 {
+		n.sendTimeout = cfg.SendTimeout
+	}
+}
+
+func (n *Notifier) enqueue(job emailJob) {
+	n.poolMu.Lock()
+	if n.closed {
+		n.poolMu.Unlock()
+		return
+	}
+	if !n.started {
+		n.jobs = make(chan emailJob, n.queueSize)
+		n.started = true
+		for i := 0; i < n.workers; i++ {
+			n.wg.Add(1)
+			go n.workerLoop(n.jobs)
+		}
+	}
+	jobsCh := n.jobs
+	n.poolMu.Unlock()
+
+	select {
+	case jobsCh <- job:
+	default:
+		if n.logger != nil {
+			n.logger.Warn("Email worker queue full; dropping notification email to preserve backpressure",
+				slog.String("to", job.to),
+				slog.String("key", job.prefKey),
+			)
+		}
+	}
+}
+
+func (n *Notifier) workerLoop(jobsCh <-chan emailJob) {
+	defer n.wg.Done()
+	for job := range jobsCh {
+		n.processEmailJob(job)
+	}
+}
+
+func (n *Notifier) processEmailJob(job emailJob) {
+	ctx, cancel := context.WithTimeout(context.Background(), n.sendTimeout)
+	defer cancel()
+
+	if err := n.mailer.SendMail(ctx, job.to, job.subject, job.bodyText, job.bodyHTML); err != nil {
+		if n.logger != nil {
+			n.logger.Error("Failed to deliver notification email",
+				slog.String("to", job.to),
+				slog.String("subject", job.subject),
+				slog.String("key", job.prefKey),
+				slog.Any("error", err),
+			)
+		}
+		return
+	}
+
+	if n.auditLogger != nil {
+		details := map[string]string{
+			"to":      job.to,
+			"subject": job.subject,
+			"key":     job.prefKey,
+		}
+		_ = n.auditLogger.Log(ctx, nil, nil, nil, "EMAIL_DISPATCHED", "notification", job.prefKey, details, "system", "mailer")
+	}
+}
+
+// Shutdown drains pending notification email jobs until workers exit or ctx expires.
+func (n *Notifier) Shutdown(ctx context.Context) {
+	if n == nil {
+		return
+	}
+	n.poolMu.Lock()
+	if n.closed {
+		n.poolMu.Unlock()
+		return
+	}
+	n.closed = true
+	started := n.started
+	if started && n.jobs != nil {
+		close(n.jobs)
+	}
+	n.poolMu.Unlock()
+
+	if !started {
+		return
+	}
+	done := make(chan struct{})
+	go func() {
+		n.wg.Wait()
+		close(done)
+	}()
+	select {
+	case <-done:
+	case <-ctx.Done():
+	}
 }
 
 // SetPreferencesChecker attaches a preference validator.
@@ -345,31 +587,14 @@ func (n *Notifier) SendWithKey(ctx context.Context, to string, prefKey string, s
 		}
 	}
 
-	// 2. Dispatch email asynchronously to avoid blocking caller transactions
-	go func() {
-		bgCtx := context.Background()
-		if err := n.mailer.SendMail(bgCtx, to, subject, bodyText, bodyHTML); err != nil {
-			if n.logger != nil {
-				n.logger.Error("Failed to deliver notification email",
-					slog.String("to", to),
-					slog.String("subject", subject),
-					slog.String("key", prefKey),
-					slog.Any("error", err),
-				)
-			}
-			return
-		}
-
-		// 3. Audit email dispatch
-		if n.auditLogger != nil {
-			details := map[string]string{
-				"to":      to,
-				"subject": subject,
-				"key":     prefKey,
-			}
-			_ = n.auditLogger.Log(bgCtx, nil, nil, nil, "EMAIL_DISPATCHED", "notification", prefKey, details, "system", "mailer")
-		}
-	}()
+	// 2. Enqueue email on bounded worker pool to avoid blocking caller transactions or leaking goroutines
+	n.enqueue(emailJob{
+		to:       to,
+		prefKey:  prefKey,
+		subject:  subject,
+		bodyText: bodyText,
+		bodyHTML: bodyHTML,
+	})
 }
 
 // --- Standardized Exclusive Email Dispatchers ---

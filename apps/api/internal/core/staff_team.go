@@ -14,6 +14,7 @@ import (
 	"github.com/google/uuid"
 	"gilabs.id/portal/api/internal/platform/httpx"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // StaffMemberView describes an internal staff/developer account along with session telemetry.
@@ -203,9 +204,38 @@ func (r *Repository) CountActiveAdmins(ctx context.Context) (int64, error) {
 	var count int64
 	err := r.db.WithContext(ctx).
 		Model(&User{}).
-		Where("deleted_at IS NULL AND staff_role = ? AND status = ?", StaffRoleAdmin, UserStatusActive).
+		Where("deleted_at IS NULL AND staff_role = ? AND (status = ? OR status = '')", StaffRoleAdmin, UserStatusActive).
 		Count(&count).Error
 	return count, err
+}
+
+func (r *Repository) LockActiveAdminIDsForUpdate(ctx context.Context, tx *gorm.DB) ([]string, error) {
+	var ids []string
+	err := tx.WithContext(ctx).
+		Model(&User{}).
+		Where("deleted_at IS NULL AND staff_role = ? AND (status = ? OR status = '')", StaffRoleAdmin, UserStatusActive).
+		Order("id ASC").
+		Clauses(clause.Locking{Strength: "UPDATE"}).
+		Pluck("id", &ids).Error
+	return ids, err
+}
+
+func (r *Repository) FindStaffMemberByIDTx(ctx context.Context, tx *gorm.DB, id string) (*User, error) {
+	var user User
+	target := r.db
+	if tx != nil {
+		target = tx
+	}
+	err := target.WithContext(ctx).
+		Where("id = ? AND deleted_at IS NULL AND staff_role IN ?", id, []string{StaffRoleAdmin, StaffRoleEngineer}).
+		Take(&user).Error
+	if err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	return &user, nil
 }
 
 func (r *Repository) CountActiveUserSessions(ctx context.Context, userID string) (int64, error) {
@@ -285,7 +315,7 @@ func (s *Service) CreateStaffMember(ctx context.Context, actorUserID string, inp
 		return nil, ErrUserAlreadyExists
 	}
 
-	hash, err := HashPassword(input.Password)
+	hash, err := HashPasswordContext(ctx, input.Password)
 	if err != nil {
 		return nil, err
 	}
@@ -334,95 +364,112 @@ func (s *Service) CreateStaffMember(ctx context.Context, actorUserID string, inp
 	}, nil
 }
 
-// UpdateStaffMember updates profile, role, or activation status of an internal staff account.
+// UpdateStaffMember updates profile, role, or activation status of an internal staff account atomically.
 func (s *Service) UpdateStaffMember(ctx context.Context, actorUserID, targetUserID string, input UpdateStaffMemberInput, ip, ua string) (*StaffMemberView, error) {
-	target, err := s.repo.FindStaffMemberByID(ctx, targetUserID)
+	var (
+		target     *User
+		nextName   string
+		nextWA     string
+		nextRole   string
+		nextStatus string
+		now        = time.Now().UTC()
+	)
+
+	err := s.repo.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		adminIDs, lErr := s.repo.LockActiveAdminIDsForUpdate(ctx, tx)
+		if lErr != nil {
+			return lErr
+		}
+
+		var fErr error
+		target, fErr = s.repo.FindStaffMemberByIDTx(ctx, tx, targetUserID)
+		if fErr != nil {
+			return fErr
+		}
+		if target == nil {
+			return ErrStaffNotFound
+		}
+
+		nextName = target.Name
+		if input.Name != nil {
+			trimmed := strings.TrimSpace(*input.Name)
+			if len(trimmed) < 2 {
+				return fmt.Errorf("name too short")
+			}
+			nextName = trimmed
+		}
+
+		nextWA = target.Whatsapp
+		if input.Whatsapp != nil {
+			if strings.TrimSpace(*input.Whatsapp) == "" {
+				nextWA = ""
+			} else {
+				normalizedWA, wErr := NormalizeWhatsApp(*input.Whatsapp)
+				if wErr != nil {
+					return ErrInvalidWhatsApp
+				}
+				nextWA = normalizedWA
+			}
+		}
+
+		nextRole = target.StaffRole
+		if input.StaffRole != nil {
+			roleVal := strings.TrimSpace(*input.StaffRole)
+			if !isValidStaffRoleValue(roleVal) {
+				return ErrInvalidStaffRole
+			}
+			nextRole = roleVal
+		}
+
+		nextStatus = target.Status
+		if nextStatus == "" {
+			nextStatus = UserStatusActive
+		}
+		if input.Status != nil {
+			stVal := strings.TrimSpace(*input.Status)
+			if stVal != UserStatusActive && stVal != UserStatusSuspended {
+				return fmt.Errorf("invalid status")
+			}
+			nextStatus = stVal
+		}
+
+		// Self-protection: admin cannot suspend themselves or demote themselves out of staff_admin.
+		if target.ID == actorUserID {
+			if nextStatus == UserStatusSuspended || (target.StaffRole == StaffRoleAdmin && nextRole != StaffRoleAdmin) {
+				return ErrCannotModifySelf
+			}
+		}
+
+		// Last-admin protection: serialized via FOR UPDATE lock on active staff_admin rows.
+		wasActiveAdmin := target.StaffRole == StaffRoleAdmin && (target.Status == "" || target.Status == UserStatusActive)
+		willBeActiveAdmin := nextRole == StaffRoleAdmin && nextStatus == UserStatusActive
+		if wasActiveAdmin && !willBeActiveAdmin && len(adminIDs) <= 1 {
+			return ErrLastAdminProtected
+		}
+
+		updates := map[string]any{
+			"name":       nextName,
+			"whatsapp":   nextWA,
+			"staff_role": nextRole,
+			"status":     nextStatus,
+			"updated_at": now,
+		}
+		if err := tx.WithContext(ctx).Model(&User{}).Where("id = ?", target.ID).Updates(updates).Error; err != nil {
+			return err
+		}
+
+		if nextStatus == UserStatusSuspended {
+			if err := s.repo.RevokeAllUserSessionsTx(ctx, tx, target.ID); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 	if err != nil {
 		return nil, err
 	}
-	if target == nil {
-		return nil, ErrStaffNotFound
-	}
 
-	nextName := target.Name
-	if input.Name != nil {
-		trimmed := strings.TrimSpace(*input.Name)
-		if len(trimmed) < 2 {
-			return nil, fmt.Errorf("name too short")
-		}
-		nextName = trimmed
-	}
-
-	nextWA := target.Whatsapp
-	if input.Whatsapp != nil {
-		if strings.TrimSpace(*input.Whatsapp) == "" {
-			nextWA = ""
-		} else {
-			normalizedWA, wErr := NormalizeWhatsApp(*input.Whatsapp)
-			if wErr != nil {
-				return nil, ErrInvalidWhatsApp
-			}
-			nextWA = normalizedWA
-		}
-	}
-
-	nextRole := target.StaffRole
-	if input.StaffRole != nil {
-		roleVal := strings.TrimSpace(*input.StaffRole)
-		if !isValidStaffRoleValue(roleVal) {
-			return nil, ErrInvalidStaffRole
-		}
-		nextRole = roleVal
-	}
-
-	nextStatus := target.Status
-	if nextStatus == "" {
-		nextStatus = UserStatusActive
-	}
-	if input.Status != nil {
-		stVal := strings.TrimSpace(*input.Status)
-		if stVal != UserStatusActive && stVal != UserStatusSuspended {
-			return nil, fmt.Errorf("invalid status")
-		}
-		nextStatus = stVal
-	}
-
-	// Self-protection: admin cannot suspend themselves or demote themselves out of staff_admin.
-	if target.ID == actorUserID {
-		if nextStatus == UserStatusSuspended || (target.StaffRole == StaffRoleAdmin && nextRole != StaffRoleAdmin) {
-			return nil, ErrCannotModifySelf
-		}
-	}
-
-	// Last-admin protection: cannot suspend or demote the last active staff_admin.
-	wasActiveAdmin := target.StaffRole == StaffRoleAdmin && (target.Status == "" || target.Status == UserStatusActive)
-	willBeActiveAdmin := nextRole == StaffRoleAdmin && nextStatus == UserStatusActive
-	if wasActiveAdmin && !willBeActiveAdmin {
-		activeAdmins, cErr := s.repo.CountActiveAdmins(ctx)
-		if cErr != nil {
-			return nil, cErr
-		}
-		if activeAdmins <= 1 {
-			return nil, ErrLastAdminProtected
-		}
-	}
-
-	now := time.Now().UTC()
-	updates := map[string]any{
-		"name":       nextName,
-		"whatsapp":   nextWA,
-		"staff_role": nextRole,
-		"status":     nextStatus,
-		"updated_at": now,
-	}
-	if err := s.repo.DB().WithContext(ctx).Model(&User{}).Where("id = ?", target.ID).Updates(updates).Error; err != nil {
-		return nil, err
-	}
-
-	if nextStatus == UserStatusSuspended {
-		_ = s.repo.RevokeAllUserSessions(ctx, target.ID)
-	}
-
+	s.InvalidateUserSessions(target.ID)
 	_ = s.audit.Log(ctx, nil, nil, &actorUserID, "STAFF_MEMBER_UPDATE", "user", target.ID, map[string]any{
 		"name":       nextName,
 		"staff_role": nextRole,
@@ -489,14 +536,20 @@ func (s *Service) ResetStaffMemberPassword(ctx context.Context, actorUserID, tar
 	if len(newPassword) < 10 {
 		return ErrPasswordTooShort
 	}
-	hash, err := HashPassword(newPassword)
+	hash, err := HashPasswordContext(ctx, newPassword)
 	if err != nil {
 		return err
 	}
-	if err := s.repo.UpdateUserPassword(ctx, nil, target.ID, hash); err != nil {
+	err = s.repo.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := s.repo.UpdateUserPassword(ctx, tx, target.ID, hash); err != nil {
+			return err
+		}
+		return s.repo.RevokeAllUserSessionsTx(ctx, tx, target.ID)
+	})
+	if err != nil {
 		return err
 	}
-	_ = s.repo.RevokeAllUserSessions(ctx, target.ID)
+	s.InvalidateUserSessions(target.ID)
 
 	_ = s.audit.Log(ctx, nil, nil, &actorUserID, "STAFF_MEMBER_PASSWORD_RESET", "user", target.ID, map[string]string{
 		"email": target.Email,
@@ -519,6 +572,7 @@ func (s *Service) RevokeStaffMemberSessions(ctx context.Context, actorUserID, ta
 		return 0, res.Error
 	}
 
+	s.InvalidateUserSessions(target.ID)
 	_ = s.audit.Log(ctx, nil, nil, &actorUserID, "STAFF_MEMBER_SESSIONS_REVOKED", "user", target.ID, map[string]any{
 		"revoked_count": res.RowsAffected,
 	}, ip, ua)
@@ -531,35 +585,42 @@ func (s *Service) RevokeStaffMemberSessions(ctx context.Context, actorUserID, ta
 	return res.RowsAffected, nil
 }
 
-// DeleteStaffMember soft-deletes a staff member and revokes all active sessions.
+// DeleteStaffMember soft-deletes a staff member and revokes all active sessions atomically.
 func (s *Service) DeleteStaffMember(ctx context.Context, actorUserID, targetUserID, ip, ua string) error {
-	target, err := s.repo.FindStaffMemberByID(ctx, targetUserID)
+	var target *User
+	err := s.repo.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		adminIDs, lErr := s.repo.LockActiveAdminIDsForUpdate(ctx, tx)
+		if lErr != nil {
+			return lErr
+		}
+
+		var fErr error
+		target, fErr = s.repo.FindStaffMemberByIDTx(ctx, tx, targetUserID)
+		if fErr != nil {
+			return fErr
+		}
+		if target == nil {
+			return ErrStaffNotFound
+		}
+
+		if target.ID == actorUserID {
+			return ErrCannotModifySelf
+		}
+
+		if target.StaffRole == StaffRoleAdmin && (target.Status == "" || target.Status == UserStatusActive) && len(adminIDs) <= 1 {
+			return ErrLastAdminProtected
+		}
+
+		if err := s.repo.RevokeAllUserSessionsTx(ctx, tx, target.ID); err != nil {
+			return err
+		}
+		return tx.WithContext(ctx).Delete(&User{}, "id = ?", target.ID).Error
+	})
 	if err != nil {
 		return err
 	}
-	if target == nil {
-		return ErrStaffNotFound
-	}
 
-	if target.ID == actorUserID {
-		return ErrCannotModifySelf
-	}
-
-	if target.StaffRole == StaffRoleAdmin && (target.Status == "" || target.Status == UserStatusActive) {
-		activeAdmins, cErr := s.repo.CountActiveAdmins(ctx)
-		if cErr != nil {
-			return cErr
-		}
-		if activeAdmins <= 1 {
-			return ErrLastAdminProtected
-		}
-	}
-
-	_ = s.repo.RevokeAllUserSessions(ctx, target.ID)
-	if err := s.repo.DB().WithContext(ctx).Delete(&User{}, "id = ?", target.ID).Error; err != nil {
-		return err
-	}
-
+	s.InvalidateUserSessions(target.ID)
 	_ = s.audit.Log(ctx, nil, nil, &actorUserID, "STAFF_MEMBER_DELETE", "user", target.ID, map[string]string{
 		"email":      target.Email,
 		"staff_role": target.StaffRole,

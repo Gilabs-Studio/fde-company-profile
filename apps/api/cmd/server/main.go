@@ -4,12 +4,16 @@ import (
 	"bufio"
 	"context"
 	"database/sql"
+	"errors"
 	"flag"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"os"
+	"os/signal"
 	"strings"
+	"sync"
+	"syscall"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -21,7 +25,9 @@ import (
 	"gilabs.id/portal/api/internal/platform/logger"
 	"gilabs.id/portal/api/internal/platform/migrator"
 	"gilabs.id/portal/api/internal/platform/storage"
+	"golang.org/x/sync/singleflight"
 	"gorm.io/gorm"
+	gormlogger "gorm.io/gorm/logger"
 )
 
 const Version = "1.0.0"
@@ -100,6 +106,7 @@ func runCreateStaff(args []string) {
 	if *dbURL != "" {
 		cfg.DatabaseURL = *dbURL
 	}
+	config.SetCurrent(cfg)
 
 	l := logger.New(cfg.Env)
 	gormDB, sqlDB, err := db.Connect(cfg.DatabaseURL, db.DefaultOptions())
@@ -136,6 +143,7 @@ func runMigrate(args []string) {
 		fmt.Fprintf(os.Stderr, "Config error: %v\n", err)
 		os.Exit(1)
 	}
+	config.SetCurrent(cfg)
 
 	l := logger.New(cfg.Env)
 	l.Info("Starting database migrations...")
@@ -161,12 +169,25 @@ func runServe(args []string) {
 		fmt.Fprintf(os.Stderr, "Config error: %v\n", err)
 		os.Exit(1)
 	}
+	config.SetCurrent(cfg)
+
+	core.ConfigurePasswordHasher(core.PasswordHasherConfig{
+		MemoryKB:       cfg.AuthArgon2MemoryKB,
+		Iterations:     cfg.AuthArgon2Iterations,
+		Parallelism:    cfg.AuthArgon2Parallelism,
+		MaxConcurrency: cfg.AuthHashMaxConcurrency,
+		WaitTimeout:    time.Duration(cfg.AuthHashWaitTimeoutMs) * time.Millisecond,
+	})
+	core.DefaultEventHub().ConfigureLimits(cfg.SSEMaxConnsPerOrg, cfg.SSEMaxConnsTotal)
+	core.SetSSEWriteTimeout(time.Duration(cfg.SSEWriteTimeoutSec) * time.Second)
 
 	l := logger.New(cfg.Env)
 	l.Info("Starting GiLabs Portal API server",
 		slog.Int("port", cfg.Port),
 		slog.String("env", cfg.Env),
 		slog.String("version", Version),
+		slog.Int("db_max_open", cfg.DBMaxOpenConns),
+		slog.Int("db_max_idle", cfg.DBMaxIdleConns),
 	)
 
 	if cfg.Env == "production" {
@@ -175,7 +196,18 @@ func runServe(args []string) {
 		gin.SetMode(gin.DebugMode)
 	}
 
-	gormDB, sqlDB, err := db.Connect(cfg.DatabaseURL, db.DefaultOptions())
+	gormLogLevel := gormlogger.Warn
+	if cfg.Env == "production" {
+		gormLogLevel = gormlogger.Error
+	}
+	gormDB, sqlDB, err := db.Connect(cfg.DatabaseURL, db.Options{
+		MaxOpenConns:    cfg.DBMaxOpenConns,
+		MaxIdleConns:    cfg.DBMaxIdleConns,
+		ConnMaxLifetime: time.Duration(cfg.DBConnMaxLifetimeSec) * time.Second,
+		ConnMaxIdleTime: time.Duration(cfg.DBConnMaxIdleTimeSec) * time.Second,
+		LogLevel:        gormLogLevel,
+		SlowThreshold:   time.Duration(cfg.DBSlowThresholdMs) * time.Millisecond,
+	})
 	if err != nil {
 		l.Error("Database connection failed", slog.Any("error", err))
 		os.Exit(1)
@@ -188,9 +220,19 @@ func runServe(args []string) {
 	coreOrgs := core.NewOrgsService(gormDB)
 	mailer := core.NewMailerFromEnv(l)
 	notifier := core.NewNotifier(mailer, l)
-	rateLimiter := core.NewRateLimiter(5, 15*time.Minute, 15*time.Minute)
+	notifier.ConfigurePool(core.NotifierConfig{
+		Workers:     cfg.NotifyWorkers,
+		QueueSize:   cfg.NotifyQueueSize,
+		SendTimeout: time.Duration(cfg.NotifySendTimeoutSec) * time.Second,
+	})
+	rateLimiter := core.NewBoundedRateLimiter(5, 15*time.Minute, 15*time.Minute, cfg.RateLimitMaxEntries)
 	coreSvc := core.NewService(coreRepo, coreAudit, coreNumbering, coreOrgs, notifier, rateLimiter)
+	coreSvc.ConfigureAuthCache(
+		time.Duration(cfg.AuthSessionCacheTTLMs)*time.Millisecond,
+		cfg.AuthSessionCacheMaxEntries,
+	)
 	core.SetDefaultNotifier(notifier)
+	core.SetDefaultService(coreSvc)
 
 	if err := bootstrapDatabase(context.Background(), l, cfg, gormDB, sqlDB, coreSvc); err != nil {
 		l.Error("Database bootstrap failed", slog.Any("error", err))
@@ -202,6 +244,7 @@ func runServe(args []string) {
 		l.Error("Storage initialization failed", slog.Any("error", err))
 		os.Exit(1)
 	}
+	storage.SetDefaultStorage(store)
 
 	assetSvc := core.NewAssetService(gormDB, store, core.AssetRetentionPolicy{
 		MediaRetentionDays:  cfg.MediaRetentionDays,
@@ -211,34 +254,147 @@ func runServe(args []string) {
 
 	sweeperCtx, cancelSweeper := context.WithCancel(context.Background())
 	defer cancelSweeper()
-	assetSvc.StartSweeper(sweeperCtx, time.Duration(cfg.CleanupIntervalMins)*time.Minute)
+	cleanupInterval := time.Duration(cfg.CleanupIntervalMins) * time.Minute
+	if cleanupInterval <= 0 {
+		cleanupInterval = 60 * time.Minute
+	}
+	assetSvc.StartSweeper(sweeperCtx, cleanupInterval)
+	startAuthArtifactSweeper(sweeperCtx, l, coreSvc, cleanupInterval)
 
-	router := setupRouter(l, gormDB, sqlDB, coreSvc, assetSvc)
+	var ipRateLimiter *httpx.IPRateLimiter
+	if cfg.RateLimitEnabled {
+		ipRateLimiter = httpx.NewIPRateLimiter(httpx.IPRateLimiterConfig{
+			ReadRPS:       cfg.RateLimitReadRPS,
+			ReadBurst:     cfg.RateLimitReadBurst,
+			MutationRPS:   cfg.RateLimitMutationRPS,
+			MutationBurst: cfg.RateLimitMutationBurst,
+			MaxEntries:    cfg.RateLimitMaxEntries,
+		})
+	}
+	idempotencyStore := httpx.NewIdempotencyStore(
+		time.Duration(cfg.IdempotencyTTLSec)*time.Second,
+		cfg.IdempotencyMaxEntries,
+	)
+
+	router := setupRouter(l, cfg, gormDB, sqlDB, coreSvc, assetSvc, ipRateLimiter, idempotencyStore)
 
 	addr := fmt.Sprintf(":%d", cfg.Port)
 	srv := &http.Server{
-		Addr:         addr,
-		Handler:      router,
-		ReadTimeout:  60 * time.Second,
-		WriteTimeout: 60 * time.Second,
-		IdleTimeout:  60 * time.Second,
+		Addr:              addr,
+		Handler:           router,
+		ReadHeaderTimeout: time.Duration(cfg.HTTPReadHeaderTimeoutSec) * time.Second,
+		ReadTimeout:       time.Duration(cfg.HTTPReadTimeoutSec) * time.Second,
+		WriteTimeout:      time.Duration(cfg.HTTPWriteTimeoutSec) * time.Second,
+		IdleTimeout:       time.Duration(cfg.HTTPIdleTimeoutSec) * time.Second,
+		MaxHeaderBytes:    cfg.HTTPMaxHeaderBytes,
 	}
 
-	if err := srv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
-		l.Error("Server failed", slog.Any("error", err))
-		os.Exit(1)
+	sigCtx, stopSig := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	defer stopSig()
+
+	errCh := make(chan error, 1)
+	go func() {
+		if err := srv.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			errCh <- err
+		}
+		close(errCh)
+	}()
+
+	select {
+	case err, ok := <-errCh:
+		if ok && err != nil {
+			l.Error("Server failed", slog.Any("error", err))
+			os.Exit(1)
+		}
+	case <-sigCtx.Done():
+		l.Info("Shutdown signal received, draining active connections...")
+		shutdownTimeout := time.Duration(cfg.HTTPShutdownTimeoutSec) * time.Second
+		if shutdownTimeout <= 0 {
+			shutdownTimeout = 30 * time.Second
+		}
+		shutdownCtx, cancelShutdown := context.WithTimeout(context.Background(), shutdownTimeout)
+		defer cancelShutdown()
+
+		core.DefaultEventHub().Shutdown()
+		if err := srv.Shutdown(shutdownCtx); err != nil {
+			l.Warn("HTTP server shutdown did not complete cleanly", slog.Any("error", err))
+		}
+		cancelSweeper()
+		rateLimiter.Stop()
+		if ipRateLimiter != nil {
+			ipRateLimiter.Stop()
+		}
+		if idempotencyStore != nil {
+			idempotencyStore.Stop()
+		}
+		notifier.Shutdown(shutdownCtx)
+		_ = sqlDB.Close()
+		l.Info("Graceful shutdown complete")
 	}
 }
 
-func setupRouter(l *slog.Logger, gormDB *gorm.DB, sqlDB *sql.DB, coreSvc *core.Service, assetSvc *core.AssetService) *gin.Engine {
+func startAuthArtifactSweeper(ctx context.Context, l *slog.Logger, coreSvc *core.Service, interval time.Duration) {
+	if coreSvc == nil {
+		return
+	}
+	go func() {
+		ticker := time.NewTicker(interval)
+		defer ticker.Stop()
+		for {
+			select {
+			case <-ctx.Done():
+				return
+			case <-ticker.C:
+				purgeCtx, cancel := context.WithTimeout(ctx, 30*time.Second)
+				deleted, err := coreSvc.PurgeExpiredAuthArtifacts(purgeCtx)
+				cancel()
+				if err != nil {
+					l.Warn("Failed to purge expired auth artifacts", slog.Any("error", err))
+				} else if deleted > 0 {
+					l.Info("Purged expired auth artifacts", slog.Int64("deleted", deleted))
+				}
+			}
+		}
+	}()
+}
+
+func setupRouter(
+	l *slog.Logger,
+	cfg *config.Config,
+	gormDB *gorm.DB,
+	sqlDB *sql.DB,
+	coreSvc *core.Service,
+	assetSvc *core.AssetService,
+	ipRateLimiter *httpx.IPRateLimiter,
+	idempotencyStore *httpx.IdempotencyStore,
+) *gin.Engine {
 	r := gin.New()
+	if cfg != nil && len(cfg.TrustedProxies) > 0 {
+		if err := r.SetTrustedProxies(cfg.TrustedProxies); err != nil {
+			l.Warn("Failed to configure trusted proxies", slog.Any("error", err))
+		}
+	} else {
+		_ = r.SetTrustedProxies(nil)
+	}
+
+	var maxBody int64 = 12 * 1024 * 1024
+	if cfg != nil && cfg.HTTPMaxBodyBytes > 0 {
+		maxBody = cfg.HTTPMaxBodyBytes
+	}
 
 	// Global middlewares
 	r.Use(httpx.RequestID())
 	r.Use(httpx.Logger(l))
 	r.Use(httpx.Recoverer(l))
 	r.Use(httpx.SecurityHeaders())
+	r.Use(httpx.MaxBodyBytes(maxBody))
+	if ipRateLimiter != nil {
+		r.Use(ipRateLimiter.Middleware())
+	}
 	r.Use(httpx.RequireRequestedWith())
+	if idempotencyStore != nil {
+		r.Use(idempotencyStore.Middleware())
+	}
 
 	// API v1 router group
 	v1 := r.Group("/api/v1")
@@ -253,12 +409,45 @@ func setupRouter(l *slog.Logger, gormDB *gorm.DB, sqlDB *sql.DB, coreSvc *core.S
 		v1.GET("/health", healthHandler)
 		v1.HEAD("/health", healthHandler)
 
-		// Ready endpoint (checks DB connection, GET & HEAD)
+		// Ready endpoint (coalesced & briefly cached DB ping, GET & HEAD)
+		var (
+			readyGroup   singleflight.Group
+			readyMu      sync.Mutex
+			readyChecked time.Time
+			readyErr     error
+		)
 		readyHandler := func(c *gin.Context) {
-			ctx, cancel := context.WithTimeout(c.Request.Context(), 2*time.Second)
-			defer cancel()
+			readyMu.Lock()
+			if !readyChecked.IsZero() && time.Since(readyChecked) < time.Second {
+				cachedErr := readyErr
+				readyMu.Unlock()
+				if cachedErr != nil {
+					httpx.Error(c, http.StatusServiceUnavailable, httpx.ErrCodeInternal,
+						"Database tidak siap.",
+						"Database not ready.",
+						nil,
+					)
+					return
+				}
+				httpx.Ok(c, gin.H{
+					"status":   "ready",
+					"database": "connected",
+				}, nil)
+				return
+			}
+			readyMu.Unlock()
 
-			if err := sqlDB.PingContext(ctx); err != nil {
+			_, err, _ := readyGroup.Do("db-ping", func() (any, error) {
+				ctx, cancel := context.WithTimeout(context.WithoutCancel(c.Request.Context()), 2*time.Second)
+				defer cancel()
+				pErr := sqlDB.PingContext(ctx)
+				readyMu.Lock()
+				readyChecked = time.Now()
+				readyErr = pErr
+				readyMu.Unlock()
+				return nil, pErr
+			})
+			if err != nil {
 				httpx.Error(c, http.StatusServiceUnavailable, httpx.ErrCodeInternal,
 					"Database tidak siap.",
 					"Database not ready.",

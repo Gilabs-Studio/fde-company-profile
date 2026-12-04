@@ -217,7 +217,6 @@ export function CaraKerjaView({
 
               {/* Right: label and headline */}
               <div className="lg:col-span-6 order-1 lg:order-2 space-y-6">
-                <p className="text-xs text-muted-foreground">Cara Kerja</p>
 
                 <h1
                   id="cara-kerja-hero-heading"

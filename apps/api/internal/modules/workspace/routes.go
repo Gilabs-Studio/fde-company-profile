@@ -1,10 +1,9 @@
 package workspace
 
 import (
-	"log/slog"
-
 	"github.com/gin-gonic/gin"
 	"gilabs.id/portal/api/internal/core"
+	"gilabs.id/portal/api/internal/platform/config"
 	"gorm.io/gorm"
 )
 
@@ -12,16 +11,15 @@ import (
 func (m *Module) RegisterRoutes(rg *gin.RouterGroup, db *gorm.DB) {
 	repo := NewRepository(db)
 	hub := NewHub()
+	if cfg := config.Current(); cfg != nil {
+		hub.ConfigureLimits(cfg.SSEMaxConnsPerOrg, cfg.SSEMaxConnsTotal)
+	}
+	core.DefaultEventHub().OnShutdown(hub.Shutdown)
+
 	svc := NewService(repo, hub)
 	h := NewHandler(svc)
 
-	coreRepo := core.NewRepository(db)
-	coreAudit := core.NewAuditRecorder(db, nil)
-	coreNumbering := core.NewNumberingService(db)
-	coreOrgs := core.NewOrgsService(db)
-	mailer := core.NewMailerFromEnv(slog.Default())
-	notifier := core.NewNotifier(mailer, slog.Default())
-	coreSvc := core.NewService(coreRepo, coreAudit, coreNumbering, coreOrgs, notifier, nil)
+	coreSvc := core.GetDefaultService(db)
 
 	authMW := core.RequireAuth(coreSvc)
 	staffMW := core.RequireStaff()

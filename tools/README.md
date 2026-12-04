@@ -69,6 +69,17 @@ pnpm k6:e2e:maintenance             # Full E2E VPS + Deploy + Apps + Tickets + W
 pnpm k6:e2e:all                     # Jalankan security + semua E2E berurutan
 pnpm k6:full                        # Unified Production Full Test (semua skenario paralel)
 
+#skip frontend
+SKIP_WEB=true SKIP_SSE=true pnpm k6:preset normal
+
+# Preset skenario bertahap (otomatis membaca tools/k6/.env & simpan JSON ke tools/k6/results/)
+pnpm k6:preset base                 # Tahap 1: Baseline (20 VU, 1m)
+pnpm k6:preset normal               # Tahap 2: Trafik normal (API 100 + Web 50 + SSE 30 VU)
+pnpm k6:preset peak                 # Tahap 3: Jam sibuk (API 500 + Web 250 + SSE 100 VU)
+pnpm k6:preset stress               # Tahap 4: Stress ribuan user (200 -> 500 -> 1000 -> 2000 VU)
+pnpm k6:preset spike                # Tahap 5: Lonjakan mendadak (50 -> 1500 -> 50 VU)
+pnpm k6:preset breaking             # Tahap 6: Breaking point ekstrem (sampai 3000 VU)
+
 # Contoh mode cepat lokal untuk full orchestrator:
 QUICK_FULL=true WEB_P95_MS=5000 pnpm k6:full
 ```

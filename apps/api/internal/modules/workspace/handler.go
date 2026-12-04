@@ -225,22 +225,50 @@ func (h *Handler) StaffStream(c *gin.Context) {
 	h.serveSSE(c, orgID)
 }
 
+func writeWorkspaceSSEFrame(c *gin.Context, rc *http.ResponseController, frame string) bool {
+	timeout := core.CurrentSSEWriteTimeout()
+	if timeout <= 0 {
+		timeout = 10 * time.Second
+	}
+	_ = rc.SetWriteDeadline(time.Now().Add(timeout))
+	if _, err := c.Writer.WriteString(frame); err != nil {
+		return false
+	}
+	c.Writer.Flush()
+	return true
+}
+
 func (h *Handler) serveSSE(c *gin.Context, orgID string) {
-	// Disable http.Server WriteTimeout for long-lived SSE stream
+	hub := h.svc.Hub()
+	ch, err := hub.TrySubscribe(orgID)
+	if err != nil {
+		if errors.Is(err, core.ErrSSECapacityReached) {
+			httpx.Error(c, http.StatusTooManyRequests, httpx.ErrCodeRateLimited,
+				"Koneksi chat realtime mencapai batas kapasitas. Silakan coba lagi sebentar.",
+				"Realtime chat connection limit reached. Please retry shortly.",
+				nil,
+			)
+			return
+		}
+		httpx.Error(c, http.StatusServiceUnavailable, httpx.ErrCodeServiceUnavailable,
+			"Layanan chat realtime sedang berhenti.",
+			"Realtime chat service unavailable.",
+			nil,
+		)
+		return
+	}
+	defer hub.Unsubscribe(orgID, ch)
+
 	rc := http.NewResponseController(c.Writer)
-	_ = rc.SetWriteDeadline(time.Time{})
 
 	c.Header("Content-Type", "text/event-stream")
 	c.Header("Cache-Control", "no-cache, no-transform")
 	c.Header("Connection", "keep-alive")
 	c.Header("X-Accel-Buffering", "no")
 
-	hub := h.svc.Hub()
-	ch := hub.Subscribe(orgID)
-	defer hub.Unsubscribe(orgID, ch)
-
-	_, _ = c.Writer.WriteString("event: ready\ndata: {\"status\":\"connected\"}\n\n")
-	c.Writer.Flush()
+	if !writeWorkspaceSSEFrame(c, rc, "event: ready\ndata: {\"status\":\"connected\"}\n\n") {
+		return
+	}
 
 	ticker := time.NewTicker(30 * time.Second)
 	defer ticker.Stop()
@@ -258,11 +286,13 @@ func (h *Handler) serveSSE(c *gin.Context, orgID string) {
 			if err != nil {
 				continue
 			}
-			_, _ = c.Writer.WriteString("id: " + msg.ID + "\nevent: message\ndata: " + string(payload) + "\n\n")
-			c.Writer.Flush()
+			if !writeWorkspaceSSEFrame(c, rc, "id: "+msg.ID+"\nevent: message\ndata: "+string(payload)+"\n\n") {
+				return
+			}
 		case <-ticker.C:
-			_, _ = c.Writer.WriteString(": ping\n\n")
-			c.Writer.Flush()
+			if !writeWorkspaceSSEFrame(c, rc, ": ping\n\n") {
+				return
+			}
 		}
 	}
 }

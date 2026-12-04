@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 
 	"gilabs.id/portal/api/internal/platform/config"
 )
@@ -63,6 +64,30 @@ type BucketUsage struct {
 // BucketUsageProvider is optionally implemented by cloud storage drivers to expose live bucket usage.
 type BucketUsageProvider interface {
 	BucketUsage(ctx context.Context) (BucketUsage, error)
+}
+
+var (
+	defaultStorageMu sync.RWMutex
+	defaultStorage   Storage
+)
+
+// SetDefaultStorage registers the process-wide Storage backend initialized at server startup.
+func SetDefaultStorage(s Storage) {
+	defaultStorageMu.Lock()
+	defer defaultStorageMu.Unlock()
+	defaultStorage = s
+}
+
+// GetDefaultStorage returns the registered Storage backend, or initializes a fallback local storage.
+func GetDefaultStorage() Storage {
+	defaultStorageMu.RLock()
+	s := defaultStorage
+	defaultStorageMu.RUnlock()
+	if s != nil {
+		return s
+	}
+	local, _ := NewLocalStorage("")
+	return local
 }
 
 // NewStorageFromConfig initializes the configured storage backend (local or Cloudflare R2).

@@ -72,6 +72,7 @@ func (h *Handler) handleServiceError(c *gin.Context, err error, fallbackID, fall
 // --- Catalog ---
 
 func (h *Handler) ListTiers(c *gin.Context) {
+	c.Header("Cache-Control", "public, max-age=300, stale-while-revalidate=600")
 	httpx.Ok(c, GetTierCatalog(), nil)
 }
 

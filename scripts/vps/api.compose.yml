@@ -1,6 +1,7 @@
 name: gilabs-api
 
 # Dipasang di VPS pada ${REMOTE_DIR}/docker-compose.yml oleh scripts/vps/deploy-api.sh
+# Dikalibrasi untuk profil VPS: 2 vCPU, 7.7 GiB RAM, Nginx di host -> 127.0.0.1:8085.
 # File di VPS:
 #   .env    -> variabel compose (POSTGRES_PASSWORD, API_TAG, API_DOMAIN) - dibuat otomatis
 #   api.env -> env runtime API (dikirim dari apps/api/.env.production)
@@ -10,12 +11,51 @@ services:
     image: postgres:16-alpine
     container_name: gilabs_prod_postgres
     restart: unless-stopped
+    shm_size: 512m
+    cpus: "1.5"
+    mem_limit: 3072m
+    stop_grace_period: 30s
+    command:
+      - postgres
+      - -c
+      - max_connections=80
+      - -c
+      - shared_buffers=1536MB
+      - -c
+      - effective_cache_size=4608MB
+      - -c
+      - maintenance_work_mem=128MB
+      - -c
+      - work_mem=8MB
+      - -c
+      - wal_buffers=16MB
+      - -c
+      - random_page_cost=1.1
+      - -c
+      - effective_io_concurrency=200
+      - -c
+      - lock_timeout=5s
+      - -c
+      - statement_timeout=30s
+      - -c
+      - idle_in_transaction_session_timeout=30s
+      - -c
+      - log_min_duration_statement=500
     environment:
       POSTGRES_USER: gilabs
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD wajib diisi}
       POSTGRES_DB: gilabs_prod
     volumes:
       - pgdata_prod:/var/lib/postgresql/data
+    ulimits:
+      nofile:
+        soft: 65535
+        hard: 65535
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U gilabs -d gilabs_prod"]
       interval: 5s
@@ -27,10 +67,17 @@ services:
     image: gilabs-api:${API_TAG:-latest}
     container_name: gilabs_prod_api
     restart: unless-stopped
-    env_file: [./api.env]
+    cpus: "1.8"
+    mem_limit: 1536m
+    stop_grace_period: 35s
+    env_file:
+      - path: ./api.env
+        required: false
     environment:
       PORT: "8085"
       ENV: production
+      GOMAXPROCS: "2"
+      GOMEMLIMIT: "1200MiB"
       DATABASE_URL: postgres://gilabs:${POSTGRES_PASSWORD}@postgres:5432/gilabs_prod?sslmode=disable
     ports:
       # Hanya loopback; Nginx di host yang mengekspos ke publik
@@ -38,6 +85,15 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
+    ulimits:
+      nofile:
+        soft: 65535
+        hard: 65535
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O - http://localhost:8085/api/v1/health > /dev/null || exit 1"]
       interval: 10s

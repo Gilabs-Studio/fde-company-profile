@@ -9,7 +9,27 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync"
 )
+
+var (
+	currentMu  sync.RWMutex
+	currentCfg *Config
+)
+
+// SetCurrent registers the active runtime Config for platform/module readers.
+func SetCurrent(cfg *Config) {
+	currentMu.Lock()
+	defer currentMu.Unlock()
+	currentCfg = cfg
+}
+
+// Current returns the active runtime Config, or nil if Load/SetCurrent has not been called.
+func Current() *Config {
+	currentMu.RLock()
+	defer currentMu.RUnlock()
+	return currentCfg
+}
 
 // loadDotEnv loads key-value pairs from .env if present.
 func loadDotEnv() {
@@ -19,8 +39,6 @@ func loadDotEnv() {
 		if err != nil {
 			continue
 		}
-		defer f.Close()
-
 		scanner := bufio.NewScanner(f)
 		for scanner.Scan() {
 			line := strings.TrimSpace(scanner.Text())
@@ -37,6 +55,7 @@ func loadDotEnv() {
 				}
 			}
 		}
+		_ = f.Close()
 		break
 	}
 }
@@ -51,6 +70,63 @@ func envIntOrDefault(key string, fallback int) int {
 		return fallback
 	}
 	return v
+}
+
+func envInt64OrDefault(key string, fallback int64) int64 {
+	raw := strings.TrimSpace(os.Getenv(key))
+	if raw == "" {
+		return fallback
+	}
+	v, err := strconv.ParseInt(raw, 10, 64)
+	if err != nil || v <= 0 {
+		return fallback
+	}
+	return v
+}
+
+func envFloat64OrDefault(key string, fallback float64) float64 {
+	raw := strings.TrimSpace(os.Getenv(key))
+	if raw == "" {
+		return fallback
+	}
+	v, err := strconv.ParseFloat(raw, 64)
+	if err != nil || v <= 0 {
+		return fallback
+	}
+	return v
+}
+
+func envBoolOrDefault(key string, fallback bool) bool {
+	raw := strings.TrimSpace(os.Getenv(key))
+	if raw == "" {
+		return fallback
+	}
+	v, err := strconv.ParseBool(raw)
+	if err != nil {
+		return fallback
+	}
+	return v
+}
+
+func envCSVOrDefault(key string, fallback []string) []string {
+	raw := strings.TrimSpace(os.Getenv(key))
+	if raw == "" {
+		out := make([]string, len(fallback))
+		copy(out, fallback)
+		return out
+	}
+	parts := strings.Split(raw, ",")
+	out := make([]string, 0, len(parts))
+	for _, p := range parts {
+		if trimmed := strings.TrimSpace(p); trimmed != "" {
+			out = append(out, trimmed)
+		}
+	}
+	if len(out) == 0 {
+		out = make([]string, len(fallback))
+		copy(out, fallback)
+	}
+	return out
 }
 
 // Config represents runtime application configuration.
@@ -80,6 +156,55 @@ type Config struct {
 	SourceRetentionDays int
 	DBRetentionDays     int
 	CleanupIntervalMins int
+
+	// HTTP Server & Reverse Proxy
+	TrustedProxies           []string
+	HTTPReadHeaderTimeoutSec int
+	HTTPReadTimeoutSec       int
+	HTTPWriteTimeoutSec      int
+	HTTPIdleTimeoutSec       int
+	HTTPShutdownTimeoutSec   int
+	HTTPMaxHeaderBytes       int
+	HTTPMaxBodyBytes         int64
+
+	// Database Pool (sized for 2 vCPU / 7.7 GiB RAM)
+	DBMaxOpenConns       int
+	DBMaxIdleConns       int
+	DBConnMaxLifetimeSec int
+	DBConnMaxIdleTimeSec int
+	DBSlowThresholdMs    int
+
+	// Auth, Caching & Concurrency
+	AuthArgon2MemoryKB         uint32
+	AuthArgon2Iterations       uint32
+	AuthArgon2Parallelism      uint8
+	AuthHashMaxConcurrency     int
+	AuthHashWaitTimeoutMs      int
+	AuthSessionCacheTTLMs      int
+	AuthSessionCacheMaxEntries int
+	CatalogCacheTTLSec         int
+
+	// Background Workers & SSE
+	NotifyWorkers        int
+	NotifyQueueSize      int
+	NotifySendTimeoutSec int
+	SSEMaxConnsPerOrg    int
+	SSEMaxConnsTotal     int
+	SSEWriteTimeoutSec   int
+
+	// Rate Limiting, Idempotency & External Resilience
+	RateLimitEnabled            bool
+	RateLimitReadRPS            float64
+	RateLimitReadBurst          int
+	RateLimitMutationRPS        float64
+	RateLimitMutationBurst      int
+	RateLimitMaxEntries         int
+	IdempotencyTTLSec           int
+	IdempotencyMaxEntries       int
+	XenditSyncCooldownSec       int
+	XenditHTTPTimeoutSec        int
+	CircuitBreakerFailThreshold int
+	CircuitBreakerOpenSec       int
 }
 
 // Load parses configuration from environment variables and CLI flags.
@@ -132,12 +257,7 @@ func Load(args []string) (*Config, error) {
 		xenditBaseURL = "https://api.xendit.co"
 	}
 
-	dbResetAndReseed := false
-	if rawReset := strings.TrimSpace(os.Getenv("DB_RESET_AND_RESEED")); rawReset != "" {
-		if parsedReset, err := strconv.ParseBool(rawReset); err == nil {
-			dbResetAndReseed = parsedReset
-		}
-	}
+	dbResetAndReseed := envBoolOrDefault("DB_RESET_AND_RESEED", false)
 
 	storageDriver := strings.ToLower(strings.TrimSpace(os.Getenv("STORAGE_DRIVER")))
 	if storageDriver == "" {
@@ -153,6 +273,19 @@ func Load(args []string) (*Config, error) {
 	r2Endpoint := strings.TrimRight(strings.TrimSpace(os.Getenv("CLOUDFLARE_R2_ENDPOINT")), "/")
 	if r2Endpoint == "" && r2AccountID != "" {
 		r2Endpoint = fmt.Sprintf("https://%s.r2.cloudflarestorage.com", r2AccountID)
+	}
+
+	dbMaxOpen := envIntOrDefault("DB_MAX_OPEN_CONNS", 40)
+	dbMaxIdle := envIntOrDefault("DB_MAX_IDLE_CONNS", dbMaxOpen)
+	if strings.TrimSpace(os.Getenv("DB_MAX_IDLE_CONNS")) == "" && dbMaxIdle > dbMaxOpen {
+		dbMaxIdle = dbMaxOpen
+	}
+
+	argon2Mem := uint32(envIntOrDefault("AUTH_ARGON2_MEMORY_KB", 65536))
+	argon2Iter := uint32(envIntOrDefault("AUTH_ARGON2_ITERATIONS", 1))
+	argon2ParRaw := envIntOrDefault("AUTH_ARGON2_PARALLELISM", 2)
+	if argon2ParRaw > 255 {
+		argon2ParRaw = 255
 	}
 
 	cfg := &Config{
@@ -180,6 +313,50 @@ func Load(args []string) (*Config, error) {
 		SourceRetentionDays: envIntOrDefault("ASSET_SOURCE_RETENTION_DAYS", 90),
 		DBRetentionDays:     envIntOrDefault("ASSET_DB_RETENTION_DAYS", 180),
 		CleanupIntervalMins: envIntOrDefault("ASSET_CLEANUP_INTERVAL_MINUTES", 60),
+
+		TrustedProxies:           envCSVOrDefault("TRUSTED_PROXIES", []string{"127.0.0.1", "::1"}),
+		HTTPReadHeaderTimeoutSec: envIntOrDefault("HTTP_READ_HEADER_TIMEOUT_SEC", 5),
+		HTTPReadTimeoutSec:       envIntOrDefault("HTTP_READ_TIMEOUT_SEC", 30),
+		HTTPWriteTimeoutSec:      envIntOrDefault("HTTP_WRITE_TIMEOUT_SEC", 60),
+		HTTPIdleTimeoutSec:       envIntOrDefault("HTTP_IDLE_TIMEOUT_SEC", 75),
+		HTTPShutdownTimeoutSec:   envIntOrDefault("HTTP_SHUTDOWN_TIMEOUT_SEC", 20),
+		HTTPMaxHeaderBytes:       envIntOrDefault("HTTP_MAX_HEADER_BYTES", 1048576),
+		HTTPMaxBodyBytes:         envInt64OrDefault("HTTP_MAX_BODY_BYTES", 12582912),
+
+		DBMaxOpenConns:       dbMaxOpen,
+		DBMaxIdleConns:       dbMaxIdle,
+		DBConnMaxLifetimeSec: envIntOrDefault("DB_CONN_MAX_LIFETIME_SEC", 1800),
+		DBConnMaxIdleTimeSec: envIntOrDefault("DB_CONN_MAX_IDLE_TIME_SEC", 600),
+		DBSlowThresholdMs:    envIntOrDefault("DB_SLOW_THRESHOLD_MS", 250),
+
+		AuthArgon2MemoryKB:         argon2Mem,
+		AuthArgon2Iterations:       argon2Iter,
+		AuthArgon2Parallelism:      uint8(argon2ParRaw),
+		AuthHashMaxConcurrency:     envIntOrDefault("AUTH_HASH_MAX_CONCURRENCY", 2),
+		AuthHashWaitTimeoutMs:      envIntOrDefault("AUTH_HASH_WAIT_TIMEOUT_MS", 5000),
+		AuthSessionCacheTTLMs:      envIntOrDefault("AUTH_SESSION_CACHE_TTL_MS", 5000),
+		AuthSessionCacheMaxEntries: envIntOrDefault("AUTH_SESSION_CACHE_MAX_ENTRIES", 4096),
+		CatalogCacheTTLSec:         envIntOrDefault("CATALOG_CACHE_TTL_SEC", 60),
+
+		NotifyWorkers:        envIntOrDefault("NOTIFY_WORKERS", 2),
+		NotifyQueueSize:      envIntOrDefault("NOTIFY_QUEUE_SIZE", 256),
+		NotifySendTimeoutSec: envIntOrDefault("NOTIFY_SEND_TIMEOUT_SEC", 15),
+		SSEMaxConnsPerOrg:    envIntOrDefault("SSE_MAX_CONNS_PER_ORG", 32),
+		SSEMaxConnsTotal:     envIntOrDefault("SSE_MAX_CONNS_TOTAL", 300),
+		SSEWriteTimeoutSec:   envIntOrDefault("SSE_WRITE_TIMEOUT_SEC", 10),
+
+		RateLimitEnabled:            envBoolOrDefault("RATE_LIMIT_ENABLED", true),
+		RateLimitReadRPS:            envFloat64OrDefault("RATE_LIMIT_READ_RPS", 600),
+		RateLimitReadBurst:          envIntOrDefault("RATE_LIMIT_READ_BURST", 1200),
+		RateLimitMutationRPS:        envFloat64OrDefault("RATE_LIMIT_MUTATION_RPS", 25),
+		RateLimitMutationBurst:      envIntOrDefault("RATE_LIMIT_MUTATION_BURST", 50),
+		RateLimitMaxEntries:         envIntOrDefault("RATE_LIMIT_MAX_ENTRIES", 20000),
+		IdempotencyTTLSec:           envIntOrDefault("IDEMPOTENCY_TTL_SEC", 300),
+		IdempotencyMaxEntries:       envIntOrDefault("IDEMPOTENCY_MAX_ENTRIES", 4096),
+		XenditSyncCooldownSec:       envIntOrDefault("XENDIT_SYNC_COOLDOWN_SEC", 15),
+		XenditHTTPTimeoutSec:        envIntOrDefault("XENDIT_HTTP_TIMEOUT_SEC", 10),
+		CircuitBreakerFailThreshold: envIntOrDefault("CIRCUIT_BREAKER_FAIL_THRESHOLD", 5),
+		CircuitBreakerOpenSec:       envIntOrDefault("CIRCUIT_BREAKER_OPEN_SEC", 30),
 	}
 
 	if err := cfg.Validate(); err != nil {
@@ -217,6 +394,24 @@ func (c *Config) Validate() error {
 		if c.R2AccessKeyID == "" || c.R2SecretAccessKey == "" || c.R2BucketName == "" {
 			return errors.New("CLOUDFLARE_R2_ACCESS_KEY_ID, CLOUDFLARE_R2_SECRET_ACCESS_KEY, and CLOUDFLARE_R2_BUCKET_NAME are required when STORAGE_DRIVER=r2")
 		}
+	}
+	if c.DBMaxOpenConns < 1 {
+		return errors.New("DB_MAX_OPEN_CONNS must be at least 1")
+	}
+	if c.DBMaxIdleConns < 1 || c.DBMaxIdleConns > c.DBMaxOpenConns {
+		return fmt.Errorf("DB_MAX_IDLE_CONNS (%d) must be between 1 and DB_MAX_OPEN_CONNS (%d)", c.DBMaxIdleConns, c.DBMaxOpenConns)
+	}
+	if c.AuthArgon2Parallelism < 1 || c.AuthHashMaxConcurrency < 1 {
+		return errors.New("AUTH_ARGON2_PARALLELISM and AUTH_HASH_MAX_CONCURRENCY must be at least 1")
+	}
+	if c.NotifyWorkers < 1 || c.NotifyQueueSize < 1 {
+		return errors.New("NOTIFY_WORKERS and NOTIFY_QUEUE_SIZE must be at least 1")
+	}
+	if c.SSEMaxConnsPerOrg < 1 || c.SSEMaxConnsTotal < 1 {
+		return errors.New("SSE_MAX_CONNS_PER_ORG and SSE_MAX_CONNS_TOTAL must be at least 1")
+	}
+	if c.RateLimitReadRPS <= 0 || c.RateLimitMutationRPS <= 0 {
+		return errors.New("RATE_LIMIT_READ_RPS and RATE_LIMIT_MUTATION_RPS must be positive")
 	}
 	return nil
 }

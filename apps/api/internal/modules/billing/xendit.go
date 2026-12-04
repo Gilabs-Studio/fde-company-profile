@@ -17,6 +17,9 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"gilabs.id/portal/api/internal/platform/config"
+	"gilabs.id/portal/api/internal/platform/resilience"
 )
 
 var ErrXenditNotConfigured = errors.New("XENDIT_NOT_CONFIGURED")
@@ -29,6 +32,7 @@ type XenditClient struct {
 	appBaseURL    string
 	encryptionKey string
 	httpClient    *http.Client
+	breaker       *resilience.CircuitBreaker
 }
 
 // NewXenditClientFromEnv initializes a XenditClient from runtime environment variables.
@@ -41,15 +45,30 @@ func NewXenditClientFromEnv() *XenditClient {
 	if appBaseURL == "" {
 		appBaseURL = "http://localhost:3000"
 	}
+
+	httpTimeout := 10 * time.Second
+	cbFailThreshold := 5
+	cbOpenDur := 30 * time.Second
+	if cfg := config.Current(); cfg != nil {
+		if cfg.XenditHTTPTimeoutSec > 0 {
+			httpTimeout = time.Duration(cfg.XenditHTTPTimeoutSec) * time.Second
+		}
+		if cfg.CircuitBreakerFailThreshold > 0 {
+			cbFailThreshold = cfg.CircuitBreakerFailThreshold
+		}
+		if cfg.CircuitBreakerOpenSec > 0 {
+			cbOpenDur = time.Duration(cfg.CircuitBreakerOpenSec) * time.Second
+		}
+	}
+
 	return &XenditClient{
 		secretKey:     strings.TrimSpace(os.Getenv("XENDIT_BILLING_RECURRING_SECRET_KEY")),
 		webhookToken:  strings.TrimSpace(os.Getenv("XENDIT_BILLING_WEBHOOK_TOKEN")),
 		baseURL:       baseURL,
 		appBaseURL:    appBaseURL,
 		encryptionKey: strings.TrimSpace(os.Getenv("XENDIT_CREDENTIAL_ENCRYPTION_KEY")),
-		httpClient: &http.Client{
-			Timeout: 15 * time.Second,
-		},
+		httpClient:    resilience.NewHTTPClient(httpTimeout),
+		breaker:       resilience.NewCircuitBreaker(cbFailThreshold, cbOpenDur),
 	}
 }
 
@@ -67,9 +86,8 @@ func NewXenditClient(secretKey, webhookToken, baseURL, appBaseURL, encryptionKey
 		baseURL:       strings.TrimRight(strings.TrimSpace(baseURL), "/"),
 		appBaseURL:    strings.TrimRight(strings.TrimSpace(appBaseURL), "/"),
 		encryptionKey: strings.TrimSpace(encryptionKey),
-		httpClient: &http.Client{
-			Timeout: 15 * time.Second,
-		},
+		httpClient:    resilience.NewHTTPClient(10 * time.Second),
+		breaker:       resilience.NewCircuitBreaker(5, 30*time.Second),
 	}
 }
 
@@ -106,21 +124,33 @@ func (c *XenditClient) GetInvoice(ctx context.Context, xenditInvoiceID string) (
 		return nil, nil, errors.New("xendit invoice id is required")
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/v2/invoices/"+id, nil)
-	if err != nil {
-		return nil, nil, fmt.Errorf("building xendit get invoice request: %w", err)
-	}
-	req.SetBasicAuth(c.secretKey, "")
+	var respBytes []byte
+	var statusCode int
+	err := c.breaker.Execute(func() error {
+		req, reqErr := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+"/v2/invoices/"+id, nil)
+		if reqErr != nil {
+			return fmt.Errorf("building xendit get invoice request: %w", reqErr)
+		}
+		req.SetBasicAuth(c.secretKey, "")
 
-	resp, err := c.httpClient.Do(req)
-	if err != nil {
-		return nil, nil, fmt.Errorf("calling xendit get invoice api: %w", err)
-	}
-	defer resp.Body.Close()
+		resp, doErr := c.httpClient.Do(req)
+		if doErr != nil {
+			return fmt.Errorf("calling xendit get invoice api: %w", doErr)
+		}
+		defer resp.Body.Close()
 
-	respBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 8192))
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, respBytes, fmt.Errorf("xendit api error (status %d): %s", resp.StatusCode, strings.TrimSpace(string(respBytes)))
+		statusCode = resp.StatusCode
+		respBytes, _ = io.ReadAll(io.LimitReader(resp.Body, 8192))
+		if resp.StatusCode >= 500 || resp.StatusCode == http.StatusTooManyRequests {
+			return fmt.Errorf("xendit api error (status %d): %s", resp.StatusCode, strings.TrimSpace(string(respBytes)))
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, respBytes, err
+	}
+	if statusCode < 200 || statusCode >= 300 {
+		return nil, respBytes, fmt.Errorf("xendit api error (status %d): %s", statusCode, strings.TrimSpace(string(respBytes)))
 	}
 
 	var result XenditCreateInvoiceResult
@@ -158,22 +188,34 @@ func (c *XenditClient) CreateInvoice(ctx context.Context, params XenditCreateInv
 		return nil, fmt.Errorf("marshaling xendit invoice payload: %w", err)
 	}
 
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/v2/invoices", bytes.NewReader(bodyBytes))
-	if err != nil {
-		return nil, fmt.Errorf("building xendit invoice request: %w", err)
-	}
-	req.SetBasicAuth(c.secretKey, "")
-	req.Header.Set("Content-Type", "application/json")
+	var respBytes []byte
+	var statusCode int
+	err = c.breaker.Execute(func() error {
+		req, reqErr := http.NewRequestWithContext(ctx, http.MethodPost, c.baseURL+"/v2/invoices", bytes.NewReader(bodyBytes))
+		if reqErr != nil {
+			return fmt.Errorf("building xendit invoice request: %w", reqErr)
+		}
+		req.SetBasicAuth(c.secretKey, "")
+		req.Header.Set("Content-Type", "application/json")
 
-	resp, err := c.httpClient.Do(req)
-	if err != nil {
-		return nil, fmt.Errorf("calling xendit invoice api: %w", err)
-	}
-	defer resp.Body.Close()
+		resp, doErr := c.httpClient.Do(req)
+		if doErr != nil {
+			return fmt.Errorf("calling xendit invoice api: %w", doErr)
+		}
+		defer resp.Body.Close()
 
-	respBytes, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return nil, fmt.Errorf("xendit api error (status %d): %s", resp.StatusCode, strings.TrimSpace(string(respBytes)))
+		statusCode = resp.StatusCode
+		respBytes, _ = io.ReadAll(io.LimitReader(resp.Body, 4096))
+		if resp.StatusCode >= 500 || resp.StatusCode == http.StatusTooManyRequests {
+			return fmt.Errorf("xendit api error (status %d): %s", resp.StatusCode, strings.TrimSpace(string(respBytes)))
+		}
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	if statusCode < 200 || statusCode >= 300 {
+		return nil, fmt.Errorf("xendit api error (status %d): %s", statusCode, strings.TrimSpace(string(respBytes)))
 	}
 
 	var result XenditCreateInvoiceResult

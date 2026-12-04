@@ -31,10 +31,14 @@ type MaintenanceInvoiceIssuer func(
 // MaintenanceInvoiceChecker returns the current invoice status ("sent", "paid", "void", etc.) for an organization.
 type MaintenanceInvoiceChecker func(ctx context.Context, orgID, invoiceID string) (string, error)
 
+// MaintenanceInvoiceBatchChecker returns invoice statuses keyed by invoice ID in a single batch query.
+type MaintenanceInvoiceBatchChecker func(ctx context.Context, invoiceIDs []string) (map[string]string, error)
+
 var (
-	maintenanceBillingMu      sync.RWMutex
-	maintenanceInvoiceIssuer  MaintenanceInvoiceIssuer
-	maintenanceInvoiceChecker MaintenanceInvoiceChecker
+	maintenanceBillingMu           sync.RWMutex
+	maintenanceInvoiceIssuer       MaintenanceInvoiceIssuer
+	maintenanceInvoiceChecker      MaintenanceInvoiceChecker
+	maintenanceInvoiceBatchChecker MaintenanceInvoiceBatchChecker
 )
 
 // RegisterMaintenanceBillingHooks registers optional billing module callbacks used by the maintenance module
@@ -44,6 +48,13 @@ func RegisterMaintenanceBillingHooks(issuer MaintenanceInvoiceIssuer, checker Ma
 	defer maintenanceBillingMu.Unlock()
 	maintenanceInvoiceIssuer = issuer
 	maintenanceInvoiceChecker = checker
+}
+
+// RegisterMaintenanceBillingBatchChecker registers an optional batch status lookup callback for maintenance deploy lists.
+func RegisterMaintenanceBillingBatchChecker(batchChecker MaintenanceInvoiceBatchChecker) {
+	maintenanceBillingMu.Lock()
+	defer maintenanceBillingMu.Unlock()
+	maintenanceInvoiceBatchChecker = batchChecker
 }
 
 // IssueMaintenanceInvoice delegates invoice creation to the registered billing hook, or returns nil when billing is absent.
@@ -73,4 +84,23 @@ func CheckMaintenanceInvoiceStatus(ctx context.Context, orgID, invoiceID string)
 		return "", nil
 	}
 	return checker(ctx, orgID, invoiceID)
+}
+
+// CheckMaintenanceInvoiceStatuses fetches statuses for multiple invoice IDs via the registered batch hook.
+func CheckMaintenanceInvoiceStatuses(ctx context.Context, invoiceIDs []string) map[string]string {
+	out := make(map[string]string)
+	if len(invoiceIDs) == 0 {
+		return out
+	}
+	maintenanceBillingMu.RLock()
+	batchChecker := maintenanceInvoiceBatchChecker
+	maintenanceBillingMu.RUnlock()
+	if batchChecker == nil {
+		return out
+	}
+	res, err := batchChecker(ctx, invoiceIDs)
+	if err != nil || res == nil {
+		return out
+	}
+	return res
 }

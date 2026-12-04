@@ -3,12 +3,51 @@ services:
     image: postgres:16-alpine
     container_name: gilabs_prod_postgres
     restart: unless-stopped
+    shm_size: 512m
+    cpus: "1.5"
+    mem_limit: 3072m
+    stop_grace_period: 30s
+    command:
+      - postgres
+      - -c
+      - max_connections=80
+      - -c
+      - shared_buffers=1536MB
+      - -c
+      - effective_cache_size=4608MB
+      - -c
+      - maintenance_work_mem=128MB
+      - -c
+      - work_mem=8MB
+      - -c
+      - wal_buffers=16MB
+      - -c
+      - random_page_cost=1.1
+      - -c
+      - effective_io_concurrency=200
+      - -c
+      - lock_timeout=5s
+      - -c
+      - statement_timeout=30s
+      - -c
+      - idle_in_transaction_session_timeout=30s
+      - -c
+      - log_min_duration_statement=500
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-gilabs}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-gilabs_secret}
       POSTGRES_DB: ${POSTGRES_DB:-gilabs_prod}
     volumes:
       - pgdata_prod:/var/lib/postgresql/data
+    ulimits:
+      nofile:
+        soft: 65535
+        hard: 65535
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-gilabs} -d ${POSTGRES_DB:-gilabs_prod}"]
       interval: 5s
@@ -23,9 +62,14 @@ services:
       dockerfile: deploy/Dockerfile.api
     container_name: gilabs_prod_api
     restart: unless-stopped
+    cpus: "1.8"
+    mem_limit: 1536m
+    stop_grace_period: 35s
     environment:
       PORT: 8085
       ENV: production
+      GOMAXPROCS: "2"
+      GOMEMLIMIT: "1200MiB"
       DATABASE_URL: postgres://${POSTGRES_USER:-gilabs}:${POSTGRES_PASSWORD:-gilabs_secret}@postgres:5432/${POSTGRES_DB:-gilabs_prod}?sslmode=disable
       SESSION_SECRET: ${SESSION_SECRET:-a-very-secure-random-string-at-least-32-chars-long}
       STORAGE_DRIVER: ${STORAGE_DRIVER:-r2}
@@ -40,9 +84,39 @@ services:
       ASSET_SOURCE_RETENTION_DAYS: ${ASSET_SOURCE_RETENTION_DAYS:-90}
       ASSET_DB_RETENTION_DAYS: ${ASSET_DB_RETENTION_DAYS:-180}
       ASSET_CLEANUP_INTERVAL_MINUTES: ${ASSET_CLEANUP_INTERVAL_MINUTES:-60}
+      DB_MAX_OPEN_CONNS: ${DB_MAX_OPEN_CONNS:-40}
+      DB_MAX_IDLE_CONNS: ${DB_MAX_IDLE_CONNS:-40}
+      DB_CONN_MAX_LIFETIME_SEC: ${DB_CONN_MAX_LIFETIME_SEC:-1800}
+      DB_CONN_MAX_IDLE_TIME_SEC: ${DB_CONN_MAX_IDLE_TIME_SEC:-600}
+      DB_SLOW_THRESHOLD_MS: ${DB_SLOW_THRESHOLD_MS:-250}
+      AUTH_HASH_MAX_CONCURRENCY: ${AUTH_HASH_MAX_CONCURRENCY:-2}
+      AUTH_HASH_WAIT_TIMEOUT_MS: ${AUTH_HASH_WAIT_TIMEOUT_MS:-5000}
+      AUTH_SESSION_CACHE_TTL_MS: ${AUTH_SESSION_CACHE_TTL_MS:-5000}
+      AUTH_SESSION_CACHE_MAX_ENTRIES: ${AUTH_SESSION_CACHE_MAX_ENTRIES:-4096}
+      CATALOG_CACHE_TTL_SEC: ${CATALOG_CACHE_TTL_SEC:-60}
+      SSE_MAX_CONNS_PER_ORG: ${SSE_MAX_CONNS_PER_ORG:-32}
+      SSE_MAX_CONNS_TOTAL: ${SSE_MAX_CONNS_TOTAL:-300}
+      SSE_WRITE_TIMEOUT_SEC: ${SSE_WRITE_TIMEOUT_SEC:-10}
+      RATE_LIMIT_ENABLED: ${RATE_LIMIT_ENABLED:-true}
+      RATE_LIMIT_READ_RPS: ${RATE_LIMIT_READ_RPS:-600}
+      RATE_LIMIT_READ_BURST: ${RATE_LIMIT_READ_BURST:-1200}
+      RATE_LIMIT_MUTATION_RPS: ${RATE_LIMIT_MUTATION_RPS:-25}
+      RATE_LIMIT_MUTATION_BURST: ${RATE_LIMIT_MUTATION_BURST:-50}
+      RATE_LIMIT_MAX_ENTRIES: ${RATE_LIMIT_MAX_ENTRIES:-20000}
+      IDEMPOTENCY_TTL_SEC: ${IDEMPOTENCY_TTL_SEC:-300}
+      IDEMPOTENCY_MAX_ENTRIES: ${IDEMPOTENCY_MAX_ENTRIES:-4096}
     depends_on:
       postgres:
         condition: service_healthy
+    ulimits:
+      nofile:
+        soft: 65535
+        hard: 65535
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O - http://localhost:8085/api/v1/health > /dev/null || exit 1"]
       interval: 10s
@@ -58,6 +132,9 @@ services:
       dockerfile: deploy/Dockerfile.web
     container_name: gilabs_prod_web
     restart: unless-stopped
+    cpus: "0.5"
+    mem_limit: 256m
+    stop_grace_period: 15s
     ports:
       - "${PORT:-80}:80"
     volumes:
@@ -66,6 +143,11 @@ services:
     depends_on:
       api:
         condition: service_healthy
+    logging:
+      driver: json-file
+      options:
+        max-size: "20m"
+        max-file: "5"
     healthcheck:
       test: ["CMD-SHELL", "wget -q -O - http://localhost:80/ > /dev/null || exit 1"]
       interval: 10s

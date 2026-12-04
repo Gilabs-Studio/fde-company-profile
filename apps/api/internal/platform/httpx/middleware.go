@@ -101,6 +101,40 @@ func SecurityHeaders() gin.HandlerFunc {
 	}
 }
 
+// MaxBodyBytes caps incoming request body size to protect server memory.
+// Asset upload endpoints are allowed up to 55 MiB for sanitized archives/media.
+func MaxBodyBytes(defaultLimit int64) gin.HandlerFunc {
+	if defaultLimit <= 0 {
+		defaultLimit = 12 * 1024 * 1024
+	}
+	const assetUploadLimit int64 = 55 * 1024 * 1024
+
+	return func(c *gin.Context) {
+		if c.Request.Body == nil || c.Request.Method == http.MethodGet || c.Request.Method == http.MethodHead || c.Request.Method == http.MethodOptions {
+			c.Next()
+			return
+		}
+		limit := defaultLimit
+		path := c.Request.URL.Path
+		if strings.HasPrefix(path, "/api/v1/assets") || strings.HasPrefix(path, "/api/v1/staff/assets") {
+			if assetUploadLimit > limit {
+				limit = assetUploadLimit
+			}
+		}
+		if c.Request.ContentLength > limit {
+			Error(c, http.StatusRequestEntityTooLarge, ErrCodePayloadTooLarge,
+				"Ukuran permintaan melebihi batas maksimum yang diizinkan.",
+				"Request payload exceeds maximum allowed size.",
+				nil,
+			)
+			c.Abort()
+			return
+		}
+		c.Request.Body = http.MaxBytesReader(c.Writer, c.Request.Body, limit)
+		c.Next()
+	}
+}
+
 // RequireRequestedWith enforces the X-Requested-With header on state-changing requests,
 // exempting external payment webhooks which authenticate via provider callback tokens.
 func RequireRequestedWith() gin.HandlerFunc {

@@ -73,3 +73,44 @@ func TestStorageAndR2ConfigValidation(t *testing.T) {
 		t.Fatalf("unexpected retention defaults: %+v", cfg)
 	}
 }
+
+func TestProductionDefaultsAndOverrides(t *testing.T) {
+	t.Setenv("PORT", "8085")
+	t.Setenv("DATABASE_URL", "postgres://postgres:postgres@localhost:5434/gilabs_dev?sslmode=disable")
+	t.Setenv("ENV", "production")
+	t.Setenv("STORAGE_DRIVER", "local")
+
+	cfg, err := config.Load(nil)
+	if err != nil {
+		t.Fatalf("expected valid default config: %v", err)
+	}
+	if cfg.DBMaxOpenConns != 40 || cfg.DBMaxIdleConns != 40 {
+		t.Fatalf("expected DB pool 40/40 for 2-vCPU profile, got %d/%d", cfg.DBMaxOpenConns, cfg.DBMaxIdleConns)
+	}
+	if cfg.HTTPIdleTimeoutSec <= 60 {
+		t.Fatalf("expected HTTPIdleTimeoutSec > 60 (Nginx keepalive), got %d", cfg.HTTPIdleTimeoutSec)
+	}
+	if cfg.AuthArgon2Parallelism != 2 || cfg.AuthHashMaxConcurrency != 2 {
+		t.Fatalf("expected Argon2 parallelism/concurrency 2/2, got %d/%d", cfg.AuthArgon2Parallelism, cfg.AuthHashMaxConcurrency)
+	}
+
+	// Custom DB_MAX_OPEN_CONNS without explicit DB_MAX_IDLE_CONNS should clamp idle conns cleanly
+	t.Setenv("DB_MAX_OPEN_CONNS", "15")
+	t.Setenv("TRUSTED_PROXIES", "127.0.0.1, 10.0.0.1")
+	cfg2, err := config.Load(nil)
+	if err != nil {
+		t.Fatalf("expected valid overridden config: %v", err)
+	}
+	if cfg2.DBMaxOpenConns != 15 || cfg2.DBMaxIdleConns != 15 {
+		t.Fatalf("expected clamped DB pool 15/15, got %d/%d", cfg2.DBMaxOpenConns, cfg2.DBMaxIdleConns)
+	}
+	if len(cfg2.TrustedProxies) != 2 || cfg2.TrustedProxies[1] != "10.0.0.1" {
+		t.Fatalf("unexpected TrustedProxies: %+v", cfg2.TrustedProxies)
+	}
+
+	// Explicit DB_MAX_IDLE_CONNS > DB_MAX_OPEN_CONNS should fail validation
+	t.Setenv("DB_MAX_IDLE_CONNS", "50")
+	if _, err := config.Load(nil); err == nil {
+		t.Fatalf("expected validation error when DB_MAX_IDLE_CONNS > DB_MAX_OPEN_CONNS")
+	}
+}

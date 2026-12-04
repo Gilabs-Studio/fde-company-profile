@@ -1,8 +1,6 @@
 package billing
 
 import (
-	"log/slog"
-
 	"gilabs.id/portal/api/internal/core"
 	"gilabs.id/portal/api/internal/platform/storage"
 	"github.com/gin-gonic/gin"
@@ -12,18 +10,18 @@ import (
 // RegisterRoutes registers client and staff billing HTTP endpoints under the given router group (e.g., /api/v1).
 func (m *Module) RegisterRoutes(rg *gin.RouterGroup, db *gorm.DB) {
 	repo := NewRepository(db)
-	store, _ := storage.NewLocalStorage("")
+	store := storage.GetDefaultStorage()
 
 	coreRepo := core.NewRepository(db)
-	coreAudit := core.NewAuditRecorder(db, slog.Default())
+	coreAudit := core.NewAuditRecorder(db, nil)
 	coreNumbering := core.NewNumberingService(db)
 	coreOrgs := core.NewOrgsService(db)
-	mailer := core.NewMailerFromEnv(slog.Default())
-	notifier := core.NewNotifier(mailer, slog.Default())
-	coreSvc := core.NewService(coreRepo, coreAudit, coreNumbering, coreOrgs, notifier, nil)
+	notifier := core.GetDefaultNotifier(db)
+	coreSvc := core.GetDefaultService(db)
 
 	svc := NewService(repo, store, coreOrgs, coreNumbering, coreAudit, coreRepo, notifier)
 	core.RegisterMaintenanceBillingHooks(svc.IssueMaintenanceQuoteInvoice, svc.GetInvoiceStatusForOrg)
+	core.RegisterMaintenanceBillingBatchChecker(svc.GetInvoiceStatusesBatch)
 	h := NewHandler(svc)
 
 	authMW := core.RequireAuth(coreSvc)

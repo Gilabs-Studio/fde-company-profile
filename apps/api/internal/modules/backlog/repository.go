@@ -7,6 +7,7 @@ import (
 
 	"gilabs.id/portal/api/internal/platform/db"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 // Repository defines data access methods for backlog entities.
@@ -14,6 +15,7 @@ type Repository interface {
 	DB() *gorm.DB
 	CreateRequest(ctx context.Context, tx *gorm.DB, req *Request) error
 	GetRequestByID(ctx context.Context, orgID, id string) (*Request, error)
+	LockRequestForUpdate(ctx context.Context, tx *gorm.DB, orgID, id string) (*Request, error)
 	ListRequests(ctx context.Context, filter ListRequestsFilter) ([]Request, int64, error)
 	UpdateRequest(ctx context.Context, tx *gorm.DB, req *Request) error
 	ReorderRequests(ctx context.Context, orgID string, updates []RequestReorderUpdate) error
@@ -27,11 +29,13 @@ type Repository interface {
 
 	CreateConsultation(ctx context.Context, tx *gorm.DB, c *Consultation) error
 	GetConsultationByID(ctx context.Context, orgID, id string) (*Consultation, error)
+	LockConsultationForUpdate(ctx context.Context, tx *gorm.DB, orgID, id string) (*Consultation, error)
 	ListConsultations(ctx context.Context, filter ListConsultationsFilter) ([]Consultation, int64, error)
 	UpdateConsultation(ctx context.Context, tx *gorm.DB, c *Consultation) error
 
 	CreateChangeRequest(ctx context.Context, tx *gorm.DB, cr *ChangeRequest) error
 	GetChangeRequestByID(ctx context.Context, orgID, id string) (*ChangeRequest, error)
+	LockChangeRequestForUpdate(ctx context.Context, tx *gorm.DB, orgID, id string) (*ChangeRequest, error)
 	FindPendingChangeRequest(ctx context.Context, tx *gorm.DB, orgID, requestID, targetType, targetItemID string) (*ChangeRequest, error)
 	ListChangeRequests(ctx context.Context, filter ListChangeRequestsFilter) ([]ChangeRequest, int64, error)
 	UpdateChangeRequest(ctx context.Context, tx *gorm.DB, cr *ChangeRequest) error
@@ -67,8 +71,19 @@ func (r *repository) CreateRequest(ctx context.Context, tx *gorm.DB, req *Reques
 }
 
 func (r *repository) GetRequestByID(ctx context.Context, orgID, id string) (*Request, error) {
+	return r.getRequestByID(ctx, r.db, false, orgID, id)
+}
+
+func (r *repository) LockRequestForUpdate(ctx context.Context, tx *gorm.DB, orgID, id string) (*Request, error) {
+	return r.getRequestByID(ctx, tx, true, orgID, id)
+}
+
+func (r *repository) getRequestByID(ctx context.Context, gdb *gorm.DB, forUpdate bool, orgID, id string) (*Request, error) {
 	var req Request
-	q := r.db.WithContext(ctx)
+	q := gdb.WithContext(ctx)
+	if forUpdate {
+		q = q.Clauses(clause.Locking{Strength: "UPDATE"})
+	}
 	if orgID != "" {
 		q = q.Scopes(db.TenantScope(orgID))
 	}
@@ -82,7 +97,7 @@ func (r *repository) GetRequestByID(ctx context.Context, orgID, id string) (*Req
 	req.AfterFind(nil)
 	if req.OrgID != "" {
 		var orgName string
-		_ = r.db.WithContext(ctx).Table("core_orgs").Select("name").Where("id = ?", req.OrgID).Scan(&orgName).Error
+		_ = gdb.WithContext(ctx).Table("core_orgs").Select("name").Where("id = ?", req.OrgID).Scan(&orgName).Error
 		req.OrgName = orgName
 	}
 	return &req, nil
@@ -209,42 +224,55 @@ func (r *repository) UpdateRequest(ctx context.Context, tx *gorm.DB, req *Reques
 		target = tx
 	}
 
-	res := target.WithContext(ctx).
+	q := target.WithContext(ctx).
 		Model(&Request{}).
 		Scopes(db.TenantScope(req.OrgID)).
-		Where("id = ?", req.ID).
-		Updates(map[string]any{
-			"title":               req.Title,
-			"description":         req.Description,
-			"acceptance_criteria": req.AcceptanceCriteria,
-			"kind":                req.Kind,
-			"priority":            req.Priority,
-			"ui_style":            req.UIStyle,
-			"ui_style_note":       req.UIStyleNote,
-			"color_theme":         req.ColorTheme,
-			"secondary_color":     req.SecondaryColor,
-			"accent_color":        req.AccentColor,
-			"estimated_duration":  req.EstimatedDuration,
-			"developer_note":      req.DeveloperNote,
-			"target_start_date":   req.TargetStartTime,
-			"target_end_date":     req.TargetEndTime,
-			"client_reordered":    req.ClientReordered,
-			"confirmed_at":        req.ConfirmedAt,
-			"confirmed_by_name":   req.ConfirmedByName,
-			"roadmap_items":       req.RoadmapJSON,
-			"reference_media":     req.ReferenceMediaJSON,
-			"status":              req.Status,
-			"position":            req.Position,
-			"version":             req.Version,
-			"started_at":          req.StartedAt,
-			"done_at":             req.DoneAt,
-			"updated_at":          req.UpdatedAt,
-		})
+		Where("id = ?", req.ID)
+	if req.Version > 1 {
+		q = q.Where("version = ?", req.Version-1)
+	}
+	res := q.Updates(map[string]any{
+		"title":               req.Title,
+		"description":         req.Description,
+		"acceptance_criteria": req.AcceptanceCriteria,
+		"kind":                req.Kind,
+		"priority":            req.Priority,
+		"ui_style":            req.UIStyle,
+		"ui_style_note":       req.UIStyleNote,
+		"color_theme":         req.ColorTheme,
+		"secondary_color":     req.SecondaryColor,
+		"accent_color":        req.AccentColor,
+		"estimated_duration":  req.EstimatedDuration,
+		"developer_note":      req.DeveloperNote,
+		"target_start_date":   req.TargetStartTime,
+		"target_end_date":     req.TargetEndTime,
+		"client_reordered":    req.ClientReordered,
+		"confirmed_at":        req.ConfirmedAt,
+		"confirmed_by_name":   req.ConfirmedByName,
+		"roadmap_items":       req.RoadmapJSON,
+		"reference_media":     req.ReferenceMediaJSON,
+		"status":              req.Status,
+		"position":            req.Position,
+		"version":             req.Version,
+		"started_at":          req.StartedAt,
+		"done_at":             req.DoneAt,
+		"updated_at":          req.UpdatedAt,
+	})
 
 	if res.Error != nil {
 		return res.Error
 	}
 	if res.RowsAffected == 0 {
+		if req.Version > 1 {
+			var count int64
+			if err := target.WithContext(ctx).
+				Model(&Request{}).
+				Scopes(db.TenantScope(req.OrgID)).
+				Where("id = ?", req.ID).
+				Count(&count).Error; err == nil && count > 0 {
+				return ErrVersionConflict
+			}
+		}
 		return ErrRequestNotFound
 	}
 	return nil
@@ -404,8 +432,19 @@ func (r *repository) CreateConsultation(ctx context.Context, tx *gorm.DB, c *Con
 }
 
 func (r *repository) GetConsultationByID(ctx context.Context, orgID, id string) (*Consultation, error) {
+	return r.getConsultationByID(ctx, r.db, false, orgID, id)
+}
+
+func (r *repository) LockConsultationForUpdate(ctx context.Context, tx *gorm.DB, orgID, id string) (*Consultation, error) {
+	return r.getConsultationByID(ctx, tx, true, orgID, id)
+}
+
+func (r *repository) getConsultationByID(ctx context.Context, gdb *gorm.DB, forUpdate bool, orgID, id string) (*Consultation, error) {
 	var c Consultation
-	q := r.db.WithContext(ctx)
+	q := gdb.WithContext(ctx)
+	if forUpdate {
+		q = q.Clauses(clause.Locking{Strength: "UPDATE"})
+	}
 	if orgID != "" {
 		q = q.Scopes(db.TenantScope(orgID))
 	}
@@ -540,9 +579,20 @@ func (r *repository) CreateChangeRequest(ctx context.Context, tx *gorm.DB, cr *C
 	return target.WithContext(ctx).Create(cr).Error
 }
 
+func (r *repository) LockChangeRequestForUpdate(ctx context.Context, tx *gorm.DB, orgID, id string) (*ChangeRequest, error) {
+	return r.getChangeRequestByID(ctx, tx, true, orgID, id)
+}
+
 func (r *repository) GetChangeRequestByID(ctx context.Context, orgID, id string) (*ChangeRequest, error) {
+	return r.getChangeRequestByID(ctx, r.db, false, orgID, id)
+}
+
+func (r *repository) getChangeRequestByID(ctx context.Context, gdb *gorm.DB, forUpdate bool, orgID, id string) (*ChangeRequest, error) {
 	var cr ChangeRequest
-	q := r.db.WithContext(ctx)
+	q := gdb.WithContext(ctx)
+	if forUpdate {
+		q = q.Clauses(clause.Locking{Strength: "UPDATE"})
+	}
 	if orgID != "" {
 		q = q.Scopes(db.TenantScope(orgID))
 	}

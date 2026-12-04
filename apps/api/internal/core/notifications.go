@@ -16,6 +16,7 @@ import (
 	"gilabs.id/portal/api/internal/platform/db"
 	"gilabs.id/portal/api/internal/platform/httpx"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 const (
@@ -179,14 +180,15 @@ func (r *Repository) upsertInAppNotificationWithState(ctx context.Context, notif
 			var existing InAppNotification
 			findErr := tx.Where("recipient_user_id = ? AND group_key = ? AND read_at IS NULL", notif.RecipientUserID, notif.GroupKey).
 				Order("updated_at DESC").
-				First(&existing).Error
+				Clauses(clause.Locking{Strength: "UPDATE"}).
+				Take(&existing).Error
 			if findErr == nil {
 				nextCount := existing.UnreadCount + 1
 				if nextCount < 1 {
 					nextCount = 1
 				}
 				updates := map[string]any{
-					"unread_count": nextCount,
+					"unread_count": gorm.Expr("unread_count + 1"),
 					"title":        notif.Title,
 					"body_preview": notif.BodyPreview,
 					"target_url":   notif.TargetURL,
@@ -484,6 +486,16 @@ func shouldDispatchEmailForNotification(input EmitNotificationInput, persisted *
 		}
 		if last, ok := recentEmailByKey[key]; ok && now.Sub(last) < chatEmailBurstCooldown {
 			return false
+		}
+	}
+
+	// Prune stale cooldown entries when map grows large to prevent unbounded memory growth
+	if len(recentEmailByKey) > 2048 {
+		cutoff := now.Add(-2 * chatEmailBurstCooldown)
+		for k, ts := range recentEmailByKey {
+			if ts.Before(cutoff) {
+				delete(recentEmailByKey, k)
+			}
 		}
 	}
 

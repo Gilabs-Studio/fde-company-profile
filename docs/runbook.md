@@ -217,3 +217,25 @@ Gejala: API mengembalikan kode `500` dengan pesan error database connection time
    ```bash
    docker compose -f docker-compose.prod.yml restart api
    ```
+
+---
+
+## 8. Tuning Host VPS (2 vCPU / 7.7 GiB RAM), Nginx & Postgres
+
+Untuk VPS produksi yang memakai Nginx host sebagai reverse proxy menuju `127.0.0.1:8085` (`scripts/vps/api.compose.yml`):
+
+1. **Terapkan Tuning Kernel, Systemd, dan Nginx:**
+   ```bash
+   sudo bash scripts/vps/tune-vps.sh
+   ```
+   Skrip ini menaikkan `worker_connections` ke `8192` (`use epoll; multi_accept on;`), `worker_rlimit_nofile 65535`, systemd `LimitNOFILE=65535`, dan parameter TCP `somaxconn=8192`, `tcp_tw_reuse=1`, serta memvalidasi konfigurasi lewat `nginx -t` sebelum reload.
+2. **Aktifkan Upstream Keepalive & Lokasi SSE:**
+   Gunakan template `scripts/vps/nginx/app.gilabs.id.conf.template` (atau jalankan `INSTALL_SITE_TEMPLATE=1 API_DOMAIN=app.gilabs.id WEB_ROOT=/var/www/gilabs-web sudo bash scripts/vps/tune-vps.sh`) agar koneksi `/api/` memakai pool `keepalive 64` dan endpoint `/api/v1/.../stream` menonaktifkan buffering (`proxy_buffering off; proxy_read_timeout 3600s;`).
+3. **Verifikasi Profil Runtime API & PostgreSQL:**
+   * PostgreSQL dikonfigurasi dengan `max_connections=80`, `shared_buffers=1536MB`, `effective_cache_size=4608MB`, `work_mem=8MB`, `lock_timeout=5s`, `statement_timeout=30s`, `idle_in_transaction_session_timeout=30s`.
+   * Container API berjalan dengan `GOMAXPROCS=2`, `GOMEMLIMIT=1200MiB`, `DB_MAX_OPEN_CONNS=40`, `DB_MAX_IDLE_CONNS=40`, `AUTH_HASH_MAX_CONCURRENCY=2`, dan `stop_grace_period: 35s` untuk graceful shutdown koneksi HTTP + SSE.
+   * Deploy otomatis bersama tuning host dapat dijalankan lewat:
+     ```bash
+     VPS_HOST=app.gilabs.id TUNE_HOST=1 SYNC_ENV=1 bash scripts/vps/deploy-api.sh
+     ```
+

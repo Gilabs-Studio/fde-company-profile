@@ -7,13 +7,20 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"sync"
 	"time"
 
 	"gilabs.id/portal/api/internal/core"
+	"gilabs.id/portal/api/internal/platform/cache"
+	"gilabs.id/portal/api/internal/platform/config"
+	"gilabs.id/portal/api/internal/platform/resilience"
 	"gilabs.id/portal/api/internal/platform/storage"
 	"github.com/google/uuid"
+	"golang.org/x/sync/singleflight"
 	"gorm.io/gorm"
 )
+
+const maxBillingAmountIDR int64 = 1_000_000_000_000
 
 var (
 	ErrNoteRequired      = errors.New("REVIEW_NOTE_REQUIRED")
@@ -26,14 +33,28 @@ var (
 )
 
 type Service struct {
-	repo          *Repository
-	storage       storage.Storage
-	coreOrgs      *core.OrgsService
-	coreNumbering *core.NumberingService
-	coreAudit     *core.AuditRecorder
-	coreRepo      *core.Repository
-	notifier      *core.Notifier
-	xendit        *XenditClient
+	repo            *Repository
+	storage         storage.Storage
+	coreOrgs        *core.OrgsService
+	coreNumbering   *core.NumberingService
+	coreAudit       *core.AuditRecorder
+	coreRepo        *core.Repository
+	notifier        *core.Notifier
+	xendit          *XenditClient
+	plansCache      *cache.TTLCache[[]Plan]
+	syncGroup       singleflight.Group
+	syncCooldownMu  sync.Mutex
+	syncCooldown    map[string]time.Time
+	syncCooldownDur time.Duration
+}
+
+func clonePlansSlice(src []Plan) []Plan {
+	if src == nil {
+		return nil
+	}
+	out := make([]Plan, len(src))
+	copy(out, src)
+	return out
 }
 
 func NewService(
@@ -45,6 +66,17 @@ func NewService(
 	coreRepo *core.Repository,
 	notifier *core.Notifier,
 ) *Service {
+	plansTTL := 60 * time.Second
+	syncCooldown := 15 * time.Second
+	if cfg := config.Current(); cfg != nil {
+		if cfg.CatalogCacheTTLSec > 0 {
+			plansTTL = time.Duration(cfg.CatalogCacheTTLSec) * time.Second
+		}
+		if cfg.XenditSyncCooldownSec > 0 {
+			syncCooldown = time.Duration(cfg.XenditSyncCooldownSec) * time.Second
+		}
+	}
+
 	return &Service{
 		repo:          repo,
 		storage:       store,
@@ -54,6 +86,14 @@ func NewService(
 		coreRepo:      coreRepo,
 		notifier:      notifier,
 		xendit:        NewXenditClientFromEnv(),
+		plansCache: cache.NewTTLCache(cache.Options[[]Plan]{
+			TTL:         plansTTL,
+			MaxEntries:  8,
+			LoadTimeout: 10 * time.Second,
+			Clone:       clonePlansSlice,
+		}),
+		syncCooldown:    make(map[string]time.Time),
+		syncCooldownDur: syncCooldown,
 	}
 }
 
@@ -106,7 +146,30 @@ func AddCalendarMonth(base time.Time) time.Time {
 // --- Plans ---
 
 func (s *Service) ListPlans(ctx context.Context, onlyActive bool) ([]Plan, error) {
+	key := "all"
+	if onlyActive {
+		key = "active"
+	}
+	if s.plansCache != nil {
+		return s.plansCache.GetOrLoad(ctx, key, func(loadCtx context.Context) ([]Plan, error) {
+			return s.repo.ListPlans(loadCtx, onlyActive)
+		})
+	}
 	return s.repo.ListPlans(ctx, onlyActive)
+}
+
+// GetInvoiceStatusesBatch returns invoice statuses keyed by invoice ID in one query.
+func (s *Service) GetInvoiceStatusesBatch(ctx context.Context, invoiceIDs []string) (map[string]string, error) {
+	return s.repo.GetInvoiceStatusesByIDs(ctx, invoiceIDs)
+}
+
+func (s *Service) clearOrgSyncCooldown(orgID string) {
+	if s == nil || orgID == "" {
+		return
+	}
+	s.syncCooldownMu.Lock()
+	delete(s.syncCooldown, orgID)
+	s.syncCooldownMu.Unlock()
 }
 
 func (s *Service) UpdatePlan(ctx context.Context, id string, input UpdatePlanInput, staffID, ip, ua string) (*Plan, error) {
@@ -134,6 +197,9 @@ func (s *Service) UpdatePlan(ctx context.Context, id string, input UpdatePlanInp
 
 	if err := s.repo.UpdatePlan(ctx, plan); err != nil {
 		return nil, err
+	}
+	if s.plansCache != nil {
+		s.plansCache.Clear()
 	}
 
 	details, _ := json.Marshal(map[string]interface{}{
@@ -285,12 +351,19 @@ func (s *Service) CreateInvoice(
 		if it.Qty < 1 {
 			return nil, errors.New("item qty must be at least 1")
 		}
-		if it.UnitPrice < 0 {
-			return nil, errors.New("item unit price cannot be negative")
+		if it.UnitPrice < 0 || it.UnitPrice > maxBillingAmountIDR {
+			return nil, ErrInvalidAmount
 		}
 
-		amount := int64(it.Qty) * it.UnitPrice
-		total += amount
+		amount, ok := resilience.CheckedMulInt64(int64(it.Qty), it.UnitPrice)
+		if !ok || amount > maxBillingAmountIDR {
+			return nil, ErrInvalidAmount
+		}
+		nextTotal, ok := resilience.CheckedAddInt64(total, amount)
+		if !ok || nextTotal > maxBillingAmountIDR {
+			return nil, ErrInvalidAmount
+		}
+		total = nextTotal
 
 		itemID, _ := uuid.NewV7()
 		items[i] = InvoiceItem{
@@ -364,38 +437,28 @@ func (s *Service) UpdateInvoice(
 	input UpdateInvoiceInput,
 	staffID, ip, ua string,
 ) (*Invoice, error) {
-	inv, err := s.repo.StaffGetInvoice(ctx, invoiceID)
-	if err != nil {
-		return nil, err
-	}
-
-	if inv.Status != InvoiceStatusDraft {
-		return nil, ErrInvoiceNotDraft
-	}
-
 	now := time.Now().UTC()
-	if input.PeriodStart != nil {
-		inv.PeriodStart = *input.PeriodStart
-	}
-	if input.PeriodEnd != nil {
-		inv.PeriodEnd = *input.PeriodEnd
-	}
-	if input.DueDate != nil {
-		inv.DueDate = *input.DueDate
-	}
-	inv.UpdatedAt = now
-
 	var newItems *[]InvoiceItem
+	var computedTotal int64
 	if input.Items != nil {
-		var total int64 = 0
 		parsedItems := make([]InvoiceItem, len(*input.Items))
 		for i, it := range *input.Items {
-			amount := int64(it.Qty) * it.UnitPrice
-			total += amount
+			if it.Qty < 1 || it.UnitPrice < 0 || it.UnitPrice > maxBillingAmountIDR {
+				return nil, ErrInvalidAmount
+			}
+			amount, ok := resilience.CheckedMulInt64(int64(it.Qty), it.UnitPrice)
+			if !ok || amount > maxBillingAmountIDR {
+				return nil, ErrInvalidAmount
+			}
+			nextTotal, ok := resilience.CheckedAddInt64(computedTotal, amount)
+			if !ok || nextTotal > maxBillingAmountIDR {
+				return nil, ErrInvalidAmount
+			}
+			computedTotal = nextTotal
 			itemID, _ := uuid.NewV7()
 			parsedItems[i] = InvoiceItem{
 				ID:          itemID.String(),
-				InvoiceID:   inv.ID,
+				InvoiceID:   invoiceID,
 				Description: strings.TrimSpace(it.Description),
 				Qty:         it.Qty,
 				UnitPrice:   it.UnitPrice,
@@ -404,11 +467,34 @@ func (s *Service) UpdateInvoice(
 				UpdatedAt:   now,
 			}
 		}
-		inv.Total = total
 		newItems = &parsedItems
 	}
 
-	err = s.repo.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	var inv *Invoice
+	err := s.repo.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var lErr error
+		inv, lErr = s.repo.StaffGetInvoiceForUpdate(ctx, tx, invoiceID)
+		if lErr != nil {
+			return lErr
+		}
+		if inv.Status != InvoiceStatusDraft {
+			return ErrInvoiceNotDraft
+		}
+
+		if input.PeriodStart != nil {
+			inv.PeriodStart = *input.PeriodStart
+		}
+		if input.PeriodEnd != nil {
+			inv.PeriodEnd = *input.PeriodEnd
+		}
+		if input.DueDate != nil {
+			inv.DueDate = *input.DueDate
+		}
+		if newItems != nil {
+			inv.Total = computedTotal
+		}
+		inv.UpdatedAt = now
+
 		if err := s.repo.UpdateInvoiceWithItems(ctx, tx, inv, newItems); err != nil {
 			return err
 		}
@@ -420,7 +506,6 @@ func (s *Service) UpdateInvoice(
 		_ = s.coreAudit.Log(ctx, tx, &inv.OrgID, &staffID, "BILLING_INVOICE_UPDATE", "invoice", inv.ID, details, ip, ua)
 		return nil
 	})
-
 	if err != nil {
 		return nil, err
 	}
@@ -429,17 +514,18 @@ func (s *Service) UpdateInvoice(
 }
 
 func (s *Service) SendInvoice(ctx context.Context, invoiceID, staffID, ip, ua string) (*Invoice, error) {
-	inv, err := s.repo.StaffGetInvoice(ctx, invoiceID)
-	if err != nil {
-		return nil, err
-	}
-
-	if inv.Status != InvoiceStatusDraft {
-		return nil, ErrInvoiceNotDraft
-	}
-
 	now := time.Now().UTC()
-	err = s.repo.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	var inv *Invoice
+	err := s.repo.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var lErr error
+		inv, lErr = s.repo.StaffGetInvoiceForUpdate(ctx, tx, invoiceID)
+		if lErr != nil {
+			return lErr
+		}
+		if inv.Status != InvoiceStatusDraft {
+			return ErrInvoiceNotDraft
+		}
+
 		if err := s.repo.UpdateInvoiceStatus(ctx, tx, invoiceID, InvoiceStatusSent, &now, nil); err != nil {
 			return err
 		}
@@ -451,7 +537,6 @@ func (s *Service) SendInvoice(ctx context.Context, invoiceID, staffID, ip, ua st
 		_ = s.coreAudit.Log(ctx, tx, &inv.OrgID, &staffID, "BILLING_INVOICE_SEND", "invoice", inv.ID, details, ip, ua)
 		return nil
 	})
-
 	if err != nil {
 		return nil, err
 	}
@@ -487,23 +572,23 @@ func (s *Service) SendInvoice(ctx context.Context, invoiceID, staffID, ip, ua st
 }
 
 func (s *Service) VoidInvoice(ctx context.Context, invoiceID, staffID, ip, ua string) (*Invoice, error) {
-	inv, err := s.repo.StaffGetInvoice(ctx, invoiceID)
-	if err != nil {
-		return nil, err
-	}
-
-	// Hanya boleh void jika status draft atau sent tanpa pembayaran terkonfirmasi
-	if inv.Status == InvoiceStatusPaid || inv.Status == InvoiceStatusVoid {
-		return nil, ErrCannotVoidPaid
-	}
-
-	for _, p := range inv.Payments {
-		if p.Status == PaymentStatusConfirmed {
-			return nil, ErrCannotVoidActive
+	var inv *Invoice
+	err := s.repo.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var lErr error
+		inv, lErr = s.repo.StaffGetInvoiceForUpdate(ctx, tx, invoiceID)
+		if lErr != nil {
+			return lErr
 		}
-	}
 
-	err = s.repo.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if inv.Status == InvoiceStatusPaid || inv.Status == InvoiceStatusVoid {
+			return ErrCannotVoidPaid
+		}
+		for _, p := range inv.Payments {
+			if p.Status == PaymentStatusConfirmed {
+				return ErrCannotVoidActive
+			}
+		}
+
 		if err := s.repo.UpdateInvoiceStatus(ctx, tx, invoiceID, InvoiceStatusVoid, nil, nil); err != nil {
 			return err
 		}
@@ -515,7 +600,6 @@ func (s *Service) VoidInvoice(ctx context.Context, invoiceID, staffID, ip, ua st
 		_ = s.coreAudit.Log(ctx, tx, &inv.OrgID, &staffID, "BILLING_INVOICE_VOID", "invoice", inv.ID, details, ip, ua)
 		return nil
 	})
-
 	if err != nil {
 		return nil, err
 	}
@@ -534,7 +618,7 @@ func (s *Service) UploadPaymentProof(
 	originalFilename string,
 	userID, ip, ua string,
 ) (*Payment, error) {
-	if amount <= 0 {
+	if amount <= 0 || amount > maxBillingAmountIDR {
 		return nil, ErrInvalidAmount
 	}
 
@@ -639,25 +723,33 @@ func (s *Service) ConfirmPayment(
 	reviewerSnapshot string,
 	staffID, ip, ua string,
 ) (*Payment, error) {
-	payment, err := s.repo.GetPaymentByID(ctx, paymentID)
-	if err != nil {
-		return nil, err
-	}
+	var (
+		payment          *Payment
+		inv              *Invoice
+		alreadyConfirmed bool
+	)
+	err := s.repo.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var err error
+		payment, err = s.repo.GetPaymentByIDForUpdate(ctx, tx, paymentID)
+		if err != nil {
+			return err
+		}
 
-	// Idempotensi: jika sudah terkonfirmasi, kembalikan tanpa mengulang perpanjangan periode
-	if payment.Status == PaymentStatusConfirmed {
-		return payment, nil
-	}
+		// Idempotency: if already confirmed, return without extending period again.
+		if payment.Status == PaymentStatusConfirmed {
+			alreadyConfirmed = true
+			return nil
+		}
 
-	inv, err := s.repo.StaffGetInvoice(ctx, payment.InvoiceID)
-	if err != nil {
-		return nil, err
-	}
+		inv, err = s.repo.StaffGetInvoiceForUpdate(ctx, tx, payment.InvoiceID)
+		if err != nil {
+			return err
+		}
+		wasAlreadyPaid := inv.Status == InvoiceStatusPaid
 
-	now := time.Now().UTC()
+		now := time.Now().UTC()
 
-	err = s.repo.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		// 1. Update status pembayaran menjadi confirmed
+		// 1. Update payment status to confirmed
 		payment.Status = PaymentStatusConfirmed
 		payment.ReviewedBy = reviewerSnapshot
 		payment.ReviewedAt = &now
@@ -667,20 +759,21 @@ func (s *Service) ConfirmPayment(
 			return err
 		}
 
-		// 2. Update status invoice menjadi paid
-		if err := s.repo.UpdateInvoiceStatus(ctx, tx, inv.ID, InvoiceStatusPaid, nil, &now); err != nil {
-			return err
+		// 2. Update invoice status to paid (idempotent if already paid)
+		if !wasAlreadyPaid {
+			if err := s.repo.UpdateInvoiceStatus(ctx, tx, inv.ID, InvoiceStatusPaid, nil, &now); err != nil {
+				return err
+			}
 		}
 
-		// 3. Perpanjang periode langganan satu bulan kalender (khusus tagihan langganan engineering, bukan maintenance)
-		if inv.InvoiceKind != InvoiceKindMaintenance {
-			sub, err := s.repo.GetSubscriptionByOrgID(ctx, payment.OrgID)
+		// 3. Extend subscription period one calendar month (only for engineering billing, not maintenance)
+		if inv.InvoiceKind != InvoiceKindMaintenance && !wasAlreadyPaid {
+			sub, err := s.repo.GetSubscriptionByOrgIDForUpdate(ctx, tx, payment.OrgID)
 			if err != nil && !errors.Is(err, ErrNotFound) {
 				return err
 			}
 
 			if sub != nil {
-				// Jika subscription sudah ada: perpanjang dari current_period_end (atau period_start invoice jika pertama kali)
 				baseDate := sub.CurrentPeriodEnd
 				if baseDate.Before(inv.PeriodStart) {
 					baseDate = inv.PeriodStart
@@ -712,22 +805,23 @@ func (s *Service) ConfirmPayment(
 
 		return nil
 	})
-
 	if err != nil {
 		return nil, err
 	}
 
-	s.notifyOrgOwnersPaymentReviewed(ctx, payment.OrgID, inv.Number, true, "")
-	core.EmitNotificationToOrgMembers(ctx, s.repo.DB(), payment.OrgID, staffID, core.EmitNotificationInput{
-		OrgID:       payment.OrgID,
-		Category:    core.NotifCategoryBilling,
-		GroupKey:    "billing:inv:" + inv.ID,
-		Title:       "Pembayaran dikonfirmasi: " + inv.Number,
-		BodyPreview: "Pembayaran telah diverifikasi dan periode langganan diperpanjang.",
-		TargetURL:   "/billing",
-		ActorName:   reviewerSnapshot,
-		SkipEmail:   true,
-	})
+	if !alreadyConfirmed && inv != nil {
+		s.notifyOrgOwnersPaymentReviewed(ctx, payment.OrgID, inv.Number, true, "")
+		core.EmitNotificationToOrgMembers(ctx, s.repo.DB(), payment.OrgID, staffID, core.EmitNotificationInput{
+			OrgID:       payment.OrgID,
+			Category:    core.NotifCategoryBilling,
+			GroupKey:    "billing:inv:" + inv.ID,
+			Title:       "Pembayaran dikonfirmasi: " + inv.Number,
+			BodyPreview: "Pembayaran telah diverifikasi dan periode langganan diperpanjang.",
+			TargetURL:   "/billing",
+			ActorName:   reviewerSnapshot,
+			SkipEmail:   true,
+		})
+	}
 
 	return payment, nil
 }
@@ -759,13 +853,18 @@ func (s *Service) RejectPayment(
 		return nil, ErrNoteRequired
 	}
 
-	payment, err := s.repo.GetPaymentByID(ctx, paymentID)
-	if err != nil {
-		return nil, err
-	}
+	var payment *Payment
+	err := s.repo.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var err error
+		payment, err = s.repo.GetPaymentByIDForUpdate(ctx, tx, paymentID)
+		if err != nil {
+			return err
+		}
+		if payment.Status == PaymentStatusConfirmed {
+			return ErrInvalidStatus
+		}
 
-	now := time.Now().UTC()
-	err = s.repo.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		now := time.Now().UTC()
 		payment.Status = PaymentStatusRejected
 		payment.ReviewNote = note
 		payment.ReviewedBy = reviewerSnapshot
@@ -783,7 +882,6 @@ func (s *Service) RejectPayment(
 		_ = s.coreAudit.Log(ctx, tx, &payment.OrgID, &staffID, "BILLING_PAYMENT_REJECT", "payment", payment.ID, details, ip, ua)
 		return nil
 	})
-
 	if err != nil {
 		return nil, err
 	}
@@ -934,6 +1032,7 @@ func (s *Service) SubscribeAndCheckout(
 			result.PaymentURL = xenditRes.InvoiceURL
 		}
 	}
+	s.clearOrgSyncCooldown(orgID)
 
 	return result, nil
 }
@@ -976,6 +1075,7 @@ func (s *Service) CreateXenditPaymentLink(
 	if err := s.repo.UpdateInvoiceXenditFields(ctx, inv.ID, res.ID, res.InvoiceURL); err != nil {
 		return "", "", err
 	}
+	s.clearOrgSyncCooldown(orgID)
 
 	details, _ := json.Marshal(map[string]any{
 		"invoice_id":        inv.ID,
@@ -1010,38 +1110,51 @@ func (s *Service) HandleXenditWebhook(
 		if eventID == "" {
 			eventID = evtID.String()
 		}
-		_ = s.repo.RecordWebhookEvent(ctx, nil, &WebhookEvent{
+		inserted, _ := s.repo.RecordWebhookEventIdempotent(ctx, nil, &WebhookEvent{
 			ID:          evtID.String(),
 			Provider:    "xendit",
 			EventID:     eventID,
 			Payload:     string(rawPayload),
 			ProcessedAt: time.Now().UTC(),
 		})
+		if !inserted && eventID != "" {
+			return "already_processed", nil
+		}
 		return "ignored", nil
 	}
 
-	inv, err := s.repo.GetInvoiceByNumberOrXenditID(ctx, externalID, xenditInvoiceID)
-	if err != nil {
+	// Verify invoice exists before inserting webhook_events so retries can still recover if an invoice is not ready yet.
+	if _, err := s.repo.GetInvoiceByNumberOrXenditID(ctx, externalID, xenditInvoiceID); err != nil {
 		return "", err
 	}
 
 	now := time.Now().UTC()
-	err = s.repo.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+	alreadyProcessed := false
+	err := s.repo.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		evtUID, _ := uuid.NewV7()
 		eid := eventID
 		if eid == "" {
 			eid = evtUID.String()
 		}
-		if err := s.repo.RecordWebhookEvent(ctx, tx, &WebhookEvent{
+		inserted, err := s.repo.RecordWebhookEventIdempotent(ctx, tx, &WebhookEvent{
 			ID:          evtUID.String(),
 			Provider:    "xendit",
 			EventID:     eid,
 			Payload:     string(rawPayload),
 			ProcessedAt: now,
-		}); err != nil {
+		})
+		if err != nil {
 			return err
 		}
+		if !inserted {
+			alreadyProcessed = true
+			return nil
+		}
 
+		inv, err := s.repo.GetInvoiceByNumberOrXenditIDForUpdate(ctx, tx, externalID, xenditInvoiceID)
+		if err != nil {
+			return err
+		}
 		if inv.Status == InvoiceStatusPaid {
 			return nil
 		}
@@ -1073,7 +1186,7 @@ func (s *Service) HandleXenditWebhook(
 		}
 
 		if inv.InvoiceKind != InvoiceKindMaintenance {
-			sub, err := s.repo.GetSubscriptionByOrgID(ctx, inv.OrgID)
+			sub, err := s.repo.GetSubscriptionByOrgIDForUpdate(ctx, tx, inv.OrgID)
 			if err != nil && !errors.Is(err, ErrNotFound) {
 				return err
 			}
@@ -1110,43 +1223,85 @@ func (s *Service) HandleXenditWebhook(
 	if err != nil {
 		return "", err
 	}
+	if alreadyProcessed {
+		return "already_processed", nil
+	}
 
 	return "paid", nil
 }
 
 // SyncPendingXenditInvoices polls Xendit for unpaid invoices of an org and activates paid subscriptions automatically.
+// Coalesced per org via singleflight and bounded by a per-org cooldown to prevent duplicate Xendit API bursts.
 func (s *Service) SyncPendingXenditInvoices(ctx context.Context, orgID string) {
 	if orgID == "" || s.xendit == nil || !s.xendit.IsConfigured() {
 		return
 	}
-	invs, err := s.repo.ListUnpaidXenditInvoicesByOrg(ctx, orgID)
-	if err != nil || len(invs) == 0 {
-		return
+
+	cooldown := s.syncCooldownDur
+	if cooldown <= 0 {
+		cooldown = 15 * time.Second
 	}
-	for _, inv := range invs {
-		if inv.XenditInvoiceID == nil || *inv.XenditInvoiceID == "" {
-			continue
+
+	now := time.Now()
+	s.syncCooldownMu.Lock()
+	if s.syncCooldown != nil {
+		if last, ok := s.syncCooldown[orgID]; ok && now.Sub(last) < cooldown {
+			s.syncCooldownMu.Unlock()
+			return
 		}
-		res, rawBytes, err := s.xendit.GetInvoice(ctx, *inv.XenditInvoiceID)
-		if err != nil || res == nil {
-			continue
+	}
+	s.syncCooldownMu.Unlock()
+
+	_, _, _ = s.syncGroup.Do(orgID, func() (any, error) {
+		syncCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 4*time.Second)
+		defer cancel()
+
+		invs, err := s.repo.ListUnpaidXenditInvoicesByOrg(syncCtx, orgID)
+		if err != nil {
+			return nil, err
 		}
-		if strings.EqualFold(res.Status, "PAID") || strings.EqualFold(res.Status, "SETTLED") {
-			amount := inv.Total
-			if res.Amount > 0 {
-				amount = res.Amount
+		if len(invs) > 0 {
+			for _, inv := range invs {
+				if inv.XenditInvoiceID == nil || *inv.XenditInvoiceID == "" {
+					continue
+				}
+				res, rawBytes, err := s.xendit.GetInvoice(syncCtx, *inv.XenditInvoiceID)
+				if err != nil || res == nil {
+					continue
+				}
+				if strings.EqualFold(res.Status, "PAID") || strings.EqualFold(res.Status, "SETTLED") {
+					amount := inv.Total
+					if res.Amount > 0 {
+						amount = res.Amount
+					}
+					_, _ = s.HandleXenditWebhook(
+						syncCtx,
+						"sync_"+*inv.XenditInvoiceID,
+						inv.Number,
+						*inv.XenditInvoiceID,
+						res.Status,
+						amount,
+						rawBytes,
+					)
+				}
 			}
-			_, _ = s.HandleXenditWebhook(
-				ctx,
-				"sync_"+*inv.XenditInvoiceID,
-				inv.Number,
-				*inv.XenditInvoiceID,
-				res.Status,
-				amount,
-				rawBytes,
-			)
 		}
-	}
+
+		s.syncCooldownMu.Lock()
+		if s.syncCooldown == nil {
+			s.syncCooldown = make(map[string]time.Time)
+		}
+		if len(s.syncCooldown) >= 2000 {
+			for k, t := range s.syncCooldown {
+				if time.Since(t) >= cooldown {
+					delete(s.syncCooldown, k)
+				}
+			}
+		}
+		s.syncCooldown[orgID] = time.Now()
+		s.syncCooldownMu.Unlock()
+		return nil, nil
+	})
 }
 
 // --- Staff client overview & subscription approval ---
@@ -1176,17 +1331,6 @@ func (s *Service) StaffListClientOverviewsPaginated(
 	}
 	offset := (page - 1) * perPage
 
-	if s.xendit != nil && s.xendit.IsConfigured() {
-		pendingItems, _, err := s.repo.ListStaffClientOverviewsPaginated(ctx, time.Now().UTC(), "inactive", "", 0, 100)
-		if err == nil {
-			for _, item := range pendingItems {
-				if item.SubscriptionStatus == SubscriptionStatusPending {
-					s.SyncPendingXenditInvoices(ctx, item.OrgID)
-				}
-			}
-		}
-	}
-
 	return s.repo.ListStaffClientOverviewsPaginated(ctx, time.Now().UTC(), statusFilter, query, offset, perPage)
 }
 
@@ -1206,17 +1350,25 @@ func (s *Service) ApproveOrgSubscription(
 		return nil, err
 	}
 
-	sub, err := s.repo.GetSubscriptionByOrgID(ctx, orgID)
-	if err != nil {
-		return nil, err
-	}
-
-	now := time.Now().UTC()
-	if sub.Status == SubscriptionStatusActive && sub.CurrentPeriodEnd.After(now) {
-		return sub, nil
-	}
-
+	var sub *Subscription
 	err = s.repo.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if pendingPay, pErr := s.repo.GetLatestPendingPaymentByOrgIDForUpdate(ctx, tx, orgID); pErr == nil && pendingPay != nil {
+			return ErrPaymentExists
+		} else if pErr != nil && !errors.Is(pErr, ErrNotFound) {
+			return pErr
+		}
+
+		var err error
+		sub, err = s.repo.GetSubscriptionByOrgIDForUpdate(ctx, tx, orgID)
+		if err != nil {
+			return err
+		}
+
+		now := time.Now().UTC()
+		if sub.Status == SubscriptionStatusActive && sub.CurrentPeriodEnd.After(now) {
+			return nil
+		}
+
 		sub.Status = SubscriptionStatusActive
 		sub.CurrentPeriodStart = now
 		sub.CurrentPeriodEnd = AddCalendarMonth(now)
@@ -1236,6 +1388,16 @@ func (s *Service) ApproveOrgSubscription(
 		_ = s.coreAudit.Log(ctx, tx, &orgID, &staffID, "BILLING_SUBSCRIPTION_APPROVE", "subscription", sub.ID, details, ip, ua)
 		return nil
 	})
+	if errors.Is(err, ErrPaymentExists) {
+		pendingPay, pErr := s.repo.GetLatestPendingPaymentByOrgID(ctx, orgID)
+		if pErr != nil {
+			return nil, pErr
+		}
+		if _, cErr := s.ConfirmPayment(ctx, pendingPay.ID, reviewerSnapshot, staffID, ip, ua); cErr != nil {
+			return nil, cErr
+		}
+		return s.repo.GetSubscriptionByOrgID(ctx, orgID)
+	}
 	if err != nil {
 		return nil, err
 	}
@@ -1261,12 +1423,11 @@ func (s *Service) RejectOrgSubscription(
 		return err
 	}
 
-	sub, err := s.repo.GetSubscriptionByOrgID(ctx, orgID)
-	if err != nil {
-		return err
-	}
-
 	return s.repo.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		sub, err := s.repo.GetSubscriptionByOrgIDForUpdate(ctx, tx, orgID)
+		if err != nil {
+			return err
+		}
 		now := time.Now().UTC()
 		if sub.Status == SubscriptionStatusPending {
 			sub.Status = SubscriptionStatusCancelled
@@ -1311,10 +1472,17 @@ func (s *Service) IssueMaintenanceQuoteInvoice(
 		}
 		unitPrice := it.UnitPrice
 		if unitPrice < 0 {
-			unitPrice = 0
+			return nil, ErrInvalidAmount
 		}
-		amount := int64(qty) * unitPrice
-		total += amount
+		amount, ok := resilience.CheckedMulInt64(int64(qty), unitPrice)
+		if !ok {
+			return nil, ErrInvalidAmount
+		}
+		nextTotal, ok := resilience.CheckedAddInt64(total, amount)
+		if !ok || nextTotal > maxBillingAmountIDR {
+			return nil, ErrInvalidAmount
+		}
+		total = nextTotal
 		itemUID, _ := uuid.NewV7()
 		invItems = append(invItems, InvoiceItem{
 			ID:          itemUID.String(),
@@ -1379,6 +1547,7 @@ func (s *Service) IssueMaintenanceQuoteInvoice(
 			paymentURL = xenditRes.InvoiceURL
 		}
 	}
+	s.clearOrgSyncCooldown(orgID)
 
 	periodStr := fmt.Sprintf("%s s/d %s", savedInv.PeriodStart.Format("02 Jan 2006"), savedInv.PeriodEnd.Format("02 Jan 2006"))
 	if s.notifier != nil && s.coreRepo != nil {
@@ -1405,13 +1574,23 @@ func (s *Service) GetInvoiceStatusForOrg(ctx context.Context, orgID, invoiceID s
 	if orgID == "" || invoiceID == "" {
 		return "", nil
 	}
-	s.SyncPendingXenditInvoices(ctx, orgID)
-	inv, err := s.repo.ClientGetInvoice(ctx, orgID, invoiceID)
+	status, err := s.repo.GetInvoiceStatusQuick(ctx, orgID, invoiceID)
 	if err != nil {
 		if errors.Is(err, ErrNotFound) {
 			return "", nil
 		}
 		return "", err
 	}
-	return inv.Status, nil
+	if status == InvoiceStatusPaid || status == InvoiceStatusVoid {
+		return status, nil
+	}
+	s.SyncPendingXenditInvoices(ctx, orgID)
+	status, err = s.repo.GetInvoiceStatusQuick(ctx, orgID, invoiceID)
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return "", nil
+		}
+		return "", err
+	}
+	return status, nil
 }

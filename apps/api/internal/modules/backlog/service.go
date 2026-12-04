@@ -9,6 +9,7 @@ import (
 
 	"gilabs.id/portal/api/internal/core"
 	"github.com/google/uuid"
+	"gorm.io/gorm"
 )
 
 // Service defines business logic methods for the backlog module.
@@ -646,6 +647,7 @@ func (s *service) ConfirmEstimate(ctx context.Context, orgID, id, staffID, staff
 	req.ConfirmedByName = staffName
 	req.RoadmapItems = distributeMilestoneDates(normalizedItems, req.TargetStartTime, req.TargetEndTime)
 	req.SyncRoadmapJSON()
+	req.Version++
 	req.UpdatedAt = now
 
 	if input.AutoPlan && req.Status == StatusInbox {
@@ -1498,6 +1500,7 @@ func (s *service) TransitionStatus(ctx context.Context, orgID, id string, input 
 			req.StartedAt = &now
 		}
 		req.Status = StatusActive
+		req.Version++
 		req.UpdatedAt = now
 
 		if err := s.repo.UpdateRequest(ctx, tx, req); err != nil {
@@ -1554,6 +1557,7 @@ func (s *service) TransitionStatus(ctx context.Context, orgID, id string, input 
 			req.DoneAt = &now
 		}
 		req.Status = toStatus
+		req.Version++
 		req.UpdatedAt = now
 
 		if err := s.repo.UpdateRequest(ctx, tx, req); err != nil {
@@ -1820,14 +1824,6 @@ func (s *service) CreateChangeRequest(ctx context.Context, orgID, requestID, use
 		return nil, ErrInvalidChangeRequest
 	}
 
-	existingPending, err := s.repo.FindPendingChangeRequest(ctx, nil, orgID, requestID, targetType, targetItemID)
-	if err != nil {
-		return nil, err
-	}
-	if existingPending != nil {
-		return nil, ErrDuplicatePendingChange
-	}
-
 	crID, err := uuid.NewV7()
 	if err != nil {
 		return nil, fmt.Errorf("generating change request uuid: %w", err)
@@ -1851,8 +1847,25 @@ func (s *service) CreateChangeRequest(ctx context.Context, orgID, requestID, use
 		CreatedAt:                  time.Now().UTC(),
 	}
 
-	if err := s.repo.CreateChangeRequest(ctx, nil, cr); err != nil {
-		return nil, fmt.Errorf("saving change request: %w", err)
+	if err := s.repo.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		lockedReq, err := s.repo.LockRequestForUpdate(ctx, tx, orgID, requestID)
+		if err != nil {
+			return err
+		}
+		cr.RequestID = lockedReq.ID
+		existingPending, err := s.repo.FindPendingChangeRequest(ctx, tx, orgID, requestID, targetType, targetItemID)
+		if err != nil {
+			return err
+		}
+		if existingPending != nil {
+			return ErrDuplicatePendingChange
+		}
+		if err := s.repo.CreateChangeRequest(ctx, tx, cr); err != nil {
+			return fmt.Errorf("saving change request: %w", err)
+		}
+		return nil
+	}); err != nil {
+		return nil, err
 	}
 	cr.OrgName = req.OrgName
 	cr.RequestTitle = req.Title
@@ -1884,19 +1897,6 @@ func (s *service) ReviewChangeRequest(ctx context.Context, crID, staffID, staffN
 		return nil, ErrInvalidChangeRequest
 	}
 
-	cr, err := s.repo.GetChangeRequestByID(ctx, "", crID)
-	if err != nil {
-		return nil, err
-	}
-	if cr.Status != ChangeStatusPending {
-		return nil, ErrInvalidChangeRequest
-	}
-
-	req, err := s.repo.GetRequestByID(ctx, cr.OrgID, cr.RequestID)
-	if err != nil {
-		return nil, err
-	}
-
 	now := time.Now().UTC()
 	tx := s.repo.DB().Begin()
 	defer func() {
@@ -1904,6 +1904,22 @@ func (s *service) ReviewChangeRequest(ctx context.Context, crID, staffID, staffN
 			tx.Rollback()
 		}
 	}()
+
+	cr, err := s.repo.LockChangeRequestForUpdate(ctx, tx, "", crID)
+	if err != nil {
+		tx.Rollback()
+		return nil, err
+	}
+	if cr.Status != ChangeStatusPending {
+		tx.Rollback()
+		return nil, ErrInvalidChangeRequest
+	}
+
+	req, err := s.repo.LockRequestForUpdate(ctx, tx, cr.OrgID, cr.RequestID)
+	if err != nil {
+		tx.Rollback()
+		return nil, err
+	}
 
 	if decision == ChangeStatusApproved {
 		if req.Status == StatusDone || req.Status == StatusCancelled {
@@ -2927,14 +2943,6 @@ func (s *service) ReviseConsultationBrief(ctx context.Context, orgID, id, note s
 }
 
 func (s *service) ApproveConsultationBrief(ctx context.Context, orgID, id, userID, userName string) (*ApproveBriefResult, error) {
-	c, err := s.repo.GetConsultationByID(ctx, orgID, id)
-	if err != nil {
-		return nil, err
-	}
-	if c.Status != ConsultationStatusBriefReady {
-		return nil, ErrConsultationInvalidState
-	}
-
 	reqID, err := uuid.NewV7()
 	if err != nil {
 		return nil, err
@@ -2946,6 +2954,16 @@ func (s *service) ApproveConsultationBrief(ctx context.Context, orgID, id, userI
 			tx.Rollback()
 		}
 	}()
+
+	c, err := s.repo.LockConsultationForUpdate(ctx, tx, orgID, id)
+	if err != nil {
+		tx.Rollback()
+		return nil, err
+	}
+	if c.Status != ConsultationStatusBriefReady {
+		tx.Rollback()
+		return nil, ErrConsultationInvalidState
+	}
 
 	num, err := s.numbering.Next(ctx, tx, "request", orgID)
 	if err != nil {

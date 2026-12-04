@@ -131,20 +131,15 @@ func (r *Repository) ListUserFeedbacks(ctx context.Context, userID, orgID string
 }
 
 func (r *Repository) GetFeedbackSummary(ctx context.Context) (*FeedbackSummary, error) {
-	var totalCount int64
-	var unreadCount int64
-
-	if err := r.db.WithContext(ctx).Model(&Feedback{}).Count(&totalCount).Error; err != nil {
+	var summary FeedbackSummary
+	err := r.db.WithContext(ctx).
+		Model(&Feedback{}).
+		Select("COUNT(*) AS total_count, COUNT(*) FILTER (WHERE status = ?) AS unread_count", FeedbackStatusUnread).
+		Scan(&summary).Error
+	if err != nil {
 		return nil, err
 	}
-	if err := r.db.WithContext(ctx).Model(&Feedback{}).Where("status = ?", FeedbackStatusUnread).Count(&unreadCount).Error; err != nil {
-		return nil, err
-	}
-
-	return &FeedbackSummary{
-		UnreadCount: unreadCount,
-		TotalCount:  totalCount,
-	}, nil
+	return &summary, nil
 }
 
 func (r *Repository) ListFeedbacks(ctx context.Context, filter FeedbackFilter) ([]Feedback, int64, error) {

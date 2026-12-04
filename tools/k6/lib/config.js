@@ -9,8 +9,8 @@ export const clientErrors = new Counter('http_client_errors_4xx');
 export const appErrorRate = new Rate('app_error_rate');
 
 export function getConfig() {
-  const baseUrl = (__ENV.BASE_URL || 'http://127.0.0.1:8085').replace(/\/+$/, '');
-  const webBaseUrl = (__ENV.WEB_BASE_URL || 'http://127.0.0.1:3000').replace(/\/+$/, '');
+  const baseUrl = (__ENV.BASE_URL || 'http://127.0.0.1:8085').trim().replace(/\/+$/, '');
+  const webBaseUrl = (__ENV.WEB_BASE_URL || 'http://127.0.0.1:3000').trim().replace(/\/+$/, '');
   const role = (__ENV.TEST_ROLE || 'client_owner').trim();
   const thinkMin = Number(__ENV.THINK_TIME_MIN || 0.5);
   const thinkMax = Number(__ENV.THINK_TIME_MAX || 1.5);

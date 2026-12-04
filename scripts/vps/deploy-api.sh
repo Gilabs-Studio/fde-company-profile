@@ -6,7 +6,7 @@
 #
 # Pemakaian:
 #   VPS_HOST=app.gilabs.id bash scripts/vps/deploy-api.sh
-# Opsi env: VPS_USER, REMOTE_DIR, TAG, SYNC_ENV=1, SKIP_ADMIN=1, KEEP_IMAGES, API_ENV_FILE
+# Opsi env: VPS_USER, REMOTE_DIR, TAG, SYNC_ENV=1, SKIP_ADMIN=1, TUNE_HOST=1, KEEP_IMAGES, API_ENV_FILE
 # ==============================================================================
 set -euo pipefail
 cd "$(dirname "$0")/../.."
@@ -95,6 +95,17 @@ else
 fi
 
 r_ssh "$SSH_TARGET" "docker images '$IMAGE' --format '{{.Tag}}' | grep -v '^latest\$' | sort -r | tail -n +$((KEEP_IMAGES + 1)) | xargs -r -I{} docker rmi '$IMAGE:{}' 2>/dev/null; docker image prune -f >/dev/null 2>&1 || true"
+
+if [[ "${TUNE_HOST:-0}" == "1" ]]; then
+  echo "==> [EXTRA] Menerapkan host sysctl/Nginx tuning via scripts/vps/tune-vps.sh"
+  r_ssh "$SSH_TARGET" "mkdir -p '$REMOTE_DIR/tuning/sysctl' '$REMOTE_DIR/tuning/systemd' '$REMOTE_DIR/tuning/nginx'"
+  r_scp -q scripts/vps/tune-vps.sh "$SSH_TARGET:$REMOTE_DIR/tuning/tune-vps.sh"
+  r_scp -q scripts/vps/sysctl/99-gilabs-tuning.conf "$SSH_TARGET:$REMOTE_DIR/tuning/sysctl/99-gilabs-tuning.conf"
+  r_scp -q scripts/vps/systemd/nginx-limits.conf "$SSH_TARGET:$REMOTE_DIR/tuning/systemd/nginx-limits.conf"
+  r_scp -q scripts/vps/nginx/nginx.conf "$SSH_TARGET:$REMOTE_DIR/tuning/nginx/nginx.conf"
+  r_scp -q scripts/vps/nginx/app.gilabs.id.conf.template "$SSH_TARGET:$REMOTE_DIR/tuning/nginx/app.gilabs.id.conf.template"
+  r_ssh "$SSH_TARGET" "INSTALL_NGINX_MAIN=1 bash '$REMOTE_DIR/tuning/tune-vps.sh'"
+fi
 
 echo ""
 echo "=================================================="

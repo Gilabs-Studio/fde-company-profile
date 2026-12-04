@@ -8,6 +8,7 @@ import (
 
 	"gilabs.id/portal/api/internal/platform/db"
 	"gorm.io/gorm"
+	"gorm.io/gorm/clause"
 )
 
 var (
@@ -44,16 +45,22 @@ type Repository interface {
 	// Apps
 	CreateApp(ctx context.Context, tx *gorm.DB, app *App) error
 	GetAppByID(ctx context.Context, orgID, id string) (*App, error)
+	GetAppByIDForUpdate(ctx context.Context, tx *gorm.DB, orgID, id string) (*App, error)
 	ListApps(ctx context.Context, filter AppFilter) ([]App, int64, error)
 	UpdateApp(ctx context.Context, tx *gorm.DB, app *App) error
 	CountClientSummary(ctx context.Context, orgID string) (*ClientSummary, error)
 	CountStaffSummary(ctx context.Context) (*StaffSummary, error)
 	CountActiveAppsByServerID(ctx context.Context, serverID string) (int64, error)
+	CountActiveAppsByServerIDTx(ctx context.Context, tx *gorm.DB, serverID string) (int64, error)
 
 	// Deploy Requests
+	LockOrgRowForUpdate(ctx context.Context, tx *gorm.DB, orgID string) error
 	CreateDeployRequest(ctx context.Context, req *DeployRequest) error
+	CreateDeployRequestTx(ctx context.Context, tx *gorm.DB, req *DeployRequest) error
 	GetDeployRequestByID(ctx context.Context, orgID, id string) (*DeployRequest, error)
+	GetDeployRequestByIDForUpdate(ctx context.Context, tx *gorm.DB, orgID, id string) (*DeployRequest, error)
 	FindOpenDeployRequestByRef(ctx context.Context, orgID, requestRef string) (*DeployRequest, error)
+	FindOpenDeployRequestByRefForUpdate(ctx context.Context, tx *gorm.DB, orgID, requestRef string) (*DeployRequest, error)
 	ListDeployRequests(ctx context.Context, filter DeployRequestFilter) ([]DeployRequest, int64, error)
 	UpdateDeployRequest(ctx context.Context, tx *gorm.DB, req *DeployRequest) error
 
@@ -66,17 +73,20 @@ type Repository interface {
 	// App Tickets (Client Issue / Change Requests)
 	CreateAppTicket(ctx context.Context, ticket *AppTicket) error
 	GetAppTicketByID(ctx context.Context, orgID, id string) (*AppTicket, error)
+	GetAppTicketByIDForUpdate(ctx context.Context, tx *gorm.DB, orgID, id string) (*AppTicket, error)
 	ListAppTickets(ctx context.Context, filter AppTicketFilter) ([]AppTicket, int64, error)
 	UpdateAppTicket(ctx context.Context, tx *gorm.DB, ticket *AppTicket) error
 
 	// Servers (VPS)
 	CreateServer(ctx context.Context, srv *Server) error
 	GetServerByID(ctx context.Context, id string) (*Server, error)
+	GetServerByIDForUpdate(ctx context.Context, tx *gorm.DB, id string) (*Server, error)
 	ListServers(ctx context.Context) ([]Server, error)
 	ListServersMap(ctx context.Context, ids []string) (map[string]Server, error)
 	ListHostedAppsByServerIDs(ctx context.Context, serverIDs []string) (map[string][]ServerHostedAppBrief, error)
 	UpdateServer(ctx context.Context, srv *Server) error
 	DeleteServer(ctx context.Context, id string) error
+	DeleteServerTx(ctx context.Context, tx *gorm.DB, id string) error
 }
 
 type repository struct {
@@ -100,8 +110,19 @@ func (r *repository) CreateApp(ctx context.Context, tx *gorm.DB, app *App) error
 }
 
 func (r *repository) GetAppByID(ctx context.Context, orgID, id string) (*App, error) {
+	return r.getAppByID(ctx, r.db, false, orgID, id)
+}
+
+func (r *repository) GetAppByIDForUpdate(ctx context.Context, tx *gorm.DB, orgID, id string) (*App, error) {
+	return r.getAppByID(ctx, tx, true, orgID, id)
+}
+
+func (r *repository) getAppByID(ctx context.Context, gdb *gorm.DB, forUpdate bool, orgID, id string) (*App, error) {
 	var app App
-	q := r.db.WithContext(ctx).Model(&App{})
+	q := gdb.WithContext(ctx).Model(&App{})
+	if forUpdate {
+		q = q.Clauses(clause.Locking{Strength: "UPDATE"})
+	}
 	if orgID != "" {
 		q = q.Scopes(db.TenantScope(orgID))
 	}
@@ -170,86 +191,140 @@ func (r *repository) UpdateApp(ctx context.Context, tx *gorm.DB, app *App) error
 
 func (r *repository) CountClientSummary(ctx context.Context, orgID string) (*ClientSummary, error) {
 	var summary ClientSummary
-	if err := r.db.WithContext(ctx).
-		Model(&App{}).
-		Scopes(db.TenantScope(orgID)).
-		Where("status = ?", AppStatusActive).
-		Count(&summary.ActiveAppsCount).Error; err != nil {
+	row := struct {
+		ActiveAppsCount      int64 `gorm:"column:active_apps_count"`
+		QuotedRequestsCount  int64 `gorm:"column:quoted_requests_count"`
+		PendingRequestsCount int64 `gorm:"column:pending_requests_count"`
+	}{}
+	err := r.db.WithContext(ctx).Raw(`
+		SELECT
+			(SELECT COUNT(*) FROM mt_apps WHERE org_id = ? AND status = ?) AS active_apps_count,
+			dr.quoted_requests_count,
+			dr.pending_requests_count
+		FROM (
+			SELECT
+				COUNT(*) FILTER (WHERE status = ?) AS quoted_requests_count,
+				COUNT(*) FILTER (WHERE status IN (?, ?, ?)) AS pending_requests_count
+			FROM mt_deploy_requests
+			WHERE org_id = ?
+		) dr`,
+		orgID, AppStatusActive,
+		DeployStatusQuoted,
+		DeployStatusRequested, DeployStatusQuoted, DeployStatusApproved,
+		orgID,
+	).Scan(&row).Error
+	if err != nil {
 		return nil, err
 	}
-	if err := r.db.WithContext(ctx).
-		Model(&DeployRequest{}).
-		Scopes(db.TenantScope(orgID)).
-		Where("status = ?", DeployStatusQuoted).
-		Count(&summary.QuotedRequestsCount).Error; err != nil {
-		return nil, err
-	}
-	if err := r.db.WithContext(ctx).
-		Model(&DeployRequest{}).
-		Scopes(db.TenantScope(orgID)).
-		Where("status IN ?", []string{DeployStatusRequested, DeployStatusQuoted, DeployStatusApproved}).
-		Count(&summary.PendingRequestsCount).Error; err != nil {
-		return nil, err
-	}
+	summary.ActiveAppsCount = row.ActiveAppsCount
+	summary.QuotedRequestsCount = row.QuotedRequestsCount
+	summary.PendingRequestsCount = row.PendingRequestsCount
 	return &summary, nil
 }
 
 func (r *repository) CountStaffSummary(ctx context.Context) (*StaffSummary, error) {
 	var summary StaffSummary
-	if err := r.db.WithContext(ctx).
-		Model(&App{}).
-		Where("status != ?", AppStatusArchived).
-		Count(&summary.TotalApps).Error; err != nil {
+	row := struct {
+		TotalApps          int64 `gorm:"column:total_apps"`
+		HealthyApps        int64 `gorm:"column:healthy_apps"`
+		AttentionApps      int64 `gorm:"column:attention_apps"`
+		PendingDeployCount int64 `gorm:"column:pending_deploy_count"`
+		TotalServers       int64 `gorm:"column:total_servers"`
+		HealthyServers     int64 `gorm:"column:healthy_servers"`
+	}{}
+	err := r.db.WithContext(ctx).Raw(`
+		SELECT
+			a.total_apps,
+			a.healthy_apps,
+			a.attention_apps,
+			dr.pending_deploy_count,
+			s.total_servers,
+			s.healthy_servers
+		FROM (
+			SELECT
+				COUNT(*) FILTER (WHERE status != ?) AS total_apps,
+				COUNT(*) FILTER (WHERE status = ? AND health_status = ?) AS healthy_apps,
+				COUNT(*) FILTER (WHERE status = ? AND health_status != ?) AS attention_apps
+			FROM mt_apps
+		) a,
+		(
+			SELECT COUNT(*) FILTER (WHERE status IN (?, ?)) AS pending_deploy_count
+			FROM mt_deploy_requests
+		) dr,
+		(
+			SELECT
+				COUNT(*) AS total_servers,
+				COUNT(*) FILTER (WHERE status = ?) AS healthy_servers
+			FROM mt_servers
+		) s`,
+		AppStatusArchived,
+		AppStatusActive, HealthHealthy,
+		AppStatusActive, HealthHealthy,
+		DeployStatusRequested, DeployStatusApproved,
+		ServerStatusHealthy,
+	).Scan(&row).Error
+	if err != nil {
 		return nil, err
 	}
-	if err := r.db.WithContext(ctx).
-		Model(&App{}).
-		Where("status = ? AND health_status = ?", AppStatusActive, HealthHealthy).
-		Count(&summary.HealthyApps).Error; err != nil {
-		return nil, err
-	}
-	if err := r.db.WithContext(ctx).
-		Model(&App{}).
-		Where("status = ? AND health_status != ?", AppStatusActive, HealthHealthy).
-		Count(&summary.AttentionApps).Error; err != nil {
-		return nil, err
-	}
-	if err := r.db.WithContext(ctx).
-		Model(&DeployRequest{}).
-		Where("status IN ?", []string{DeployStatusRequested, DeployStatusApproved}).
-		Count(&summary.PendingDeployCount).Error; err != nil {
-		return nil, err
-	}
-	if err := r.db.WithContext(ctx).
-		Model(&Server{}).
-		Count(&summary.TotalServers).Error; err != nil {
-		return nil, err
-	}
-	if err := r.db.WithContext(ctx).
-		Model(&Server{}).
-		Where("status = ?", ServerStatusHealthy).
-		Count(&summary.HealthyServers).Error; err != nil {
-		return nil, err
-	}
+	summary.TotalApps = row.TotalApps
+	summary.HealthyApps = row.HealthyApps
+	summary.AttentionApps = row.AttentionApps
+	summary.PendingDeployCount = row.PendingDeployCount
+	summary.TotalServers = row.TotalServers
+	summary.HealthyServers = row.HealthyServers
 	return &summary, nil
 }
 
 func (r *repository) CountActiveAppsByServerID(ctx context.Context, serverID string) (int64, error) {
+	return r.CountActiveAppsByServerIDTx(ctx, nil, serverID)
+}
+
+func (r *repository) CountActiveAppsByServerIDTx(ctx context.Context, tx *gorm.DB, serverID string) (int64, error) {
+	target := r.db
+	if tx != nil {
+		target = tx
+	}
 	var count int64
-	err := r.db.WithContext(ctx).
+	err := target.WithContext(ctx).
 		Model(&App{}).
 		Where("server_id = ? AND status != ?", serverID, AppStatusArchived).
 		Count(&count).Error
 	return count, err
 }
 
+func (r *repository) LockOrgRowForUpdate(ctx context.Context, tx *gorm.DB, orgID string) error {
+	if orgID == "" || tx == nil {
+		return nil
+	}
+	return tx.WithContext(ctx).Exec("SELECT id FROM core_orgs WHERE id = ? FOR UPDATE", orgID).Error
+}
+
 func (r *repository) CreateDeployRequest(ctx context.Context, req *DeployRequest) error {
-	return r.db.WithContext(ctx).Create(req).Error
+	return r.CreateDeployRequestTx(ctx, nil, req)
+}
+
+func (r *repository) CreateDeployRequestTx(ctx context.Context, tx *gorm.DB, req *DeployRequest) error {
+	target := r.db
+	if tx != nil {
+		target = tx
+	}
+	return target.WithContext(ctx).Create(req).Error
 }
 
 func (r *repository) GetDeployRequestByID(ctx context.Context, orgID, id string) (*DeployRequest, error) {
+	return r.getDeployRequestByID(ctx, r.db, false, orgID, id)
+}
+
+func (r *repository) GetDeployRequestByIDForUpdate(ctx context.Context, tx *gorm.DB, orgID, id string) (*DeployRequest, error) {
+	return r.getDeployRequestByID(ctx, tx, true, orgID, id)
+}
+
+func (r *repository) getDeployRequestByID(ctx context.Context, gdb *gorm.DB, forUpdate bool, orgID, id string) (*DeployRequest, error) {
 	var req DeployRequest
-	q := r.db.WithContext(ctx).Model(&DeployRequest{})
+	q := gdb.WithContext(ctx).Model(&DeployRequest{})
+	if forUpdate {
+		q = q.Clauses(clause.Locking{Strength: "UPDATE"})
+	}
 	if orgID != "" {
 		q = q.Scopes(db.TenantScope(orgID))
 	}
@@ -263,12 +338,23 @@ func (r *repository) GetDeployRequestByID(ctx context.Context, orgID, id string)
 }
 
 func (r *repository) FindOpenDeployRequestByRef(ctx context.Context, orgID, requestRef string) (*DeployRequest, error) {
+	return r.findOpenDeployRequestByRef(ctx, r.db, false, orgID, requestRef)
+}
+
+func (r *repository) FindOpenDeployRequestByRefForUpdate(ctx context.Context, tx *gorm.DB, orgID, requestRef string) (*DeployRequest, error) {
+	return r.findOpenDeployRequestByRef(ctx, tx, true, orgID, requestRef)
+}
+
+func (r *repository) findOpenDeployRequestByRef(ctx context.Context, gdb *gorm.DB, forUpdate bool, orgID, requestRef string) (*DeployRequest, error) {
 	if strings.TrimSpace(requestRef) == "" {
 		return nil, nil
 	}
 	var req DeployRequest
-	err := r.db.WithContext(ctx).
-		Scopes(db.TenantScope(orgID)).
+	q := gdb.WithContext(ctx).Scopes(db.TenantScope(orgID))
+	if forUpdate {
+		q = q.Clauses(clause.Locking{Strength: "UPDATE"})
+	}
+	err := q.
 		Where("request_ref = ? AND status IN ?", requestRef, []string{DeployStatusRequested, DeployStatusQuoted, DeployStatusApproved, DeployStatusLive}).
 		First(&req).Error
 	if err != nil {
@@ -338,17 +424,23 @@ func (r *repository) ListRecentUpdateLogsByAppIDs(ctx context.Context, appIDs []
 	}
 
 	var rows []UpdateLog
-	if err := r.db.WithContext(ctx).
-		Where("app_id IN ?", appIDs).
-		Order("created_at DESC").
-		Find(&rows).Error; err != nil {
+	if err := r.db.WithContext(ctx).Raw(`
+		SELECT id, org_id, app_id, kind, version_label, summary, actor_name, created_at
+		FROM (
+			SELECT id, org_id, app_id, kind, version_label, summary, actor_name, created_at,
+				ROW_NUMBER() OVER (PARTITION BY app_id ORDER BY created_at DESC, id DESC) AS rn
+			FROM mt_update_logs
+			WHERE app_id IN ?
+		) ranked
+		WHERE rn <= ?
+		ORDER BY created_at DESC, id DESC`,
+		appIDs, perAppLimit,
+	).Scan(&rows).Error; err != nil {
 		return nil, err
 	}
 
 	for _, row := range rows {
-		if len(out[row.AppID]) < perAppLimit {
-			out[row.AppID] = append(out[row.AppID], row)
-		}
+		out[row.AppID] = append(out[row.AppID], row)
 	}
 	return out, nil
 }
@@ -383,8 +475,20 @@ func (r *repository) CreateServer(ctx context.Context, srv *Server) error {
 }
 
 func (r *repository) GetServerByID(ctx context.Context, id string) (*Server, error) {
+	return r.getServerByID(ctx, r.db, false, id)
+}
+
+func (r *repository) GetServerByIDForUpdate(ctx context.Context, tx *gorm.DB, id string) (*Server, error) {
+	return r.getServerByID(ctx, tx, true, id)
+}
+
+func (r *repository) getServerByID(ctx context.Context, gdb *gorm.DB, forUpdate bool, id string) (*Server, error) {
 	var srv Server
-	if err := r.db.WithContext(ctx).First(&srv, "id = ?", id).Error; err != nil {
+	q := gdb.WithContext(ctx).Model(&Server{})
+	if forUpdate {
+		q = q.Clauses(clause.Locking{Strength: "UPDATE"})
+	}
+	if err := q.First(&srv, "id = ?", id).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return nil, ErrNotFound
 		}
@@ -442,7 +546,15 @@ func (r *repository) UpdateServer(ctx context.Context, srv *Server) error {
 }
 
 func (r *repository) DeleteServer(ctx context.Context, id string) error {
-	res := r.db.WithContext(ctx).Delete(&Server{}, "id = ?", id)
+	return r.DeleteServerTx(ctx, nil, id)
+}
+
+func (r *repository) DeleteServerTx(ctx context.Context, tx *gorm.DB, id string) error {
+	target := r.db
+	if tx != nil {
+		target = tx
+	}
+	res := target.WithContext(ctx).Delete(&Server{}, "id = ?", id)
 	if res.Error != nil {
 		return res.Error
 	}
@@ -480,8 +592,19 @@ func (r *repository) CreateAppTicket(ctx context.Context, ticket *AppTicket) err
 }
 
 func (r *repository) GetAppTicketByID(ctx context.Context, orgID, id string) (*AppTicket, error) {
+	return r.getAppTicketByID(ctx, r.db, false, orgID, id)
+}
+
+func (r *repository) GetAppTicketByIDForUpdate(ctx context.Context, tx *gorm.DB, orgID, id string) (*AppTicket, error) {
+	return r.getAppTicketByID(ctx, tx, true, orgID, id)
+}
+
+func (r *repository) getAppTicketByID(ctx context.Context, gdb *gorm.DB, forUpdate bool, orgID, id string) (*AppTicket, error) {
 	var ticket AppTicket
-	q := r.db.WithContext(ctx).Model(&AppTicket{})
+	q := gdb.WithContext(ctx).Model(&AppTicket{})
+	if forUpdate {
+		q = q.Clauses(clause.Locking{Strength: "UPDATE"})
+	}
 	if orgID != "" {
 		q = q.Scopes(db.TenantScope(orgID))
 	}

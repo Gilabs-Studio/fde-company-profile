@@ -1,10 +1,16 @@
 package core
 
 import (
+	"errors"
 	"fmt"
 	"sync"
 	"sync/atomic"
 	"time"
+)
+
+var (
+	ErrSSECapacityReached = errors.New("SSE_CAPACITY_REACHED")
+	ErrHubClosed          = errors.New("SSE_HUB_CLOSED")
 )
 
 // RealtimeEvent represents a compact push notification sent over SSE.
@@ -18,19 +24,25 @@ type RealtimeEvent struct {
 
 // EventHub broadcasts realtime domain events to subscribed org clients and role-segmented staff sessions.
 type EventHub struct {
-	mu           sync.RWMutex
-	orgSubs      map[string]map[chan RealtimeEvent]struct{}
-	adminSubs    map[chan RealtimeEvent]struct{}
-	engineerSubs map[chan RealtimeEvent]struct{}
-	seq          atomic.Uint64
+	mu            sync.RWMutex
+	orgSubs       map[string]map[chan RealtimeEvent]struct{}
+	adminSubs     map[chan RealtimeEvent]struct{}
+	engineerSubs  map[chan RealtimeEvent]struct{}
+	seq           atomic.Uint64
+	maxPerOrg     int
+	maxTotal      int
+	closed        bool
+	shutdownHooks []func()
 }
 
-// NewEventHub creates a new EventHub instance.
+// NewEventHub creates a new EventHub instance with bounded connection limits.
 func NewEventHub() *EventHub {
 	return &EventHub{
 		orgSubs:      make(map[string]map[chan RealtimeEvent]struct{}),
 		adminSubs:    make(map[chan RealtimeEvent]struct{}),
 		engineerSubs: make(map[chan RealtimeEvent]struct{}),
+		maxPerOrg:    32,
+		maxTotal:     300,
 	}
 }
 
@@ -39,6 +51,29 @@ var defaultEventHub = NewEventHub()
 // DefaultEventHub returns the process-wide EventHub used by core and modules.
 func DefaultEventHub() *EventHub {
 	return defaultEventHub
+}
+
+// ConfigureLimits updates the per-org and global concurrent SSE connection caps.
+func (h *EventHub) ConfigureLimits(maxPerOrg, maxTotal int) {
+	if h == nil {
+		return
+	}
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if maxPerOrg > 0 {
+		h.maxPerOrg = maxPerOrg
+	}
+	if maxTotal > 0 {
+		h.maxTotal = maxTotal
+	}
+}
+
+func (h *EventHub) totalCountLocked() int {
+	total := len(h.adminSubs) + len(h.engineerSubs)
+	for _, subs := range h.orgSubs {
+		total += len(subs)
+	}
+	return total
 }
 
 func (h *EventHub) nextEvent(orgID, eventType string, payload any) RealtimeEvent {
@@ -53,11 +88,38 @@ func (h *EventHub) nextEvent(orgID, eventType string, payload any) RealtimeEvent
 	}
 }
 
+// TrySubscribeOrg registers a buffered channel for orgID while enforcing per-org and global SSE caps.
+func (h *EventHub) TrySubscribeOrg(orgID string) (chan RealtimeEvent, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	if h.closed {
+		return nil, ErrHubClosed
+	}
+	if h.maxTotal > 0 && h.totalCountLocked() >= h.maxTotal {
+		return nil, ErrSSECapacityReached
+	}
+	if h.maxPerOrg > 0 && len(h.orgSubs[orgID]) >= h.maxPerOrg {
+		return nil, ErrSSECapacityReached
+	}
+
+	ch := make(chan RealtimeEvent, 32)
+	if h.orgSubs[orgID] == nil {
+		h.orgSubs[orgID] = make(map[chan RealtimeEvent]struct{})
+	}
+	h.orgSubs[orgID][ch] = struct{}{}
+	return ch, nil
+}
+
 // SubscribeOrg registers a buffered channel to receive events for a specific organization.
 func (h *EventHub) SubscribeOrg(orgID string) chan RealtimeEvent {
 	ch := make(chan RealtimeEvent, 32)
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	if h.closed {
+		close(ch)
+		return ch
+	}
 	if h.orgSubs[orgID] == nil {
 		h.orgSubs[orgID] = make(map[chan RealtimeEvent]struct{})
 	}
@@ -85,11 +147,36 @@ func (h *EventHub) SubscribeStaff() chan RealtimeEvent {
 	return h.SubscribeStaffRole(StaffRoleEngineer)
 }
 
+// TrySubscribeStaffRole registers a role-scoped staff channel while enforcing global SSE caps.
+func (h *EventHub) TrySubscribeStaffRole(staffRole string) (chan RealtimeEvent, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+
+	if h.closed {
+		return nil, ErrHubClosed
+	}
+	if h.maxTotal > 0 && h.totalCountLocked() >= h.maxTotal {
+		return nil, ErrSSECapacityReached
+	}
+
+	ch := make(chan RealtimeEvent, 32)
+	if staffRole == StaffRoleAdmin {
+		h.adminSubs[ch] = struct{}{}
+	} else {
+		h.engineerSubs[ch] = struct{}{}
+	}
+	return ch, nil
+}
+
 // SubscribeStaffRole registers a buffered channel to receive staff events scoped to the given staff role.
 func (h *EventHub) SubscribeStaffRole(staffRole string) chan RealtimeEvent {
 	ch := make(chan RealtimeEvent, 32)
 	h.mu.Lock()
 	defer h.mu.Unlock()
+	if h.closed {
+		close(ch)
+		return ch
+	}
 	if staffRole == StaffRoleAdmin {
 		h.adminSubs[ch] = struct{}{}
 	} else {
@@ -114,6 +201,58 @@ func (h *EventHub) UnsubscribeStaffRole(staffRole string, ch chan RealtimeEvent)
 	if _, exists := target[ch]; exists {
 		delete(target, ch)
 		close(ch)
+	}
+}
+
+// OnShutdown registers a module callback invoked when DefaultEventHub().Shutdown() runs.
+func (h *EventHub) OnShutdown(fn func()) {
+	if h == nil || fn == nil {
+		return
+	}
+	h.mu.Lock()
+	if h.closed {
+		h.mu.Unlock()
+		fn()
+		return
+	}
+	h.shutdownHooks = append(h.shutdownHooks, fn)
+	h.mu.Unlock()
+}
+
+// Shutdown closes all active SSE subscriber channels so graceful HTTP shutdown completes immediately.
+func (h *EventHub) Shutdown() {
+	if h == nil {
+		return
+	}
+	h.mu.Lock()
+	if h.closed {
+		h.mu.Unlock()
+		return
+	}
+	h.closed = true
+	for orgID, subs := range h.orgSubs {
+		for ch := range subs {
+			delete(subs, ch)
+			close(ch)
+		}
+		delete(h.orgSubs, orgID)
+	}
+	for ch := range h.adminSubs {
+		delete(h.adminSubs, ch)
+		close(ch)
+	}
+	for ch := range h.engineerSubs {
+		delete(h.engineerSubs, ch)
+		close(ch)
+	}
+	hooks := append([]func(){}, h.shutdownHooks...)
+	h.shutdownHooks = nil
+	h.mu.Unlock()
+
+	for _, fn := range hooks {
+		if fn != nil {
+			fn()
+		}
 	}
 }
 

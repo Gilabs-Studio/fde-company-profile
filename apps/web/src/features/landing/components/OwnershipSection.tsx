@@ -47,7 +47,7 @@ export function OwnershipSection() {
         </div>
 
         <div className="lg:col-span-5 ownership-card-accent p-7 sm:p-10 min-h-80 sm:min-h-96 flex flex-col justify-between gap-12">
-          <p className="landing-title-quote text-2xl sm:text-3xl max-w-md">
+          <p className="relative z-10 landing-title-quote text-2xl sm:text-3xl lg:text-4xl max-w-xl">
             “Aplikasi dan database berjalan langsung di server atau akun cloud milik Anda sendiri.”
           </p>
 

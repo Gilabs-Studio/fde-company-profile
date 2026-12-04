@@ -7,6 +7,7 @@ import (
 	"os"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -81,6 +82,14 @@ func (h *Handler) Register(c *gin.Context) {
 				"Email sudah terdaftar. Silakan masuk ke akun Anda.",
 				"Email is already registered.",
 				map[string]string{"email": "sudah terdaftar"},
+			)
+			return
+		}
+		if errors.Is(err, ErrServerBusy) {
+			httpx.Error(c, http.StatusServiceUnavailable, httpx.ErrCodeServiceUnavailable,
+				"Server sedang sibuk. Silakan coba lagi beberapa saat.",
+				"Server is busy. Please retry shortly.",
+				nil,
 			)
 			return
 		}
@@ -161,6 +170,14 @@ func (h *Handler) Login(c *gin.Context) {
 			httpx.Error(c, http.StatusForbidden, "AUTH_ORG_SUSPENDED",
 				"Organisasi Anda sedang ditangguhkan. Silakan hubungi dukungan GiLabs.",
 				"Your organization is suspended. Please contact GiLabs support.",
+				nil,
+			)
+			return
+		}
+		if errors.Is(err, ErrServerBusy) {
+			httpx.Error(c, http.StatusServiceUnavailable, httpx.ErrCodeServiceUnavailable,
+				"Server sedang sibuk. Silakan coba lagi beberapa saat.",
+				"Server is busy. Please retry shortly.",
 				nil,
 			)
 			return
@@ -294,6 +311,14 @@ func (h *Handler) ResetPassword(c *gin.Context) {
 			)
 			return
 		}
+		if errors.Is(err, ErrServerBusy) {
+			httpx.Error(c, http.StatusServiceUnavailable, httpx.ErrCodeServiceUnavailable,
+				"Server sedang sibuk. Silakan coba lagi beberapa saat.",
+				"Server is busy. Please retry shortly.",
+				nil,
+			)
+			return
+		}
 		if errors.Is(err, ErrPasswordTooShort) {
 			httpx.Error(c, http.StatusBadRequest, httpx.ErrCodeValidationFailed,
 				"Kata sandi baru minimal 10 karakter.",
@@ -338,10 +363,26 @@ func (h *Handler) ChangePassword(c *gin.Context) {
 	ua := c.Request.UserAgent()
 
 	if err := h.service.ChangePassword(c.Request.Context(), userID, sessionID, req.CurrentPassword, req.NewPassword, ip, ua); err != nil {
+		if errors.Is(err, ErrServerBusy) {
+			httpx.Error(c, http.StatusServiceUnavailable, httpx.ErrCodeServiceUnavailable,
+				"Server sedang sibuk. Silakan coba lagi beberapa saat.",
+				"Server is busy. Please retry shortly.",
+				nil,
+			)
+			return
+		}
 		if errors.Is(err, ErrInvalidCredentials) {
 			httpx.Error(c, http.StatusBadRequest, httpx.ErrCodeBadRequest,
 				"Kata sandi lama tidak sesuai.",
 				"Current password does not match.",
+				nil,
+			)
+			return
+		}
+		if errors.Is(err, ErrServerBusy) {
+			httpx.Error(c, http.StatusServiceUnavailable, httpx.ErrCodeServiceUnavailable,
+				"Server sedang sibuk. Silakan coba lagi beberapa saat.",
+				"Server is busy. Please retry shortly.",
 				nil,
 			)
 			return
@@ -476,6 +517,14 @@ func (h *Handler) AcceptInvite(c *gin.Context) {
 			httpx.Error(c, http.StatusNotFound, httpx.ErrCodeNotFound,
 				"Undangan tidak ditemukan atau telah kedaluwarsa.",
 				"Invite not found or has expired.",
+				nil,
+			)
+			return
+		}
+		if errors.Is(err, ErrServerBusy) {
+			httpx.Error(c, http.StatusServiceUnavailable, httpx.ErrCodeServiceUnavailable,
+				"Server sedang sibuk. Silakan coba lagi beberapa saat.",
+				"Server is busy. Please retry shortly.",
 				nil,
 			)
 			return
@@ -942,10 +991,48 @@ func (h *Handler) GetSupportContact(c *gin.Context) {
 	httpx.Ok(c, contact, nil)
 }
 
+var sseWriteTimeoutNs atomic.Int64
+
+func init() {
+	sseWriteTimeoutNs.Store(int64(10 * time.Second))
+}
+
+// SetSSEWriteTimeout configures the per-flush write deadline for SSE connections.
+func SetSSEWriteTimeout(d time.Duration) {
+	if d > 0 {
+		sseWriteTimeoutNs.Store(int64(d))
+	}
+}
+
+// CurrentSSEWriteTimeout returns the configured per-flush write deadline for SSE streams.
+func CurrentSSEWriteTimeout() time.Duration {
+	return time.Duration(sseWriteTimeoutNs.Load())
+}
+
+func currentSSEWriteTimeout() time.Duration {
+	return CurrentSSEWriteTimeout()
+}
+
 // EventsStream streams realtime organization-scoped events over SSE.
 func (h *Handler) EventsStream(c *gin.Context) {
 	orgID := c.GetString(ContextKeyOrgID)
-	ch := DefaultEventHub().SubscribeOrg(orgID)
+	ch, err := DefaultEventHub().TrySubscribeOrg(orgID)
+	if err != nil {
+		if errors.Is(err, ErrSSECapacityReached) {
+			httpx.Error(c, http.StatusTooManyRequests, httpx.ErrCodeRateLimited,
+				"Koneksi realtime mencapai batas kapasitas. Silakan coba lagi sebentar.",
+				"Realtime connection limit reached. Please retry shortly.",
+				nil,
+			)
+			return
+		}
+		httpx.Error(c, http.StatusServiceUnavailable, httpx.ErrCodeServiceUnavailable,
+			"Layanan realtime sedang berhenti.",
+			"Realtime service unavailable.",
+			nil,
+		)
+		return
+	}
 	defer DefaultEventHub().UnsubscribeOrg(orgID, ch)
 	serveEventSSE(c, ch)
 }
@@ -953,22 +1040,47 @@ func (h *Handler) EventsStream(c *gin.Context) {
 // StaffEventsStream streams realtime role-scoped events for staff over SSE.
 func (h *Handler) StaffEventsStream(c *gin.Context) {
 	staffRole := c.GetString(ContextKeyStaffRole)
-	ch := DefaultEventHub().SubscribeStaffRole(staffRole)
+	ch, err := DefaultEventHub().TrySubscribeStaffRole(staffRole)
+	if err != nil {
+		if errors.Is(err, ErrSSECapacityReached) {
+			httpx.Error(c, http.StatusTooManyRequests, httpx.ErrCodeRateLimited,
+				"Koneksi realtime staf mencapai batas kapasitas.",
+				"Staff realtime connection limit reached.",
+				nil,
+			)
+			return
+		}
+		httpx.Error(c, http.StatusServiceUnavailable, httpx.ErrCodeServiceUnavailable,
+			"Layanan realtime sedang berhenti.",
+			"Realtime service unavailable.",
+			nil,
+		)
+		return
+	}
 	defer DefaultEventHub().UnsubscribeStaffRole(staffRole, ch)
 	serveEventSSE(c, ch)
 }
 
+func writeSSEFrame(c *gin.Context, rc *http.ResponseController, frame string) bool {
+	_ = rc.SetWriteDeadline(time.Now().Add(currentSSEWriteTimeout()))
+	if _, err := c.Writer.WriteString(frame); err != nil {
+		return false
+	}
+	c.Writer.Flush()
+	return true
+}
+
 func serveEventSSE(c *gin.Context, ch <-chan RealtimeEvent) {
 	rc := http.NewResponseController(c.Writer)
-	_ = rc.SetWriteDeadline(time.Time{})
 
 	c.Header("Content-Type", "text/event-stream")
 	c.Header("Cache-Control", "no-cache, no-transform")
 	c.Header("Connection", "keep-alive")
 	c.Header("X-Accel-Buffering", "no")
 
-	_, _ = c.Writer.WriteString("event: ready\ndata: {\"status\":\"connected\"}\n\n")
-	c.Writer.Flush()
+	if !writeSSEFrame(c, rc, "event: ready\ndata: {\"status\":\"connected\"}\n\n") {
+		return
+	}
 
 	ticker := time.NewTicker(30 * time.Second)
 	defer ticker.Stop()
@@ -986,11 +1098,13 @@ func serveEventSSE(c *gin.Context, ch <-chan RealtimeEvent) {
 			if err != nil {
 				continue
 			}
-			_, _ = c.Writer.WriteString("id: " + evt.ID + "\nevent: event\ndata: " + string(payload) + "\n\n")
-			c.Writer.Flush()
+			if !writeSSEFrame(c, rc, "id: "+evt.ID+"\nevent: event\ndata: "+string(payload)+"\n\n") {
+				return
+			}
 		case <-ticker.C:
-			_, _ = c.Writer.WriteString(": ping\n\n")
-			c.Writer.Flush()
+			if !writeSSEFrame(c, rc, ": ping\n\n") {
+				return
+			}
 		}
 	}
 }

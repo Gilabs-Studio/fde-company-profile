@@ -9,7 +9,9 @@ import (
 	"time"
 
 	"gilabs.id/portal/api/internal/core"
+	"gilabs.id/portal/api/internal/platform/resilience"
 	"github.com/google/uuid"
+	"golang.org/x/sync/singleflight"
 	"gorm.io/gorm"
 )
 
@@ -24,9 +26,10 @@ var (
 )
 
 type Service struct {
-	repo     Repository
-	coreRepo *core.Repository
-	audit    *core.AuditRecorder
+	repo         Repository
+	coreRepo     *core.Repository
+	audit        *core.AuditRecorder
+	approveGroup singleflight.Group
 }
 
 func NewService(repo Repository, coreRepo *core.Repository, audit *core.AuditRecorder) *Service {
@@ -61,10 +64,7 @@ func parseOptionalDate(raw string) (*time.Time, error) {
 }
 
 func jakartaMonthStartUTC(now time.Time) time.Time {
-	loc, err := time.LoadLocation("Asia/Jakarta")
-	if err != nil {
-		loc = time.FixedZone("WIB", 7*3600)
-	}
+	loc := resilience.JakartaLocation()
 	localNow := now.In(loc)
 	startLocal := time.Date(localNow.Year(), localNow.Month(), 1, 0, 0, 0, 0, loc)
 	return startLocal.UTC()
@@ -307,12 +307,23 @@ func (s *Service) ListClientDeployRequests(ctx context.Context, orgID string, of
 	if err != nil {
 		return nil, 0, err
 	}
+	invRefs := make([]string, 0, len(items))
+	for _, it := range items {
+		if it.InvoiceRef != "" {
+			invRefs = append(invRefs, it.InvoiceRef)
+		}
+	}
+	statuses := core.CheckMaintenanceInvoiceStatuses(ctx, invRefs)
 	views := make([]ClientDeployRequestView, len(items))
 	for i, item := range items {
 		invStatus := ""
 		if item.InvoiceRef != "" {
-			if st, err := core.CheckMaintenanceInvoiceStatus(ctx, item.OrgID, item.InvoiceRef); err == nil {
+			if st, ok := statuses[item.InvoiceRef]; ok {
 				invStatus = st
+			} else if len(statuses) == 0 {
+				if st, err := core.CheckMaintenanceInvoiceStatus(ctx, item.OrgID, item.InvoiceRef); err == nil {
+					invStatus = st
+				}
 			}
 		}
 		views[i] = toClientDeployView(item, invStatus)
@@ -332,16 +343,6 @@ func (s *Service) CreateDeployRequest(
 	}
 
 	reqRef := strings.TrimSpace(input.RequestRef)
-	if reqRef != "" {
-		existing, err := s.repo.FindOpenDeployRequestByRef(ctx, orgID, reqRef)
-		if err != nil {
-			return nil, err
-		}
-		if existing != nil {
-			return nil, ErrDuplicateDeployReq
-		}
-	}
-
 	goLiveDate, err := parseOptionalDate(input.TargetGoLiveDate)
 	if err != nil {
 		return nil, ErrInvalidInput
@@ -375,13 +376,29 @@ func (s *Service) CreateDeployRequest(
 		UpdatedAt:            now,
 	}
 
-	if err := s.repo.CreateDeployRequest(ctx, &req); err != nil {
+	if err := s.repo.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if reqRef != "" {
+			if err := s.repo.LockOrgRowForUpdate(ctx, tx, orgID); err != nil {
+				return err
+			}
+			existing, err := s.repo.FindOpenDeployRequestByRefForUpdate(ctx, tx, orgID, reqRef)
+			if err != nil {
+				return err
+			}
+			if existing != nil {
+				return ErrDuplicateDeployReq
+			}
+		}
+		if err := s.repo.CreateDeployRequestTx(ctx, tx, &req); err != nil {
+			return err
+		}
+		if s.audit != nil {
+			details, _ := json.Marshal(map[string]any{"app_name": appName, "request_ref": reqRef})
+			_ = s.audit.Log(ctx, tx, &orgID, &userID, "MAINTENANCE_DEPLOY_REQUEST_CREATE", "deploy_request", req.ID, details, ip, ua)
+		}
+		return nil
+	}); err != nil {
 		return nil, err
-	}
-
-	if s.audit != nil {
-		details, _ := json.Marshal(map[string]any{"app_name": appName, "request_ref": reqRef})
-		_ = s.audit.Log(ctx, nil, &orgID, &userID, "MAINTENANCE_DEPLOY_REQUEST_CREATE", "deploy_request", req.ID, details, ip, ua)
 	}
 
 	core.EmitNotificationToStaff(ctx, s.repo.DB(), orgID, userID, false, core.EmitNotificationInput{
@@ -419,91 +436,138 @@ func (s *Service) ApproveDeployQuote(
 		return nil, ErrOwnerRequired
 	}
 
-	req, err := s.repo.GetDeployRequestByID(ctx, orgID, id)
-	if err != nil {
-		return nil, err
-	}
-	if req.Status != DeployStatusQuoted {
-		return nil, ErrInvalidTransition
-	}
+	val, err, _ := s.approveGroup.Do(orgID+":"+id, func() (any, error) {
+		req, err := s.repo.GetDeployRequestByID(ctx, orgID, id)
+		if err != nil {
+			return nil, err
+		}
+		if req.Status == DeployStatusApproved && req.InvoiceRef != "" {
+			invStatus, _ := core.CheckMaintenanceInvoiceStatus(ctx, req.OrgID, req.InvoiceRef)
+			view := toClientDeployView(*req, invStatus)
+			return &ApproveDeployResponse{
+				DeployRequest: &view,
+				InvoiceID:     req.InvoiceRef,
+				InvoiceNumber: req.InvoiceNumberSnapshot,
+			}, nil
+		}
+		if req.Status != DeployStatusQuoted {
+			return nil, ErrInvalidTransition
+		}
 
-	tierSpec, _ := FindTierSpec(req.QuotedTier)
-	tierLabel := tierSpec.Name
-	if tierLabel == "" {
-		tierLabel = req.QuotedTier
-	}
+		if _, ok := resilience.CheckedAddInt64(req.SetupFeeIDR, req.MonthlyPriceIDR); !ok {
+			return nil, ErrInvalidInput
+		}
 
-	var invoiceItems []core.MaintenanceInvoiceItem
-	if req.SetupFeeIDR > 0 {
-		invoiceItems = append(invoiceItems, core.MaintenanceInvoiceItem{
-			Description: fmt.Sprintf("Biaya Setup & Deploy: %s", req.AppName),
-			Qty:         1,
-			UnitPrice:   req.SetupFeeIDR,
-		})
-	}
-	if req.MonthlyPriceIDR > 0 {
-		invoiceItems = append(invoiceItems, core.MaintenanceInvoiceItem{
-			Description: fmt.Sprintf("Maintenance Paket %s: %s (1 Bulan)", tierLabel, req.AppName),
-			Qty:         1,
-			UnitPrice:   req.MonthlyPriceIDR,
-		})
-	}
-	if len(invoiceItems) == 0 {
-		invoiceItems = append(invoiceItems, core.MaintenanceInvoiceItem{
-			Description: fmt.Sprintf("Aktivasi Deploy & Maintenance: %s", req.AppName),
-			Qty:         1,
-			UnitPrice:   0,
-		})
-	}
+		tierSpec, _ := FindTierSpec(req.QuotedTier)
+		tierLabel := tierSpec.Name
+		if tierLabel == "" {
+			tierLabel = req.QuotedTier
+		}
 
-	var invRes *core.MaintenanceInvoiceResult
-	invRes, err = core.IssueMaintenanceInvoice(ctx, orgID, payerEmail, userID, ip, ua, invoiceItems)
-	if err != nil {
-		return nil, fmt.Errorf("issuing maintenance invoice: %w", err)
-	}
+		var invoiceItems []core.MaintenanceInvoiceItem
+		if req.SetupFeeIDR > 0 {
+			invoiceItems = append(invoiceItems, core.MaintenanceInvoiceItem{
+				Description: fmt.Sprintf("Biaya Setup & Deploy: %s", req.AppName),
+				Qty:         1,
+				UnitPrice:   req.SetupFeeIDR,
+			})
+		}
+		if req.MonthlyPriceIDR > 0 {
+			invoiceItems = append(invoiceItems, core.MaintenanceInvoiceItem{
+				Description: fmt.Sprintf("Maintenance Paket %s: %s (1 Bulan)", tierLabel, req.AppName),
+				Qty:         1,
+				UnitPrice:   req.MonthlyPriceIDR,
+			})
+		}
+		if len(invoiceItems) == 0 {
+			invoiceItems = append(invoiceItems, core.MaintenanceInvoiceItem{
+				Description: fmt.Sprintf("Aktivasi Deploy & Maintenance: %s", req.AppName),
+				Qty:         1,
+				UnitPrice:   0,
+			})
+		}
 
-	now := time.Now().UTC()
-	req.Status = DeployStatusApproved
-	req.ApprovedAt = &now
-	req.UpdatedAt = now
-	if invRes != nil {
-		req.InvoiceRef = invRes.InvoiceID
-		req.InvoiceNumberSnapshot = invRes.InvoiceNumber
-	}
+		invRes, err := core.IssueMaintenanceInvoice(ctx, orgID, payerEmail, userID, ip, ua, invoiceItems)
+		if err != nil {
+			return nil, fmt.Errorf("issuing maintenance invoice: %w", err)
+		}
 
-	if err := s.repo.UpdateDeployRequest(ctx, nil, req); err != nil {
-		return nil, err
-	}
+		var (
+			updated           *DeployRequest
+			alreadyTransition bool
+		)
+		if err := s.repo.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+			locked, err := s.repo.GetDeployRequestByIDForUpdate(ctx, tx, orgID, id)
+			if err != nil {
+				return err
+			}
+			if locked.Status == DeployStatusApproved && locked.InvoiceRef != "" {
+				alreadyTransition = true
+				updated = locked
+				return nil
+			}
+			if locked.Status != DeployStatusQuoted {
+				return ErrInvalidTransition
+			}
 
-	if s.audit != nil {
-		details, _ := json.Marshal(map[string]any{"invoice_ref": req.InvoiceRef, "invoice_number": req.InvoiceNumberSnapshot})
-		_ = s.audit.Log(ctx, nil, &orgID, &userID, "MAINTENANCE_DEPLOY_APPROVE", "deploy_request", req.ID, details, ip, ua)
-	}
+			now := time.Now().UTC()
+			locked.Status = DeployStatusApproved
+			locked.ApprovedAt = &now
+			locked.UpdatedAt = now
+			if invRes != nil {
+				locked.InvoiceRef = invRes.InvoiceID
+				locked.InvoiceNumberSnapshot = invRes.InvoiceNumber
+			}
 
-	core.EmitNotificationToStaff(ctx, s.repo.DB(), orgID, userID, false, core.EmitNotificationInput{
-		OrgID:           orgID,
-		OrgNameSnapshot: req.OrgNameSnapshot,
-		Category:        core.NotifCategoryMaintenance,
-		GroupKey:        "maintenance:deploy:" + req.ID,
-		Title:           "Penawaran deploy disetujui: " + req.AppName,
-		BodyPreview:     fmt.Sprintf("Klien menyetujui paket %s. Tagihan %s diterbitkan.", tierLabel, req.InvoiceNumberSnapshot),
-		TargetURL:       "/apps",
-		ActorName:       actorName,
+			if err := s.repo.UpdateDeployRequest(ctx, tx, locked); err != nil {
+				return err
+			}
+			if s.audit != nil {
+				details, _ := json.Marshal(map[string]any{"invoice_ref": locked.InvoiceRef, "invoice_number": locked.InvoiceNumberSnapshot})
+				_ = s.audit.Log(ctx, tx, &orgID, &userID, "MAINTENANCE_DEPLOY_APPROVE", "deploy_request", locked.ID, details, ip, ua)
+			}
+			updated = locked
+			return nil
+		}); err != nil {
+			return nil, err
+		}
+
+		if !alreadyTransition && updated != nil {
+			core.EmitNotificationToStaff(ctx, s.repo.DB(), orgID, userID, false, core.EmitNotificationInput{
+				OrgID:           orgID,
+				OrgNameSnapshot: updated.OrgNameSnapshot,
+				Category:        core.NotifCategoryMaintenance,
+				GroupKey:        "maintenance:deploy:" + updated.ID,
+				Title:           "Penawaran deploy disetujui: " + updated.AppName,
+				BodyPreview:     fmt.Sprintf("Klien menyetujui paket %s. Tagihan %s diterbitkan.", tierLabel, updated.InvoiceNumberSnapshot),
+				TargetURL:       "/apps",
+				ActorName:       actorName,
+			})
+			core.DefaultEventHub().PublishOrgAndStaff(orgID, "maintenance.updated", map[string]any{"deploy_request_id": updated.ID, "status": updated.Status})
+		}
+
+		invStatus := ""
+		if invRes != nil {
+			invStatus = invRes.Status
+		} else if updated.InvoiceRef != "" {
+			invStatus, _ = core.CheckMaintenanceInvoiceStatus(ctx, updated.OrgID, updated.InvoiceRef)
+		}
+		view := toClientDeployView(*updated, invStatus)
+		resp := &ApproveDeployResponse{DeployRequest: &view}
+		if invRes != nil {
+			resp.InvoiceID = invRes.InvoiceID
+			resp.InvoiceNumber = invRes.InvoiceNumber
+			resp.PaymentURL = invRes.PaymentURL
+		} else if updated.InvoiceRef != "" {
+			resp.InvoiceID = updated.InvoiceRef
+			resp.InvoiceNumber = updated.InvoiceNumberSnapshot
+		}
+		return resp, nil
 	})
-	core.DefaultEventHub().PublishOrgAndStaff(orgID, "maintenance.updated", map[string]any{"deploy_request_id": req.ID, "status": req.Status})
-
-	invStatus := ""
-	if invRes != nil {
-		invStatus = invRes.Status
+	if err != nil {
+		return nil, err
 	}
-	view := toClientDeployView(*req, invStatus)
-	resp := &ApproveDeployResponse{DeployRequest: &view}
-	if invRes != nil {
-		resp.InvoiceID = invRes.InvoiceID
-		resp.InvoiceNumber = invRes.InvoiceNumber
-		resp.PaymentURL = invRes.PaymentURL
-	}
-	return resp, nil
+	return val.(*ApproveDeployResponse), nil
 }
 
 func (s *Service) CancelDeployRequest(ctx context.Context, orgID, id, userID, ip, ua string) (*ClientDeployRequestView, error) {
@@ -938,20 +1002,29 @@ func (s *Service) ListStaffDeployRequests(ctx context.Context, filter DeployRequ
 		return nil, 0, err
 	}
 
+	invRefs := make([]string, 0, len(items))
 	serverIDs := make([]string, 0)
 	for _, it := range items {
 		if it.ServerID != "" {
 			serverIDs = append(serverIDs, it.ServerID)
 		}
+		if it.InvoiceRef != "" {
+			invRefs = append(invRefs, it.InvoiceRef)
+		}
 	}
 	serversMap, _ := s.repo.ListServersMap(ctx, serverIDs)
+	statuses := core.CheckMaintenanceInvoiceStatuses(ctx, invRefs)
 
 	views := make([]StaffDeployRequestView, len(items))
 	for i, it := range items {
 		invStatus := ""
 		if it.InvoiceRef != "" {
-			if st, err := core.CheckMaintenanceInvoiceStatus(ctx, it.OrgID, it.InvoiceRef); err == nil {
+			if st, ok := statuses[it.InvoiceRef]; ok {
 				invStatus = st
+			} else if len(statuses) == 0 {
+				if st, err := core.CheckMaintenanceInvoiceStatus(ctx, it.OrgID, it.InvoiceRef); err == nil {
+					invStatus = st
+				}
 			}
 		}
 		srvName := ""
@@ -1180,19 +1253,21 @@ func (s *Service) ActivateDeployRequest(
 	input ActivateDeployRequestInput,
 	ip, ua string,
 ) (*StaffAppView, error) {
-	req, err := s.repo.GetDeployRequestByID(ctx, "", id)
+	sslDate, err := parseOptionalDate(input.SSLExpiresAt)
+	if err != nil {
+		return nil, ErrInvalidInput
+	}
+	domDate, err := parseOptionalDate(input.DomainExpiresAt)
+	if err != nil {
+		return nil, ErrInvalidInput
+	}
+
+	reqPre, err := s.repo.GetDeployRequestByID(ctx, "", id)
 	if err != nil {
 		return nil, err
 	}
-	if req.Status != DeployStatusApproved {
-		return nil, ErrInvalidTransition
-	}
-	if !req.ReadyBackup || !req.ReadyMonitoring || !req.ReadySecurity || !req.ReadyDocs {
-		return nil, ErrReadinessIncomplete
-	}
-
-	if req.InvoiceRef != "" {
-		invStatus, err := core.CheckMaintenanceInvoiceStatus(ctx, req.OrgID, req.InvoiceRef)
+	if reqPre.InvoiceRef != "" {
+		invStatus, err := core.CheckMaintenanceInvoiceStatus(ctx, reqPre.OrgID, reqPre.InvoiceRef)
 		if err != nil {
 			return nil, fmt.Errorf("checking maintenance invoice status: %w", err)
 		}
@@ -1212,78 +1287,88 @@ func (s *Service) ActivateDeployRequest(
 		serverIP = srv.IPAddress
 	}
 
-	sslDate, err := parseOptionalDate(input.SSLExpiresAt)
-	if err != nil {
-		return nil, ErrInvalidInput
-	}
-	domDate, err := parseOptionalDate(input.DomainExpiresAt)
-	if err != nil {
-		return nil, ErrInvalidInput
-	}
-
-	appURL := strings.TrimSpace(input.AppURL)
-	if appURL == "" && req.Domain != "" {
-		if strings.HasPrefix(req.Domain, "http://") || strings.HasPrefix(req.Domain, "https://") {
-			appURL = req.Domain
-		} else {
-			appURL = "https://" + req.Domain
-		}
-	}
 	curVer := strings.TrimSpace(input.CurrentVersion)
 	if curVer == "" {
 		curVer = "v1.0.0"
 	}
 
-	now := time.Now().UTC()
-	tier := normalizeTier(req.QuotedTier)
-	spec, _ := FindTierSpec(tier)
-	hours := req.IncludedHours
-	if hours <= 0 {
-		hours = spec.IncludedHours
-	}
-
-	app := App{
-		ID:                   newUUID(),
-		OrgID:                req.OrgID,
-		OrgNameSnapshot:      req.OrgNameSnapshot,
-		RequestRef:           req.RequestRef,
-		RequestTitleSnapshot: req.RequestTitleSnapshot,
-		ServerID:             serverID,
-		Name:                 req.AppName,
-		AppURL:               appURL,
-		RepoURL:              strings.TrimSpace(input.RepoURL),
-		Stack:                strings.TrimSpace(input.Stack),
-		HostingType:          req.HostingType,
-		Tier:                 tier,
-		MonthlyPriceIDR:      req.MonthlyPriceIDR,
-		ThirdPartyCostIDR:    req.ThirdPartyEstIDR,
-		IncludedHours:        hours,
-		UsedHours:            0,
-		CurrentVersion:       curVer,
-		HealthStatus:         HealthHealthy,
-		UptimeStatus:         UptimeUp,
-		LastDeployedAt:       &now,
-		LastBackupAt:         &now,
-		SSLExpiresAt:         sslDate,
-		DomainExpiresAt:      domDate,
-		Status:               AppStatusActive,
-		Notes:                strings.TrimSpace(input.Notes),
-		CreatedAt:            now,
-		UpdatedAt:            now,
-	}
-
-	initialLog := UpdateLog{
-		ID:           newUUID(),
-		OrgID:        req.OrgID,
-		AppID:        app.ID,
-		Kind:         UpdateKindVersion,
-		VersionLabel: curVer,
-		Summary:      "Aplikasi resmi tayang dan periode maintenance dimulai.",
-		ActorName:    staffName,
-		CreatedAt:    now,
-	}
+	var (
+		req        *DeployRequest
+		app        App
+		initialLog UpdateLog
+	)
 
 	err = s.repo.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var err error
+		req, err = s.repo.GetDeployRequestByIDForUpdate(ctx, tx, "", id)
+		if err != nil {
+			return err
+		}
+		if req.Status != DeployStatusApproved {
+			return ErrInvalidTransition
+		}
+		if !req.ReadyBackup || !req.ReadyMonitoring || !req.ReadySecurity || !req.ReadyDocs {
+			return ErrReadinessIncomplete
+		}
+
+		appURL := strings.TrimSpace(input.AppURL)
+		if appURL == "" && req.Domain != "" {
+			if strings.HasPrefix(req.Domain, "http://") || strings.HasPrefix(req.Domain, "https://") {
+				appURL = req.Domain
+			} else {
+				appURL = "https://" + req.Domain
+			}
+		}
+
+		now := time.Now().UTC()
+		tier := normalizeTier(req.QuotedTier)
+		spec, _ := FindTierSpec(tier)
+		hours := req.IncludedHours
+		if hours <= 0 {
+			hours = spec.IncludedHours
+		}
+
+		app = App{
+			ID:                   newUUID(),
+			OrgID:                req.OrgID,
+			OrgNameSnapshot:      req.OrgNameSnapshot,
+			RequestRef:           req.RequestRef,
+			RequestTitleSnapshot: req.RequestTitleSnapshot,
+			ServerID:             serverID,
+			Name:                 req.AppName,
+			AppURL:               appURL,
+			RepoURL:              strings.TrimSpace(input.RepoURL),
+			Stack:                strings.TrimSpace(input.Stack),
+			HostingType:          req.HostingType,
+			Tier:                 tier,
+			MonthlyPriceIDR:      req.MonthlyPriceIDR,
+			ThirdPartyCostIDR:    req.ThirdPartyEstIDR,
+			IncludedHours:        hours,
+			UsedHours:            0,
+			CurrentVersion:       curVer,
+			HealthStatus:         HealthHealthy,
+			UptimeStatus:         UptimeUp,
+			LastDeployedAt:       &now,
+			LastBackupAt:         &now,
+			SSLExpiresAt:         sslDate,
+			DomainExpiresAt:      domDate,
+			Status:               AppStatusActive,
+			Notes:                strings.TrimSpace(input.Notes),
+			CreatedAt:            now,
+			UpdatedAt:            now,
+		}
+
+		initialLog = UpdateLog{
+			ID:           newUUID(),
+			OrgID:        req.OrgID,
+			AppID:        app.ID,
+			Kind:         UpdateKindVersion,
+			VersionLabel: curVer,
+			Summary:      "Aplikasi resmi tayang dan periode maintenance dimulai.",
+			ActorName:    staffName,
+			CreatedAt:    now,
+		}
+
 		if err := s.repo.CreateApp(ctx, tx, &app); err != nil {
 			return err
 		}
@@ -1498,21 +1583,26 @@ func (s *Service) UpdateServer(ctx context.Context, id, staffID string, input Up
 }
 
 func (s *Service) DeleteServer(ctx context.Context, id, staffID, ip, ua string) error {
-	if _, err := s.repo.GetServerByID(ctx, id); err != nil {
+	if err := s.repo.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if _, err := s.repo.GetServerByIDForUpdate(ctx, tx, id); err != nil {
+			return err
+		}
+		activeCount, err := s.repo.CountActiveAppsByServerIDTx(ctx, tx, id)
+		if err != nil {
+			return err
+		}
+		if activeCount > 0 {
+			return ErrServerInUse
+		}
+		if err := s.repo.DeleteServerTx(ctx, tx, id); err != nil {
+			return err
+		}
+		if s.audit != nil {
+			_ = s.audit.Log(ctx, tx, nil, &staffID, "MAINTENANCE_SERVER_DELETE", "server", id, nil, ip, ua)
+		}
+		return nil
+	}); err != nil {
 		return err
-	}
-	activeCount, err := s.repo.CountActiveAppsByServerID(ctx, id)
-	if err != nil {
-		return err
-	}
-	if activeCount > 0 {
-		return ErrServerInUse
-	}
-	if err := s.repo.DeleteServer(ctx, id); err != nil {
-		return err
-	}
-	if s.audit != nil {
-		_ = s.audit.Log(ctx, nil, nil, &staffID, "MAINTENANCE_SERVER_DELETE", "server", id, nil, ip, ua)
 	}
 	core.DefaultEventHub().PublishStaff("maintenance.updated", "", map[string]any{"server_id": id})
 	return nil
@@ -1707,46 +1797,55 @@ func (s *Service) ResolveStaffAppTicket(
 		return nil, ErrInvalidInput
 	}
 
-	ticket, err := s.repo.GetAppTicketByID(ctx, "", ticketID)
-	if err != nil {
-		return nil, err
-	}
-	if ticket.Status == TicketStatusResolved {
-		return nil, ErrInvalidTransition
-	}
+	var (
+		ticket   *AppTicket
+		app      *App
+		logEntry UpdateLog
+		kind     string
+		verLabel string
+		now      = time.Now().UTC()
+	)
 
-	app, err := s.repo.GetAppByID(ctx, "", ticket.AppID)
-	if err != nil {
-		return nil, err
-	}
-
-	kind := normalizeUpdateKind(input.Kind)
-	if kind == "" {
-		if ticket.Kind == TicketKindImprovement {
-			kind = UpdateKindImprovement
-		} else {
-			kind = UpdateKindBugfix
+	err := s.repo.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		var err error
+		ticket, err = s.repo.GetAppTicketByIDForUpdate(ctx, tx, "", ticketID)
+		if err != nil {
+			return err
 		}
-	}
+		if ticket.Status == TicketStatusResolved {
+			return ErrInvalidTransition
+		}
 
-	now := time.Now().UTC()
-	verLabel := strings.TrimSpace(input.VersionLabel)
-	if verLabel == "" {
-		verLabel = app.CurrentVersion
-	}
+		app, err = s.repo.GetAppByIDForUpdate(ctx, tx, "", ticket.AppID)
+		if err != nil {
+			return err
+		}
 
-	logEntry := UpdateLog{
-		ID:           newUUID(),
-		OrgID:        app.OrgID,
-		AppID:        app.ID,
-		Kind:         kind,
-		VersionLabel: verLabel,
-		Summary:      summary,
-		ActorName:    actorName,
-		CreatedAt:    now,
-	}
+		kind = normalizeUpdateKind(input.Kind)
+		if kind == "" {
+			if ticket.Kind == TicketKindImprovement {
+				kind = UpdateKindImprovement
+			} else {
+				kind = UpdateKindBugfix
+			}
+		}
 
-	err = s.repo.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		verLabel = strings.TrimSpace(input.VersionLabel)
+		if verLabel == "" {
+			verLabel = app.CurrentVersion
+		}
+
+		logEntry = UpdateLog{
+			ID:           newUUID(),
+			OrgID:        app.OrgID,
+			AppID:        app.ID,
+			Kind:         kind,
+			VersionLabel: verLabel,
+			Summary:      summary,
+			ActorName:    actorName,
+			CreatedAt:    now,
+		}
+
 		if err := s.repo.CreateUpdateLog(ctx, tx, &logEntry); err != nil {
 			return err
 		}
