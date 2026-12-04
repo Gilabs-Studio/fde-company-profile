@@ -8,11 +8,16 @@ import (
 	"image"
 	"image/color"
 	"image/png"
+	"net/http"
+	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
+	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
 	"gilabs.id/portal/api/internal/core"
+	"gilabs.id/portal/api/internal/platform/httpx"
 	"gilabs.id/portal/api/internal/platform/logger"
 	"gilabs.id/portal/api/internal/platform/storage"
 )
@@ -153,5 +158,44 @@ func TestAssetLifecycleAndAutoCleanup(t *testing.T) {
 	}
 	if purgedCount2 < 2 {
 		t.Fatalf("expected at least 2 DB rows permanently purged at +181d, got %d", purgedCount2)
+	}
+}
+
+func TestAssetErrorHTMLAllowsInlineStyleCSP(t *testing.T) {
+	gormDB, _ := setupTestDB(t)
+	if gormDB == nil {
+		return
+	}
+
+	store, err := storage.NewLocalStorage(t.TempDir())
+	if err != nil {
+		t.Fatalf("NewLocalStorage: %v", err)
+	}
+
+	assetSvc := core.NewAssetService(gormDB, store, core.AssetRetentionPolicy{}, logger.New("test"))
+	handler := core.NewAssetHandler(assetSvc)
+
+	gin.SetMode(gin.TestMode)
+	r := gin.New()
+	r.Use(httpx.SecurityHeaders())
+	r.GET("/api/v1/assets/:id/content", func(c *gin.Context) {
+		c.Set(core.ContextKeyOrgID, uuid.Must(uuid.NewV7()).String())
+		handler.ClientContent(c)
+	})
+
+	req := httptest.NewRequest(http.MethodGet, "/api/v1/assets/nonexistent-id/content", nil)
+	req.Header.Set("Accept", "text/html,application/xhtml+xml")
+	rec := httptest.NewRecorder()
+	r.ServeHTTP(rec, req)
+
+	if rec.Code != http.StatusNotFound {
+		t.Fatalf("expected 404, got %d", rec.Code)
+	}
+	csp := rec.Header().Get("Content-Security-Policy")
+	if !strings.Contains(csp, "style-src 'unsafe-inline'") {
+		t.Fatalf("expected CSP to allow inline style on asset error HTML page, got: %q", csp)
+	}
+	if !strings.Contains(rec.Body.String(), "<style>") {
+		t.Fatalf("expected inline style block in HTML error body")
 	}
 }

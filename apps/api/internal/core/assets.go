@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"html"
 	"io"
 	"log/slog"
 	"net/http"
@@ -630,6 +631,62 @@ func (s *AssetService) RunRetentionSweep(ctx context.Context, now time.Time) (ex
 	return expiredCount, int(res.RowsAffected), nil
 }
 
+// AssetStatusSnapshot holds the live retention state of a core_assets row.
+type AssetStatusSnapshot struct {
+	ID        string
+	Status    string
+	ExpiresAt time.Time
+	PurgedAt  *time.Time
+	DBPurgeAt time.Time
+}
+
+// LookupAssetStatuses fetches live status metadata for a batch of asset IDs.
+// When orgID is non-empty, results are tenant-scoped to that organization.
+func LookupAssetStatuses(
+	ctx context.Context,
+	database *gorm.DB,
+	orgID string,
+	assetIDs []string,
+) (map[string]AssetStatusSnapshot, error) {
+	result := make(map[string]AssetStatusSnapshot)
+	if database == nil || len(assetIDs) == 0 {
+		return result, nil
+	}
+
+	uniqueIDs := make([]string, 0, len(assetIDs))
+	seen := make(map[string]struct{}, len(assetIDs))
+	for _, id := range assetIDs {
+		trimmed := strings.TrimSpace(id)
+		if trimmed == "" {
+			continue
+		}
+		if _, ok := seen[trimmed]; ok {
+			continue
+		}
+		seen[trimmed] = struct{}{}
+		uniqueIDs = append(uniqueIDs, trimmed)
+	}
+	if len(uniqueIDs) == 0 {
+		return result, nil
+	}
+
+	q := database.WithContext(ctx).Model(&Asset{}).
+		Select("id, status, expires_at, purged_at, db_purge_at").
+		Where("id IN ?", uniqueIDs)
+	if strings.TrimSpace(orgID) != "" {
+		q = q.Scopes(db.TenantScope(orgID))
+	}
+
+	var rows []AssetStatusSnapshot
+	if err := q.Find(&rows).Error; err != nil {
+		return nil, err
+	}
+	for _, r := range rows {
+		result[r.ID] = r
+	}
+	return result, nil
+}
+
 // RelinkAssetsToRequest attaches consultation-uploaded assets to the resulting project inside a transaction.
 func RelinkAssetsToRequest(
 	ctx context.Context,
@@ -716,7 +773,10 @@ func (h *AssetHandler) handleUploadError(c *gin.Context, err error) {
 }
 
 func writeBrowserAssetErrorHTML(c *gin.Context, status int, code, title, description string) {
-	html := fmt.Sprintf(`<!doctype html>
+	safeCode := html.EscapeString(code)
+	safeTitle := html.EscapeString(title)
+	safeDescription := html.EscapeString(description)
+	body := fmt.Sprintf(`<!doctype html>
 <html lang="id">
 <head>
   <meta charset="utf-8" />
@@ -742,8 +802,9 @@ func writeBrowserAssetErrorHTML(c *gin.Context, status int, code, title, descrip
     <a href="/dashboard">Kembali ke Dashboard</a>
   </main>
 </body>
-</html>`, title, code, title, description)
-	c.Data(status, "text/html; charset=utf-8", []byte(html))
+</html>`, safeTitle, safeCode, safeTitle, safeDescription)
+	c.Header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+	c.Data(status, "text/html; charset=utf-8", []byte(body))
 }
 
 func (h *AssetHandler) streamAsset(c *gin.Context, orgID, assetID string, isStaff bool) {

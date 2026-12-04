@@ -783,4 +783,49 @@ describe('WorkspaceView UX Cleanup, Markdown Collapsible & Completion Flow', () 
     fireEvent.click(deployCta);
     expect(onRequestDeploy).toHaveBeenCalledTimes(1);
   });
+
+  it('hides preview and download buttons for PDF reference media marked deleted even with future expires_at', () => {
+    const reqWithDeletedPdf: WorkspaceRequestSummary = {
+      ...baseRequest,
+      reference_media: [
+        {
+          asset_id: 'deleted-pdf-1',
+          original_name: 'KTP_n_NPWP.pdf',
+          mime_type: 'application/pdf',
+          size_bytes: 7500000,
+          group_label: 'Lampiran Konsultasi',
+          status: 'deleted',
+          expires_at: '2099-12-29T00:00:00Z',
+          db_purge_at: '2100-06-01T00:00:00Z',
+        },
+      ],
+    };
+
+    render(
+      <WorkspaceView
+        isStaff={false}
+        activeChannel="req:req-1"
+        onSelectChannel={vi.fn()}
+        mobilePane="roadmap"
+        onSelectMobilePane={vi.fn()}
+        threads={[]}
+        requests={[reqWithDeletedPdf]}
+        isRequestsLoading={false}
+        selectedRequest={reqWithDeletedPdf}
+        messages={[]}
+        isLoadingMessages={false}
+        isMessagesError={false}
+        onRetryMessages={vi.fn()}
+        onSendMessage={vi.fn()}
+        isSending={false}
+        streamStatus="connected"
+        onCreateRequest={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText('KTP_n_NPWP.pdf')).toBeTruthy();
+    expect(screen.getByText('Berkas sudah dihapus')).toBeTruthy();
+    expect(screen.queryByRole('link', { name: /Pratinjau/i })).toBeNull();
+    expect(screen.queryByRole('link', { name: /Unduh KTP_n_NPWP\.pdf/i })).toBeNull();
+  });
 });

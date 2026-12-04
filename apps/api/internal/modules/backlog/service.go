@@ -234,12 +234,86 @@ func (s *service) CreateRequest(ctx context.Context, orgID, userID, userName str
 }
 
 
+func (s *service) enrichReferenceMediaStatuses(ctx context.Context, orgID string, reqs ...*Request) {
+	if s.repo == nil || s.repo.DB() == nil || len(reqs) == 0 {
+		return
+	}
+	assetIDs := make([]string, 0)
+	for _, r := range reqs {
+		if r == nil {
+			continue
+		}
+		for _, m := range r.ReferenceMedia {
+			if id := strings.TrimSpace(m.AssetID); id != "" {
+				assetIDs = append(assetIDs, id)
+			}
+		}
+	}
+	if len(assetIDs) == 0 {
+		return
+	}
+
+	statuses, err := core.LookupAssetStatuses(ctx, s.repo.DB(), orgID, assetIDs)
+	if err != nil {
+		// Best-effort enrichment (e.g. isolated tests without core_assets table).
+		return
+	}
+
+	now := time.Now().UTC()
+	for _, r := range reqs {
+		if r == nil {
+			continue
+		}
+		for i := range r.ReferenceMedia {
+			m := &r.ReferenceMedia[i]
+			id := strings.TrimSpace(m.AssetID)
+			if id == "" {
+				m.Status = "deleted"
+				continue
+			}
+			snap, exists := statuses[id]
+			if !exists {
+				m.Status = "deleted"
+				continue
+			}
+			if !snap.ExpiresAt.IsZero() {
+				m.ExpiresAt = snap.ExpiresAt.UTC().Format(time.RFC3339)
+			}
+			if !snap.DBPurgeAt.IsZero() {
+				m.DBPurgeAt = snap.DBPurgeAt.UTC().Format(time.RFC3339)
+			}
+			if snap.Status == core.AssetStatusExpired || (!snap.ExpiresAt.IsZero() && !now.Before(snap.ExpiresAt)) {
+				m.Status = core.AssetStatusExpired
+				if snap.PurgedAt != nil && !snap.PurgedAt.IsZero() {
+					m.PurgedAt = snap.PurgedAt.UTC().Format(time.RFC3339)
+				}
+			} else {
+				m.Status = core.AssetStatusActive
+			}
+		}
+	}
+}
+
 func (s *service) GetRequest(ctx context.Context, orgID, id string) (*Request, error) {
-	return s.repo.GetRequestByID(ctx, orgID, id)
+	req, err := s.repo.GetRequestByID(ctx, orgID, id)
+	if err != nil {
+		return nil, err
+	}
+	s.enrichReferenceMediaStatuses(ctx, orgID, req)
+	return req, nil
 }
 
 func (s *service) ListRequests(ctx context.Context, filter ListRequestsFilter) ([]Request, int64, error) {
-	return s.repo.ListRequests(ctx, filter)
+	items, total, err := s.repo.ListRequests(ctx, filter)
+	if err != nil {
+		return nil, 0, err
+	}
+	ptrs := make([]*Request, len(items))
+	for i := range items {
+		ptrs[i] = &items[i]
+	}
+	s.enrichReferenceMediaStatuses(ctx, filter.OrgID, ptrs...)
+	return items, total, nil
 }
 
 func (s *service) UpdateRequest(ctx context.Context, orgID, id string, input UpdateRequestInput, isStaff bool) (*Request, error) {

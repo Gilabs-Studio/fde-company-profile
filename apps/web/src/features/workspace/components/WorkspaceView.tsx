@@ -1675,10 +1675,15 @@ export function WorkspaceView({
                       const isImage =
                         media.mime_type?.startsWith("image/") ||
                         /\.(png|jpe?g|webp)$/i.test(media.original_name);
+                      const isDeleted = media.status === "deleted";
+                      const isExpiredByDate =
+                        Boolean(media.expires_at) && Date.parse(media.expires_at) <= Date.now();
                       const isExpired =
                         !media.asset_id ||
+                        isDeleted ||
+                        media.status === "expired" ||
                         Boolean(failedRefMediaIds[media.asset_id]) ||
-                        (Boolean(media.expires_at) && Date.parse(media.expires_at) <= Date.now());
+                        isExpiredByDate;
 
                       if (isExpired) {
                         return (
@@ -1700,9 +1705,15 @@ export function WorkspaceView({
                               </div>
                             </div>
                             <div className="pt-1 border-t border-border/50 text-xs text-muted-foreground truncate tabular-nums">
-                              {media.expires_at
-                                ? `Dihapus otomatis · ${formatDateID(media.expires_at)}`
-                                : "Media dihapus otomatis"}
+                              {isDeleted
+                                ? "Berkas sudah dihapus"
+                                : media.purged_at
+                                  ? `Dihapus · ${formatDateID(media.purged_at)}`
+                                  : isExpiredByDate && media.expires_at
+                                    ? `Dihapus otomatis · ${formatDateID(media.expires_at)}`
+                                    : media.status === "expired" && media.expires_at
+                                      ? `Dihapus otomatis · ${formatDateID(media.expires_at)}`
+                                      : "Berkas tidak tersedia"}
                             </div>
                           </div>
                         );

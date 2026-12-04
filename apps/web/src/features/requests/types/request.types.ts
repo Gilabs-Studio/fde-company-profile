@@ -68,6 +68,8 @@ export interface ReferenceMediaItem {
   mime_type: string;
   size_bytes: number;
   group_label?: string;
+  status?: 'active' | 'expired' | 'deleted';
+  purged_at?: string;
   expires_at: string;
   db_purge_at: string;
   created_at?: string;
