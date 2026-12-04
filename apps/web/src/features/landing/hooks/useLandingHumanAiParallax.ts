@@ -21,26 +21,46 @@ export function useLandingHumanAiParallax(): LandingHumanAiParallaxState {
     }
 
     let rafId = 0;
+    let isVisible = true;
+    let lastValue = "";
 
     const update = () => {
       rafId = 0;
       const rect = section.getBoundingClientRect();
       const vh = window.innerHeight || 1;
       const progress = clamp01((vh - rect.top) / (vh + rect.height));
-      section.style.setProperty("--human-ai-progress", progress.toFixed(4));
+      const formatted = progress.toFixed(4);
+      if (formatted === lastValue) return;
+      lastValue = formatted;
+      section.style.setProperty("--human-ai-progress", formatted);
     };
 
     const schedule = () => {
-      if (rafId === 0) {
+      if (isVisible && rafId === 0) {
         rafId = window.requestAnimationFrame(update);
       }
     };
+
+    let observer: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== "undefined") {
+      observer = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[0];
+          if (!entry) return;
+          isVisible = entry.isIntersecting;
+          if (isVisible) schedule();
+        },
+        { rootMargin: "200px 0px", threshold: 0 }
+      );
+      observer.observe(section);
+    }
 
     update();
     window.addEventListener("scroll", schedule, { passive: true });
     window.addEventListener("resize", schedule, { passive: true });
 
     return () => {
+      observer?.disconnect();
       window.removeEventListener("scroll", schedule);
       window.removeEventListener("resize", schedule);
       if (rafId !== 0) {

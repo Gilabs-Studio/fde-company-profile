@@ -7,6 +7,7 @@ import {
   redirect as nextRedirect,
 } from "next/navigation";
 import * as React from "react";
+import { useLandingTransition } from "@/features/landing";
 
 export const routing = {
   locales: ["id", "en"],
@@ -16,10 +17,20 @@ export const routing = {
 export function Link({
   href,
   children,
+  onClick,
   ...props
 }: React.ComponentProps<typeof NextLink>) {
+  const transition = useLandingTransition();
+
+  const handleClick = (event: React.MouseEvent<HTMLAnchorElement>) => {
+    onClick?.(event);
+    if (!event.defaultPrevented && transition) {
+      transition.handleLinkClick(event, href);
+    }
+  };
+
   return (
-    <NextLink href={href} {...props}>
+    <NextLink href={href} onClick={handleClick} {...props}>
       {children}
     </NextLink>
   );

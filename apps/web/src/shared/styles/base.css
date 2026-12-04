@@ -505,6 +505,81 @@ dialog::backdrop {
   display: block;
 }
 
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+
+.lenis:not(.lenis-autoToggle).lenis-stopped {
+  overflow: clip;
+}
+
+.lenis [data-lenis-prevent],
+.lenis [data-lenis-prevent-wheel],
+.lenis [data-lenis-prevent-touch],
+.lenis [data-lenis-prevent-vertical],
+.lenis [data-lenis-prevent-horizontal] {
+  overscroll-behavior: contain;
+}
+
+.lenis.lenis-smooth iframe {
+  pointer-events: none;
+}
+
+.landing-transition-content[data-transition-active="true"] {
+  position: relative;
+  z-index: 50;
+  min-height: 100svh;
+  background-color: var(--background);
+}
+
+.landing-page-snapshot {
+  position: fixed;
+  inset: 0;
+  z-index: 40;
+  visibility: hidden;
+  pointer-events: none;
+  overflow: hidden;
+  transform: translateZ(0);
+  contain: layout style paint;
+}
+
+.landing-page-snapshot[data-active="true"] {
+  visibility: visible;
+}
+
+.landing-page-snapshot-scroller {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.landing-page-transition {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  visibility: hidden;
+  pointer-events: none;
+  contain: strict;
+}
+
+.landing-page-transition[data-phase="grid"],
+.landing-page-transition[data-phase="waiting"],
+.landing-page-transition[data-phase="revealing"] {
+  visibility: visible;
+  pointer-events: none;
+}
+
+.landing-page-transition-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  pointer-events: none;
+}
+
 .showcase-sticky-box {
   position: sticky;
   top: 0;
@@ -549,7 +624,12 @@ dialog::backdrop {
 
 .vibe-statement-reveal-word {
   opacity: 0.1;
-  will-change: opacity;
+}
+
+/* Defer layout & paint for strictly below-the-fold static landing sections */
+.landing-deferred-section {
+  content-visibility: auto;
+  contain-intrinsic-size: auto none auto 38rem;
 }
 
 .vibe-statement-track[data-reduced-motion="true"] .vibe-statement-reveal-word {
@@ -717,6 +797,8 @@ dialog::backdrop {
   .hero-scroll-spacer,
   .hero-scroll-cue,
   .triangle-ring-canvas,
+  .landing-page-snapshot,
+  .landing-page-transition,
   .showcase-reveal-spacer {
     display: none;
   }
@@ -1622,7 +1704,7 @@ progress.discovery-progress::-moz-progress-bar {
   width: clamp(16.5rem, 85%, 38rem);
   aspect-ratio: 16 / 9;
   transform-origin: center center;
-  will-change: transform, filter;
+  will-change: transform;
 }
 
 .work-orbit-item[data-slot="active"] {
@@ -2377,13 +2459,13 @@ progress.discovery-progress::-moz-progress-bar {
   pointer-events: none;
   clip-path: circle(0px at var(--fill-x, 50%) var(--fill-y, 100%));
   transition: clip-path 520ms cubic-bezier(0.22, 1, 0.36, 1);
-  will-change: clip-path;
 }
 
 .landing-btn-curtain:hover .landing-fill-ink,
 .landing-btn-curtain:focus-visible .landing-fill-ink,
 .landing-btn-outline:hover .landing-fill-ink,
 .landing-btn-outline:focus-visible .landing-fill-ink {
+  will-change: clip-path;
   clip-path: circle(var(--fill-r, 160%) at var(--fill-x, 50%) var(--fill-y, 100%));
 }
 
@@ -2449,7 +2531,7 @@ progress.discovery-progress::-moz-progress-bar {
   width: 100%;
   aspect-ratio: 16 / 9;
   transform-origin: center center;
-  will-change: transform, filter;
+  will-change: transform;
 }
 
 .ck-hero-stack-item[data-slot="center"] {

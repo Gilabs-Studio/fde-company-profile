@@ -48,14 +48,22 @@ export function useLandingStatementReveal(wordCount: number): LandingStatementRe
     }
 
     let rafId = 0;
+    let isVisible = true;
+    let cachedScrollableDistance = Math.max(1, track.offsetHeight - (window.innerHeight || 1));
+    let lastProgressKey = -1;
     const count = Math.max(1, wordCount);
+
+    const syncMetrics = () => {
+      cachedScrollableDistance = Math.max(1, track.offsetHeight - (window.innerHeight || 1));
+    };
 
     const update = () => {
       rafId = 0;
       const rect = track.getBoundingClientRect();
-      const vh = window.innerHeight || 1;
-      const scrollableDistance = Math.max(1, track.offsetHeight - vh);
-      const progress = clamp01(-rect.top / scrollableDistance);
+      const progress = clamp01(-rect.top / cachedScrollableDistance);
+      const quantized = Math.round(progress * 1000);
+      if (quantized === lastProgressKey) return;
+      lastProgressKey = quantized;
 
       for (let i = 0; i < count; i++) {
         const el = wordRefs.current[i];
@@ -69,18 +77,46 @@ export function useLandingStatementReveal(wordCount: number): LandingStatementRe
     };
 
     const schedule = () => {
-      if (rafId === 0) {
+      if (isVisible && rafId === 0) {
         rafId = window.requestAnimationFrame(update);
       }
     };
 
+    const onResize = () => {
+      syncMetrics();
+      lastProgressKey = -1;
+      schedule();
+    };
+
+    let intersectionObserver: IntersectionObserver | null = null;
+    if (typeof IntersectionObserver !== "undefined") {
+      intersectionObserver = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[0];
+          if (!entry) return;
+          isVisible = entry.isIntersecting;
+          if (isVisible) schedule();
+        },
+        { rootMargin: "200px 0px", threshold: 0 }
+      );
+      intersectionObserver.observe(track);
+    }
+
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== "undefined") {
+      resizeObserver = new ResizeObserver(onResize);
+      resizeObserver.observe(track);
+    }
+
     update();
     window.addEventListener("scroll", schedule, { passive: true });
-    window.addEventListener("resize", schedule, { passive: true });
+    window.addEventListener("resize", onResize, { passive: true });
 
     return () => {
       window.removeEventListener("scroll", schedule);
-      window.removeEventListener("resize", schedule);
+      window.removeEventListener("resize", onResize);
+      intersectionObserver?.disconnect();
+      resizeObserver?.disconnect();
       if (rafId !== 0) {
         window.cancelAnimationFrame(rafId);
       }

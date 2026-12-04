@@ -95,7 +95,7 @@ export function LandingView({
   };
 
   return (
-    <div className="landing-root relative min-h-screen bg-background text-foreground flex flex-col overflow-x-clip">
+    <div className="landing-root relative min-h-svh bg-background text-foreground flex flex-col overflow-x-clip">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:px-4 focus:py-2 focus:rounded-xl focus:bg-primary focus:text-primary-foreground focus:text-xs focus:font-medium"
@@ -181,7 +181,7 @@ export function LandingView({
       <section
         id="mulai"
         aria-labelledby="cta-heading"
-        className="relative z-10 py-16 sm:py-24 w-full max-w-7xl mx-auto px-6 sm:px-10 lg:px-12"
+        className="landing-deferred-section relative z-10 py-16 sm:py-24 w-full max-w-7xl mx-auto px-6 sm:px-10 lg:px-12"
       >
         <div className="threads-container-raised p-8 sm:p-12 lg:p-16 flex flex-col lg:flex-row lg:items-end justify-between gap-8">
           <div className="max-w-2xl space-y-3">

@@ -250,7 +250,11 @@ function fmt(n: number): string {
   return n.toFixed(1);
 }
 
-export function computeTriangleClipPath(grid: TriangleGrid, revealProgress: number): string {
+export function computeTriangleClipPath(
+  grid: TriangleGrid,
+  revealProgress: number,
+  offsetY = 0
+): string {
   const p = clamp01(revealProgress);
   if (p <= 0.002) {
     return "polygon(50% 50%, 50% 50%, 50% 50%)";
@@ -283,23 +287,23 @@ export function computeTriangleClipPath(grid: TriangleGrid, revealProgress: numb
         return;
       }
       const fp0 = stretchPoint(firstCell.p0x, firstCell.p0y, centerX, centerY, stretch);
-      topPoints.push(`${fmt(fp0.x)} ${fmt(fp0.y)}`);
+      topPoints.push(`${fmt(fp0.x)} ${fmt(fp0.y + offsetY)}`);
 
       for (let c = runStartCol; c <= runEndCol; c++) {
         const cell = grid.cells[rowStartIdx + c];
         if (!cell) continue;
         const cp1 = stretchPoint(cell.p1x, cell.p1y, centerX, centerY, stretch);
-        topPoints.push(`${fmt(cp1.x)} ${fmt(cp1.y)}`);
+        topPoints.push(`${fmt(cp1.x)} ${fmt(cp1.y + offsetY)}`);
       }
 
       for (let c = runEndCol; c >= runStartCol; c--) {
         const cell = grid.cells[rowStartIdx + c];
         if (!cell) continue;
         const cp2 = stretchPoint(cell.p2x, cell.p2y, centerX, centerY, stretch);
-        botPoints.push(`${fmt(cp2.x)} ${fmt(cp2.y)}`);
+        botPoints.push(`${fmt(cp2.x)} ${fmt(cp2.y + offsetY)}`);
       }
       const fp3 = stretchPoint(firstCell.p3x, firstCell.p3y, centerX, centerY, stretch);
-      botPoints.push(`${fmt(fp3.x)} ${fmt(fp3.y)}`);
+      botPoints.push(`${fmt(fp3.x)} ${fmt(fp3.y + offsetY)}`);
 
       parts.push(`M ${topPoints.join(" L ")} L ${botPoints.join(" L ")} Z`);
       runStartCol = null;
@@ -349,7 +353,7 @@ export function computeTriangleClipPath(grid: TriangleGrid, revealProgress: numb
             stretch
           );
           parts.push(
-            `M ${fmt(v0.x)} ${fmt(v0.y)} L ${fmt(v1.x)} ${fmt(v1.y)} L ${fmt(v2.x)} ${fmt(v2.y)} L ${fmt(v3.x)} ${fmt(v3.y)} Z`
+            `M ${fmt(v0.x)} ${fmt(v0.y + offsetY)} L ${fmt(v1.x)} ${fmt(v1.y + offsetY)} L ${fmt(v2.x)} ${fmt(v2.y + offsetY)} L ${fmt(v3.x)} ${fmt(v3.y + offsetY)} Z`
           );
         }
       }
@@ -389,7 +393,7 @@ function drawScaledQuad(
   ctx.closePath();
 }
 
-export function drawTriangleRingOverlay(
+function paintTriangleRingOverlay(
   ctx: CanvasRenderingContext2D,
   grid: TriangleGrid,
   palette: TrianglePalette,
@@ -397,8 +401,6 @@ export function drawTriangleRingOverlay(
   preRevealShimmer: number,
   timeSec: number
 ): void {
-  ctx.clearRect(0, 0, grid.width, grid.height);
-
   const p = clamp01(revealProgress);
   const shimmer = clamp01(preRevealShimmer);
 
@@ -430,9 +432,10 @@ export function drawTriangleRingOverlay(
     const liveWaveY = Math.cos(timeSec * 1.5 + cell.col * 0.45 - cell.row * 0.3) * 1.8;
 
     // Pre-reveal abstract warped square wireframe near center before opening starts
-    if (p < 0.18 && shimmer > 0.02 && cell.dist < 0.42) {
+    const wireMaxDist = 0.24 + shimmer * 0.34;
+    if (p < 0.2 && shimmer > 0.02 && cell.dist < wireMaxDist) {
       const pulse = 0.5 + 0.5 * Math.sin(timeSec * 2.8 + cell.glitchSeed * 12);
-      const wireAlpha = shimmer * (1 - cell.dist / 0.42) * (0.14 + pulse * 0.22);
+      const wireAlpha = shimmer * (1 - cell.dist / wireMaxDist) * (0.18 + pulse * 0.26);
       if (wireAlpha > 0.02) {
         ctx.globalAlpha = wireAlpha;
         ctx.strokeStyle = palette.silver;
@@ -535,4 +538,151 @@ export function drawTriangleRingOverlay(
   }
 
   ctx.restore();
+}
+
+export function drawTriangleRingOverlay(
+  ctx: CanvasRenderingContext2D,
+  grid: TriangleGrid,
+  palette: TrianglePalette,
+  revealProgress: number,
+  preRevealShimmer: number,
+  timeSec: number
+): void {
+  ctx.clearRect(0, 0, grid.width, grid.height);
+  paintTriangleRingOverlay(ctx, grid, palette, revealProgress, preRevealShimmer, timeSec);
+}
+
+export function extractClipPathData(clipPath: string): string | null {
+  if (!clipPath.startsWith('path("') || !clipPath.endsWith('")')) {
+    return null;
+  }
+  return clipPath.slice(6, -2);
+}
+
+export function drawTriangleCurtainMask(
+  ctx: CanvasRenderingContext2D,
+  grid: TriangleGrid,
+  fillColor: string,
+  revealProgress: number,
+  mode: "cover" | "reveal"
+): void {
+  ctx.clearRect(0, 0, grid.width, grid.height);
+
+  const p = clamp01(revealProgress);
+
+  if (mode === "cover") {
+    if (p <= 0.002) return;
+    ctx.save();
+    ctx.fillStyle = fillColor;
+    if (p >= 0.96) {
+      ctx.fillRect(0, 0, grid.width, grid.height);
+      ctx.restore();
+      return;
+    }
+
+    const clipPath = computeTriangleClipPath(grid, p);
+    const pathData = extractClipPathData(clipPath);
+    if (pathData && typeof Path2D !== "undefined") {
+      ctx.fill(new Path2D(pathData));
+    } else {
+      fillOpenedCellsFallback(ctx, grid, p);
+    }
+    ctx.restore();
+    return;
+  }
+
+  // mode === "reveal": start fully covered and punch open outward from center
+  if (p >= 0.96) return;
+
+  ctx.save();
+  ctx.fillStyle = fillColor;
+  ctx.fillRect(0, 0, grid.width, grid.height);
+
+  if (p > 0.002) {
+    const clipPath = computeTriangleClipPath(grid, p);
+    const pathData = extractClipPathData(clipPath);
+    ctx.globalCompositeOperation = "destination-out";
+    if (pathData && typeof Path2D !== "undefined") {
+      ctx.fill(new Path2D(pathData));
+    } else {
+      fillOpenedCellsFallback(ctx, grid, p);
+    }
+  }
+
+  ctx.restore();
+}
+
+/**
+ * Stage 1 (Grid intro): renders ONLY the gentle warped wireframe grid blooming over the
+ * live original page content — zero black veil so original content stays 100% visible.
+ */
+export function drawTriangleTransitionGrid(
+  ctx: CanvasRenderingContext2D,
+  grid: TriangleGrid,
+  palette: TrianglePalette,
+  shimmerProgress: number,
+  timeSec: number
+): void {
+  ctx.clearRect(0, 0, grid.width, grid.height);
+  paintTriangleRingOverlay(ctx, grid, palette, 0, shimmerProgress, timeSec);
+}
+
+/**
+ * Stage 2 (Cover wave): grows the warped mosaic veil cell-by-cell outward from the center
+ * over the original page while hugging the frontier with wireframe + tiles + RGB glitch.
+ */
+export function drawTriangleTransitionCover(
+  ctx: CanvasRenderingContext2D,
+  grid: TriangleGrid,
+  fillColor: string,
+  palette: TrianglePalette,
+  coverProgress: number,
+  shimmerProgress: number,
+  timeSec: number
+): void {
+  drawTriangleCurtainMask(ctx, grid, fillColor, coverProgress, "cover");
+  paintTriangleRingOverlay(ctx, grid, palette, coverProgress, shimmerProgress, timeSec);
+}
+
+/**
+ * Stage 3 (Reveal wave): single-canvas reveal renderer that opens the new page outward from
+ * the center via destination-out mosaic quads + wireframe & RGB glitch frontier.
+ */
+export function drawTriangleTransitionReveal(
+  ctx: CanvasRenderingContext2D,
+  grid: TriangleGrid,
+  fillColor: string,
+  palette: TrianglePalette,
+  revealProgress: number,
+  timeSec: number,
+  shimmerProgress = 0
+): void {
+  drawTriangleCurtainMask(ctx, grid, fillColor, revealProgress, "reveal");
+  paintTriangleRingOverlay(ctx, grid, palette, revealProgress, shimmerProgress, timeSec);
+}
+
+function fillOpenedCellsFallback(
+  ctx: CanvasRenderingContext2D,
+  grid: TriangleGrid,
+  revealProgress: number
+): void {
+  const waveP = smoothstep(0.0, 0.92, revealProgress) * 1.14;
+  const stretch = computeRevealStretch(revealProgress);
+  const centerX = grid.width * 0.5;
+  const centerY = grid.height * 0.5;
+
+  if (stretch > 0.001) {
+    ctx.translate(centerX, centerY);
+    ctx.scale(1 + stretch * 0.035, 1 + stretch * 0.075);
+    ctx.translate(-centerX, -centerY);
+  }
+
+  for (let i = 0; i < grid.cells.length; i++) {
+    const cell = grid.cells[i];
+    const localP = clamp01((waveP - cell.openAt) / 0.15);
+    if (localP <= 0.04) continue;
+    const scale = localP >= 0.98 ? 1.02 : localP * 1.03;
+    drawScaledQuad(ctx, cell, scale);
+    ctx.fill();
+  }
 }

@@ -40,7 +40,7 @@ export function HeroOpeningSection({
     }
 
     const syncPlayback = () => {
-      if (reducedMotion || showcaseInteractive) {
+      if (reducedMotion || showcaseInteractive || document.hidden) {
         video.pause();
       } else {
         void video.play().catch(() => {});
@@ -48,6 +48,11 @@ export function HeroOpeningSection({
     };
 
     syncPlayback();
+    document.addEventListener("visibilitychange", syncPlayback);
+    return () => {
+      document.removeEventListener("visibilitychange", syncPlayback);
+      video.pause();
+    };
   }, [reducedMotion, showcaseInteractive]);
 
   return (

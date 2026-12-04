@@ -198,11 +198,14 @@ const SHOWCASE_SCENARIOS: ReadonlyArray<ShowcaseScenario> = [
 ];
 
 export function RequestShowcase() {
+  const sectionRef = React.useRef<HTMLElement | null>(null);
   const [scenarioIdx, setScenarioIdx] = React.useState(0);
   const [phase, setPhase] = React.useState<LeftPhase>("compose");
   const [typedLen, setTypedLen] = React.useState(0);
   const [featureAdded, setFeatureAdded] = React.useState(false);
   const [reducedMotion, setReducedMotion] = React.useState(false);
+  const [isVisible, setIsVisible] = React.useState(true);
+  const [isTabHidden, setIsTabHidden] = React.useState(false);
 
   const active = SHOWCASE_SCENARIOS[scenarioIdx] ?? SHOWCASE_SCENARIOS[0];
   const thirdFeature = active.features[2];
@@ -214,6 +217,33 @@ export function RequestShowcase() {
     const handler = (e: MediaQueryListEvent) => setReducedMotion(e.matches);
     mq.addEventListener("change", handler);
     return () => mq.removeEventListener("change", handler);
+  }, []);
+
+  // Pause simulation timers when off-screen or when browser tab is backgrounded
+  React.useEffect(() => {
+    const el = sectionRef.current;
+    if (typeof document !== "undefined") {
+      const onVisibility = () => setIsTabHidden(document.hidden);
+      onVisibility();
+      document.addEventListener("visibilitychange", onVisibility);
+
+      let observer: IntersectionObserver | null = null;
+      if (el && typeof IntersectionObserver !== "undefined") {
+        observer = new IntersectionObserver(
+          (entries) => {
+            const entry = entries[0];
+            if (entry) setIsVisible(entry.isIntersecting);
+          },
+          { rootMargin: "150px 0px", threshold: 0 }
+        );
+        observer.observe(el);
+      }
+
+      return () => {
+        document.removeEventListener("visibilitychange", onVisibility);
+        observer?.disconnect();
+      };
+    }
   }, []);
 
   // Reset compose typing state when scenario switches
@@ -229,9 +259,11 @@ export function RequestShowcase() {
     setFeatureAdded(false);
   }, [scenarioIdx, thirdFeature.title.length, reducedMotion]);
 
-  // Synchronized automatic loop:
+  // Synchronized automatic loop (gated by viewport visibility & foreground tab):
   // 1) Left types & adds feature -> 2) Left morphs & allocates Gantt -> 3) Right reveals finished screenshot once both left steps complete
   React.useEffect(() => {
+    if (!isVisible || isTabHidden) return;
+
     if (reducedMotion) {
       const cycle = window.setTimeout(() => {
         setScenarioIdx((prev) => (prev + 1) % SHOWCASE_SCENARIOS.length);
@@ -271,13 +303,23 @@ export function RequestShowcase() {
       setScenarioIdx((prev) => (prev + 1) % SHOWCASE_SCENARIOS.length);
     }, 3400);
     return () => window.clearTimeout(nextScenarioTimer);
-  }, [phase, typedLen, thirdFeature.title.length, featureAdded, scenarioIdx, reducedMotion]);
+  }, [
+    phase,
+    typedLen,
+    thirdFeature.title.length,
+    featureAdded,
+    scenarioIdx,
+    reducedMotion,
+    isVisible,
+    isTabHidden,
+  ]);
 
   const isGantt = phase === "gantt-allocate" || phase === "gantt-done";
   const isDone = phase === "gantt-done";
 
   return (
     <section
+      ref={sectionRef}
       id="demo"
       aria-label="Simulasi Permintaan ke Hasil Aplikasi"
       className="relative z-10 min-h-svh flex flex-col justify-center pt-20 pb-12 sm:pt-24 sm:pb-16 w-full max-w-7xl mx-auto px-6 sm:px-10 lg:px-12"

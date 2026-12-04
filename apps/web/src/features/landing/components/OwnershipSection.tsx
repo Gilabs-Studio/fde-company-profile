@@ -8,7 +8,7 @@ export function OwnershipSection() {
     <section
       id="ownership"
       aria-labelledby="ownership-heading"
-      className="relative z-10 py-16 sm:py-24 w-full max-w-7xl mx-auto px-6 sm:px-10 lg:px-12"
+      className="landing-deferred-section relative z-10 py-16 sm:py-24 w-full max-w-7xl mx-auto px-6 sm:px-10 lg:px-12"
     >
       <h2
         id="ownership-heading"

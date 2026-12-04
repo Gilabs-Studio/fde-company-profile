@@ -29,7 +29,7 @@ export function LegalDocumentLayout({
   children,
 }: LegalDocumentLayoutProps) {
   return (
-    <div className="relative min-h-screen bg-background text-foreground flex flex-col overflow-x-clip">
+    <div className="relative min-h-svh bg-background text-foreground flex flex-col overflow-x-clip">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-50 focus:px-4 focus:py-2 focus:rounded-xl focus:bg-primary focus:text-primary-foreground focus:text-xs focus:font-medium"

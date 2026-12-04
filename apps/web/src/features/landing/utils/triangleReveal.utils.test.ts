@@ -1,10 +1,15 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   buildTriangleGrid,
   clamp01,
   computeHeroTimeline,
   computeRevealStretch,
   computeTriangleClipPath,
+  drawTriangleCurtainMask,
+  drawTriangleTransitionCover,
+  drawTriangleTransitionGrid,
+  drawTriangleTransitionReveal,
+  extractClipPathData,
   smoothstep,
 } from "./triangleReveal.utils";
 
@@ -76,5 +81,77 @@ describe("triangleReveal.utils", () => {
     expect(computeRevealStretch(0.9)).toBeGreaterThan(0);
     expect(computeRevealStretch(0.9)).toBeLessThan(0.5);
     expect(computeRevealStretch(1)).toBe(0);
+  });
+
+  it("extracts SVG path data from clip-path strings and draws cover/reveal curtain masks", () => {
+    const grid = buildTriangleGrid(640, 480);
+    const midClip = computeTriangleClipPath(grid, 0.5);
+    const extracted = extractClipPathData(midClip);
+
+    expect(extracted).not.toBeNull();
+    expect(extracted?.startsWith("M ")).toBe(true);
+    expect(extractClipPathData("none")).toBeNull();
+    expect(extractClipPathData("polygon(50% 50%, 50% 50%, 50% 50%)")).toBeNull();
+
+    const mockCtx = {
+      clearRect: vi.fn(),
+      fillRect: vi.fn(),
+      save: vi.fn(),
+      restore: vi.fn(),
+      translate: vi.fn(),
+      scale: vi.fn(),
+      beginPath: vi.fn(),
+      moveTo: vi.fn(),
+      lineTo: vi.fn(),
+      closePath: vi.fn(),
+      fill: vi.fn(),
+      stroke: vi.fn(),
+      fillStyle: "",
+      strokeStyle: "",
+      lineWidth: 1,
+      globalAlpha: 1,
+      globalCompositeOperation: "source-over",
+    } as unknown as CanvasRenderingContext2D;
+
+    // Cover at progress 0 clears only
+    drawTriangleCurtainMask(mockCtx, grid, "black", 0, "cover");
+    expect(mockCtx.clearRect).toHaveBeenCalledWith(0, 0, 640, 480);
+    expect(mockCtx.fillRect).not.toHaveBeenCalled();
+
+    // Cover at progress 1 fills full viewport
+    drawTriangleCurtainMask(mockCtx, grid, "black", 1, "cover");
+    expect(mockCtx.fillRect).toHaveBeenCalledWith(0, 0, 640, 480);
+
+    // Reveal at progress 0.5 fills backdrop and punches out opened quads
+    (mockCtx.fillRect as ReturnType<typeof vi.fn>).mockClear();
+    drawTriangleCurtainMask(mockCtx, grid, "black", 0.5, "reveal");
+    expect(mockCtx.fillRect).toHaveBeenCalledWith(0, 0, 640, 480);
+    expect(mockCtx.fill).toHaveBeenCalled();
+
+    // Stage 1: Grid intro renders wireframe strokes only without filling black veil
+    const palette = {
+      white: "white",
+      silver: "silver",
+      charcoal: "dimgray",
+      red: "red",
+      green: "lime",
+      blue: "blue",
+    };
+    (mockCtx.fillRect as ReturnType<typeof vi.fn>).mockClear();
+    (mockCtx.stroke as ReturnType<typeof vi.fn>).mockClear();
+    drawTriangleTransitionGrid(mockCtx, grid, palette, 0.8, 0.5);
+    expect(mockCtx.fillRect).not.toHaveBeenCalled();
+    expect(mockCtx.stroke).toHaveBeenCalled();
+
+    // Stage 2: Cover wave renders mosaic + ring in one clearRect pass
+    (mockCtx.clearRect as ReturnType<typeof vi.fn>).mockClear();
+    drawTriangleTransitionCover(mockCtx, grid, "black", palette, 0.45, 0.1, 0.9);
+    expect(mockCtx.clearRect).toHaveBeenCalledTimes(1);
+
+    // Stage 3: Single-canvas reveal draws curtain and mosaic frontier in one clearRect pass
+    (mockCtx.clearRect as ReturnType<typeof vi.fn>).mockClear();
+    drawTriangleTransitionReveal(mockCtx, grid, "black", palette, 0.45, 1.2, 0.15);
+    expect(mockCtx.clearRect).toHaveBeenCalledTimes(1);
+    expect(mockCtx.stroke).toHaveBeenCalled();
   });
 });

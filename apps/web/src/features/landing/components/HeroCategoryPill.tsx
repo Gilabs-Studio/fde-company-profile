@@ -27,8 +27,18 @@ export function HeroCategoryPill({ active, reducedMotion }: HeroCategoryPillProp
   const [hasTransitioned, setHasTransitioned] = React.useState(false);
   const [hoveredOrFocused, setHoveredOrFocused] = React.useState(false);
   const [pausedByClick, setPausedByClick] = React.useState(false);
+  const [tabHidden, setTabHidden] = React.useState(false);
 
-  const shouldCycle = active && !reducedMotion && !hoveredOrFocused && !pausedByClick;
+  React.useEffect(() => {
+    if (typeof document === "undefined") return;
+    const onVisibility = () => setTabHidden(document.hidden);
+    onVisibility();
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => document.removeEventListener("visibilitychange", onVisibility);
+  }, []);
+
+  const shouldCycle =
+    active && !reducedMotion && !hoveredOrFocused && !pausedByClick && !tabHidden;
 
   React.useEffect(() => {
     if (!shouldCycle) return;
