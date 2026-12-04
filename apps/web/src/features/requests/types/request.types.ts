@@ -223,6 +223,7 @@ export interface DiscoveryProcessBlock {
   bottleneck?: string;
   edge_cases?: string;
   sample_files?: DiscoveryAttachment[];
+  sample_links?: string;
 }
 
 export interface DiscoveryAnswers {
@@ -275,6 +276,7 @@ export interface DiscoveryAnswers {
   legacy_must_keep?: string;
   system_access_holder?: string;
   sample_data_files?: DiscoveryAttachment[];
+  sample_data_links?: string;
 
   // Langkah F: Pengguna dan lingkungan kerja
   user_roles?: string[];

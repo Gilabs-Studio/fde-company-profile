@@ -42,7 +42,7 @@ export const clientNavigationConfig: NavItem[] = [
   },
   {
     id: "apps",
-    title: "Aplikasi",
+    title: "Deploy & Aplikasi",
     href: "/apps",
     icon: Server,
     section: "main",

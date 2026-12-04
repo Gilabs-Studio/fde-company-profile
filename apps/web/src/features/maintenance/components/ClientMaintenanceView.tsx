@@ -26,16 +26,22 @@ import type {
   MaintenanceTier,
 } from '../types/maintenance.types';
 
+export interface ReadyProjectPrompt {
+  id: string;
+  title: string;
+}
+
 export interface ClientMaintenanceViewProps {
   apps: ClientApp[];
   deployRequests: ClientDeployRequest[];
+  readyProjects?: ReadyProjectPrompt[];
   canApproveQuotes: boolean;
   isLoading: boolean;
   isError: boolean;
   isMutating?: boolean;
   actionError?: string | null;
   onRetry: () => void;
-  onOpenRequestDeploy: (tier?: MaintenanceTier) => void;
+  onOpenRequestDeploy: (tier?: MaintenanceTier, project?: ReadyProjectPrompt) => void;
   onApproveQuote: (id: string) => void;
   onCancelDeploy: (id: string) => void;
   onPayInvoice: () => void;
@@ -125,6 +131,7 @@ function getDeployStatusMeta(
 export function ClientMaintenanceView({
   apps,
   deployRequests,
+  readyProjects = [],
   canApproveQuotes,
   isLoading,
   isError,
@@ -137,6 +144,12 @@ export function ClientMaintenanceView({
   onPayInvoice,
 }: ClientMaintenanceViewProps) {
   const [activeTab, setActiveTab] = React.useState<ClientAppsTab>('apps');
+  const [dismissedReadyIds, setDismissedReadyIds] = React.useState<string[]>([]);
+
+  const nextReadyProject = React.useMemo(
+    () => readyProjects.find((p) => !dismissedReadyIds.includes(p.id)) ?? null,
+    [readyProjects, dismissedReadyIds]
+  );
 
   const activeDeploys = React.useMemo(
     () =>
@@ -156,7 +169,7 @@ export function ClientMaintenanceView({
       <header className="flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-0.5">
           <h1 className="text-xl font-bold tracking-tight text-foreground">
-            Aplikasi
+            Deploy &amp; Aplikasi
           </h1>
           <p className="text-xs text-muted-foreground">
             Status aplikasi aktif, pengajuan deploy, dan pilihan paket perawatan
@@ -180,6 +193,33 @@ export function ClientMaintenanceView({
           className="rounded-xl border border-danger/40 bg-danger-subtle px-4 py-3 text-xs text-destructive"
         >
           {actionError}
+        </div>
+      )}
+
+      {!isLoading && !isError && nextReadyProject && (
+        <div className="rounded-xl border border-success/30 bg-success-subtle px-4 py-3 text-xs flex flex-wrap items-center justify-between gap-2.5">
+          <span className="font-medium text-foreground">
+            Project <span className="font-semibold">{nextReadyProject.title}</span> sudah selesai. Ingin deploy sekarang?
+          </span>
+          <div className="flex items-center gap-1.5 shrink-0">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => setDismissedReadyIds((prev) => [...prev, nextReadyProject.id])}
+              className="min-h-11 sm:min-h-8"
+            >
+              Belum
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => onOpenRequestDeploy(undefined, nextReadyProject)}
+              className="min-h-11 sm:min-h-8"
+            >
+              Ya, Deploy
+            </Button>
+          </div>
         </div>
       )}
 

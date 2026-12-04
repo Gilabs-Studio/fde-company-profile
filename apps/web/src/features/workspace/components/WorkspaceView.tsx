@@ -12,6 +12,7 @@ import {
   FileText,
   FolderOpen,
   GripVertical,
+  ImageOff,
   ImagePlus,
   Loader2,
   MessageSquare,
@@ -22,6 +23,7 @@ import {
   Pencil,
   Play,
   Plus,
+  Rocket,
   Trash2,
   X,
 } from "lucide-react";
@@ -452,6 +454,7 @@ export function WorkspaceView({
   const [archiveVisibleLimit, setArchiveVisibleLimit] = React.useState(15);
 
   const [draftRoadmap, setDraftRoadmap] = React.useState<WorkspaceRoadmapItem[]>([]);
+  const [dismissedDeployPrompt, setDismissedDeployPrompt] = React.useState(false);
 
   const chatScrollRef = React.useRef<HTMLDivElement>(null);
   const chatBottomRef = React.useRef<HTMLDivElement>(null);
@@ -472,6 +475,7 @@ export function WorkspaceView({
 
   React.useEffect(() => {
     setScheduleSavedMsg(null);
+    setDismissedDeployPrompt(false);
     setNewItemTitle("");
     setNewItemDesc("");
     setNewItemKind("feature");
@@ -716,6 +720,7 @@ export function WorkspaceView({
 
   const handleSaveRoadmapList = async (items: WorkspaceRoadmapItem[]) => {
     setScheduleSavedMsg(null);
+    setDismissedDeployPrompt(false);
     setDraftRoadmap(items);
     if (selectedRequest && onUpdateRoadmap) {
       await onUpdateRoadmap(selectedRequest.id, items);
@@ -886,6 +891,11 @@ export function WorkspaceView({
       .map((cr) => [cr.target_item_id as string, cr] as const)
   );
   const doneCount = draftRoadmap.filter((item) => item.done).length;
+  const isAllFeaturesDone = draftRoadmap.length > 0 && doneCount === draftRoadmap.length;
+  const isProjectReadyToDeploy = !isStaff && (selectedRequest.status === "done" || isAllFeaturesDone);
+  const hasActiveDeploy = Boolean(
+    deployStatus && deployStatus !== "cancelled" && deployStatus !== "rejected"
+  );
   const scheduledCount = draftRoadmap.filter(
     (item) => item.done || Boolean(item.start_date && item.end_date)
   ).length;
@@ -1483,8 +1493,8 @@ export function WorkspaceView({
               </Button>
             )}
 
-            {!isStaff && selectedRequest.status === "done" && (onRequestDeploy || onOpenApps) && (
-              deployStatus && deployStatus !== "cancelled" && deployStatus !== "rejected" ? (
+            {isProjectReadyToDeploy && (onRequestDeploy || onOpenApps) && (
+              hasActiveDeploy ? (
                 <Button
                   type="button"
                   variant="secondary"
@@ -1492,7 +1502,8 @@ export function WorkspaceView({
                   onClick={() => onOpenApps?.()}
                   className="min-h-11 sm:min-h-9 shrink-0"
                 >
-                  Lihat Aplikasi
+                  <Rocket className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
+                  <span>Status Deploy</span>
                 </Button>
               ) : (
                 <Button
@@ -1502,7 +1513,8 @@ export function WorkspaceView({
                   onClick={() => onRequestDeploy?.()}
                   className="min-h-11 sm:min-h-9 shrink-0"
                 >
-                  Ajukan Deploy
+                  <Rocket className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
+                  <span>Deploy Aplikasi</span>
                 </Button>
               )
             )}
@@ -1672,20 +1684,26 @@ export function WorkspaceView({
                         return (
                           <div
                             key={`${media.asset_id || media.original_name}-${idx}`}
-                            className="col-span-1 sm:col-span-3 space-y-1"
+                            className="rounded-xl border border-dashed border-border bg-surface-sunken/70 p-2.5 flex flex-col justify-between gap-2 text-muted-foreground"
                           >
-                            {media.group_label && (
-                              <div className="text-xs text-muted-foreground">
-                                {media.group_label}
+                            <div className="flex items-start gap-2 min-w-0">
+                              <span className="h-8 w-8 rounded-lg border border-dashed border-border bg-card flex items-center justify-center shrink-0 text-muted-foreground">
+                                <ImageOff className="h-4 w-4" aria-hidden="true" />
+                              </span>
+                              <div className="min-w-0 flex-1">
+                                <div className="text-xs font-medium text-foreground truncate">
+                                  {media.original_name}
+                                </div>
+                                <div className="text-xs text-muted-foreground truncate">
+                                  {media.group_label || "Lampiran"}
+                                </div>
                               </div>
-                            )}
-                            <ExpiredAssetCard
-                              compact
-                              originalName={media.original_name}
-                              category="client_reference"
-                              expiresAt={media.expires_at}
-                              dbPurgeAt={media.db_purge_at}
-                            />
+                            </div>
+                            <div className="pt-1 border-t border-border/50 text-xs text-muted-foreground truncate tabular-nums">
+                              {media.expires_at
+                                ? `Dihapus otomatis · ${formatDateID(media.expires_at)}`
+                                : "Media dihapus otomatis"}
+                            </div>
                           </div>
                         );
                       }
@@ -1813,6 +1831,49 @@ export function WorkspaceView({
                     </div>
                   )}
                 </div>
+              ) : isProjectReadyToDeploy && (onRequestDeploy || onOpenApps) && !dismissedDeployPrompt ? (
+                <div className="p-3 rounded-xl border border-success/30 bg-success-subtle text-xs flex flex-wrap items-center justify-between gap-2.5">
+                  <div className="font-medium text-foreground min-w-0 flex-1">
+                    {hasActiveDeploy
+                      ? "Pengajuan deploy untuk project ini sedang diproses."
+                      : isAllFeaturesDone
+                      ? "Semua fitur selesai. Ingin deploy aplikasi ini?"
+                      : "Project selesai. Ingin deploy aplikasi ini?"}
+                  </div>
+                  {hasActiveDeploy ? (
+                    <Button
+                      type="button"
+                      variant="secondary"
+                      size="sm"
+                      onClick={() => onOpenApps?.()}
+                      className="min-h-11 sm:min-h-8 shrink-0"
+                    >
+                      <span>Lihat Status</span>
+                    </Button>
+                  ) : (
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={() => setDismissedDeployPrompt(true)}
+                        className="min-h-11 sm:min-h-8"
+                      >
+                        Belum
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="default"
+                        size="sm"
+                        onClick={() => onRequestDeploy?.()}
+                        className="min-h-11 sm:min-h-8"
+                      >
+                        <Rocket className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
+                        <span>Ya, Deploy</span>
+                      </Button>
+                    </div>
+                  )}
+                </div>
               ) : (
                 <div
                   className={cn(
@@ -1888,7 +1949,7 @@ export function WorkspaceView({
                             : "text-text-muted hover:text-text"
                         )}
                       >
-                        Gantt Fitur
+                        Timeline
                       </button>
                     </div>
                   )}
@@ -2035,7 +2096,7 @@ export function WorkspaceView({
 
             <section
               id="ws-chat-panel"
-              aria-label={`Diskusi ${selectedRequest.title}`}
+              aria-label={isStaff ? "Diskusi dengan Klien" : "Diskusi dengan Developer"}
               aria-hidden={isChatCollapsed || undefined}
               inert={isChatCollapsed ? true : undefined}
               onDragOver={(e) => {
@@ -2061,7 +2122,7 @@ export function WorkspaceView({
               <header className="px-4 py-3 border-b border-border/50 flex items-center justify-between gap-2 shrink-0 bg-surface">
                 <div className="flex items-center gap-2 min-w-0">
                   <span className="text-xs font-semibold text-foreground truncate">
-                    Diskusi {selectedRequest.title}
+                    {isStaff ? "Diskusi dengan Klien" : "Diskusi dengan Developer"}
                   </span>
                 </div>
                 <div className="flex items-center gap-2 shrink-0">
@@ -2117,7 +2178,7 @@ export function WorkspaceView({
                   <div className="min-h-64 flex flex-col items-center justify-center text-center space-y-4 py-10">
                     <div className="space-y-1">
                       <h2 className="text-base font-semibold text-foreground">
-                        Diskusi {selectedRequest.title}
+                        {isStaff ? "Mulai diskusi dengan klien" : "Mulai diskusi dengan developer"}
                       </h2>
                       <p className="text-xs text-muted-foreground max-w-md">
                         Tanyakan progres, kirim referensi gambar, atau diskusikan detail teknis bersama tim {isStaff ? "klien" : "developer"}.
@@ -2371,7 +2432,11 @@ export function WorkspaceView({
                     ref={textareaRef}
                     id="ws-chat-input"
                     rows={1}
-                    placeholder={`Kirim pesan atau tempel gambar untuk ${selectedRequest.title}...`}
+                    placeholder={
+                      isStaff
+                        ? "Tulis pesan atau tempel gambar untuk klien..."
+                        : "Tulis pesan atau tempel gambar untuk developer..."
+                    }
                     value={composerText}
                     onChange={(e) => {
                       setComposerText(e.target.value);

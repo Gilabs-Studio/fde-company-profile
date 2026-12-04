@@ -224,8 +224,10 @@ export const DISCOVERY_STEPS: DiscoveryStepDef[] = [
       {
         key: "sample_data_files",
         label: "Lampiran awal (opsional)",
-        hint: "Foto catatan, contoh Excel, atau tangkapan layar agar tim langsung paham konteksnya.",
+        hint: "Unggah gambar/PDF atau tempel tautan Google Drive (foto catatan, contoh Excel, atau tangkapan layar).",
+        placeholder: "Contoh: https://drive.google.com/...",
         type: "upload",
+        linksKey: "sample_data_links",
       },
     ],
   },
@@ -420,7 +422,7 @@ export const DISCOVERY_STEPS: DiscoveryStepDef[] = [
       {
         key: "brand_assets_files",
         label: "Logo, SOP, atau aset pendukung",
-        hint: "Unggah gambar/PDF atau tempel tautan folder jika tersedia.",
+        hint: "Unggah gambar/PDF atau tempel tautan Google Drive jika tersedia.",
         placeholder: "Contoh: https://drive.google.com/...",
         type: "upload",
         linksKey: "brand_assets_links",
@@ -752,6 +754,9 @@ function summarizeProcessBlock(block?: DiscoveryProcessBlock): string {
   if (block.edge_cases?.trim()) parts.push(`Kasus khusus: ${block.edge_cases.trim()}`);
   if (block.sample_files && block.sample_files.length > 0) {
     parts.push(`Lampiran: ${formatAttachments(block.sample_files)}`);
+  }
+  if (block.sample_links?.trim()) {
+    parts.push(`Tautan contoh: ${block.sample_links.trim()}`);
   }
   return parts.length > 0 ? parts.join(" · ") : "Belum ada rincian tambahan";
 }

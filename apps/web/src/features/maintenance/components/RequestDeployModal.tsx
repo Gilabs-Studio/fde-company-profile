@@ -12,12 +12,21 @@ import type { CreateDeployRequestPayload, MaintenanceTier } from '../types/maint
 export interface DoneProjectOption {
   id: string;
   title: string;
+  status?: string;
+}
+
+export interface ExistingAppOption {
+  id: string;
+  name: string;
+  app_url?: string;
 }
 
 export interface RequestDeployModalProps {
   isOpen: boolean;
   onClose: () => void;
   doneProjects?: DoneProjectOption[];
+  activeProjects?: DoneProjectOption[];
+  existingApps?: ExistingAppOption[];
   initialProjectId?: string;
   initialProjectTitle?: string;
   initialTier?: MaintenanceTier;
@@ -26,10 +35,30 @@ export interface RequestDeployModalProps {
   errorMessage?: string | null;
 }
 
+function extractHostname(url?: string): string {
+  if (!url) return '';
+  try {
+    return new URL(url.startsWith('http') ? url : `https://${url}`).hostname;
+  } catch {
+    return '';
+  }
+}
+
+const OTHER_APP_VALUE = '__other__';
+
+interface AppSelectOption {
+  value: string;
+  label: string;
+  requestRef: string;
+  domain: string;
+}
+
 export function RequestDeployModal({
   isOpen,
   onClose,
   doneProjects = [],
+  activeProjects = [],
+  existingApps = [],
   initialProjectId = '',
   initialProjectTitle = '',
   initialTier = 'basic',
@@ -37,14 +66,44 @@ export function RequestDeployModal({
   isSubmitting = false,
   errorMessage,
 }: RequestDeployModalProps) {
-  const projectSelectId = React.useId();
-  const appNameId = React.useId();
+  const appSelectId = React.useId();
+  const customAppNameId = React.useId();
   const tierId = React.useId();
   const specId = React.useId();
   const domainId = React.useId();
   const dateId = React.useId();
   const contactId = React.useId();
   const noteId = React.useId();
+
+  const appOptions = React.useMemo<AppSelectOption[]>(() => {
+    const options: AppSelectOption[] = [];
+    const seenLabels = new Set<string>();
+
+    const addOption = (opt: AppSelectOption) => {
+      const normalized = opt.label.trim().toLowerCase();
+      if (!normalized || seenLabels.has(normalized)) return;
+      seenLabels.add(normalized);
+      options.push({ ...opt, label: opt.label.trim() });
+    };
+
+    for (const p of doneProjects) {
+      addOption({ value: `project:${p.id}`, label: p.title, requestRef: p.id, domain: '' });
+    }
+    for (const p of activeProjects) {
+      addOption({ value: `project:${p.id}`, label: p.title, requestRef: p.id, domain: '' });
+    }
+    for (const a of existingApps) {
+      addOption({
+        value: `app:${a.id}`,
+        label: a.name,
+        requestRef: '',
+        domain: extractHostname(a.app_url),
+      });
+    }
+    return options;
+  }, [doneProjects, activeProjects, existingApps]);
+
+  const [selectedChoice, setSelectedChoice] = React.useState<string>(OTHER_APP_VALUE);
 
   const {
     register,
@@ -70,31 +129,51 @@ export function RequestDeployModal({
   });
 
   React.useEffect(() => {
-    if (isOpen) {
-      reset({
-        request_ref: initialProjectId,
-        request_title_snapshot: initialProjectTitle,
-        app_name: initialProjectTitle,
-        hosting_type: 'gilabs',
-        requested_tier: initialTier,
-        requested_spec:
-          initialTier === 'static' ? CLIENT_SPEC_PRESETS[0] : CLIENT_SPEC_PRESETS[1],
-        domain: '',
-        target_go_live_date: '',
-        emergency_contact: '',
-        client_note: '',
-      });
+    if (!isOpen) return;
+
+    const matchedInitial = initialProjectId
+      ? appOptions.find((opt) => opt.value === `project:${initialProjectId}`)
+      : undefined;
+    const defaultOption = matchedInitial ?? (initialProjectTitle ? undefined : appOptions[0]);
+
+    const nextChoice = defaultOption ? defaultOption.value : OTHER_APP_VALUE;
+    setSelectedChoice(nextChoice);
+
+    reset({
+      request_ref: defaultOption ? defaultOption.requestRef : initialProjectId,
+      request_title_snapshot: defaultOption ? (defaultOption.requestRef ? defaultOption.label : '') : initialProjectTitle,
+      app_name: defaultOption ? defaultOption.label : initialProjectTitle,
+      hosting_type: 'gilabs',
+      requested_tier: initialTier,
+      requested_spec:
+        initialTier === 'static' ? CLIENT_SPEC_PRESETS[0] : CLIENT_SPEC_PRESETS[1],
+      domain: defaultOption?.domain || '',
+      target_go_live_date: '',
+      emergency_contact: '',
+      client_note: '',
+    });
+  }, [initialProjectId, initialProjectTitle, initialTier, isOpen, reset, appOptions.length]);
+
+  const currentDomain = watch('domain') || '';
+  const isCustomName = selectedChoice === OTHER_APP_VALUE || appOptions.length === 0;
+
+  const handleChoiceChange = (value: string) => {
+    setSelectedChoice(value);
+    if (value === OTHER_APP_VALUE) {
+      setValue('request_ref', '', { shouldDirty: true });
+      setValue('request_title_snapshot', '', { shouldDirty: true });
+      setValue('app_name', '', { shouldDirty: true });
+      return;
     }
-  }, [initialProjectId, initialProjectTitle, initialTier, isOpen, reset]);
 
-  const selectedRef = watch('request_ref') || '';
+    const matched = appOptions.find((opt) => opt.value === value);
+    if (!matched) return;
 
-  const handleProjectChange = (projectId: string) => {
-    const matched = doneProjects.find((p) => p.id === projectId);
-    setValue('request_ref', projectId, { shouldDirty: true });
-    setValue('request_title_snapshot', matched?.title || '', { shouldDirty: true });
-    if (matched?.title) {
-      setValue('app_name', matched.title, { shouldDirty: true });
+    setValue('request_ref', matched.requestRef, { shouldDirty: true });
+    setValue('request_title_snapshot', matched.requestRef ? matched.label : '', { shouldDirty: true });
+    setValue('app_name', matched.label, { shouldDirty: true, shouldValidate: true });
+    if (!currentDomain && matched.domain) {
+      setValue('domain', matched.domain, { shouldDirty: true });
     }
   };
 
@@ -113,38 +192,38 @@ export function RequestDeployModal({
       className="max-w-xl"
     >
       <form onSubmit={handleSubmit(submitForm)} className="space-y-4" noValidate>
-        {doneProjects.length > 0 && (
-          <div className="space-y-1.5">
-            <label htmlFor={projectSelectId} className="block text-xs font-medium text-foreground">
-              Dari Project Selesai (Opsional)
-            </label>
-            <select
-              id={projectSelectId}
-              value={selectedRef}
-              onChange={(e) => handleProjectChange(e.target.value)}
-              className="native-select w-full"
-            >
-              <option value="">Aplikasi baru / di luar daftar</option>
-              {doneProjects.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.title}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-
-        <div className="space-y-1.5">
-          <label htmlFor={appNameId} className="block text-xs font-medium text-foreground">
+        <div className="space-y-2">
+          <label
+            htmlFor={appOptions.length > 0 ? appSelectId : customAppNameId}
+            className="block text-xs font-medium text-foreground"
+          >
             Nama Aplikasi <span aria-hidden="true">*</span>
           </label>
-          <Input
-            id={appNameId}
-            autoFocus
-            placeholder="Contoh: Portal Kasir Utama"
-            aria-invalid={Boolean(errors.app_name)}
-            {...register('app_name')}
-          />
+          {appOptions.length > 0 && (
+            <select
+              id={appSelectId}
+              value={selectedChoice}
+              onChange={(e) => handleChoiceChange(e.target.value)}
+              className="native-select w-full"
+            >
+              {appOptions.map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+              <option value={OTHER_APP_VALUE}>Lainnya</option>
+            </select>
+          )}
+          {isCustomName && (
+            <Input
+              id={customAppNameId}
+              autoFocus
+              aria-label="Nama aplikasi baru"
+              placeholder="Contoh: Portal Kasir Utama"
+              aria-invalid={Boolean(errors.app_name)}
+              {...register('app_name')}
+            />
+          )}
           {errors.app_name && (
             <p role="alert" className="text-xs text-destructive">
               {errors.app_name.message}

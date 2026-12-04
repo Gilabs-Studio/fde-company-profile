@@ -269,7 +269,7 @@ export function EngineerTodoDashboard({
           href="/apps"
           className="inline-flex items-center px-3 py-2 rounded-xl bg-secondary hover:bg-secondary-hover text-xs font-medium text-foreground transition-colors cursor-pointer min-h-[44px] sm:min-h-9"
         >
-          Buka Aplikasi
+          Deploy &amp; Aplikasi
         </Link>
       </div>
 

@@ -705,21 +705,30 @@ export function DiscoveryConsultationForm({
             )}
 
             {field.linksKey && (
-              <Input
-                id={`field-${field.linksKey}`}
-                name={field.linksKey}
-                value={linkVal}
-                autoCorrect="off"
-                autoCapitalize="none"
-                spellCheck={false}
-                placeholder={field.placeholder || "Atau tempel tautan (opsional)"}
-                onChange={(e) => {
-                  const lk = field.linksKey!;
-                  const val = e.target.value;
-                  updateAnswers((prev) => ({ ...prev, [lk]: val }));
-                }}
-                className="min-h-[44px] sm:min-h-10"
-              />
+              <div className="space-y-1">
+                <label
+                  htmlFor={`field-${field.linksKey}`}
+                  className="block text-xs text-muted-foreground"
+                >
+                  Atau tempel tautan Google Drive (opsional)
+                </label>
+                <Input
+                  id={`field-${field.linksKey}`}
+                  name={field.linksKey}
+                  type="url"
+                  value={linkVal}
+                  autoCorrect="off"
+                  autoCapitalize="none"
+                  spellCheck={false}
+                  placeholder={field.placeholder || "Contoh: https://drive.google.com/..."}
+                  onChange={(e) => {
+                    const lk = field.linksKey!;
+                    const val = e.target.value;
+                    updateAnswers((prev) => ({ ...prev, [lk]: val }));
+                  }}
+                  className="min-h-11 sm:min-h-10"
+                />
+              </div>
             )}
           </div>
         </div>
@@ -1306,6 +1315,29 @@ export function DiscoveryConsultationForm({
                     {procUploadErr}
                   </p>
                 )}
+
+                <div className="space-y-1 pt-0.5">
+                  <label
+                    htmlFor={`proc-${procIdx}-sample-links`}
+                    className="block text-xs text-muted-foreground"
+                  >
+                    Atau tempel tautan Google Drive (opsional)
+                  </label>
+                  <Input
+                    id={`proc-${procIdx}-sample-links`}
+                    name={`proc_${procIdx}_sample_links`}
+                    type="url"
+                    value={block.sample_links ?? ""}
+                    autoCorrect="off"
+                    autoCapitalize="none"
+                    spellCheck={false}
+                    placeholder="Contoh: https://drive.google.com/..."
+                    onChange={(e) =>
+                      updateProcessBlock(procName, { sample_links: e.target.value })
+                    }
+                    className="min-h-11 sm:min-h-10"
+                  />
+                </div>
               </div>
             </fieldset>
           );
@@ -1559,14 +1591,14 @@ export function DiscoveryConsultationForm({
       {/* Main lean card */}
       <div className="rounded-2xl border border-border bg-card overflow-hidden">
         {/* Card header */}
-        <header className="px-5 sm:px-6 pt-5 pb-3.5 border-b border-border/60 space-y-3.5">
+        <header className="px-5 sm:px-6 pt-5 pb-3.5 border-b border-border/60 space-y-3">
           <div className="flex items-start justify-between gap-3">
             <div className="space-y-0.5 min-w-0">
               <h1 className="text-base font-semibold text-foreground">
                 Formulir Konsultasi Proyek
               </h1>
               <p className="text-xs text-muted-foreground">
-                Langkah {stepIndex + 1} dari {DISCOVERY_STEPS.length} · {stepDef.title} ({stepDef.durationLabel})
+                Langkah {stepIndex + 1} dari {DISCOVERY_STEPS.length} · {stepDef.durationLabel}
               </p>
             </div>
             <span
@@ -1601,15 +1633,15 @@ export function DiscoveryConsultationForm({
                       aria-current={isCurrent ? "step" : undefined}
                       onClick={() => goToStep(s.id)}
                       className={cn(
-                        "px-2.5 py-1 rounded-lg text-xs font-medium transition-colors cursor-pointer min-h-8",
+                        "px-2.5 py-1 rounded-lg text-xs font-medium cursor-pointer min-h-9 sm:min-h-8",
                         isCurrent
                           ? "bg-primary text-primary-foreground"
                           : "text-muted-foreground hover:text-foreground hover:bg-surface"
                       )}
                     >
                       {s.id}. {s.shortTitle}
-                      {s.optional && !isCurrent && (
-                        <span className="ml-1 opacity-70">(opsional)</span>
+                      {s.optional && (
+                        <span className="ml-1 opacity-75">(opsional)</span>
                       )}
                     </button>
                   </li>
@@ -1660,74 +1692,81 @@ export function DiscoveryConsultationForm({
 
         {/* Lean footer inside card */}
         <footer className="px-5 sm:px-6 py-3.5 border-t border-border/60 flex flex-wrap items-center justify-between gap-2 bg-surface/20">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            disabled={stepIndex === 0 || isSubmitting}
-            onClick={() => {
-              const prev = DISCOVERY_STEPS[stepIndex - 1];
-              if (prev) goToStep(prev.id);
-            }}
-            className="min-h-11 sm:min-h-9 cursor-pointer"
-          >
-            <ArrowLeft className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
-            <span>Sebelumnya</span>
-          </Button>
-
-          <div className="flex flex-wrap items-center gap-2">
+          {stepIndex > 0 ? (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={isSubmitting}
+              onClick={() => {
+                const prev = DISCOVERY_STEPS[stepIndex - 1];
+                if (prev) goToStep(prev.id);
+              }}
+              className="min-h-11 sm:min-h-9 cursor-pointer hover:translate-y-0 hover:shadow-none"
+            >
+              <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Sebelumnya</span>
+            </Button>
+          ) : (
             <Button
               type="button"
               variant="ghost"
               size="sm"
               onClick={onCancel}
               disabled={isSubmitting}
-              className="min-h-11 sm:min-h-9 cursor-pointer"
+              className="min-h-11 sm:min-h-9 cursor-pointer hover:translate-y-0 hover:shadow-none"
             >
               Keluar
             </Button>
+          )}
 
+          <div className="flex flex-wrap items-center gap-2">
             {stepDef.id === REVIEW_STEP_ID ? (
               <Button
                 type="submit"
                 size="sm"
                 disabled={isSubmitting}
                 isLoading={isSubmitting}
-                className="min-h-11 sm:min-h-9 cursor-pointer"
+                className="min-h-11 sm:min-h-9 cursor-pointer hover:translate-y-0 hover:shadow-none"
               >
-                <Check className="h-3.5 w-3.5 mr-1.5" aria-hidden="true" />
+                <Check className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Kirim Formulir</span>
+              </Button>
+            ) : DISCOVERY_STEPS[stepIndex + 1]?.id === REVIEW_STEP_ID ? (
+              <Button
+                type="button"
+                size="sm"
+                disabled={isSubmitting}
+                onClick={handleSkipToReview}
+                className="min-h-11 sm:min-h-9 cursor-pointer hover:translate-y-0 hover:shadow-none"
+              >
+                <span>Tinjau &amp; Kirim</span>
+                <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
               </Button>
             ) : (
               <>
-                {DISCOVERY_STEPS[stepIndex + 1]?.id !== REVIEW_STEP_ID && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={isSubmitting}
-                    onClick={() => {
-                      const next = DISCOVERY_STEPS[stepIndex + 1];
-                      if (next) goToStep(next.id);
-                    }}
-                    className="min-h-11 sm:min-h-9 cursor-pointer"
-                  >
-                    <span>Lengkapi Detail ({DISCOVERY_STEPS[stepIndex + 1]?.shortTitle})</span>
-                    <ArrowRight className="h-3.5 w-3.5 ml-1.5" aria-hidden="true" />
-                  </Button>
-                )}
-
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={isSubmitting}
+                  onClick={handleSkipToReview}
+                  className="min-h-11 sm:min-h-9 cursor-pointer hover:translate-y-0 hover:shadow-none"
+                >
+                  Lewati ke Kirim
+                </Button>
                 <Button
                   type="button"
                   size="sm"
                   disabled={isSubmitting}
-                  onClick={handleSkipToReview}
-                  className="min-h-11 sm:min-h-9 cursor-pointer"
+                  onClick={() => {
+                    const next = DISCOVERY_STEPS[stepIndex + 1];
+                    if (next) goToStep(next.id);
+                  }}
+                  className="min-h-11 sm:min-h-9 cursor-pointer hover:translate-y-0 hover:shadow-none"
                 >
-                  <span>
-                    {stepDef.id === "A" ? "Langsung Kirim" : "Tinjau & Kirim"}
-                  </span>
-                  <ArrowRight className="h-3.5 w-3.5 ml-1.5" aria-hidden="true" />
+                  <span>Lanjut</span>
+                  <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
                 </Button>
               </>
             )}

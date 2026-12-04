@@ -87,4 +87,31 @@ describe('FeatureGanttMini', () => {
     expect(nextItems[0].start_date).toBe(todayISO);
     expect(nextItems[0].end_date).toBe(addDays(todayISO, 2));
   });
+
+  it('tidak memasukkan fitur yang belum dijadwalkan ke tabel timeline Gantt meski project punya tanggal target', () => {
+    const items: WorkspaceRoadmapItem[] = [
+      {
+        id: 'f-unscheduled',
+        title: 'Fitur Belum Dijadwalkan',
+        kind: 'feature',
+        description: '',
+        priority_order: 1,
+        done: false,
+      },
+    ];
+
+    render(
+      <FeatureGanttMini
+        items={items}
+        projectStartDate={todayISO}
+        projectEndDate={addDays(todayISO, 4)}
+        canEdit={false}
+        onUpdateItems={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText('Belum ada fitur yang dijadwalkan pada timeline.')).toBeTruthy();
+    expect(screen.queryByRole('table')).toBeNull();
+    expect(screen.queryByText(/Fitur Belum Dijadwalkan/)).toBeNull();
+  });
 });

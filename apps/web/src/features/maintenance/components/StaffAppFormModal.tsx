@@ -24,12 +24,21 @@ export interface ClientOrgOption {
   name: string;
 }
 
+export interface ClientProjectOption {
+  id: string;
+  org_id: string;
+  title: string;
+  status?: string;
+}
+
 export interface StaffAppFormModalProps {
   isOpen: boolean;
   onClose: () => void;
   app?: StaffApp | null;
   orgs: ClientOrgOption[];
   servers: ServerItem[];
+  existingApps?: StaffApp[];
+  existingProjects?: ClientProjectOption[];
   onCreate: (payload: CreateStaffAppPayload) => Promise<unknown>;
   onUpdate: (id: string, payload: UpdateStaffAppPayload) => Promise<unknown>;
   isSubmitting?: boolean;
@@ -71,13 +80,17 @@ export function StaffAppFormModal({
   app,
   orgs,
   servers,
+  existingApps = [],
+  existingProjects = [],
   onCreate,
   onUpdate,
   isSubmitting = false,
   errorMessage,
 }: StaffAppFormModalProps) {
   const orgIdField = React.useId();
+  const existingAppSelectId = React.useId();
   const nameId = React.useId();
+  const [selectedNameChoice, setSelectedNameChoice] = React.useState<string>('__other__');
   const appUrlId = React.useId();
   const repoUrlId = React.useId();
   const logoUrlId = React.useId();
@@ -242,17 +255,100 @@ export function StaffAppFormModal({
             </div>
           )}
 
-          <div className={app ? 'sm:col-span-2 space-y-1' : 'space-y-1'}>
-            <label htmlFor={nameId} className="block text-xs font-medium text-foreground">
-              Nama Aplikasi <span aria-hidden="true">*</span>
-            </label>
-            <Input
-              id={nameId}
-              autoFocus
-              placeholder="Portal ERP Klien"
-              aria-invalid={Boolean(errors.name)}
-              {...register('name')}
-            />
+          <div className={app ? 'sm:col-span-2 space-y-1' : 'space-y-1.5'}>
+            {(() => {
+              const selectedOrgId = watch('org_id');
+              const orgMatchedApps = selectedOrgId
+                ? existingApps.filter((item) => item.org_id === selectedOrgId)
+                : existingApps;
+              const orgMatchedProjects = selectedOrgId
+                ? existingProjects.filter((item) => item.org_id === selectedOrgId)
+                : existingProjects;
+
+              const combinedOptions: Array<{
+                value: string;
+                label: string;
+                app_url?: string;
+                stack?: string;
+              }> = [];
+              const seen = new Set<string>();
+              for (const item of orgMatchedProjects) {
+                const key = item.title.trim().toLowerCase();
+                if (!key || seen.has(key)) continue;
+                seen.add(key);
+                combinedOptions.push({ value: `project:${item.id}`, label: item.title.trim() });
+              }
+              for (const item of orgMatchedApps) {
+                const key = item.name.trim().toLowerCase();
+                if (!key || seen.has(key)) continue;
+                seen.add(key);
+                combinedOptions.push({
+                  value: `app:${item.id}`,
+                  label: item.name.trim(),
+                  app_url: item.app_url,
+                  stack: item.stack,
+                });
+              }
+
+              const showDropdown = !app && combinedOptions.length > 0;
+              const isCustom = !showDropdown || selectedNameChoice === '__other__';
+
+              return (
+                <>
+                  <label
+                    htmlFor={showDropdown ? existingAppSelectId : nameId}
+                    className="block text-xs font-medium text-foreground"
+                  >
+                    Nama Aplikasi <span aria-hidden="true">*</span>
+                  </label>
+                  {showDropdown && (
+                    <select
+                      id={existingAppSelectId}
+                      value={
+                        combinedOptions.some((o) => o.value === selectedNameChoice)
+                          ? selectedNameChoice
+                          : '__other__'
+                      }
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setSelectedNameChoice(val);
+                        if (val === '__other__') {
+                          setValue('name', '', { shouldDirty: true });
+                          return;
+                        }
+                        const matched = combinedOptions.find((o) => o.value === val);
+                        if (!matched) return;
+                        setValue('name', matched.label, { shouldDirty: true, shouldValidate: true });
+                        if (matched.app_url && !watch('app_url')) {
+                          setValue('app_url', matched.app_url, { shouldDirty: true });
+                        }
+                        if (matched.stack && !watch('stack')) {
+                          setValue('stack', matched.stack, { shouldDirty: true });
+                        }
+                      }}
+                      className="native-select w-full"
+                    >
+                      {combinedOptions.map((opt) => (
+                        <option key={opt.value} value={opt.value}>
+                          {opt.label}
+                        </option>
+                      ))}
+                      <option value="__other__">Lainnya</option>
+                    </select>
+                  )}
+                  {isCustom && (
+                    <Input
+                      id={nameId}
+                      autoFocus
+                      aria-label={showDropdown ? 'Nama aplikasi baru' : undefined}
+                      placeholder="Portal ERP Klien"
+                      aria-invalid={Boolean(errors.name)}
+                      {...register('name')}
+                    />
+                  )}
+                </>
+              );
+            })()}
             {errors.name && (
               <p role="alert" className="text-xs text-destructive">
                 {errors.name.message}

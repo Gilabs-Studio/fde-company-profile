@@ -79,8 +79,8 @@ describe("DiscoveryConsultationForm", () => {
     const sixthCheckbox = screen.getByLabelText("Pelaporan") as HTMLInputElement;
     expect(sixthCheckbox.disabled).toBe(true);
 
-    // Click "Tinjau & Kirim" -> Step E, accept consents, and submit
-    fireEvent.click(screen.getByRole("button", { name: /Tinjau & Kirim/i }));
+    // Click "Lewati ke Kirim" -> Step E, accept consents, and submit
+    fireEvent.click(screen.getByRole("button", { name: /Lewati ke Kirim/i }));
     expect(screen.getByRole("heading", { name: /Langkah E\. Tinjau dan kirim/i })).toBeTruthy();
 
     fireEvent.click(
@@ -117,8 +117,8 @@ describe("DiscoveryConsultationForm", () => {
       />
     );
 
-    // Clicking "Langsung Kirim" before filling core fields keeps user on Step A
-    fireEvent.click(screen.getByRole("button", { name: /Langsung Kirim/i }));
+    // Clicking "Lewati ke Kirim" before filling core fields keeps user on Step A
+    fireEvent.click(screen.getByRole("button", { name: /Lewati ke Kirim/i }));
     expect(screen.getByRole("heading", { name: /Langkah A\./i })).toBeTruthy();
 
     // Fill 5 core fields on Step A
@@ -130,8 +130,8 @@ describe("DiscoveryConsultationForm", () => {
     });
     fireEvent.click(screen.getByLabelText("Hemat waktu"));
 
-    // Click "Langsung Kirim" -> jumps straight to Step E
-    fireEvent.click(screen.getByRole("button", { name: /Langsung Kirim/i }));
+    // Click "Lewati ke Kirim" -> jumps straight to Step E
+    fireEvent.click(screen.getByRole("button", { name: /Lewati ke Kirim/i }));
     expect(screen.getByRole("heading", { name: /Langkah E\. Tinjau dan kirim/i })).toBeTruthy();
 
     fireEvent.click(
@@ -306,5 +306,66 @@ describe("DiscoveryConsultationForm", () => {
     fireEvent.click(screen.getByRole("button", { name: /E\. Kirim/i }));
     expect(screen.getByText("Senin, Rabu · 09:00–17:00 WIB")).toBeTruthy();
     expect(screen.getByText("15 Januari 2027 — Pembukaan cabang baru")).toBeTruthy();
+  });
+
+  it("menyediakan opsi tautan Google Drive di setiap kolom unggah foto/berkas serta mempertahankan label (opsional) dan tombol Lanjut yang sederhana", () => {
+    render(
+      <DiscoveryConsultationForm
+        initialStep="A"
+        isSubmitting={false}
+        onAnswersChange={vi.fn()}
+        onUploadFile={vi.fn()}
+        onSubmitForm={vi.fn()}
+        onCancel={vi.fn()}
+      />
+    );
+
+    // Step A: Google Drive link input exists alongside upload
+    const stepADriveInput = document.getElementById("field-sample_data_links") as HTMLInputElement;
+    expect(stepADriveInput).toBeTruthy();
+    fireEvent.change(stepADriveInput, {
+      target: { value: "https://drive.google.com/drive/folders/lampiran-awal" },
+    });
+
+    // Click simple "Lanjut" button -> Step B
+    fireEvent.click(screen.getByRole("button", { name: /^Lanjut$/i }));
+    expect(screen.getByRole("heading", { name: /Langkah B\./i })).toBeTruthy();
+
+    // Active optional step tab still displays "(opsional)" so it doesn't jump/disappear
+    const stepBTab = screen.getByRole("button", { name: /B\. Proses \(opsional\)/i });
+    expect(stepBTab.getAttribute("aria-current")).toBe("step");
+
+    // Step B: Select a process and verify Google Drive link input exists for process sample
+    fireEvent.click(screen.getByLabelText("Stok dan gudang"));
+    const procDriveInput = document.getElementById("proc-0-sample-links") as HTMLInputElement;
+    expect(procDriveInput).toBeTruthy();
+    fireEvent.change(procDriveInput, {
+      target: { value: "https://drive.google.com/drive/folders/contoh-stok" },
+    });
+
+    // Navigate sequentially with "Lanjut" to C and D
+    fireEvent.click(screen.getByRole("button", { name: /^Lanjut$/i }));
+    expect(screen.getByRole("heading", { name: /Langkah C\./i })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: /^Lanjut$/i }));
+    expect(screen.getByRole("heading", { name: /Langkah D\./i })).toBeTruthy();
+
+    // Step D: Google Drive link input exists for brand assets
+    const stepDDriveInput = document.getElementById("field-brand_assets_links") as HTMLInputElement;
+    expect(stepDDriveInput).toBeTruthy();
+    fireEvent.change(stepDDriveInput, {
+      target: { value: "https://drive.google.com/drive/folders/aset-brand" },
+    });
+
+    // Verify all three Google Drive links appear in Step E summary
+    fireEvent.click(screen.getByRole("button", { name: /E\. Kirim/i }));
+    expect(
+      screen.getByText(/https:\/\/drive\.google\.com\/drive\/folders\/lampiran-awal/i)
+    ).toBeTruthy();
+    expect(
+      screen.getByText(/https:\/\/drive\.google\.com\/drive\/folders\/contoh-stok/i)
+    ).toBeTruthy();
+    expect(
+      screen.getByText(/https:\/\/drive\.google\.com\/drive\/folders\/aset-brand/i)
+    ).toBeTruthy();
   });
 });

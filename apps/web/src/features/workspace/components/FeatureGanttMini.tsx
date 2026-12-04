@@ -107,8 +107,8 @@ export function FeatureGanttMini({
   const windowEnd = days[days.length - 1];
 
   const getEffectiveRange = (item: WorkspaceRoadmapItem, idx: number) => {
-    const baseStart = item.start_date || projectStartDate || "";
-    const baseEnd = item.end_date || item.start_date || projectEndDate || projectStartDate || "";
+    const baseStart = item.start_date || "";
+    const baseEnd = item.end_date || item.start_date || "";
 
     if (!baseStart || !baseEnd) return null;
 
@@ -195,6 +195,19 @@ export function FeatureGanttMini({
     }
   };
 
+  const indexedItems = React.useMemo(
+    () => items.map((item, idx) => ({ item, idx })),
+    [items]
+  );
+  const scheduledEntries = React.useMemo(
+    () => indexedItems.filter(({ item }) => Boolean(parseISO(item.start_date))),
+    [indexedItems]
+  );
+  const unscheduledEntries = React.useMemo(
+    () => indexedItems.filter(({ item }) => !parseISO(item.start_date)),
+    [indexedItems]
+  );
+
   if (items.length === 0) {
     return (
       <div className="rounded-lg border border-dashed border-border p-4 text-xs text-text-muted text-center">
@@ -205,43 +218,50 @@ export function FeatureGanttMini({
 
   return (
     <div className="space-y-2.5">
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-        <div className="flex items-center gap-1.5 text-text-muted">
-          <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
-          <span>
-            {canEdit
-              ? "Seret balok fitur atau ujung kanannya untuk geser tanggal. Tekan Esc untuk batal."
-              : "Timeline masing-masing fitur pada project."}
-          </span>
-        </div>
+      {scheduledEntries.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+          <div className="flex items-center gap-1.5 text-text-muted">
+            <Calendar className="h-3.5 w-3.5" aria-hidden="true" />
+            <span>
+              {canEdit
+                ? "Seret balok fitur atau ujung kanannya untuk geser tanggal. Tekan Esc untuk batal."
+                : "Timeline masing-masing fitur yang sudah dijadwalkan."}
+            </span>
+          </div>
 
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onClick={() => setWindowStart((s) => addDaysISO(s, -7))}
-            aria-label="Mundur 7 hari"
-            className="p-1.5 rounded border border-border bg-surface hover:bg-surface-raised cursor-pointer"
-          >
-            <ChevronLeft className="h-3.5 w-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setWindowStart(addDaysISO(todayISO, -2))}
-            className="px-2.5 py-1 rounded border border-border bg-surface hover:bg-surface-raised text-xs cursor-pointer"
-          >
-            Hari Ini
-          </button>
-          <button
-            type="button"
-            onClick={() => setWindowStart((s) => addDaysISO(s, 7))}
-            aria-label="Maju 7 hari"
-            className="p-1.5 rounded border border-border bg-surface hover:bg-surface-raised cursor-pointer"
-          >
-            <ChevronRight className="h-3.5 w-3.5" />
-          </button>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => setWindowStart((s) => addDaysISO(s, -7))}
+              aria-label="Mundur 7 hari"
+              className="p-1.5 rounded border border-border bg-surface hover:bg-surface-raised cursor-pointer"
+            >
+              <ChevronLeft className="h-3.5 w-3.5" />
+            </button>
+            <button
+              type="button"
+              onClick={() => setWindowStart(addDaysISO(todayISO, -2))}
+              className="px-2.5 py-1 rounded border border-border bg-surface hover:bg-surface-raised text-xs cursor-pointer"
+            >
+              Hari Ini
+            </button>
+            <button
+              type="button"
+              onClick={() => setWindowStart((s) => addDaysISO(s, 7))}
+              aria-label="Maju 7 hari"
+              className="p-1.5 rounded border border-border bg-surface hover:bg-surface-raised cursor-pointer"
+            >
+              <ChevronRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
         </div>
-      </div>
+      )}
 
+      {scheduledEntries.length === 0 ? (
+        <div className="rounded-lg border border-dashed border-border p-4 text-xs text-text-muted text-center">
+          Belum ada fitur yang dijadwalkan pada timeline.
+        </div>
+      ) : (
       <div className="overflow-x-auto rounded-lg border border-border bg-surface">
         <table ref={tableRef} className="w-full border-collapse text-xs">
           <thead>
@@ -270,9 +290,8 @@ export function FeatureGanttMini({
           </thead>
 
           <tbody>
-            {items.map((item, idx) => {
+            {scheduledEntries.map(({ item, idx }) => {
               const range = getEffectiveRange(item, idx);
-              const isCustomDated = Boolean(item.start_date && item.end_date);
               const visibleStartIdx = range
                 ? Math.max(0, diffDays(windowStart, range.start))
                 : -1;
@@ -303,57 +322,38 @@ export function FeatureGanttMini({
                         </div>
                       </div>
 
-                      {canEdit && (
+                      {canEdit && range && (
                         <div className="flex items-center gap-1 shrink-0">
-                          {isCustomDated ? (
-                            <>
-                              <button
-                                type="button"
-                                disabled={isSaving}
-                                aria-label={`Geser mundur 1 hari ${item.title}`}
-                                onClick={() =>
-                                  commitItemDates(
-                                    idx,
-                                    addDaysISO(item.start_date!, -1),
-                                    addDaysISO(item.end_date!, -1)
-                                  )
-                                }
-                                className="px-1.5 py-0.5 rounded border border-border text-xs text-text-muted hover:text-text cursor-pointer"
-                              >
-                                -1h
-                              </button>
-                              <button
-                                type="button"
-                                disabled={isSaving}
-                                aria-label={`Geser maju 1 hari ${item.title}`}
-                                onClick={() =>
-                                  commitItemDates(
-                                    idx,
-                                    addDaysISO(item.start_date!, 1),
-                                    addDaysISO(item.end_date!, 1)
-                                  )
-                                }
-                                className="px-1.5 py-0.5 rounded border border-border text-xs text-text-muted hover:text-text cursor-pointer"
-                              >
-                                +1h
-                              </button>
-                            </>
-                          ) : (
-                            <button
-                              type="button"
-                              disabled={isSaving}
-                              onClick={() =>
-                                commitItemDates(
-                                  idx,
-                                  projectStartDate || todayISO,
-                                  addDaysISO(projectStartDate || todayISO, 2)
-                                )
-                              }
-                              className="px-2 py-0.5 rounded border border-primary/40 bg-primary/10 text-primary text-xs font-medium cursor-pointer"
-                            >
-                              Jadwalkan
-                            </button>
-                          )}
+                          <button
+                            type="button"
+                            disabled={isSaving}
+                            aria-label={`Geser mundur 1 hari ${item.title}`}
+                            onClick={() =>
+                              commitItemDates(
+                                idx,
+                                addDaysISO(range.start, -1),
+                                addDaysISO(range.end, -1)
+                              )
+                            }
+                            className="px-1.5 py-0.5 rounded border border-border text-xs text-text-muted hover:text-text cursor-pointer"
+                          >
+                            -1h
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isSaving}
+                            aria-label={`Geser maju 1 hari ${item.title}`}
+                            onClick={() =>
+                              commitItemDates(
+                                idx,
+                                addDaysISO(range.start, 1),
+                                addDaysISO(range.end, 1)
+                              )
+                            }
+                            className="px-1.5 py-0.5 rounded border border-border text-xs text-text-muted hover:text-text cursor-pointer"
+                          >
+                            +1h
+                          </button>
                         </div>
                       )}
                     </div>
@@ -441,6 +441,46 @@ export function FeatureGanttMini({
           </tbody>
         </table>
       </div>
+      )}
+
+      {canEdit && unscheduledEntries.length > 0 && (
+        <div className="rounded-lg border border-dashed border-border bg-surface-raised/50 p-3 space-y-2 text-xs">
+          <div className="font-medium text-text-muted">
+            Belum Dijadwalkan ({unscheduledEntries.length})
+          </div>
+          <ul className="space-y-1.5">
+            {unscheduledEntries.map(({ item, idx }) => (
+              <li
+                key={item.id || `${item.title}-${idx}`}
+                className="flex items-center justify-between gap-2 rounded-md border border-border/60 bg-surface px-2.5 py-1.5"
+              >
+                <div className="min-w-0">
+                  <span className={cn("font-medium text-text truncate block", item.done && "line-through opacity-60")}>
+                    {idx + 1}. {item.title}
+                  </span>
+                  <span className="text-text-muted">
+                    {KIND_LABELS[item.kind || "feature"] || "Fitur"}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  disabled={isSaving}
+                  onClick={() =>
+                    commitItemDates(
+                      idx,
+                      projectStartDate || todayISO,
+                      addDaysISO(projectStartDate || todayISO, 2)
+                    )
+                  }
+                  className="px-2 py-1 rounded border border-primary/40 bg-primary/10 text-primary text-xs font-medium shrink-0 cursor-pointer"
+                >
+                  Jadwalkan
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </div>
   );
 }

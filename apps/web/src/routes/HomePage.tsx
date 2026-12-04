@@ -856,7 +856,7 @@ function HomePageContent() {
                 className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-secondary hover:bg-secondary-hover text-xs font-medium text-foreground transition-colors cursor-pointer min-h-[44px] sm:min-h-9"
               >
                 <Rocket className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>Buka Aplikasi</span>
+                <span>Deploy &amp; Aplikasi</span>
               </Link>
               <Button
                 type="button"
@@ -979,7 +979,7 @@ function HomePageContent() {
                   href="/apps"
                   className="inline-flex items-center px-2.5 py-1.5 rounded-lg bg-secondary hover:bg-secondary-hover text-xs font-medium text-foreground transition-colors cursor-pointer"
                 >
-                  Buka Aplikasi
+                  Kelola Aplikasi
                 </Link>
               </div>
             </div>
@@ -1221,7 +1221,7 @@ function HomePageContent() {
                                 href="/apps"
                                 className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-secondary hover:bg-secondary-hover text-xs font-medium text-foreground transition-colors cursor-pointer min-h-11 sm:min-h-8"
                               >
-                                Lihat Aplikasi
+                                Status Deploy
                               </Link>
                             ) : (
                               <Link

@@ -63,7 +63,7 @@ export const navItems: NavItem[] = [
   { id: "dashboard", label: "Dashboard", href: "/dashboard", icon: LayoutGrid },
   { id: "schedule", label: "Timeline", href: "/schedule", icon: CalendarRange },
   { id: "assets", label: "Asset", href: "/assets", icon: FolderArchive },
-  { id: "apps", label: "Aplikasi", href: "/apps", icon: Server },
+  { id: "apps", label: "Deploy & Aplikasi", href: "/apps", icon: Server },
   { id: "billing", label: "Billing", href: "/billing", icon: CreditCard },
   { id: "team", label: "Team", href: "/team", icon: Users },
   { id: "account", label: "Pengaturan", href: "/account", icon: Settings },
@@ -75,7 +75,7 @@ export const staffPrimaryNavItems: NavItem[] = [
   { id: "schedule", label: "Scheduler", href: "/schedule", icon: CalendarRange },
   { id: "clients", label: "Klien", href: "/clients", icon: Users },
   { id: "assets", label: "Master Asset", href: "/assets", icon: FolderArchive },
-  { id: "apps", label: "Aplikasi", href: "/apps", icon: Server },
+  { id: "apps", label: "Deploy & Aplikasi", href: "/apps", icon: Server },
 ];
 
 export const adminPrimaryNavItems: NavItem[] = [
@@ -92,7 +92,7 @@ export const clientPrimaryNavItems: NavItem[] = [
   { id: "notifications", label: "Notifikasi", href: "/notifications", icon: Bell },
   { id: "schedule", label: "Timeline", href: "/schedule", icon: CalendarRange },
   { id: "assets", label: "Asset", href: "/assets", icon: FolderArchive },
-  { id: "apps", label: "Aplikasi", href: "/apps", icon: Server },
+  { id: "apps", label: "Deploy & Aplikasi", href: "/apps", icon: Server },
 ];
 
 const STAFF_FILTER_OPTIONS: Array<{ id: SidebarProjectFilterMode; label: string }> = [

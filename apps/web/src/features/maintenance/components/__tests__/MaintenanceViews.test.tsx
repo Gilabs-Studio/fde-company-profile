@@ -7,6 +7,7 @@ import { StaffMaintenanceView } from '../StaffMaintenanceView';
 import { AppDetailView } from '../AppDetailView';
 import { ClientAppReportView } from '../ClientAppReportView';
 import { StaffAppTicketsInbox } from '../StaffAppTicketsInbox';
+import { RequestDeployModal } from '../RequestDeployModal';
 import { NumericInput } from '@/components/ui/numeric-input';
 import { computeComplexityRecommendation } from '../../utils/pricing';
 import type { ClientApp, ClientDeployRequest, ServerItem, StaffApp, StaffDeployRequest } from '../../types/maintenance.types';
@@ -309,5 +310,32 @@ describe('MaintenanceViews', () => {
     });
     expect(critical.recommendedTier).toBe('critical');
     expect(critical.score).toBe(13);
+  });
+
+  it('menampilkan 1 field dropdown Nama Aplikasi berisi project/aplikasi + Lainnya yang memunculkan input baru', () => {
+    render(
+      <RequestDeployModal
+        isOpen={true}
+        onClose={vi.fn()}
+        activeProjects={[{ id: 'req-1', title: 'Marketing PAge' }]}
+        onSubmit={vi.fn()}
+      />
+    );
+
+    const dropdown = screen.getByLabelText(/Nama Aplikasi/i) as HTMLSelectElement;
+    // 1 project + 1 opsi Lainnya = 2 opsi
+    expect(dropdown.options.length).toBe(2);
+    expect(dropdown.options[0].text).toBe('Marketing PAge');
+    expect(dropdown.options[1].text).toBe('Lainnya');
+
+    // Saat project terpilih, tidak ada input teks tambahan
+    expect(screen.queryByLabelText('Nama aplikasi baru')).toBeNull();
+
+    // Pilih Lainnya -> input teks baru muncul
+    fireEvent.change(dropdown, { target: { value: '__other__' } });
+    const customInput = screen.getByLabelText('Nama aplikasi baru') as HTMLInputElement;
+    expect(customInput).toBeTruthy();
+    fireEvent.change(customInput, { target: { value: 'Aplikasi Custom Baru' } });
+    expect(customInput.value).toBe('Aplikasi Custom Baru');
   });
 });

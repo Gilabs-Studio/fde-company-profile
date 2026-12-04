@@ -729,4 +729,58 @@ describe('WorkspaceView UX Cleanup, Markdown Collapsible & Completion Flow', () 
     const clientAssetShortcut = screen.getByRole('link', { name: /^Asset/i });
     expect(clientAssetShortcut.getAttribute('href')).toBe('/assets?request=req-1');
   });
+
+  it('menampilkan header diskusi ramah pengguna baru, kartu media kedaluwarsa minimal dalam grid, dan CTA deploy jelas saat project selesai', () => {
+    const onRequestDeploy = vi.fn();
+    const doneReq: WorkspaceRequestSummary = {
+      ...baseRequest,
+      status: 'done',
+      reference_media: [
+        {
+          asset_id: 'exp-1',
+          original_name: 'form-dialog.webp',
+          mime_type: 'image/webp',
+          size_bytes: 0,
+          group_label: 'Lampiran Konsultasi',
+          expires_at: '2026-01-01T00:00:00Z',
+        },
+      ],
+    };
+
+    render(
+      <WorkspaceView
+        isStaff={false}
+        activeChannel="req:req-1"
+        onSelectChannel={vi.fn()}
+        mobilePane="roadmap"
+        onSelectMobilePane={vi.fn()}
+        threads={[]}
+        requests={[doneReq]}
+        isRequestsLoading={false}
+        selectedRequest={doneReq}
+        messages={[]}
+        isLoadingMessages={false}
+        isMessagesError={false}
+        onRetryMessages={vi.fn()}
+        onSendMessage={vi.fn()}
+        onRequestDeploy={onRequestDeploy}
+        onOpenApps={vi.fn()}
+        isSending={false}
+        streamStatus="connected"
+        onCreateRequest={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText('Diskusi dengan Developer')).toBeTruthy();
+    expect(screen.getByPlaceholderText('Tulis pesan atau tempel gambar untuk developer...')).toBeTruthy();
+
+    const expiredFileEl = screen.getByText('form-dialog.webp');
+    const expiredCard = expiredFileEl.closest('.rounded-xl');
+    expect(expiredCard?.className).not.toContain('sm:col-span-3');
+    expect(screen.getByText(/Dihapus otomatis/i)).toBeTruthy();
+
+    const deployCta = screen.getByRole('button', { name: /Ya, Deploy/i });
+    fireEvent.click(deployCta);
+    expect(onRequestDeploy).toHaveBeenCalledTimes(1);
+  });
 });
