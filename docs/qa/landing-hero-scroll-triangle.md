@@ -2,7 +2,7 @@
 
 ## 1. Scope & Implemented Changes
 1. **Hero Initial Layout (`HeroOpeningSection.tsx` & `HeroCategoryPill.tsx`)**:
-   - Mengubah layout awal hero menjadi rata tengah (vertikal dan horizontal) di atas background video `video-bg.webm` (`hero-sticky-stage` + `hero-video-zoom-wrap`).
+   - Mengubah layout awal hero menjadi rata tengah (vertikal dan horizontal) di atas background video `video-bg2.webm` (`hero-sticky-stage` + `hero-video-zoom-wrap`).
    - Menambahkan komponen `HeroCategoryPill` di atas judul dengan animasi kapsul utuh (`hero-pill-stage` + `hero-pill-badge-enter` / `hero-pill-badge-exit`, menganimasikan seluruh kapsul border, backdrop blur, ikon, dan teks secara bersamaan) untuk kategori aplikasi GiLabs: `Sistem ERP`, `Aplikasi CRM`, `Sistem Kasir POS`, `Website Perusahaan`, dan `Dashboard Internal` (dengan jeda otomatis saat hover/focus/click serta mode statis saat `prefers-reduced-motion: reduce`).
    - Mempertahankan teks judul `<h1>` `"Bangun aplikasi dengan tim engineering berlangganan"` dan 1 tombol CTA utama terpusat `"Mulai berlangganan"`.
 

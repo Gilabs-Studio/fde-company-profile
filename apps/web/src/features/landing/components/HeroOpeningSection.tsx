@@ -57,7 +57,7 @@ export function HeroOpeningSection({
         <div className="hero-bg-layer" aria-hidden="true">
           <div className="hero-video-zoom-wrap">
             <img
-              src="/images/hero-video-frame1.webp"
+              src="/images/hero-video-frame.webp"
               alt=""
               width={1366}
               height={720}
@@ -69,7 +69,7 @@ export function HeroOpeningSection({
               ref={heroVideoRef}
               width={1366}
               height={720}
-              poster="/images/hero-video-frame1.webp"
+              poster="/images/hero-video-frame.webp"
               autoPlay={!reducedMotion}
               muted
               loop
@@ -81,7 +81,7 @@ export function HeroOpeningSection({
               className="hero-bg-image"
             >
               <source
-                src="https://media.gilabs.id/gilabs-media/fde-company-profile/video-bg.webm"
+                src="https://media.gilabs.id/gilabs-media/fde-company-profile/video-bg2.webm"
                 type="video/webm"
               />
             </video>

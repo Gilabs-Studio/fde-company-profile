@@ -115,6 +115,28 @@ export function computeHeroTimeline(
   };
 }
 
+export function computeRevealStretch(revealProgress: number): number {
+  const p = clamp01(revealProgress);
+  if (p <= 0.002 || p >= 0.992) return 0;
+  const engage = smoothstep(0.01, 0.24, p);
+  const release = 1 - smoothstep(0.72, 0.99, p);
+  return clamp01(engage * release);
+}
+
+function stretchPoint(
+  x: number,
+  y: number,
+  centerX: number,
+  centerY: number,
+  stretch: number
+): { x: number; y: number } {
+  if (stretch <= 0.001) return { x, y };
+  return {
+    x: centerX + (x - centerX) * (1 + stretch * 0.035),
+    y: centerY + (y - centerY) * (1 + stretch * 0.075),
+  };
+}
+
 function warpGridVertex(
   bx: number,
   by: number,
@@ -233,11 +255,14 @@ export function computeTriangleClipPath(grid: TriangleGrid, revealProgress: numb
   if (p <= 0.002) {
     return "polygon(50% 50%, 50% 50%, 50% 50%)";
   }
-  if (p >= 0.992) {
+  if (p >= 0.96) {
     return "none";
   }
 
-  const waveP = smoothstep(0.0, 0.96, p) * 1.14;
+  const waveP = smoothstep(0.0, 0.92, p) * 1.14;
+  const stretch = computeRevealStretch(p);
+  const centerX = grid.width * 0.5;
+  const centerY = grid.height * 0.5;
   const parts: string[] = [];
 
   for (let row = 0; row < grid.rows; row++) {
@@ -257,20 +282,24 @@ export function computeTriangleClipPath(grid: TriangleGrid, revealProgress: numb
         runEndCol = null;
         return;
       }
-      topPoints.push(`${fmt(firstCell.p0x)} ${fmt(firstCell.p0y)}`);
+      const fp0 = stretchPoint(firstCell.p0x, firstCell.p0y, centerX, centerY, stretch);
+      topPoints.push(`${fmt(fp0.x)} ${fmt(fp0.y)}`);
 
       for (let c = runStartCol; c <= runEndCol; c++) {
         const cell = grid.cells[rowStartIdx + c];
         if (!cell) continue;
-        topPoints.push(`${fmt(cell.p1x)} ${fmt(cell.p1y)}`);
+        const cp1 = stretchPoint(cell.p1x, cell.p1y, centerX, centerY, stretch);
+        topPoints.push(`${fmt(cp1.x)} ${fmt(cp1.y)}`);
       }
 
       for (let c = runEndCol; c >= runStartCol; c--) {
         const cell = grid.cells[rowStartIdx + c];
         if (!cell) continue;
-        botPoints.push(`${fmt(cell.p2x)} ${fmt(cell.p2y)}`);
+        const cp2 = stretchPoint(cell.p2x, cell.p2y, centerX, centerY, stretch);
+        botPoints.push(`${fmt(cp2.x)} ${fmt(cp2.y)}`);
       }
-      botPoints.push(`${fmt(firstCell.p3x)} ${fmt(firstCell.p3y)}`);
+      const fp3 = stretchPoint(firstCell.p3x, firstCell.p3y, centerX, centerY, stretch);
+      botPoints.push(`${fmt(fp3.x)} ${fmt(fp3.y)}`);
 
       parts.push(`M ${topPoints.join(" L ")} L ${botPoints.join(" L ")} Z`);
       runStartCol = null;
@@ -291,16 +320,36 @@ export function computeTriangleClipPath(grid: TriangleGrid, revealProgress: numb
         flushRun();
         if (localP > 0.04) {
           const s = localP * 1.03;
-          const x0 = cell.cx + (cell.p0x - cell.cx) * s;
-          const y0 = cell.cy + (cell.p0y - cell.cy) * s;
-          const x1 = cell.cx + (cell.p1x - cell.cx) * s;
-          const y1 = cell.cy + (cell.p1y - cell.cy) * s;
-          const x2 = cell.cx + (cell.p2x - cell.cx) * s;
-          const y2 = cell.cy + (cell.p2y - cell.cy) * s;
-          const x3 = cell.cx + (cell.p3x - cell.cx) * s;
-          const y3 = cell.cy + (cell.p3y - cell.cy) * s;
+          const v0 = stretchPoint(
+            cell.cx + (cell.p0x - cell.cx) * s,
+            cell.cy + (cell.p0y - cell.cy) * s,
+            centerX,
+            centerY,
+            stretch
+          );
+          const v1 = stretchPoint(
+            cell.cx + (cell.p1x - cell.cx) * s,
+            cell.cy + (cell.p1y - cell.cy) * s,
+            centerX,
+            centerY,
+            stretch
+          );
+          const v2 = stretchPoint(
+            cell.cx + (cell.p2x - cell.cx) * s,
+            cell.cy + (cell.p2y - cell.cy) * s,
+            centerX,
+            centerY,
+            stretch
+          );
+          const v3 = stretchPoint(
+            cell.cx + (cell.p3x - cell.cx) * s,
+            cell.cy + (cell.p3y - cell.cy) * s,
+            centerX,
+            centerY,
+            stretch
+          );
           parts.push(
-            `M ${fmt(x0)} ${fmt(y0)} L ${fmt(x1)} ${fmt(y1)} L ${fmt(x2)} ${fmt(y2)} L ${fmt(x3)} ${fmt(y3)} Z`
+            `M ${fmt(v0.x)} ${fmt(v0.y)} L ${fmt(v1.x)} ${fmt(v1.y)} L ${fmt(v2.x)} ${fmt(v2.y)} L ${fmt(v3.x)} ${fmt(v3.y)} Z`
           );
         }
       }
@@ -353,13 +402,22 @@ export function drawTriangleRingOverlay(
   const p = clamp01(revealProgress);
   const shimmer = clamp01(preRevealShimmer);
 
-  if (p >= 0.995) return;
+  if (p >= 0.96) return;
   if (p <= 0.001 && shimmer <= 0.01) return;
 
-  const waveP = smoothstep(0.0, 0.96, p) * 1.14;
-  const chromaStrength = smoothstep(0.38, 0.72, p) * (1 - smoothstep(0.94, 1.0, p));
+  const waveP = smoothstep(0.0, 0.92, p) * 1.14;
+  const stretch = computeRevealStretch(p);
+  const endFade = 1 - smoothstep(0.84, 0.96, p);
+  const chromaStrength = smoothstep(0.38, 0.72, p) * endFade;
+  const stageCenterX = grid.width * 0.5;
+  const stageCenterY = grid.height * 0.5;
 
   ctx.save();
+  if (stretch > 0.001) {
+    ctx.translate(stageCenterX, stageCenterY);
+    ctx.scale(1 + stretch * 0.035, 1 + stretch * 0.075);
+    ctx.translate(-stageCenterX, -stageCenterY);
+  }
   ctx.lineWidth = 1;
 
   // 1. Pre-opening abstract warped square wireframe & active frontier mosaic
@@ -392,14 +450,14 @@ export function drawTriangleRingOverlay(
 
       if (delta < 0.015) {
         // Crisp warped square wireframe mesh just outside the opening edge
-        ctx.globalAlpha = clamp01(ringFactor * 0.42 * jitter);
+        ctx.globalAlpha = clamp01(ringFactor * 0.42 * jitter * endFade);
         ctx.strokeStyle = palette.silver;
         drawScaledQuad(ctx, cell, 1, liveWaveX, liveWaveY);
         ctx.stroke();
       } else {
         // Monochrome abstract square tiles (white, silver, charcoal) along opening frontier
         const scale = clamp01((delta / 0.12) * 0.94 + 0.14);
-        const tileAlpha = clamp01(ringFactor * 0.88 * jitter);
+        const tileAlpha = clamp01(ringFactor * 0.88 * jitter * endFade);
         ctx.globalAlpha = tileAlpha;
 
         if (cell.tone > 0.66) {

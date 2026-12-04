@@ -145,7 +145,7 @@ export default function Page() {
       <link
         rel="preload"
         as="image"
-        href="/images/hero-video-frame1.webp"
+        href="/images/hero-video-frame.webp"
         type="image/webp"
         fetchPriority="high"
       />

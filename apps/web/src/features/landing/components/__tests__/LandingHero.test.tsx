@@ -202,11 +202,11 @@ describe("HeroCategoryPill & LandingView hero layout", () => {
 
     // Hero renders instant frame-1 WebP poster image & video poster (not silk curtain)
     const heroPosterImg = container.querySelector(
-      '.hero-video-zoom-wrap img[src="/images/hero-video-frame1.webp"]'
+      '.hero-video-zoom-wrap img[src="/images/hero-video-frame.webp"]'
     );
     const heroVideo = container.querySelector('.hero-video-zoom-wrap video');
     expect(heroPosterImg).not.toBeNull();
-    expect(heroVideo?.getAttribute("poster")).toBe("/images/hero-video-frame1.webp");
+    expect(heroVideo?.getAttribute("poster")).toBe("/images/hero-video-frame.webp");
 
     // Triangle canvas sits directly in .hero-opening-shell (pinned at top: 0, never inside .showcase-pin-zone)
     const shell = container.querySelector(".hero-opening-shell");

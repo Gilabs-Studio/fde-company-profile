@@ -3,6 +3,7 @@ import {
   buildTriangleGrid,
   clamp01,
   computeHeroTimeline,
+  computeRevealStretch,
   computeTriangleClipPath,
   smoothstep,
 } from "./triangleReveal.utils";
@@ -67,5 +68,13 @@ describe("triangleReveal.utils", () => {
     expect(earlyClip.startsWith('path("M ')).toBe(true);
     expect(midClip.startsWith('path("M ')).toBe(true);
     expect(midClip.length).toBeGreaterThan(earlyClip.length);
+  });
+
+  it("computes simple reveal stretching that peaks mid-reveal and settles to zero at completion", () => {
+    expect(computeRevealStretch(0)).toBe(0);
+    expect(computeRevealStretch(0.45)).toBeGreaterThan(0.95);
+    expect(computeRevealStretch(0.9)).toBeGreaterThan(0);
+    expect(computeRevealStretch(0.9)).toBeLessThan(0.5);
+    expect(computeRevealStretch(1)).toBe(0);
   });
 });

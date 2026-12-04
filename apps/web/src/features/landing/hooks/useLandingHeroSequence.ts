@@ -10,6 +10,7 @@ import {
   buildTriangleGrid,
   clamp01,
   computeHeroTimeline,
+  computeRevealStretch,
   computeTriangleClipPath,
   drawTriangleRingOverlay,
   type TriangleGrid,
@@ -101,6 +102,7 @@ export function useLandingHeroSequence(): LandingHeroSequenceState {
       showcaseBox.style.clipPath = "none";
       showcaseBox.style.visibility = "visible";
       showcaseBox.style.pointerEvents = "auto";
+      showcaseBox.style.setProperty("--reveal-stretch", "0");
       setShowcaseInteractive(true);
       setHeroActive(true);
 
@@ -226,7 +228,10 @@ export function useLandingHeroSequence(): LandingHeroSequenceState {
         descEl.style.setProperty("--desc-scale", descState.scale.toFixed(4));
       }
 
-      // Showcase visibility & triangle mosaic clip-path
+      // Showcase visibility, simple stretching, & triangle mosaic clip-path
+      const stretch = computeRevealStretch(revealProgress);
+      showcaseBox.style.setProperty("--reveal-stretch", stretch.toFixed(4));
+
       if (revealProgress <= 0.002) {
         showcaseBox.style.visibility = "hidden";
         showcaseBox.style.pointerEvents = "none";

@@ -7,7 +7,7 @@ import { STATIC_IMAGE_LQIP } from "@/shared/lib/imagePlaceholders";
 
 describe("ProgressiveImage", () => {
   it("excludes hero background image from static LQIP map", () => {
-    expect(STATIC_IMAGE_LQIP["/images/hero-video-frame1.webp"]).toBeUndefined();
+    expect(STATIC_IMAGE_LQIP["/images/hero-video-frame.webp"]).toBeUndefined();
     expect(STATIC_IMAGE_LQIP["/images/onboarding/step-1-create-project.webp"]).toMatch(
       /^data:image\/webp;base64,/
     );
