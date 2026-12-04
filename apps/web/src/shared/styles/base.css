@@ -2205,7 +2205,9 @@ progress.discovery-progress::-moz-progress-bar {
     .industry-showcase-parallax-stage {
       animation: industry-img-parallax linear both;
       animation-timeline: --industry-card;
-      animation-range: entry 0% exit 100%;
+      /* Use single-keyword `cover` (= entry 0% exit 100%) to avoid Lightning CSS
+         minifying `exit 100%` into `exit 0%` in production builds. */
+      animation-range: cover;
       will-change: transform;
     }
   }
@@ -2365,7 +2367,9 @@ progress.discovery-progress::-moz-progress-bar {
   .industry-parallax-section .industry-showcase-wrap {
     animation: industry-parallax-lag linear both;
     animation-timeline: view();
-    animation-range: exit-crossing 0% exit 100%;
+    /* Use single-keyword `exit-crossing` (= exit-crossing 0% exit 100%) to avoid
+       Lightning CSS minifying `exit 100%` into `exit 0%` in production builds. */
+    animation-range: exit-crossing;
     will-change: transform;
   }
 
@@ -3393,7 +3397,9 @@ progress.discovery-progress::-moz-progress-bar {
     .ind-parallax-inner {
       animation: ind-media-parallax linear both;
       animation-timeline: --ind-media-frame;
-      animation-range: entry 0% exit 100%;
+      /* Use single-keyword `cover` (= entry 0% exit 100%) to avoid Lightning CSS
+         minifying `exit 100%` into `exit 0%` in production builds. */
+      animation-range: cover;
       will-change: transform;
     }
   }
@@ -3536,7 +3542,9 @@ progress.discovery-progress::-moz-progress-bar {
     .ind-curtain-parallax-inner {
       animation: ind-media-parallax linear both;
       animation-timeline: --ind-sc-stage;
-      animation-range: entry 0% exit 100%;
+      /* Use single-keyword `cover` (= entry 0% exit 100%) to avoid Lightning CSS
+         minifying `exit 100%` into `exit 0%` in production builds. */
+      animation-range: cover;
       will-change: transform;
     }
   }
