@@ -143,10 +143,13 @@ export interface IndustryMediaSlotState {
 
 export interface IndustryPageState {
   lightSectionRef: React.RefObject<HTMLElement | null>;
+  scenariosStageRef: React.RefObject<HTMLDivElement | null>;
   headerSurface: LandingHeaderSurface;
   reducedMotion: boolean;
-  mediaSlots: ReadonlyArray<IndustryMediaSlotState>;
-  setMediaRef: (slotIndex: number) => (el: HTMLDivElement | null) => void;
+  activeScenarioIndex: number;
+  activeScenarioSlot: IndustryMediaSlotState;
+  setScenarioStepRef: (index: number) => (el: HTMLElement | null) => void;
+  setCurtainLayerRef: (index: number) => (el: HTMLDivElement | null) => void;
   openFaqIndex: number | null;
   hoveredOtherIndustry: IndustrySlug | null;
   toggleFaq: (index: number) => void;

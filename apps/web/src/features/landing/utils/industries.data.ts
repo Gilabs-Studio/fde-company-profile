@@ -28,13 +28,13 @@ export const INDUSTRY_NAV_COPY = {
 export const INDUSTRY_DETAILS: Record<IndustrySlug, IndustryDetailData> = {
   fnb: {
     id: "fnb",
-    name: "F&B",
+    name: "Food & Beverage",
     shortSubtitle: "POS kasir, resep HPP, & stok multi-outlet",
     showcaseCaption: "POS kasir, stok bahan baku, dan laporan multi-outlet dalam satu sistem.",
     showcaseImageSrc: "/images/showcase/industries/fnb.webp",
     showcaseImageAlt: "Suasana kedai kopi dan operasional bisnis kuliner F&B",
     heroEyebrow: "F&B & Jaringan Restoran",
-    heroHeadline: "Kendali penuh dari meja kasir hingga pemakaian bahan baku di dapur.",
+    heroHeadline: "Kendali penuh dari meja kasir hingga pemakaian bahan baku di dapur",
     heroLede:
       "Saat outlet bertambah, data penjualan di POS, potongan komisi aplikasi pesan antar, dan pemakaian bahan baku di dapur sering berjalan di file terpisah. Kami membangun satu sistem terintegrasi agar selisih stok, kebocoran HPP, dan tutup buku harian terlihat jelas tanpa rekap manual.",
     heroImageSrc: "/images/industries/fnb-hero.webp",
@@ -280,7 +280,7 @@ export const INDUSTRY_DETAILS: Record<IndustrySlug, IndustryDetailData> = {
     showcaseImageSrc: "/images/showcase/industries/retail.webp",
     showcaseImageAlt: "Interior toko retail modern dengan rak produk tertata rapi",
     heroEyebrow: "Retail & Omnichannel",
-    heroHeadline: "Stok etalase, gudang, dan marketplace selalu sinkron dalam satu angka.",
+    heroHeadline: "Stok etalase, gudang, dan marketplace selalu sinkron dalam satu angka",
     heroLede:
       "Ketika produk dijual sekaligus di toko fisik, toko online, dan program reseller, selisih stok dan keterlambatan update harga membuat barang laris cepat kosong sementara modal tertahan di SKU lambat. Kami membangun sistem inventori dan penjualan terpadu yang menjaga margin di tiap kanal.",
     heroImageSrc: "/images/industries/retail-hero.webp",
@@ -509,7 +509,7 @@ export const INDUSTRY_DETAILS: Record<IndustrySlug, IndustryDetailData> = {
     showcaseImageSrc: "/images/showcase/industries/distribusi-logistik.webp",
     showcaseImageAlt: "Kontainer pengiriman dan operasional logistik distribusi",
     heroEyebrow: "Distribusi & Logistik",
-    heroHeadline: "Dari gudang hingga serah terima di toko tanpa selisih surat jalan.",
+    heroHeadline: "Dari gudang hingga serah terima di toko tanpa selisih surat jalan",
     heroLede:
       "Di bisnis distribusi, keterlambatan penagihan sering berawal dari surat jalan yang kembali berminggu-minggu, rute armada yang tumpang tindih, dan order salesman yang tetap jalan meski plafon kredit toko sudah penuh. Kami membangun sistem yang menghubungkan gudang, rute armada, bukti serah terima, dan piutang secara langsung.",
     heroImageSrc: "/images/industries/distribusi-logistik-hero.webp",
@@ -738,7 +738,7 @@ export const INDUSTRY_DETAILS: Record<IndustrySlug, IndustryDetailData> = {
     showcaseImageSrc: "/images/showcase/industries/jasa-profesional.webp",
     showcaseImageAlt: "Ruang kerja modern untuk tim konsultan dan jasa profesional",
     heroEyebrow: "Konsultan, Agensi, & Firma Hukum",
-    heroHeadline: "Dari proposal disetujui hingga penagihan termin selesai tanpa pekerjaan terlewat.",
+    heroHeadline: "Dari proposal disetujui hingga penagihan termin selesai tanpa pekerjaan terlewat",
     heroLede:
       "Pada bisnis jasa profesional, pendapatan sering bocor bukan karena kurangnya klien, melainkan jam kerja tim yang tidak tercatat, tambahan ruang lingkup (scope creep) yang luput ditagih, dan keterlambatan penerbitan invoice termin. Kami membangun portal kerja internal dan klien agar profitabilitas tiap proyek terlihat jelas.",
     heroImageSrc: "/images/industries/jasa-profesional-hero.webp",
@@ -967,7 +967,7 @@ export const INDUSTRY_DETAILS: Record<IndustrySlug, IndustryDetailData> = {
     showcaseImageSrc: "/images/showcase/industries/manufaktur.webp",
     showcaseImageAlt: "Lini otomasi pabrik dan sistem produksi manufaktur",
     heroEyebrow: "Manufaktur & Pabrik",
-    heroHeadline: "Dari perintah kerja hingga inspeksi mutu dan perawatan mesin dalam satu sistem.",
+    heroHeadline: "Dari perintah kerja hingga inspeksi mutu dan perawatan mesin dalam satu sistem",
     heroLede:
       "Di lantai pabrik, catatan produksi harian sering tertulis di papan atau lembar kerja terpisah dari sistem gudang dan perawatan mesin. Akibatnya, penyebab cacat produk, hambatan kapasitas lini, dan jadwal ganti suku cadang terlambat terbaca. Kami membangun sistem manufaktur terpadu yang sesuai alur pabrik Anda.",
     heroImageSrc: "/images/industries/manufaktur-hero.webp",
@@ -1196,7 +1196,7 @@ export const INDUSTRY_DETAILS: Record<IndustrySlug, IndustryDetailData> = {
     showcaseImageSrc: "/images/showcase/industries/pendidikan-kesehatan.webp",
     showcaseImageAlt: "Lingkungan institusi pendidikan dan layanan publik",
     heroEyebrow: "Klinik, Rumah Sakit, & Institusi Pendidikan",
-    heroHeadline: "Antrean layanan, jadwal tenaga ahli, dan rekam administrasi dalam akses yang aman.",
+    heroHeadline: "Antrean layanan, jadwal tenaga ahli, dan rekam administrasi dalam akses yang aman",
     heroLede:
       "Institusi layanan kesehatan maupun pendidikan berhadapan dengan volume pendaftaran harian yang tinggi, penjadwalan ruangan dan tenaga pengajar atau dokter, serta aturan kerahasiaan data pribadi yang ketat. Kami membangun sistem administrasi yang rapi, mudah dipakai petugas, dan memisahkan hak akses tiap peran secara tegas.",
     heroImageSrc: "/images/industries/pendidikan-kesehatan-hero.webp",
@@ -1425,7 +1425,7 @@ export const INDUSTRY_DETAILS: Record<IndustrySlug, IndustryDetailData> = {
     showcaseImageSrc: "/images/showcase/industries/properti-konstruksi.webp",
     showcaseImageAlt: "Fasad gedung komersial dan pengembangan properti modern",
     heroEyebrow: "Properti, Developer, & Kontraktor",
-    heroHeadline: "Dari progres proyek di lapangan hingga cicilan unit dan biaya RAB dalam satu kendali.",
+    heroHeadline: "Dari progres proyek di lapangan hingga cicilan unit dan biaya RAB dalam satu kendali",
     heroLede:
       "Proyek properti dan konstruksi sering menghadapi selisih antara rencana anggaran biaya (RAB) dan realisasi pembelian di lapangan, keterlambatan verifikasi opname mandor atau subkontraktor, serta data status unit terjual yang tersebar di beberapa tim marketing. Kami menyatukan kendali proyek, keuangan, dan penjualan unit dalam satu sistem.",
     heroImageSrc: "/images/industries/properti-konstruksi-hero.webp",

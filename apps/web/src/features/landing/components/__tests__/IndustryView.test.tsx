@@ -30,7 +30,7 @@ function installIntersectionObserverMock() {
   class MockIntersectionObserver implements IntersectionObserver {
     readonly root: Element | Document | null = null;
     readonly rootMargin = "0px";
-    readonly thresholds: ReadonlyArray<number> = [0, 0.28];
+    readonly thresholds: ReadonlyArray<number> = [0.05];
     private readonly record: MockObserverRecord;
 
     constructor(callback: IntersectionObserverCallback) {
@@ -59,7 +59,7 @@ function installIntersectionObserverMock() {
     value: MockIntersectionObserver,
   });
 
-  const emit = (target: Element, isIntersecting: boolean, ratio = isIntersecting ? 0.6 : 0) => {
+  const emit = (target: Element, isIntersecting: boolean, ratio = isIntersecting ? 0.5 : 0) => {
     for (const record of records) {
       if (!record.targets.has(target)) continue;
       record.callback(
@@ -128,107 +128,87 @@ afterEach(() => {
 });
 
 describe("IndustryView & useIndustryDetail", () => {
-  it("renders minimalist two-tier hero, progressive LQIP parallax frames, zero seg buttons, and zero em-dashes", () => {
+  it("renders full-bleed parallax hero without animated overlays, blur-crossfade scenarios with choreography, and boxed icon capability grid", () => {
     installIntersectionObserverMock();
     const { container } = render(<IndustryHarness slug="fnb" />);
 
     const h1 = screen.getByRole("heading", { level: 1 });
     expect(h1.textContent).toContain("Kendali penuh dari meja kasir");
-    expect(container.querySelector("p.ind-hero-display")?.textContent?.trim()).toBe("F&B");
 
-    // Zero decorative badges, eyebrows, or clickable case switcher buttons
-    expect(container.querySelector(".ind-result-badge")).toBeNull();
-    expect(container.querySelector(".ind-seg-btn")).toBeNull();
-    expect(screen.queryByText("F&B & Jaringan Restoran")).toBeNull();
+    // Full-bleed hero uses existing global parallax classes with zero animated overlay elements
+    const heroSection = container.querySelector("section.ind-hero-full.ind-parallax-frame");
+    expect(heroSection).not.toBeNull();
+    expect(heroSection?.querySelector(".ind-parallax-inner img.ind-parallax-img")).not.toBeNull();
+    expect(container.querySelector(".ind-peek-card")).toBeNull();
+    expect(container.querySelector(".ind-hero-word")).toBeNull();
 
-    // ProgressiveImage renders instant LQIP placeholders alongside parallax frames + silk curtain bg
-    expect(
-      container.querySelector('.landing-root > .ind-hero-stuck-bg img[src="/images/black_silk_curtain_bg.webp"]')
-    ).not.toBeNull();
+    // Sticky left-centered scenario showcase with blur-crossfade layers + choreography overlay
+    const stage = container.querySelector(".ind-scenarios-stage");
+    expect(stage).not.toBeNull();
+    const layers = container.querySelectorAll(".ind-curtain-layer");
+    const scenarioSteps = container.querySelectorAll(".ind-scenario-step");
+    expect(layers.length).toBe(3);
+    expect(scenarioSteps.length).toBe(3);
+    expect(layers[0].getAttribute("data-active")).toBe("true");
+    expect(container.querySelector(".ind-scenarios-frame.ind-media-stage")).not.toBeNull();
+    expect(container.querySelector(".ind-scenarios-frame .ind-pin-anchor")).not.toBeNull();
+    expect(container.querySelector(".ind-scenarios-frame .ind-case-card")).not.toBeNull();
+
+    // Extra capabilities minimalist boxed hairline grid with icons
+    const capCells = container.querySelectorAll(".ind-cap-grid .ind-cap-cell");
+    expect(capCells.length).toBe(8);
+    expect(container.querySelectorAll(".ind-cap-cell .ind-cap-icon").length).toBe(8);
+
+    // Under-curtain FAQ parallax remains intact and zero em-dashes
     expect(container.querySelector(".faq-curtain-upper")).not.toBeNull();
     expect(container.querySelector(".faq-reveal-parallax-wrap .faq-reveal-parallax-inner")).not.toBeNull();
-    expect(container.querySelectorAll(".ind-parallax-frame .ind-parallax-inner").length).toBe(4);
-    expect(container.querySelectorAll(".ind-parallax-frame .progressive-img-lqip").length).toBe(4);
-    expect(container.querySelectorAll(".ind-media-stage").length).toBe(4);
     expect(container.textContent).not.toContain("\u2014");
   });
 
-  it("starts images clean on enter, steps 1-by-1 with counting numbers, auto-cycles cases, and resets on leave", () => {
+  it("runs stepped counting & pin choreography on scenario stage enter, auto-cycles cases, and resets on leave", () => {
     vi.useFakeTimers();
     const io = installIntersectionObserverMock();
     const { container } = render(<IndustryHarness slug="fnb" />);
 
-    const mediaStages = Array.from(container.querySelectorAll<HTMLElement>(".ind-media-stage"));
-    const mediaFrames = Array.from(container.querySelectorAll<HTMLElement>("[data-media-slot]"));
-    expect(mediaStages.length).toBe(4);
-    expect(mediaFrames.length).toBe(4);
-
-    // Initially all 4 images start completely clean (stage 0)
-    for (const stage of mediaStages) {
-      expect(stage.getAttribute("data-stage")).toBe("0");
-    }
-
-    // Trigger Hero in view: still clean initially, then steps 1 -> 2 -> 3 -> 4 -> 5
-    act(() => {
-      io.emit(mediaFrames[0], true);
-    });
-    expect(mediaStages[0].getAttribute("data-stage")).toBe("0");
+    const stage = container.querySelector<HTMLElement>(".ind-scenarios-stage")!;
+    const mediaStage = container.querySelector<HTMLElement>(".ind-scenarios-frame.ind-media-stage")!;
+    expect(mediaStage.getAttribute("data-stage")).toBe("0");
 
     act(() => {
-      vi.advanceTimersByTime(450);
+      io.emit(stage, true);
     });
-    expect(mediaStages[0].getAttribute("data-stage")).toBe("1");
+    expect(mediaStage.getAttribute("data-stage")).toBe("0");
 
     act(() => {
-      vi.advanceTimersByTime(2000);
+      vi.advanceTimersByTime(320);
     });
-    expect(mediaStages[0].getAttribute("data-stage")).toBe("5");
-    expect(screen.getAllByText("Rp42.850.000").length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText("Rp13.710.000").length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText("0,4% (Terkendali)").length).toBeGreaterThanOrEqual(1);
-
-    // Trigger Scenario 1 in view
-    act(() => {
-      io.emit(mediaFrames[1], true);
-    });
-    expect(mediaStages[1].getAttribute("data-stage")).toBe("0");
-
-    // Advances to stage 1 (card container + cardAmount count) then stage 5 (all metrics counted + pin + status)
-    act(() => {
-      vi.advanceTimersByTime(400);
-    });
-    expect(mediaStages[1].getAttribute("data-stage")).toBe("1");
+    expect(mediaStage.getAttribute("data-stage")).toBe("1");
 
     act(() => {
-      vi.advanceTimersByTime(2000);
+      vi.advanceTimersByTime(1900);
     });
-    expect(mediaStages[1].getAttribute("data-stage")).toBe("5");
+    expect(mediaStage.getAttribute("data-stage")).toBe("5");
     expect(screen.getAllByText("Audit Resep Es Kopi Susu").length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText("184 porsi").length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText("3,31 kg").length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText("3,34 kg").length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText("Sesuai batas toleransi").length).toBeGreaterThanOrEqual(1);
 
-    // Hold finishes -> brief clean empty breath -> auto-cycles to Case 2 without clicking
+    // Auto-cycles to Case 2
     act(() => {
-      vi.advanceTimersByTime(3000);
+      vi.advanceTimersByTime(3400);
     });
-    expect(mediaStages[1].getAttribute("data-stage")).toBe("0");
+    expect(mediaStage.getAttribute("data-stage")).toBe("0");
 
     act(() => {
       vi.advanceTimersByTime(2600);
     });
-    expect(mediaStages[1].getAttribute("data-stage")).toBe("5");
+    expect(mediaStage.getAttribute("data-stage")).toBe("5");
     expect(screen.getAllByText("Audit Resep Ayam Bakar").length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText("23,0 kg").length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText("26,4 kg").length).toBeGreaterThanOrEqual(1);
-    expect(screen.getAllByText("Selisih 3,4 kg terdeteksi").length).toBeGreaterThanOrEqual(1);
 
-    // Leaving viewport resets scenario back to clean empty stage 0
+    // Leaving viewport resets choreography to clean stage 0
     act(() => {
-      io.emit(mediaFrames[1], false);
+      io.emit(stage, false);
     });
-    expect(mediaStages[1].getAttribute("data-stage")).toBe("0");
+    expect(mediaStage.getAttribute("data-stage")).toBe("0");
   });
 
   it("toggles FAQ accordion panels smoothly", () => {
@@ -245,18 +225,13 @@ describe("IndustryView & useIndustryDetail", () => {
     expect(faqBtn.getAttribute("aria-expanded")).toBe("false");
   });
 
-  it("respects prefers-reduced-motion by rendering final populated values immediately across all stages", () => {
+  it("respects prefers-reduced-motion by rendering final populated values immediately", () => {
     mockMatchMedia(true);
     installIntersectionObserverMock();
     const { container } = render(<IndustryHarness slug="fnb" />);
 
-    const mediaStages = Array.from(container.querySelectorAll<HTMLElement>(".ind-media-stage"));
-    expect(mediaStages.length).toBe(4);
-    for (const stage of mediaStages) {
-      expect(stage.getAttribute("data-stage")).toBe("5");
-    }
-
-    expect(screen.getAllByText("Rp42.850.000").length).toBeGreaterThanOrEqual(1);
+    const mediaStage = container.querySelector<HTMLElement>(".ind-scenarios-frame.ind-media-stage")!;
+    expect(mediaStage.getAttribute("data-stage")).toBe("5");
     expect(screen.getAllByText("3,31 kg").length).toBeGreaterThanOrEqual(1);
     expect(screen.getAllByText("3,34 kg").length).toBeGreaterThanOrEqual(1);
   });

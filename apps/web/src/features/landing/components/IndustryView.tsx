@@ -1,7 +1,25 @@
 "use client";
 
 import * as React from "react";
-import { ArrowDown } from "lucide-react";
+import {
+  ArrowDown,
+  Award,
+  BarChart3,
+  Building2,
+  CalendarCheck,
+  ClipboardCheck,
+  Clock,
+  FileSpreadsheet,
+  Layers,
+  Monitor,
+  Package,
+  ScanBarcode,
+  ShieldCheck,
+  Truck,
+  Users,
+  Wrench,
+  type LucideIcon,
+} from "lucide-react";
 import { Link } from "@/i18n/routing";
 import { ProgressiveImage } from "@/shared/ui/progressive-image";
 import type {
@@ -9,7 +27,6 @@ import type {
   IndustryMediaSlotState,
   IndustryPageState,
   IndustryScenarioCase,
-  IndustryTelemetryRow,
 } from "../types/landing.types";
 import { formatAnimatedMetric } from "../utils/numberCount.utils";
 import { EditorialFaqSection } from "./EditorialFaqSection";
@@ -24,51 +41,53 @@ export interface IndustryViewProps {
   onLogout?: () => Promise<void> | void;
 }
 
-const DEFAULT_MEDIA_SLOT: IndustryMediaSlotState = {
-  stage: 0,
-  caseIndex: 0,
-  countA: 0,
-  countB: 0,
-  countC: 0,
-};
+const FALLBACK_CAPABILITY_ICONS: ReadonlyArray<LucideIcon> = [
+  Clock,
+  Award,
+  Monitor,
+  ClipboardCheck,
+  FileSpreadsheet,
+  BarChart3,
+  Layers,
+  ShieldCheck,
+];
 
-function HeroPeekCardContent({
-  title,
-  rows,
-  slot,
-}: {
-  title: string;
-  rows: ReadonlyArray<IndustryTelemetryRow>;
-  slot: IndustryMediaSlotState;
-}) {
-  return (
-    <>
-      <p className="text-xs font-medium text-foreground pb-2.5 border-b border-border/80">
-        {title}
-      </p>
-      <dl className="pt-2.5 space-y-2 text-xs">
-        {rows.map((row, rowIdx) => {
-          const progress =
-            rowIdx === 0 ? slot.countA : rowIdx === 1 ? slot.countB : slot.countC;
-          return (
-            <div
-              key={row.label}
-              data-reveal-at={String(rowIdx + 2)}
-              className="ind-anim-slot flex items-baseline justify-between gap-4"
-            >
-              <dt className="text-muted-foreground">{row.label}</dt>
-              <dd
-                data-tone={row.tone ?? "default"}
-                className="ind-metric-val font-medium text-right"
-              >
-                {formatAnimatedMetric(row.value, progress)}
-              </dd>
-            </div>
-          );
-        })}
-      </dl>
-    </>
-  );
+function updateButtonFillOrigin(e: React.PointerEvent<HTMLButtonElement>) {
+  const el = e.currentTarget;
+  const rect = el.getBoundingClientRect();
+  const x = e.clientX - rect.left;
+  const y = e.clientY - rect.top;
+  const maxX = Math.max(x, rect.width - x);
+  const maxY = Math.max(y, rect.height - y);
+  const radius = Math.hypot(maxX, maxY) + 2;
+
+  el.style.setProperty("--fill-x", `${x}px`);
+  el.style.setProperty("--fill-y", `${y}px`);
+  el.style.setProperty("--fill-r", `${radius}px`);
+}
+
+function getCapabilityIcon(label: string, index: number): LucideIcon {
+  const lower = label.toLowerCase();
+  if (/shift|jadwal|absensi|waktu|durasi|timesheet/.test(lower)) return Clock;
+  if (/loyalty|member|promo|voucher|poin/.test(lower)) return Award;
+  if (/display|kds|dashboard|portal|monitor/.test(lower)) return Monitor;
+  if (/audit|checklist|inspeksi|qc|kualitas|kebersihan|kepatuhan/.test(lower)) {
+    return ClipboardCheck;
+  }
+  if (/faktur|jurnal|akuntansi|invoice|tagihan|biaya|kalkulator|harga|rab/.test(lower)) {
+    return FileSpreadsheet;
+  }
+  if (/performa|laporan|analitik|margin|perbandingan/.test(lower)) return BarChart3;
+  if (/kirim|armada|rute|ekspedisi|logistik|distribusi|fleet/.test(lower)) return Truck;
+  if (/barcode|qr|sku|stok|gudang|inventori|batch|lot/.test(lower)) return ScanBarcode;
+  if (/cabang|proyek|properti|unit|outlet|gedung|konstruksi/.test(lower)) return Building2;
+  if (/mesin|maintenance|perawatan|bengkel|alat|produksi/.test(lower)) return Wrench;
+  if (/tim|kru|karyawan|pasien|siswa|dokter|klien|pelanggan/.test(lower)) return Users;
+  if (/katering|event|booking|reservasi|janji|penjadwalan/.test(lower)) {
+    return CalendarCheck;
+  }
+  if (/paket|bundling|supplier|pembelian|pengadaan/.test(lower)) return Package;
+  return FALLBACK_CAPABILITY_ICONS[index % FALLBACK_CAPABILITY_ICONS.length];
 }
 
 function ScenarioCaseCardContent({
@@ -144,8 +163,9 @@ function ScenarioCaseCardContent({
 
 /**
  * Minimalist editorial `/industry` and `/industry/[slug]` page view:
- * clean typography (two-tier display heading), instant LQIP progressive photos,
- * inner scroll-driven parallax, micro-animations, and zero decorative badges/eyebrows.
+ * full-bleed parallax hero without overlay animations, sticky left-centered
+ * blur-crossfade showcase with stepped scenario choreography, and a hairline
+ * boxed icon grid for extra capabilities.
  */
 export function IndustryView({
   industry,
@@ -154,9 +174,12 @@ export function IndustryView({
   user,
   onLogout,
 }: IndustryViewProps) {
-  const headlineWords = industry.heroHeadline.split(/\s+/);
-  const heroSlot = state.mediaSlots[0] ?? DEFAULT_MEDIA_SLOT;
-
+  const activeScenario =
+    industry.scenarios[state.activeScenarioIndex] ?? industry.scenarios[0];
+  const activeCaseIndex =
+    state.activeScenarioSlot.caseIndex % activeScenario.cases.length;
+  const activeCase =
+    activeScenario.cases[activeCaseIndex] ?? activeScenario.cases[0];
   return (
     <div className="landing-root relative min-h-screen bg-background text-foreground flex flex-col overflow-x-clip">
       <a
@@ -165,21 +188,6 @@ export function IndustryView({
       >
         Langsung ke konten utama
       </a>
-
-      {/* Persistent subtle silk curtain backdrop matching LandingView */}
-      <div className="ind-hero-stuck-bg fixed inset-0 pointer-events-none z-0 opacity-20" aria-hidden="true">
-        <ProgressiveImage
-          src="/images/black_silk_curtain_bg.webp"
-          alt=""
-          width={1376}
-          height={768}
-          fetchPriority="high"
-          decoding="sync"
-          wrapperClassName="h-full w-full"
-          className="h-full w-full object-cover object-center"
-        />
-        <div className="absolute inset-0 bg-linear-to-b from-background/60 via-background/90 to-background" />
-      </div>
 
       <LandingHeader
         headerSurface={state.headerSurface}
@@ -192,112 +200,64 @@ export function IndustryView({
       />
 
       <main id="main-content" tabIndex={-1} className="flex-1 flex flex-col">
-        {/* SECTION 1: Minimalist Two-Tier Editorial Hero + Instant LQIP Parallax Photo */}
+        {/* SECTION 1: Full-Bleed Parallax Hero (No Animated Overlay Elements) */}
         <section
           aria-labelledby="industry-hero-heading"
-          className="ind-hero-section relative z-10 w-full max-w-7xl mx-auto px-6 sm:px-10 lg:px-12 space-y-12"
+          className="ind-hero-full ind-parallax-frame relative z-10"
         >
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-12 items-end">
-            <div className="lg:col-span-7 space-y-1">
-              <p className="ind-hero-display text-foreground">
+          <div className="ind-parallax-inner" aria-hidden="true">
+            <ProgressiveImage
+              src={industry.heroImageSrc}
+              alt={industry.heroImageAlt}
+              width={1600}
+              height={900}
+              loading="eager"
+              fetchPriority="high"
+              decoding="async"
+              wrapperClassName="w-full h-full"
+              className="ind-parallax-img"
+            />
+          </div>
+          <div className="ind-hero-full-scrim" aria-hidden="true" />
+
+          <div className="ind-hero-full-content">
+            <div className="ind-hero-full-top space-y-2">
+              <p className="text-sm font-medium tracking-wide text-foreground/75">
                 {industry.name}
               </p>
               <h1
                 id="industry-hero-heading"
-                className="ind-hero-display text-muted-foreground"
+                className="ind-hero-display text-foreground"
               >
-                {headlineWords.map((word, idx) => (
-                  <React.Fragment key={`${industry.id}-w-${idx}`}>
-                    <span
-                      data-stagger={String(Math.min(idx, 15))}
-                      className="ind-hero-word"
-                    >
-                      {word}
-                    </span>
-                    {idx < headlineWords.length - 1 ? " " : null}
-                  </React.Fragment>
-                ))}
+                {industry.heroHeadline}
               </h1>
             </div>
 
-            <div className="lg:col-span-5 space-y-5">
-              <p className="text-sm sm:text-base text-muted-foreground leading-relaxed">
+            <div className="ind-hero-full-bottom">
+              <p className="text-sm sm:text-base text-foreground/85 leading-relaxed">
                 {industry.heroLede}
               </p>
-
               <button
                 type="button"
                 onClick={state.scrollToApproach}
-                className="ind-hero-action cursor-pointer"
+                onPointerEnter={updateButtonFillOrigin}
+                onPointerLeave={updateButtonFillOrigin}
+                className="landing-btn-curtain inline-flex items-center justify-center min-h-11 px-7 py-3 rounded-full text-sm font-normal cursor-pointer"
               >
-                <span>Lihat apa yang kami bangun</span>
-                <ArrowDown
-                  className="ind-hero-action-arrow h-4 w-4"
-                  aria-hidden="true"
-                />
+                <span className="landing-fill-base">
+                  <span>Lihat apa yang kami bangun</span>
+                  <ArrowDown className="h-4 w-4" aria-hidden="true" />
+                </span>
+                <span className="landing-fill-ink" aria-hidden="true">
+                  <span>Lihat apa yang kami bangun</span>
+                  <ArrowDown className="h-4 w-4" aria-hidden="true" />
+                </span>
               </button>
-            </div>
-          </div>
-
-          {/* Parallax Hero Media Stage + Stepped Telemetry Choreography */}
-          <div
-            className="ind-media-stage space-y-4"
-            data-stage={String(heroSlot.stage)}
-          >
-            <div
-              ref={state.setMediaRef(0)}
-              data-media-slot="0"
-              className="ind-hero-media ind-parallax-frame"
-            >
-              <div className="ind-parallax-inner">
-                <ProgressiveImage
-                  src={industry.heroImageSrc}
-                  alt={industry.heroImageAlt}
-                  width={1000}
-                  height={625}
-                  loading="eager"
-                  fetchPriority="high"
-                  decoding="async"
-                  wrapperClassName="w-full h-full"
-                  className="ind-parallax-img"
-                />
-              </div>
-              <div className="ind-hero-scrim" aria-hidden="true" />
-
-              <div
-                className="ind-pin-anchor"
-                data-pin-pos={industry.heroPinPosition}
-                data-reveal-at="5"
-                aria-hidden="true"
-              >
-                <span className="ind-pin-dot" />
-              </div>
-
-              {/* Desktop Minimal Telemetry Card (Title + 3 Counting Rows) */}
-              <div
-                className="hidden md:block ind-peek-card ind-hero-peek-pos"
-                aria-live="polite"
-              >
-                <HeroPeekCardContent
-                  title={industry.heroPeekTitle}
-                  rows={industry.heroPeekRows}
-                  slot={heroSlot}
-                />
-              </div>
-            </div>
-
-            {/* Mobile Telemetry Card */}
-            <div className="md:hidden ind-peek-card" aria-live="polite">
-              <HeroPeekCardContent
-                title={industry.heroPeekTitle}
-                rows={industry.heroPeekRows}
-                slot={heroSlot}
-              />
             </div>
           </div>
         </section>
 
-        {/* SECTION 2: Light Editorial Sheet (Clean 3-Column Approach + Interactive Scenarios + Capabilities) */}
+        {/* SECTION 2: Light Editorial Sheet */}
         <section
           ref={state.lightSectionRef}
           data-light-section="true"
@@ -331,102 +291,110 @@ export function IndustryView({
             </div>
 
             {/* Interactive Workflow Scenarios */}
-            <div id="pendekatan" className="space-y-12 scroll-mt-24">
+            <div id="pendekatan" className="space-y-10 scroll-mt-24">
               <h2 className="landing-title-grid2 text-3xl sm:text-4xl text-foreground">
                 {industry.scenariosHeading}
               </h2>
 
-              <div className="space-y-16 sm:space-y-20">
-                {industry.scenarios.map((scenario, rowIndex) => {
-                  const slot = state.mediaSlots[rowIndex + 1] ?? DEFAULT_MEDIA_SLOT;
-                  const activeCaseIndex = slot.caseIndex % scenario.cases.length;
-                  const activeCase =
-                    scenario.cases[activeCaseIndex] ?? scenario.cases[0];
+              <div
+                ref={state.scenariosStageRef}
+                className="ind-scenarios-stage"
+              >
+                {/* Left Sticky Centered Image Showcase with Blur Crossfade, Parallax, & Stepped Choreography */}
+                <div className="ind-scenarios-sticky-col">
+                  <div
+                    className="ind-scenarios-frame ind-media-stage"
+                    data-stage={String(state.activeScenarioSlot.stage)}
+                  >
+                    {industry.scenarios.map((scenario, idx) => (
+                      <div
+                        key={scenario.id}
+                        ref={state.setCurtainLayerRef(idx)}
+                        data-curtain-index={String(idx)}
+                        data-active={
+                          state.activeScenarioIndex === idx ? "true" : "false"
+                        }
+                        className="ind-curtain-layer"
+                        aria-hidden={state.activeScenarioIndex !== idx}
+                      >
+                        <div className="ind-curtain-parallax-inner">
+                          <ProgressiveImage
+                            src={scenario.imageSrc}
+                            alt={scenario.imageAlt}
+                            width={1000}
+                            height={750}
+                            loading={idx === 0 ? "eager" : "lazy"}
+                            decoding="async"
+                            wrapperClassName="w-full h-full"
+                            className="ind-parallax-img"
+                          />
+                        </div>
+                      </div>
+                    ))}
+                    <div className="ind-scenario-scrim" aria-hidden="true" />
 
-                  return (
+                    {/* Contextual Pulsing Pin */}
+                    <div
+                      key={`pin-${activeCase.id}`}
+                      className="ind-pin-anchor"
+                      data-pin-pos={activeCase.pinPosition}
+                      data-reveal-at="4"
+                      aria-hidden="true"
+                    >
+                      <span className="ind-pin-dot" />
+                      <div className="ind-pin-tag">
+                        <span className="font-medium">{activeCase.pinTitle}</span>
+                      </div>
+                    </div>
+
+                    {/* Desktop Comparison Card */}
+                    <div className="ind-case-slot">
+                      <div
+                        key={`desk-${activeCase.id}`}
+                        className="ind-case-card"
+                        aria-live="polite"
+                      >
+                        <ScenarioCaseCardContent
+                          activeCase={activeCase}
+                          cases={activeScenario.cases}
+                          activeCaseIndex={activeCaseIndex}
+                          slot={state.activeScenarioSlot}
+                          valueSizeClass="text-lg"
+                        />
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Right Normal Scrollable Scenario Copy */}
+                <div className="ind-scenarios-copy-col">
+                  {industry.scenarios.map((scenario, idx) => (
                     <article
                       key={scenario.id}
-                      data-reverse={rowIndex % 2 === 1 ? "true" : "false"}
-                      className="ind-scenario-row ind-scroll-reveal"
+                      ref={state.setScenarioStepRef(idx)}
+                      data-scenario-index={String(idx)}
+                      data-active={
+                        state.activeScenarioIndex === idx ? "true" : "false"
+                      }
+                      className="ind-scenario-step"
                     >
-                      {/* Media Stage + Stepped In-View Choreography (Empty -> Card -> Counting -> Dot -> Status) */}
-                      <div
-                        className="ind-scenario-media-col ind-media-stage space-y-3"
-                        data-stage={String(slot.stage)}
-                      >
-                        <div
-                          ref={state.setMediaRef(rowIndex + 1)}
-                          data-media-slot={String(rowIndex + 1)}
-                          className="ind-scenario-media ind-parallax-frame"
-                        >
-                          <div className="ind-parallax-inner">
-                            <ProgressiveImage
-                              src={scenario.imageSrc}
-                              alt={scenario.imageAlt}
-                              width={1000}
-                              height={625}
-                              loading="lazy"
-                              decoding="async"
-                              wrapperClassName="w-full h-full"
-                              className="ind-parallax-img"
-                            />
-                          </div>
-                          <div className="ind-scenario-scrim" aria-hidden="true" />
-
-                          {/* Contextual Moving Pin */}
-                          <div
-                            key={`pin-${activeCase.id}`}
-                            className="ind-pin-anchor"
-                            data-pin-pos={activeCase.pinPosition}
-                            data-reveal-at="4"
-                            aria-hidden="true"
-                          >
-                            <span className="ind-pin-dot" />
-                            <div className="ind-pin-tag">
-                              <span className="font-medium">
-                                {activeCase.pinTitle}
-                              </span>
-                            </div>
-                          </div>
-
-                          {/* Desktop Minimalist Comparison Card */}
-                          <div className="hidden sm:block ind-case-slot">
-                            <div
-                              key={`desk-${activeCase.id}`}
-                              className="ind-case-card"
-                              aria-live="polite"
-                            >
-                              <ScenarioCaseCardContent
-                                activeCase={activeCase}
-                                cases={scenario.cases}
-                                activeCaseIndex={activeCaseIndex}
-                                slot={slot}
-                                valueSizeClass="text-lg"
-                              />
-                            </div>
-                          </div>
-                        </div>
-
-                        {/* Mobile Comparison Card */}
-                        <div className="sm:hidden">
-                          <div
-                            key={`mob-${activeCase.id}`}
-                            className="ind-case-card"
-                            aria-live="polite"
-                          >
-                            <ScenarioCaseCardContent
-                              activeCase={activeCase}
-                              cases={scenario.cases}
-                              activeCaseIndex={activeCaseIndex}
-                              slot={slot}
-                              valueSizeClass="text-base"
-                            />
-                          </div>
+                      {/* Mobile Stacked Image */}
+                      <div className="ind-scenario-mobile-media ind-parallax-frame">
+                        <div className="ind-parallax-inner">
+                          <ProgressiveImage
+                            src={scenario.imageSrc}
+                            alt={scenario.imageAlt}
+                            width={1000}
+                            height={750}
+                            loading="lazy"
+                            decoding="async"
+                            wrapperClassName="w-full h-full"
+                            className="ind-parallax-img"
+                          />
                         </div>
                       </div>
 
-                      {/* Scenario Editorial Explanation: Only Title + Description */}
-                      <div className="ind-scenario-copy-col space-y-4">
+                      <div className="ind-scenario-step-inner">
                         <h3 className="landing-title-longform text-2xl sm:text-3xl text-foreground">
                           {scenario.title}
                         </h3>
@@ -435,8 +403,8 @@ export function IndustryView({
                         </p>
                       </div>
                     </article>
-                  );
-                })}
+                  ))}
+                </div>
               </div>
             </div>
 
@@ -445,15 +413,22 @@ export function IndustryView({
               <h2 className="landing-title-grid2 text-2xl sm:text-3xl text-foreground">
                 {industry.extraCapabilitiesTitle}
               </h2>
-              <ul className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-x-8 gap-y-4">
-                {industry.extraCapabilities.map((item) => (
-                  <li
-                    key={item}
-                    className="ind-capability-item py-3 border-b border-border/80 text-sm text-foreground leading-snug"
-                  >
-                    {item}
-                  </li>
-                ))}
+              <ul className="ind-cap-grid">
+                {industry.extraCapabilities.map((item, idx) => {
+                  const Icon = getCapabilityIcon(item, idx);
+                  return (
+                    <li key={item} className="ind-cap-cell">
+                      <Icon
+                        className="ind-cap-icon"
+                        strokeWidth={1.5}
+                        aria-hidden="true"
+                      />
+                      <span className="text-sm text-foreground leading-relaxed">
+                        {item}
+                      </span>
+                    </li>
+                  );
+                })}
               </ul>
             </div>
           </div>

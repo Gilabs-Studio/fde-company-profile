@@ -256,7 +256,7 @@ export function CaraKerjaView({
             className="ck-walkthrough-track w-full"
           >
             <div className="ck-walkthrough-stage w-full max-w-7xl mx-auto px-6 sm:px-10 lg:px-12">
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-12 items-start mb-8 sm:mb-10">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-12 items-end mb-8 sm:mb-10">
                 <div className="lg:col-span-5">
                   <h2
                     id="simulasi-portal-heading"
@@ -327,7 +327,7 @@ export function CaraKerjaView({
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true, amount: 0.25 }}
               transition={{ duration: 0.48, ease: [0.22, 1, 0.36, 1] }}
-              className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-12 items-start"
+              className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-12 items-end"
             >
               <div className="lg:col-span-6">
                 <h2

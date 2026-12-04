@@ -17,7 +17,6 @@ const HEADER_PROBE_Y = 72;
 type CountField = "countA" | "countB" | "countC";
 
 interface ActiveCountTween {
-  slotIndex: number;
   field: CountField;
   startTime: number;
   duration: number;
@@ -29,80 +28,76 @@ function createSlotState(settled: boolean): IndustryMediaSlotState {
     : { stage: 0, caseIndex: 0, countA: 0, countB: 0, countC: 0 };
 }
 
-function createInitialSlots(count: number, settled: boolean): IndustryMediaSlotState[] {
-  return Array.from({ length: count }, () => createSlotState(settled));
-}
-
 function easeOutCubic(t: number): number {
   const clamped = clamp01(t);
   return 1 - Math.pow(1 - clamped, 3);
 }
 
 /**
- * Coordinates the `/industry` and `/industry/[slug]` per-image in-view stepped choreography
- * (empty photo -> container -> sequential counting numbers -> anchor dot/pin -> status & auto-cycle),
- * adaptive header surface, FAQ accordion, other-industry marquee hover state, and scroll fallbacks.
+ * Coordinates the `/industry` and `/industry/[slug]` adaptive header surface,
+ * active scenario tracking for the sticky blur-crossfade showcase, stepped
+ * counting/pin choreography for the active scenario, FAQ accordion, and
+ * scroll-driven parallax fallbacks.
  */
 export function useIndustryDetail(industryId: IndustrySlug): IndustryPageState {
   const scenarioCaseCounts = React.useMemo(
     () => getIndustryDetail(industryId).scenarios.map((scenario) => scenario.cases.length),
     [industryId]
   );
-  const slotCount = 1 + scenarioCaseCounts.length;
+  const scenarioCount = scenarioCaseCounts.length;
 
   const lightSectionRef = React.useRef<HTMLElement | null>(null);
-  const mediaRefs = React.useRef<Array<HTMLDivElement | null>>([]);
-  const mediaCallbackRefs = React.useRef<Array<(el: HTMLDivElement | null) => void>>([]);
-  const slotTimersRef = React.useRef<Map<number, number[]>>(new Map());
-  const activeCountsRef = React.useRef<Map<string, ActiveCountTween>>(new Map());
+  const scenariosStageRef = React.useRef<HTMLDivElement | null>(null);
+  const scenarioStepRefs = React.useRef<Array<HTMLElement | null>>([]);
+  const scenarioStepCallbacks = React.useRef<Array<(el: HTMLElement | null) => void>>([]);
+  const curtainLayerRefs = React.useRef<Array<HTMLDivElement | null>>([]);
+  const curtainLayerCallbacks = React.useRef<Array<(el: HTMLDivElement | null) => void>>([]);
+
+  const timersRef = React.useRef<number[]>([]);
+  const activeCountsRef = React.useRef<Map<CountField, ActiveCountTween>>(new Map());
   const countRafRef = React.useRef<number>(0);
-  const inViewRef = React.useRef<boolean[]>([]);
+  const stageInViewRef = React.useRef(false);
   const tabHiddenRef = React.useRef(false);
 
   const [headerSurface, setHeaderSurface] = React.useState<LandingHeaderSurface>("hero");
   const [reducedMotion, setReducedMotion] = React.useState(false);
-  const [mediaSlots, setMediaSlots] = React.useState<IndustryMediaSlotState[]>(() =>
-    createInitialSlots(slotCount, false)
+  const [activeScenarioIndex, setActiveScenarioIndex] = React.useState(0);
+  const [activeScenarioSlot, setActiveScenarioSlot] = React.useState<IndustryMediaSlotState>(() =>
+    createSlotState(false)
   );
-  const mediaSlotsRef = React.useRef<IndustryMediaSlotState[]>(mediaSlots);
-  mediaSlotsRef.current = mediaSlots;
+  const activeSlotRef = React.useRef(activeScenarioSlot);
+  activeSlotRef.current = activeScenarioSlot;
 
   const [openFaqIndex, setOpenFaqIndex] = React.useState<number | null>(null);
   const [hoveredOtherIndustry, setHoveredOtherIndustry] = React.useState<IndustrySlug | null>(null);
 
-  const setMediaRef = React.useCallback((slotIndex: number) => {
-    let cb = mediaCallbackRefs.current[slotIndex];
+  const setScenarioStepRef = React.useCallback((index: number) => {
+    let cb = scenarioStepCallbacks.current[index];
     if (!cb) {
-      cb = (el: HTMLDivElement | null) => {
-        mediaRefs.current[slotIndex] = el;
+      cb = (el: HTMLElement | null) => {
+        scenarioStepRefs.current[index] = el;
       };
-      mediaCallbackRefs.current[slotIndex] = cb;
+      scenarioStepCallbacks.current[index] = cb;
     }
     return cb;
   }, []);
 
-  const clearSlotTimers = React.useCallback((slotIndex: number) => {
-    const timers = slotTimersRef.current.get(slotIndex);
-    if (timers) {
-      for (const id of timers) {
-        window.clearTimeout(id);
-      }
-      slotTimersRef.current.delete(slotIndex);
+  const setCurtainLayerRef = React.useCallback((index: number) => {
+    let cb = curtainLayerCallbacks.current[index];
+    if (!cb) {
+      cb = (el: HTMLDivElement | null) => {
+        curtainLayerRefs.current[index] = el;
+      };
+      curtainLayerCallbacks.current[index] = cb;
     }
-    for (const key of Array.from(activeCountsRef.current.keys())) {
-      if (key.startsWith(`${slotIndex}:`)) {
-        activeCountsRef.current.delete(key);
-      }
-    }
+    return cb;
   }, []);
 
-  const clearAllChoreography = React.useCallback(() => {
-    for (const timers of slotTimersRef.current.values()) {
-      for (const id of timers) {
-        window.clearTimeout(id);
-      }
+  const clearChoreography = React.useCallback(() => {
+    for (const id of timersRef.current) {
+      window.clearTimeout(id);
     }
-    slotTimersRef.current.clear();
+    timersRef.current = [];
     activeCountsRef.current.clear();
     if (countRafRef.current !== 0 && typeof window !== "undefined") {
       window.cancelAnimationFrame(countRafRef.current);
@@ -115,29 +110,22 @@ export function useIndustryDetail(industryId: IndustrySlug): IndustryPageState {
     if (activeCountsRef.current.size === 0) return;
 
     const now = Date.now();
-    const updates = new Map<number, Partial<IndustryMediaSlotState>>();
+    const patch: Partial<IndustryMediaSlotState> = {};
+    let hasUpdates = false;
 
-    for (const [key, tween] of activeCountsRef.current.entries()) {
+    for (const [field, tween] of activeCountsRef.current.entries()) {
       const elapsed = Math.max(0, now - tween.startTime);
       const rawT = tween.duration > 0 ? elapsed / tween.duration : 1;
-      const eased = rawT >= 1 ? 1 : easeOutCubic(rawT);
-
-      const entry = updates.get(tween.slotIndex) ?? {};
-      entry[tween.field] = eased;
-      updates.set(tween.slotIndex, entry);
+      patch[field] = rawT >= 1 ? 1 : easeOutCubic(rawT);
+      hasUpdates = true;
 
       if (rawT >= 1) {
-        activeCountsRef.current.delete(key);
+        activeCountsRef.current.delete(field);
       }
     }
 
-    if (updates.size > 0) {
-      setMediaSlots((prev) =>
-        prev.map((slot, idx) => {
-          const patch = updates.get(idx);
-          return patch ? { ...slot, ...patch } : slot;
-        })
-      );
+    if (hasUpdates) {
+      setActiveScenarioSlot((prev) => ({ ...prev, ...patch }));
     }
 
     if (activeCountsRef.current.size > 0 && typeof window !== "undefined") {
@@ -146,9 +134,8 @@ export function useIndustryDetail(industryId: IndustrySlug): IndustryPageState {
   }, []);
 
   const beginCountTween = React.useCallback(
-    (slotIndex: number, field: CountField, duration: number) => {
-      activeCountsRef.current.set(`${slotIndex}:${field}`, {
-        slotIndex,
+    (field: CountField, duration: number) => {
+      activeCountsRef.current.set(field, {
         field,
         startTime: Date.now(),
         duration,
@@ -160,22 +147,17 @@ export function useIndustryDetail(industryId: IndustrySlug): IndustryPageState {
     [stepCountTweens]
   );
 
-  const patchSlot = React.useCallback(
-    (slotIndex: number, patch: Partial<IndustryMediaSlotState>) => {
-      setMediaSlots((prev) =>
-        prev.map((slot, idx) => (idx === slotIndex ? { ...slot, ...patch } : slot))
-      );
-    },
-    []
-  );
+  const patchSlot = React.useCallback((patch: Partial<IndustryMediaSlotState>) => {
+    setActiveScenarioSlot((prev) => ({ ...prev, ...patch }));
+  }, []);
 
-  const startSlotSequence = React.useCallback(
-    (slotIndex: number, caseIndex: number) => {
+  const startScenarioSequence = React.useCallback(
+    (scenarioIdx: number, caseIndex: number) => {
       if (typeof window === "undefined") return;
-      clearSlotTimers(slotIndex);
+      clearChoreography();
 
-      const setStage = (stage: IndustryMediaStage) => patchSlot(slotIndex, { stage });
-      patchSlot(slotIndex, {
+      const setStage = (stage: IndustryMediaStage) => patchSlot({ stage });
+      setActiveScenarioSlot({
         stage: 0,
         caseIndex,
         countA: 0,
@@ -183,68 +165,43 @@ export function useIndustryDetail(industryId: IndustrySlug): IndustryPageState {
         countC: 0,
       });
 
-      const timers: number[] = [];
+      const caseCount = scenarioCaseCounts[scenarioIdx] ?? 1;
       const later = (ms: number, fn: () => void) => {
         const id = window.setTimeout(fn, ms);
-        timers.push(id);
+        timersRef.current.push(id);
       };
 
-      if (slotIndex === 0) {
-        later(400, () => setStage(1));
-        later(760, () => {
-          setStage(2);
-          beginCountTween(slotIndex, "countA", 460);
-        });
-        later(1220, () => {
-          activeCountsRef.current.delete(`${slotIndex}:countA`);
-          patchSlot(slotIndex, { stage: 3, countA: 1 });
-          beginCountTween(slotIndex, "countB", 460);
-        });
-        later(1680, () => {
-          activeCountsRef.current.delete(`${slotIndex}:countB`);
-          patchSlot(slotIndex, { stage: 4, countB: 1 });
-          beginCountTween(slotIndex, "countC", 440);
-        });
-        later(2160, () => {
-          activeCountsRef.current.delete(`${slotIndex}:countC`);
-          patchSlot(slotIndex, { stage: 5, countA: 1, countB: 1, countC: 1 });
-        });
-      } else {
-        const caseCount = scenarioCaseCounts[slotIndex - 1] ?? 1;
-        later(360, () => {
-          setStage(1);
-          beginCountTween(slotIndex, "countA", 400);
-        });
-        later(760, () => {
-          activeCountsRef.current.delete(`${slotIndex}:countA`);
-          patchSlot(slotIndex, { stage: 2, countA: 1 });
-          beginCountTween(slotIndex, "countB", 460);
-        });
-        later(1240, () => {
-          activeCountsRef.current.delete(`${slotIndex}:countB`);
-          patchSlot(slotIndex, { stage: 3, countB: 1 });
-          beginCountTween(slotIndex, "countC", 460);
-        });
-        later(1720, () => {
-          activeCountsRef.current.delete(`${slotIndex}:countC`);
-          patchSlot(slotIndex, { stage: 4, countC: 1 });
-        });
-        later(2080, () => {
-          patchSlot(slotIndex, { stage: 5, countA: 1, countB: 1, countC: 1 });
-        });
+      later(280, () => {
+        setStage(1);
+        beginCountTween("countA", 400);
+      });
+      later(680, () => {
+        activeCountsRef.current.delete("countA");
+        patchSlot({ stage: 2, countA: 1 });
+        beginCountTween("countB", 460);
+      });
+      later(1160, () => {
+        activeCountsRef.current.delete("countB");
+        patchSlot({ stage: 3, countB: 1 });
+        beginCountTween("countC", 460);
+      });
+      later(1640, () => {
+        activeCountsRef.current.delete("countC");
+        patchSlot({ stage: 4, countC: 1 });
+      });
+      later(2000, () => {
+        patchSlot({ stage: 5, countA: 1, countB: 1, countC: 1 });
+      });
 
-        if (caseCount > 1) {
-          later(5280, () => setStage(0));
-          later(5900, () => {
-            if (!inViewRef.current[slotIndex] || tabHiddenRef.current) return;
-            startSlotSequence(slotIndex, (caseIndex + 1) % caseCount);
-          });
-        }
+      if (caseCount > 1) {
+        later(5200, () => setStage(0));
+        later(5820, () => {
+          if (!stageInViewRef.current || tabHiddenRef.current) return;
+          startScenarioSequence(scenarioIdx, (caseIndex + 1) % caseCount);
+        });
       }
-
-      slotTimersRef.current.set(slotIndex, timers);
     },
-    [beginCountTween, clearSlotTimers, patchSlot, scenarioCaseCounts]
+    [beginCountTween, clearChoreography, patchSlot, scenarioCaseCounts]
   );
 
   // Sync reducedMotion preference
@@ -259,15 +216,16 @@ export function useIndustryDetail(industryId: IndustrySlug): IndustryPageState {
 
   // Reset per-industry state on slug change
   React.useEffect(() => {
-    clearAllChoreography();
-    inViewRef.current = Array.from({ length: slotCount }, () => false);
-    setMediaSlots(createInitialSlots(slotCount, reducedMotion));
+    clearChoreography();
+    stageInViewRef.current = false;
+    setActiveScenarioIndex(0);
+    setActiveScenarioSlot(createSlotState(reducedMotion));
     setOpenFaqIndex(null);
     setHoveredOtherIndustry(null);
-  }, [clearAllChoreography, industryId, reducedMotion, slotCount]);
+  }, [clearChoreography, industryId, reducedMotion]);
 
-  // Cleanup choreography on unmount
-  React.useEffect(() => clearAllChoreography, [clearAllChoreography]);
+  // Cleanup on unmount
+  React.useEffect(() => clearChoreography, [clearChoreography]);
 
   // Adaptive navbar surface over dark/light sections
   React.useEffect(() => {
@@ -307,13 +265,58 @@ export function useIndustryDetail(industryId: IndustrySlug): IndustryPageState {
     };
   }, [industryId]);
 
-  // In-view IntersectionObserver & visibility pause for all media choreography slots
+  // Track active scenario step closest to viewport center
+  React.useEffect(() => {
+    if (typeof window === "undefined" || scenarioCount <= 0) return;
+    let rafId = 0;
+
+    const updateActiveStep = () => {
+      rafId = 0;
+      const centerY = (window.innerHeight || 800) * 0.5;
+      let bestIdx = 0;
+      let bestDist = Number.POSITIVE_INFINITY;
+
+      for (let i = 0; i < scenarioCount; i++) {
+        const stepEl = scenarioStepRefs.current[i];
+        if (!stepEl) continue;
+        const rect = stepEl.getBoundingClientRect();
+        const stepCenter = rect.top + rect.height * 0.5;
+        const dist = Math.abs(stepCenter - centerY);
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestIdx = i;
+        }
+      }
+
+      setActiveScenarioIndex((prev) => (prev === bestIdx ? prev : bestIdx));
+    };
+
+    const schedule = () => {
+      if (rafId === 0) {
+        rafId = window.requestAnimationFrame(updateActiveStep);
+      }
+    };
+
+    updateActiveStep();
+    window.addEventListener("scroll", schedule, { passive: true });
+    window.addEventListener("resize", schedule, { passive: true });
+
+    return () => {
+      window.removeEventListener("scroll", schedule);
+      window.removeEventListener("resize", schedule);
+      if (rafId !== 0) {
+        window.cancelAnimationFrame(rafId);
+      }
+    };
+  }, [industryId, scenarioCount]);
+
+  // Observe scenarios stage visibility & run stepped choreography for activeScenarioIndex
   React.useEffect(() => {
     if (typeof window === "undefined") return;
 
     if (reducedMotion) {
-      clearAllChoreography();
-      setMediaSlots(createInitialSlots(slotCount, true));
+      clearChoreography();
+      setActiveScenarioSlot(createSlotState(true));
       return;
     }
 
@@ -322,16 +325,12 @@ export function useIndustryDetail(industryId: IndustrySlug): IndustryPageState {
       tabHiddenRef.current = hidden;
 
       if (hidden) {
-        clearAllChoreography();
+        clearChoreography();
         return;
       }
 
-      for (let idx = 0; idx < slotCount; idx++) {
-        if (!inViewRef.current[idx]) continue;
-        const currentSlot = mediaSlotsRef.current[idx];
-        if (!currentSlot || currentSlot.stage < 5 || idx > 0) {
-          startSlotSequence(idx, currentSlot?.caseIndex ?? 0);
-        }
+      if (stageInViewRef.current) {
+        startScenarioSequence(activeScenarioIndex, activeSlotRef.current.caseIndex);
       }
     };
 
@@ -340,15 +339,14 @@ export function useIndustryDetail(industryId: IndustrySlug): IndustryPageState {
       document.addEventListener("visibilitychange", handleVisibility);
     }
 
-    if (typeof IntersectionObserver === "undefined") {
-      for (let idx = 0; idx < slotCount; idx++) {
-        inViewRef.current[idx] = true;
-        if (!tabHiddenRef.current) {
-          startSlotSequence(idx, 0);
-        }
+    const stageEl = scenariosStageRef.current;
+    if (typeof IntersectionObserver === "undefined" || !stageEl) {
+      stageInViewRef.current = true;
+      if (!tabHiddenRef.current) {
+        startScenarioSequence(activeScenarioIndex, 0);
       }
       return () => {
-        clearAllChoreography();
+        clearChoreography();
         if (typeof document !== "undefined") {
           document.removeEventListener("visibilitychange", handleVisibility);
         }
@@ -357,56 +355,35 @@ export function useIndustryDetail(industryId: IndustrySlug): IndustryPageState {
 
     const observer = new IntersectionObserver(
       (entries) => {
-        const vh = window.innerHeight || 800;
         for (const entry of entries) {
-          const el = entry.target as HTMLElement;
-          const idx = mediaRefs.current.indexOf(el as HTMLDivElement);
-          if (idx < 0) continue;
-
+          if (entry.target !== stageEl) continue;
           if (entry.isIntersecting) {
-            const enoughVisible =
-              entry.intersectionRatio === undefined ||
-              entry.intersectionRatio >= 0.25 ||
-              entry.boundingClientRect.height > vh * 0.72;
-            if (enoughVisible && !inViewRef.current[idx]) {
-              inViewRef.current[idx] = true;
+            if (!stageInViewRef.current) {
+              stageInViewRef.current = true;
               if (!tabHiddenRef.current) {
-                startSlotSequence(idx, 0);
+                startScenarioSequence(activeScenarioIndex, 0);
               }
             }
-          } else if (inViewRef.current[idx]) {
-            inViewRef.current[idx] = false;
-            clearSlotTimers(idx);
-            patchSlot(idx, createSlotState(false));
+          } else if (stageInViewRef.current) {
+            stageInViewRef.current = false;
+            clearChoreography();
+            setActiveScenarioSlot(createSlotState(false));
           }
         }
       },
-      { threshold: [0, 0.28] }
+      { threshold: 0.05 }
     );
 
-    for (let idx = 0; idx < slotCount; idx++) {
-      const el = mediaRefs.current[idx];
-      if (el) {
-        observer.observe(el);
-      }
-    }
+    observer.observe(stageEl);
 
     return () => {
       observer.disconnect();
-      clearAllChoreography();
+      clearChoreography();
       if (typeof document !== "undefined") {
         document.removeEventListener("visibilitychange", handleVisibility);
       }
     };
-  }, [
-    clearAllChoreography,
-    clearSlotTimers,
-    industryId,
-    patchSlot,
-    reducedMotion,
-    slotCount,
-    startSlotSequence,
-  ]);
+  }, [activeScenarioIndex, clearChoreography, industryId, reducedMotion, startScenarioSequence]);
 
   // Scroll-driven parallax and section reveal fallbacks for browsers without animation-timeline
   React.useEffect(() => {
@@ -417,12 +394,12 @@ export function useIndustryDetail(industryId: IndustrySlug): IndustryPageState {
       typeof CSS.supports === "function" &&
       CSS.supports("(animation-timeline: view()) and (animation-range: entry)");
 
-    const revealEls = Array.from(document.querySelectorAll<HTMLElement>(".ind-scroll-reveal"));
-    const parallaxFrames = Array.from(document.querySelectorAll<HTMLElement>(".ind-parallax-frame"));
-
     if (supportsScrollDriven) {
       return;
     }
+
+    const revealEls = Array.from(document.querySelectorAll<HTMLElement>(".ind-scroll-reveal"));
+    const parallaxFrames = Array.from(document.querySelectorAll<HTMLElement>(".ind-parallax-frame"));
 
     let revealObserver: IntersectionObserver | null = null;
     if (typeof IntersectionObserver !== "undefined" && revealEls.length > 0) {
@@ -449,9 +426,10 @@ export function useIndustryDetail(industryId: IndustrySlug): IndustryPageState {
     let rafId = 0;
     const visibleFrames = new Set<HTMLElement>();
 
-    const updateParallax = () => {
+    const updateFallbackAnimations = () => {
       rafId = 0;
       const vh = window.innerHeight || 1;
+
       for (const frame of parallaxFrames) {
         if (visibleFrames.size > 0 && !visibleFrames.has(frame)) continue;
         const inner = frame.querySelector<HTMLElement>(".ind-parallax-inner");
@@ -461,11 +439,27 @@ export function useIndustryDetail(industryId: IndustrySlug): IndustryPageState {
         const shiftPct = (progress * 2 - 1) * 9;
         inner.style.transform = `translate3d(0, ${shiftPct.toFixed(2)}%, 0)`;
       }
+
+      const stageEl = scenariosStageRef.current;
+      if (stageEl) {
+        const stageRect = stageEl.getBoundingClientRect();
+        const stageProgress = clamp01((vh - stageRect.top) / Math.max(1, vh + stageRect.height));
+        const stageShiftPct = (stageProgress * 2 - 1) * 9;
+
+        for (let i = 0; i < scenarioCount; i++) {
+          const layerEl = curtainLayerRefs.current[i];
+          if (!layerEl) continue;
+          const inner = layerEl.querySelector<HTMLElement>(".ind-curtain-parallax-inner");
+          if (inner) {
+            inner.style.transform = `translate3d(0, ${stageShiftPct.toFixed(2)}%, 0)`;
+          }
+        }
+      }
     };
 
-    const scheduleParallax = () => {
+    const scheduleUpdate = () => {
       if (rafId === 0) {
-        rafId = window.requestAnimationFrame(updateParallax);
+        rafId = window.requestAnimationFrame(updateFallbackAnimations);
       }
     };
 
@@ -481,7 +475,7 @@ export function useIndustryDetail(industryId: IndustrySlug): IndustryPageState {
               visibleFrames.delete(target);
             }
           }
-          if (visibleFrames.size > 0) scheduleParallax();
+          if (visibleFrames.size > 0) scheduleUpdate();
         },
         { threshold: 0 }
       );
@@ -490,15 +484,15 @@ export function useIndustryDetail(industryId: IndustrySlug): IndustryPageState {
       }
     }
 
-    updateParallax();
-    window.addEventListener("scroll", scheduleParallax, { passive: true });
-    window.addEventListener("resize", scheduleParallax, { passive: true });
+    updateFallbackAnimations();
+    window.addEventListener("scroll", scheduleUpdate, { passive: true });
+    window.addEventListener("resize", scheduleUpdate, { passive: true });
 
     return () => {
       revealObserver?.disconnect();
       frameObserver?.disconnect();
-      window.removeEventListener("scroll", scheduleParallax);
-      window.removeEventListener("resize", scheduleParallax);
+      window.removeEventListener("scroll", scheduleUpdate);
+      window.removeEventListener("resize", scheduleUpdate);
       if (rafId !== 0) {
         window.cancelAnimationFrame(rafId);
       }
@@ -506,8 +500,14 @@ export function useIndustryDetail(industryId: IndustrySlug): IndustryPageState {
         const inner = frame.querySelector<HTMLElement>(".ind-parallax-inner");
         if (inner) inner.style.transform = "";
       }
+      for (let i = 0; i < scenarioCount; i++) {
+        const layerEl = curtainLayerRefs.current[i];
+        if (!layerEl) continue;
+        const inner = layerEl.querySelector<HTMLElement>(".ind-curtain-parallax-inner");
+        if (inner) inner.style.transform = "";
+      }
     };
-  }, [industryId, reducedMotion]);
+  }, [industryId, reducedMotion, scenarioCount]);
 
   const toggleFaq = React.useCallback((index: number) => {
     setOpenFaqIndex((prev) => (prev === index ? null : index));
@@ -527,10 +527,13 @@ export function useIndustryDetail(industryId: IndustrySlug): IndustryPageState {
 
   return {
     lightSectionRef,
+    scenariosStageRef,
     headerSurface,
     reducedMotion,
-    mediaSlots,
-    setMediaRef,
+    activeScenarioIndex,
+    activeScenarioSlot,
+    setScenarioStepRef,
+    setCurtainLayerRef,
     openFaqIndex,
     hoveredOtherIndustry,
     toggleFaq,
