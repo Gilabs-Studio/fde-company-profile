@@ -11,9 +11,12 @@ import {
 } from '../lib/config.js';
 import { createPngFile, dummyEmail, dummyWhatsapp, uniqueTag, ymdDateOffset } from '../lib/fixtures.js';
 
+const e2eVus = Math.max(1, Number(__ENV.E2E_VUS || 1));
+const e2eIterations = Math.max(e2eVus, Number(__ENV.E2E_ITERATIONS || e2eVus));
+
 export const options = {
-  vus: Number(__ENV.VUS || 1),
-  iterations: Number(__ENV.ITERATIONS || 1),
+  vus: e2eVus,
+  iterations: e2eIterations,
   discardResponseBodies: false,
   thresholds: {
     http_server_errors_5xx: ['count==0'],

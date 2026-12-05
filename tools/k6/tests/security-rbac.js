@@ -13,9 +13,12 @@ import {
 } from '../lib/config.js';
 import { createPngFile, dummyEmail, dummyWhatsapp, uniqueTag } from '../lib/fixtures.js';
 
+const securityVus = Math.max(1, Number(__ENV.SECURITY_VUS || 1));
+const securityIterations = Math.max(securityVus, Number(__ENV.SECURITY_ITERATIONS || securityVus));
+
 export const options = {
-  vus: Number(__ENV.VUS || 1),
-  iterations: Number(__ENV.ITERATIONS || 1),
+  vus: securityVus,
+  iterations: securityIterations,
   discardResponseBodies: false,
   thresholds: {
     http_server_errors_5xx: ['count==0'],

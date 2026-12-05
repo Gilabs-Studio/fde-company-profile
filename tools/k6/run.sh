@@ -67,18 +67,21 @@ if [[ "${1:-}" == "--preset" ]]; then
       ;;
     stress)
       echo "==> [Preset: stress] Stress test bertahap ribuan user (200 -> 500 -> 1000 -> 2000 VU)"
+      unset VUS DURATION
       export PEAK_VUS="${PEAK_VUS:-2000}"
       export SUMMARY_OUT="${SUMMARY_OUT:-tools/k6/results/preset-stress-${TS}.json}"
       exec k6 run "$@" "$ROOT_DIR/tools/k6/tests/stress.js"
       ;;
     spike)
       echo "==> [Preset: spike] Lonjakan mendadak (50 -> 1500 -> 50 VU, uji crash & recovery)"
+      unset VUS DURATION
       export SPIKE_VUS="${SPIKE_VUS:-1500}"
       export SUMMARY_OUT="${SUMMARY_OUT:-tools/k6/results/preset-spike-${TS}.json}"
       exec k6 run "$@" "$ROOT_DIR/tools/k6/tests/spike.js"
       ;;
     breaking)
       echo "==> [Preset: breaking] Uji batas maksimal ekstrem (300 -> 750 -> 1500 -> 3000 VU)"
+      unset VUS DURATION
       export PEAK_VUS="${PEAK_VUS:-3000}"
       export SUMMARY_OUT="${SUMMARY_OUT:-tools/k6/results/preset-breaking-${TS}.json}"
       exec k6 run "$@" "$ROOT_DIR/tools/k6/tests/stress.js"
