@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/url"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -132,6 +134,7 @@ var (
 	ErrVersionConflict             = errors.New("VERSION_CONFLICT")
 	ErrRoadmapItemNotFound         = errors.New("ROADMAP_ITEM_NOT_FOUND")
 	ErrInvalidChangeRequest        = errors.New("INVALID_CHANGE_REQUEST")
+	ErrInvalidReferenceURL         = errors.New("invalid reference media url")
 )
 
 // IsValidKind validates request kind.
@@ -254,9 +257,10 @@ func (item *RoadmapItem) SyncItemStatus() {
 	item.Status = ItemStatusQueued
 }
 
-// ReferenceMediaItem represents a client visual reference uploaded with a request.
+// ReferenceMediaItem represents a client visual reference uploaded with a request or linked via Google Drive.
 type ReferenceMediaItem struct {
 	AssetID      string `json:"asset_id"`
+	ExternalURL  string `json:"external_url,omitempty"`
 	OriginalName string `json:"original_name"`
 	MimeType     string `json:"mime_type"`
 	SizeBytes    int64  `json:"size_bytes"`
@@ -266,6 +270,48 @@ type ReferenceMediaItem struct {
 	ExpiresAt    string `json:"expires_at"`
 	DBPurgeAt    string `json:"db_purge_at"`
 	CreatedAt    string `json:"created_at,omitempty"`
+}
+
+// SanitizeReferenceMedia validates external Google Drive reference URLs and normalizes media items.
+func SanitizeReferenceMedia(items []ReferenceMediaItem) ([]ReferenceMediaItem, error) {
+	if len(items) == 0 {
+		return items, nil
+	}
+	sanitized := make([]ReferenceMediaItem, 0, len(items))
+	for _, item := range items {
+		extURL := strings.TrimSpace(item.ExternalURL)
+		if extURL != "" {
+			parsed, err := url.Parse(extURL)
+			if err != nil || parsed.Scheme != "https" {
+				return nil, ErrInvalidReferenceURL
+			}
+			host := strings.ToLower(parsed.Hostname())
+			if host != "drive.google.com" && host != "docs.google.com" {
+				return nil, ErrInvalidReferenceURL
+			}
+			origName := strings.TrimSpace(item.OriginalName)
+			if origName == "" {
+				origName = "Tautan Google Drive"
+			}
+			groupLabel := strings.TrimSpace(item.GroupLabel)
+			if groupLabel == "" {
+				groupLabel = "Google Drive"
+			}
+			sanitized = append(sanitized, ReferenceMediaItem{
+				AssetID:      "",
+				ExternalURL:  extURL,
+				OriginalName: origName,
+				MimeType:     "text/uri-list",
+				SizeBytes:    0,
+				GroupLabel:   groupLabel,
+				Status:       "active",
+				CreatedAt:    strings.TrimSpace(item.CreatedAt),
+			})
+			continue
+		}
+		sanitized = append(sanitized, item)
+	}
+	return sanitized, nil
 }
 
 // Request represents a backlog request item.

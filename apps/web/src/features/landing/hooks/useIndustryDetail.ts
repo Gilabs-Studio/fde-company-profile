@@ -435,6 +435,12 @@ export function useIndustryDetail(industryId: IndustrySlug): IndustryPageState {
         const inner = frame.querySelector<HTMLElement>(".ind-parallax-inner");
         if (!inner) continue;
         const rect = frame.getBoundingClientRect();
+        if (frame.classList.contains("ind-hero-full")) {
+          const heroProgress = clamp01(-rect.top / Math.max(1, rect.height));
+          const maxTravel = (window.innerWidth || 768) >= 768 ? 26 : 19;
+          inner.style.transform = `translate3d(0, ${(heroProgress * maxTravel).toFixed(2)}%, 0)`;
+          continue;
+        }
         const progress = clamp01((vh - rect.top) / Math.max(1, vh + rect.height));
         const shiftPct = (progress * 2 - 1) * 9;
         inner.style.transform = `translate3d(0, ${shiftPct.toFixed(2)}%, 0)`;

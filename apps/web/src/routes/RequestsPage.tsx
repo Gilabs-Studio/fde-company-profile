@@ -11,6 +11,7 @@ import {
   BillingRequiredModal,
   NewProjectChoiceModal,
   RequestDetailModal,
+  WhatsAppSupportFab,
   useConsultations,
   useRequests,
   useCreateRequest,
@@ -137,6 +138,7 @@ export function RequestsPage() {
           router.push("/requests/new?mode=self");
         }}
       />
+      {!isStaff && <WhatsAppSupportFab context="request" />}
     </AppShell>
   );
 }
@@ -247,6 +249,21 @@ function CreateRequestPageContent() {
   const handleCreate = async (values: CreateRequestPageSubmitValues) => {
     if (!(await ensureActiveBilling())) return;
 
+    const gdriveItems: ReferenceMediaItem[] = (values.reference_gdrive_links ?? []).map(
+      (url) => ({
+        asset_id: "",
+        external_url: url,
+        original_name: "Tautan Google Drive",
+        mime_type: "text/uri-list",
+        size_bytes: 0,
+        group_label: "Google Drive",
+        status: "active",
+        expires_at: "",
+        db_purge_at: "",
+        created_at: new Date().toISOString(),
+      })
+    );
+
     const created = await createRequest({
       title: values.title,
       kind: values.kind,
@@ -268,7 +285,7 @@ function CreateRequestPageContent() {
         start_date: item.start_date,
         end_date: item.end_date,
       })),
-      reference_media: [],
+      reference_media: gdriveItems,
     });
 
     if (values.reference_files && values.reference_files.length > 0) {
@@ -299,7 +316,7 @@ function CreateRequestPageContent() {
         if (uploadedItems.length > 0) {
           await updateRequest({
             id: created.id,
-            data: { reference_media: uploadedItems },
+            data: { reference_media: [...gdriveItems, ...uploadedItems] },
           });
         }
       } catch {
@@ -314,7 +331,7 @@ function CreateRequestPageContent() {
   };
 
   return (
-    <main className="min-h-dvh bg-surface text-text py-6 px-4 sm:px-6 lg:px-8">
+    <main className="min-h-dvh bg-surface text-text pt-6 pb-24 sm:py-6 px-4 sm:px-6 lg:px-8">
       {modeParam === "consult" ? (
         <CreateConsultationView
           initialProblem={draftParam}
@@ -351,6 +368,11 @@ function CreateRequestPageContent() {
           router.push(billingReason === "pending" ? "/billing?view=history" : "/billing");
         }}
       />
+      {!isStaff && (
+        <WhatsAppSupportFab
+          context={modeParam === "consult" ? "consultation" : "request"}
+        />
+      )}
     </main>
   );
 }

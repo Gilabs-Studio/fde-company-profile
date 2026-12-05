@@ -2,6 +2,7 @@ package backlog_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"strings"
@@ -1706,5 +1707,63 @@ func TestMultiDeveloperPassiveFeatureAttribution(t *testing.T) {
 	}
 	if logs[2].Action != core.ActionFeatureShipped || logs[2].ActorID != devAID || logs[2].ItemTitle != "Fitur 2: Ekspor Laporan CSV" {
 		t.Fatalf("expected log[2] FEATURE_SHIPPED Feature 2 by Dev A, got %+v", logs[2])
+	}
+}
+
+func TestGoogleDriveReferenceMediaValidationAndPersistence(t *testing.T) {
+	env := setupTestBacklog(t)
+	if env == nil {
+		return
+	}
+
+	ctx := context.Background()
+	orgID, clientID := createTestOrg(t, env.db, 1)
+
+	driveURL := "https://drive.google.com/drive/folders/abc123XYZ?usp=sharing"
+	created, err := env.svc.CreateRequest(ctx, orgID, clientID, "Klien Uji", backlog.CreateRequestInput{
+		Title:       "Portal dengan Referensi Drive",
+		Description: "Aplikasi internal dengan referensi desain dari Google Drive.",
+		Kind:        backlog.KindFeature,
+		ReferenceMedia: []backlog.ReferenceMediaItem{
+			{
+				ExternalURL:  driveURL,
+				OriginalName: "Referensi Desain Drive",
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateRequest with Google Drive URL failed: %v", err)
+	}
+	if len(created.ReferenceMedia) != 1 {
+		t.Fatalf("expected 1 reference_media item, got %d", len(created.ReferenceMedia))
+	}
+	if created.ReferenceMedia[0].ExternalURL != driveURL || created.ReferenceMedia[0].Status != core.AssetStatusActive {
+		t.Fatalf("unexpected created reference_media[0]: %+v", created.ReferenceMedia[0])
+	}
+
+	fetched, err := env.svc.GetRequest(ctx, orgID, created.ID)
+	if err != nil {
+		t.Fatalf("GetRequest failed: %v", err)
+	}
+	if len(fetched.ReferenceMedia) != 1 || fetched.ReferenceMedia[0].ExternalURL != driveURL || fetched.ReferenceMedia[0].Status != core.AssetStatusActive {
+		t.Fatalf("expected GetRequest to preserve external_url with active status, got %+v", fetched.ReferenceMedia)
+	}
+
+	for _, badURL := range []string{
+		"javascript:alert(1)",
+		"http://drive.google.com/file/d/123",
+		"https://evil.example.com/file",
+	} {
+		_, err := env.svc.CreateRequest(ctx, orgID, clientID, "Klien Uji", backlog.CreateRequestInput{
+			Title:       "URL Tidak Valid",
+			Description: "Mencoba tautan non-Google Drive yang harus ditolak.",
+			Kind:        backlog.KindFeature,
+			ReferenceMedia: []backlog.ReferenceMediaItem{
+				{ExternalURL: badURL},
+			},
+		})
+		if !errors.Is(err, backlog.ErrInvalidReferenceURL) {
+			t.Fatalf("expected ErrInvalidReferenceURL for %q, got %v", badURL, err)
+		}
 	}
 }

@@ -2,6 +2,8 @@ import { describe, it, expect } from 'vitest';
 import {
   createRequestSchema,
   confirmEstimateSchema,
+  isValidGoogleDriveUrl,
+  referenceMediaItemSchema,
   revisionNotesSchema,
   commentSchema,
 } from './request.schema';
@@ -185,6 +187,31 @@ describe('Request Schemas (Zod)', () => {
     it('menolak komentar kosong', () => {
       const res = commentSchema.safeParse({ body: '   ' });
       expect(res.success).toBe(false);
+    });
+  });
+
+  describe('Google Drive reference media validation', () => {
+    it('menerima URL Google Drive & Docs HTTPS dan menolak domain lain', () => {
+      expect(
+        isValidGoogleDriveUrl('https://drive.google.com/drive/folders/abc123')
+      ).toBe(true);
+      expect(
+        isValidGoogleDriveUrl('https://docs.google.com/document/d/xyz/edit')
+      ).toBe(true);
+      expect(isValidGoogleDriveUrl('http://drive.google.com/file/d/1')).toBe(false);
+      expect(isValidGoogleDriveUrl('https://evil.com/drive.google.com')).toBe(false);
+      expect(isValidGoogleDriveUrl('javascript:alert(1)')).toBe(false);
+    });
+
+    it('menerima referenceMediaItemSchema dengan external_url Google Drive tanpa asset_id', () => {
+      const parsed = referenceMediaItemSchema.safeParse({
+        asset_id: '',
+        external_url: 'https://drive.google.com/file/d/123/view',
+        original_name: 'Tautan Google Drive',
+        mime_type: 'text/uri-list',
+        size_bytes: 0,
+      });
+      expect(parsed.success).toBe(true);
     });
   });
 });

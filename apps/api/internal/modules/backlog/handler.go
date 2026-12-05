@@ -101,6 +101,15 @@ func (h *Handler) handleError(c *gin.Context, err error) {
 		return
 	}
 
+	if errors.Is(err, ErrInvalidReferenceURL) {
+		httpx.BadRequest(c, "INVALID_REFERENCE_URL",
+			"Tautan referensi harus berupa URL Google Drive (https://drive.google.com atau https://docs.google.com) yang valid.",
+			"Reference URL must be a valid Google Drive URL (https://drive.google.com or https://docs.google.com).",
+			map[string]string{"reference_media": "Tautan Google Drive tidak valid"},
+		)
+		return
+	}
+
 	if errors.Is(err, ErrInvalidScheduleDates) {
 		httpx.BadRequest(c, httpx.ErrCodeValidationFailed,
 			"Rentang tanggal jadwal tidak valid. Tanggal selesai tidak boleh sebelum tanggal mulai.",

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import * as React from 'react';
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { render, screen, fireEvent, cleanup, act } from '@testing-library/react';
+import { render, screen, fireEvent, cleanup, act, waitFor } from '@testing-library/react';
 import { CreateRequestPageView } from '../CreateRequestPageView';
 
 vi.mock('@/i18n/routing', () => ({
@@ -197,5 +197,46 @@ describe('CreateRequestPageView', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('memvalidasi dan mengirim tautan Google Drive beserta input tertunda saat submit', async () => {
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    render(
+      <CreateRequestPageView
+        onSubmit={onSubmit}
+        onCancel={vi.fn()}
+        isLoading={false}
+      />
+    );
+
+    fireEvent.change(screen.getByLabelText('Deskripsi Project'), {
+      target: { value: 'Aplikasi manajemen gudang multi lokasi untuk tim operasional.' },
+    });
+
+    const driveInput = screen.getByLabelText('Tautan Google Drive');
+    fireEvent.change(driveInput, { target: { value: 'https://example.com/not-drive' } });
+    fireEvent.click(screen.getByRole('button', { name: /Tambah Link/i }));
+    expect(screen.getByRole('alert').textContent).toContain('Google Drive yang valid');
+
+    const firstUrl = 'https://drive.google.com/drive/folders/folder-123';
+    const secondUrl = 'https://docs.google.com/document/d/doc-456/edit';
+    fireEvent.change(driveInput, { target: { value: firstUrl } });
+    fireEvent.click(screen.getByRole('button', { name: /Tambah Link/i }));
+
+    const addedLink = screen.getByRole('link', { name: firstUrl }) as HTMLAnchorElement;
+    expect(addedLink.href).toBe(firstUrl);
+    expect(addedLink.target).toBe('_blank');
+
+    // Pending valid link in input is also preserved when submitting
+    fireEvent.change(driveInput, { target: { value: secondUrl } });
+    fireEvent.click(screen.getByRole('button', { name: 'Kirim Project' }));
+
+    await waitFor(() => {
+      expect(onSubmit).toHaveBeenCalledTimes(1);
+    });
+    expect(onSubmit.mock.calls[0][0].reference_gdrive_links).toEqual([
+      firstUrl,
+      secondUrl,
+    ]);
   });
 });

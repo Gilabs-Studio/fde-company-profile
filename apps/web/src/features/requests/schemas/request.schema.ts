@@ -55,18 +55,42 @@ export const roadmapItemSchema = z.object({
   proof_expires_at: z.string().optional(),
 });
 
-export const referenceMediaItemSchema = z.object({
-  asset_id: z.string().min(1),
-  original_name: z.string().min(1),
-  mime_type: z.string().min(1),
-  size_bytes: z.number().nonnegative(),
-  group_label: z.string().optional(),
-  status: z.enum(['active', 'expired', 'deleted']).optional(),
-  purged_at: z.string().optional(),
-  expires_at: z.string(),
-  db_purge_at: z.string(),
-  created_at: z.string().optional(),
-});
+export function isValidGoogleDriveUrl(raw: string): boolean {
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.protocol !== 'https:') return false;
+    const host = parsed.hostname.toLowerCase();
+    return host === 'drive.google.com' || host === 'docs.google.com';
+  } catch {
+    return false;
+  }
+}
+
+export const referenceMediaItemSchema = z
+  .object({
+    asset_id: z.string().optional().default(''),
+    external_url: z.string().optional(),
+    original_name: z.string().min(1),
+    mime_type: z.string().min(1),
+    size_bytes: z.number().nonnegative(),
+    group_label: z.string().optional(),
+    status: z.enum(['active', 'expired', 'deleted']).optional(),
+    purged_at: z.string().optional(),
+    expires_at: z.string().optional().default(''),
+    db_purge_at: z.string().optional().default(''),
+    created_at: z.string().optional(),
+  })
+  .refine(
+    (item) =>
+      item.asset_id.trim().length > 0 ||
+      Boolean(item.external_url && isValidGoogleDriveUrl(item.external_url)),
+    {
+      message:
+        'Media referensi harus memiliki asset_id atau tautan Google Drive yang valid',
+    }
+  );
 
 export const createRequestSchema = z.object({
   title: z

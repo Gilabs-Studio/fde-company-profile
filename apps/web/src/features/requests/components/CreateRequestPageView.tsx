@@ -1,5 +1,5 @@
 import * as React from "react";
-import { ArrowLeft, GripVertical, ImagePlus, Palette, Plus, Shuffle, Trash2, X } from "lucide-react";
+import { ArrowLeft, ExternalLink, GripVertical, ImagePlus, Link2, Palette, Plus, Shuffle, Trash2, X } from "lucide-react";
 import { Link } from "@/i18n/routing";
 import { FieldGroup, Field, FieldLabel, FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
@@ -11,6 +11,7 @@ import {
 import { ProgressiveImage } from "@/shared/ui/progressive-image";
 import { compressImageToHDWebP } from "@/shared/lib/mediaCompression";
 import { formatBytes } from "@/shared/lib/format";
+import { isValidGoogleDriveUrl } from "../schemas/request.schema";
 import { UIStylePreview } from "./UIStylePreview";
 import type {
   ColorTheme,
@@ -32,6 +33,7 @@ export interface CreateRequestPageSubmitValues {
   accent_color: ColorTheme;
   roadmap_items: RoadmapItem[];
   reference_files?: File[];
+  reference_gdrive_links?: string[];
 }
 
 export interface CreateRequestPageViewProps {
@@ -156,6 +158,11 @@ export function CreateRequestPageView({
   const [mediaError, setMediaError] = React.useState<string | null>(null);
   const referenceInputRef = React.useRef<HTMLInputElement>(null);
 
+  const [gdriveLinks, setGdriveLinks] = React.useState<string[]>([]);
+  const [gdriveInput, setGdriveInput] = React.useState("");
+  const [gdriveError, setGdriveError] = React.useState<string | null>(null);
+  const gdriveInputRef = React.useRef<HTMLInputElement>(null);
+
   const [roadmapItems, setRoadmapItems] = React.useState<RoadmapItem[]>(() => [
     initialKind === "bug"
       ? {
@@ -262,6 +269,38 @@ export function CreateRequestPageView({
     });
   };
 
+  const handleAddGdriveLink = () => {
+    const trimmed = gdriveInput.trim();
+    setGdriveError(null);
+    if (!trimmed) {
+      setGdriveError("Masukkan tautan Google Drive terlebih dahulu.");
+      gdriveInputRef.current?.focus();
+      return;
+    }
+    if (!isValidGoogleDriveUrl(trimmed)) {
+      setGdriveError(
+        "Gunakan tautan Google Drive yang valid (https://drive.google.com/... atau https://docs.google.com/...)."
+      );
+      gdriveInputRef.current?.focus();
+      return;
+    }
+    if (gdriveLinks.includes(trimmed)) {
+      setGdriveError("Tautan Google Drive ini sudah ditambahkan.");
+      return;
+    }
+    if (gdriveLinks.length >= 5) {
+      setGdriveError("Maksimal 5 tautan Google Drive per project.");
+      return;
+    }
+    setGdriveLinks((prev) => [...prev, trimmed]);
+    setGdriveInput("");
+  };
+
+  const handleRemoveGdriveLink = (url: string) => {
+    setGdriveLinks((prev) => prev.filter((item) => item !== url));
+    setGdriveError(null);
+  };
+
   const handleRandomColors = () => {
     const pick = PALETTE_PRESETS[Math.floor(Math.random() * PALETTE_PRESETS.length)];
     const accentCandidates = [
@@ -363,7 +402,23 @@ export function CreateRequestPageView({
       return;
     }
 
+    const pendingGdrive = gdriveInput.trim();
+    let finalGdriveLinks = gdriveLinks;
+    if (pendingGdrive) {
+      if (!isValidGoogleDriveUrl(pendingGdrive)) {
+        setGdriveError(
+          "Gunakan tautan Google Drive yang valid (https://drive.google.com/... atau https://docs.google.com/...)."
+        );
+        gdriveInputRef.current?.focus();
+        return;
+      }
+      if (!finalGdriveLinks.includes(pendingGdrive) && finalGdriveLinks.length < 5) {
+        finalGdriveLinks = [...finalGdriveLinks, pendingGdrive];
+      }
+    }
+
     setFieldErrors({});
+    setGdriveError(null);
     const derivedKind = roadmapItems[0]?.kind ?? "feature";
     await onSubmit({
       title: resolvedTitle,
@@ -377,6 +432,7 @@ export function CreateRequestPageView({
       accent_color: accentColor,
       roadmap_items: roadmapItems,
       reference_files: referenceMedia.map((m) => m.file),
+      reference_gdrive_links: finalGdriveLinks,
     });
   };
 
@@ -615,6 +671,91 @@ export function CreateRequestPageView({
                 ))}
               </ul>
             )}
+
+            <div className="pt-3 border-t border-border/60 space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <label
+                  htmlFor="req-gdrive-input"
+                  className="text-xs font-medium text-text"
+                >
+                  Tautan Google Drive ({gdriveLinks.length}/5)
+                </label>
+                <span className="text-xs text-text-muted">
+                  Opsional
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <Input
+                  ref={gdriveInputRef}
+                  id="req-gdrive-input"
+                  type="url"
+                  value={gdriveInput}
+                  onChange={(e) => {
+                    setGdriveInput(e.target.value);
+                    if (gdriveError) setGdriveError(null);
+                  }}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      e.preventDefault();
+                      handleAddGdriveLink();
+                    }
+                  }}
+                  disabled={isLoading || gdriveLinks.length >= 5}
+                  placeholder="https://drive.google.com/..."
+                  aria-label="Tautan Google Drive"
+                  aria-invalid={Boolean(gdriveError)}
+                  className="flex-1"
+                />
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  disabled={isLoading || gdriveLinks.length >= 5}
+                  onClick={handleAddGdriveLink}
+                  className="cursor-pointer min-h-9 shrink-0"
+                >
+                  <Link2 className="h-3.5 w-3.5 mr-1" aria-hidden="true" />
+                  <span>Tambah Link</span>
+                </Button>
+              </div>
+              <p className="text-xs text-text-muted">
+                Bagikan folder atau file referensi Google Drive (pastikan akses link aktif agar dapat dibuka klien dan developer).
+              </p>
+              {gdriveError && (
+                <p role="alert" className="text-xs text-destructive">
+                  {gdriveError}
+                </p>
+              )}
+              {gdriveLinks.length > 0 && (
+                <ul className="space-y-1.5" aria-label="Tautan Google Drive terpilih">
+                  {gdriveLinks.map((url) => (
+                    <li
+                      key={url}
+                      className="flex items-center justify-between gap-2 rounded-lg border border-border bg-surface-raised px-2.5 py-2 text-xs"
+                    >
+                      <a
+                        href={url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 min-w-0 flex-1 text-link hover:underline cursor-pointer"
+                      >
+                        <Link2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span className="truncate">{url}</span>
+                        <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      </a>
+                      <button
+                        type="button"
+                        aria-label={`Hapus tautan ${url}`}
+                        onClick={() => handleRemoveGdriveLink(url)}
+                        className="inline-flex items-center justify-center h-6 w-6 rounded-md text-text-muted hover:text-destructive cursor-pointer shrink-0"
+                      >
+                        <X className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
           </div>
 
           {/* Daftar Fitur Awal */}

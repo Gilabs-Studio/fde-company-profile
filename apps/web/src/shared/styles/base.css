@@ -3183,6 +3183,7 @@ progress.discovery-progress::-moz-progress-bar {
    /industry & /industry/[slug] Editorial Experience (GiLabs Design Language)
    ========================================================================== */
 .ind-hero-full {
+  --ind-hero-parallax-travel: 26%;
   position: relative;
   width: 100%;
   min-height: 100svh;
@@ -3192,7 +3193,15 @@ progress.discovery-progress::-moz-progress-bar {
   overflow: clip;
 }
 
+@media (max-width: 767px) {
+  .ind-hero-full {
+    --ind-hero-parallax-travel: 19%;
+  }
+}
+
 .ind-hero-full .ind-parallax-inner {
+  top: -36%;
+  height: 138%;
   opacity: 0.72;
   filter: saturate(0.6) brightness(0.68) contrast(1.06);
 }
@@ -3388,6 +3397,15 @@ progress.discovery-progress::-moz-progress-bar {
   }
 }
 
+@keyframes ind-hero-parallax {
+  from {
+    transform: translate3d(0, 0, 0);
+  }
+  to {
+    transform: translate3d(0, var(--ind-hero-parallax-travel, 26%), 0);
+  }
+}
+
 @media (prefers-reduced-motion: no-preference) {
   @supports ((animation-timeline: view()) and (animation-range: entry)) {
     .ind-parallax-frame {
@@ -3400,6 +3418,13 @@ progress.discovery-progress::-moz-progress-bar {
       /* Use single-keyword `cover` (= entry 0% exit 100%) to avoid Lightning CSS
          minifying `exit 100%` into `exit 0%` in production builds. */
       animation-range: cover;
+      will-change: transform;
+    }
+
+    .ind-hero-full .ind-parallax-inner {
+      animation: ind-hero-parallax linear both;
+      animation-timeline: --ind-media-frame;
+      animation-range: exit;
       will-change: transform;
     }
   }

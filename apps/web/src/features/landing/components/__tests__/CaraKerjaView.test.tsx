@@ -167,8 +167,8 @@ describe("CaraKerjaView & useCaraKerjaSimulation", () => {
     expect(videos.length).toBe(3);
     expect(Array.from(videos).every((v) => !v.getAttribute("src") && v.dataset.playing === "false")).toBe(true);
 
-    // Interval advances still images without starting video
-    flush(4600);
+    // Interval advances still images without starting video (3s transition interval)
+    flush(3100);
     expect(container.querySelectorAll(".ck-hero-stack-item")[1]?.getAttribute("data-slot")).toBe("center");
     expect(Array.from(videos).every((v) => !v.getAttribute("src") && v.dataset.playing === "false")).toBe(true);
 

@@ -1,5 +1,5 @@
 import * as React from "react";
-import { RotateCcw, Send } from "lucide-react";
+import { ExternalLink, FileText, Link2, RotateCcw, Send } from "lucide-react";
 import { Link } from "@/i18n/routing";
 import { Modal } from "@/components/ui/modal";
 import { StatusBadge, Badge } from "@/components/ui/badge";
@@ -126,6 +126,52 @@ export function RequestDetailModal({
             <p className="text-xs text-muted-foreground leading-relaxed whitespace-pre-wrap">
               {request.acceptance_criteria}
             </p>
+          </div>
+        )}
+
+        {request.reference_media && request.reference_media.length > 0 && (
+          <div className="space-y-2 pt-2 border-t border-border/40">
+            <div className="text-xs font-semibold text-foreground">
+              Lampiran &amp; Tautan Referensi ({request.reference_media.length})
+            </div>
+            <ul className="space-y-1.5">
+              {request.reference_media.map((media, idx) => {
+                const externalUrl = media.external_url?.trim();
+                const isDrive = Boolean(
+                  externalUrl && /^https:\/\/(drive|docs)\.google\.com\//i.test(externalUrl)
+                );
+                if (isDrive && externalUrl) {
+                  return (
+                    <li
+                      key={`${externalUrl}-${idx}`}
+                      className="flex items-center justify-between gap-2 rounded-lg border border-border/60 bg-surface-raised px-2.5 py-2 text-xs"
+                    >
+                      <a
+                        href={externalUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="inline-flex items-center gap-1.5 min-w-0 flex-1 text-link hover:underline cursor-pointer"
+                      >
+                        <Link2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        <span className="truncate">
+                          {media.original_name || "Tautan Google Drive"} — {externalUrl}
+                        </span>
+                        <ExternalLink className="h-3 w-3 shrink-0" aria-hidden="true" />
+                      </a>
+                    </li>
+                  );
+                }
+                return (
+                  <li
+                    key={`${media.asset_id || media.original_name}-${idx}`}
+                    className="flex items-center gap-2 rounded-lg border border-border/60 bg-surface-raised px-2.5 py-2 text-xs text-muted-foreground"
+                  >
+                    <FileText className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span className="truncate">{media.original_name}</span>
+                  </li>
+                );
+              })}
+            </ul>
           </div>
         )}
 

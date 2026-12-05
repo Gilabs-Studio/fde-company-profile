@@ -14,6 +14,7 @@ import {
   GripVertical,
   ImageOff,
   ImagePlus,
+  Link2,
   Loader2,
   MessageSquare,
   PackageCheck,
@@ -1670,6 +1671,45 @@ export function WorkspaceView({
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                     {referenceMedia.map((media, idx) => {
+                      const externalUrl = media.external_url?.trim();
+                      const isGoogleDriveLink = Boolean(
+                        externalUrl &&
+                          /^https:\/\/(drive|docs)\.google\.com\//i.test(externalUrl)
+                      );
+                      if (isGoogleDriveLink && externalUrl) {
+                        return (
+                          <div
+                            key={`${externalUrl}-${idx}`}
+                            className="rounded-xl border border-border bg-surface-sunken p-2.5 flex flex-col justify-between gap-2"
+                          >
+                            <div className="flex items-start gap-2 min-w-0">
+                              <span className="h-8 w-8 rounded-lg border border-border bg-card flex items-center justify-center shrink-0 text-primary">
+                                <Link2 className="h-4 w-4" aria-hidden="true" />
+                              </span>
+                              <div className="min-w-0 flex-1">
+                                <div className="text-xs font-medium text-foreground truncate">
+                                  {media.original_name || "Tautan Google Drive"}
+                                </div>
+                                <div className="text-xs text-muted-foreground truncate">
+                                  {externalUrl}
+                                </div>
+                              </div>
+                            </div>
+                            <div className="flex items-center justify-end pt-1 border-t border-border/50 text-xs">
+                              <a
+                                href={externalUrl}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-border bg-card hover:bg-secondary text-foreground cursor-pointer"
+                              >
+                                <ExternalLink className="h-3 w-3" aria-hidden="true" />
+                                <span>Buka Drive</span>
+                              </a>
+                            </div>
+                          </div>
+                        );
+                      }
+
                       const url = getAssetContentUrl(media.asset_id);
                       const downloadUrl = `${url}?download=1`;
                       const isImage =

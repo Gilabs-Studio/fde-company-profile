@@ -23,6 +23,7 @@ export * from "./components/ConsultationDetailView";
 export * from "./components/ClientConsultationsSection";
 export * from "./components/EngineerTodoDashboard";
 export * from "./components/GanttTimeline";
+export * from "./components/WhatsAppSupportFab";
 export * from "./hooks/useCreateRequest";
 export * from "./hooks/useUpdateRequest";
 export * from "./hooks/useTransitionRequest";

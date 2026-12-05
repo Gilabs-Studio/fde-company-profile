@@ -15,6 +15,7 @@ import {
   DISCOVERY_SCHEMA_VERSION,
   DiscoveryConsultationForm,
   REVIEW_STEP_ID,
+  WhatsAppSupportFab,
   normalizeDiscoveryStepId,
   useAdminSupportContact,
   useConsultationDetail,
@@ -261,7 +262,7 @@ function NewConsultationContent() {
   };
 
   return (
-    <main className="min-h-dvh bg-surface text-text py-6 px-4 sm:px-6 lg:px-8">
+    <main className="min-h-dvh bg-surface text-text pt-6 pb-24 sm:py-6 px-4 sm:px-6 lg:px-8">
       <DiscoveryConsultationForm
         initialAnswers={initialAnswers}
         adminWhatsAppUrl={adminSupportContact?.wa_url}
@@ -290,6 +291,7 @@ function NewConsultationContent() {
           router.push(billingReason === "pending" ? "/billing?view=history" : "/billing");
         }}
       />
+      <WhatsAppSupportFab context="consultation" />
     </main>
   );
 }
@@ -412,7 +414,7 @@ export function ConsultationDetailPage({ id }: { id: string }) {
     };
 
     return (
-      <main className="min-h-dvh bg-surface text-text py-6 px-4 sm:px-6 lg:px-8">
+      <main className="min-h-dvh bg-surface text-text pt-6 pb-24 sm:py-6 px-4 sm:px-6 lg:px-8">
         <DiscoveryConsultationForm
           initialAnswers={consultation.discovery_answers}
           initialStep={initialStep}
@@ -454,12 +456,13 @@ export function ConsultationDetailPage({ id }: { id: string }) {
             router.push(billingReason === "pending" ? "/billing?view=history" : "/billing");
           }}
         />
+        <WhatsAppSupportFab context="consultation" />
       </main>
     );
   }
 
   return (
-    <main className="min-h-dvh bg-surface text-text py-6 px-4 sm:px-6 lg:px-8">
+    <main className="min-h-dvh bg-surface text-text pt-6 pb-24 sm:py-6 px-4 sm:px-6 lg:px-8">
       <ConsultationDetailView
         consultation={consultation}
         isStaff={isStaff}
@@ -502,6 +505,7 @@ export function ConsultationDetailPage({ id }: { id: string }) {
           await refetch();
         }}
       />
+      {!isStaff && <WhatsAppSupportFab context="consultation" />}
     </main>
   );
 }

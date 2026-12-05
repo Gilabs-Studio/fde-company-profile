@@ -828,4 +828,77 @@ describe('WorkspaceView UX Cleanup, Markdown Collapsible & Completion Flow', () 
     expect(screen.queryByRole('link', { name: /Pratinjau/i })).toBeNull();
     expect(screen.queryByRole('link', { name: /Unduh KTP_n_NPWP\.pdf/i })).toBeNull();
   });
+
+  it('menampilkan tautan Google Drive yang dapat dibuka langsung oleh klien dan developer', () => {
+    const driveUrl = 'https://drive.google.com/drive/folders/ref-client-01';
+    const reqWithDrive: WorkspaceRequestSummary = {
+      ...baseRequest,
+      reference_media: [
+        {
+          asset_id: '',
+          external_url: driveUrl,
+          original_name: 'Tautan Google Drive',
+          mime_type: 'text/uri-list',
+          size_bytes: 0,
+          group_label: 'Google Drive',
+          status: 'active',
+          expires_at: '',
+          db_purge_at: '',
+        },
+      ],
+    };
+
+    const { rerender } = render(
+      <WorkspaceView
+        isStaff={false}
+        activeChannel="req:req-1"
+        onSelectChannel={vi.fn()}
+        mobilePane="roadmap"
+        onSelectMobilePane={vi.fn()}
+        threads={[]}
+        requests={[reqWithDrive]}
+        isRequestsLoading={false}
+        selectedRequest={reqWithDrive}
+        messages={[]}
+        isLoadingMessages={false}
+        isMessagesError={false}
+        onRetryMessages={vi.fn()}
+        onSendMessage={vi.fn()}
+        isSending={false}
+        streamStatus="connected"
+        onCreateRequest={vi.fn()}
+      />
+    );
+
+    const clientDriveLink = screen.getByRole('link', { name: /Buka Drive/i }) as HTMLAnchorElement;
+    expect(clientDriveLink.href).toBe(driveUrl);
+    expect(clientDriveLink.target).toBe('_blank');
+
+    rerender(
+      <WorkspaceView
+        isStaff={true}
+        selectedOrgId="org-1"
+        activeChannel="req:req-1"
+        onSelectChannel={vi.fn()}
+        mobilePane="roadmap"
+        onSelectMobilePane={vi.fn()}
+        threads={[]}
+        requests={[reqWithDrive]}
+        isRequestsLoading={false}
+        selectedRequest={reqWithDrive}
+        messages={[]}
+        isLoadingMessages={false}
+        isMessagesError={false}
+        onRetryMessages={vi.fn()}
+        onSendMessage={vi.fn()}
+        isSending={false}
+        streamStatus="connected"
+        onCreateRequest={vi.fn()}
+      />
+    );
+
+    const devDriveLink = screen.getByRole('link', { name: /Buka Drive/i }) as HTMLAnchorElement;
+    expect(devDriveLink.href).toBe(driveUrl);
+    expect(devDriveLink.target).toBe('_blank');
+  });
 });

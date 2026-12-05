@@ -157,6 +157,11 @@ func (s *service) CreateRequest(ctx context.Context, orgID, userID, userName str
 		uiStyleNote = uiStyleNote[:160]
 	}
 
+	sanitizedMedia, err := SanitizeReferenceMedia(input.ReferenceMedia)
+	if err != nil {
+		return nil, err
+	}
+
 	reqID, err := uuid.NewV7()
 	if err != nil {
 		return nil, fmt.Errorf("generating request uuid: %w", err)
@@ -185,7 +190,7 @@ func (s *service) CreateRequest(ctx context.Context, orgID, userID, userName str
 		RoadmapJSON:        "[]",
 		RoadmapItems:       initialItems,
 		ReferenceMediaJSON: "[]",
-		ReferenceMedia:     input.ReferenceMedia,
+		ReferenceMedia:     sanitizedMedia,
 		Status:             StatusInbox,
 		Position:           float64(num * 1000),
 		Origin:             OriginSelfService,
@@ -255,7 +260,12 @@ func (s *service) enrichReferenceMediaStatuses(ctx context.Context, orgID string
 		if r == nil {
 			continue
 		}
-		for _, m := range r.ReferenceMedia {
+		for i := range r.ReferenceMedia {
+			m := &r.ReferenceMedia[i]
+			if strings.TrimSpace(m.ExternalURL) != "" {
+				m.Status = core.AssetStatusActive
+				continue
+			}
 			if id := strings.TrimSpace(m.AssetID); id != "" {
 				assetIDs = append(assetIDs, id)
 			}
@@ -278,6 +288,10 @@ func (s *service) enrichReferenceMediaStatuses(ctx context.Context, orgID string
 		}
 		for i := range r.ReferenceMedia {
 			m := &r.ReferenceMedia[i]
+			if strings.TrimSpace(m.ExternalURL) != "" {
+				m.Status = core.AssetStatusActive
+				continue
+			}
 			id := strings.TrimSpace(m.AssetID)
 			if id == "" {
 				m.Status = "deleted"
@@ -386,7 +400,11 @@ func (s *service) UpdateRequest(ctx context.Context, orgID, id string, input Upd
 			req.AccentColor = strings.TrimSpace(*input.AccentColor)
 		}
 		if input.ReferenceMedia != nil {
-			req.ReferenceMedia = *input.ReferenceMedia
+			sanitizedMedia, err := SanitizeReferenceMedia(*input.ReferenceMedia)
+			if err != nil {
+				return nil, err
+			}
+			req.ReferenceMedia = sanitizedMedia
 		}
 	} else {
 		// Staff can update title, description, criteria, kind, priority, visual brief, and position
@@ -431,6 +449,13 @@ func (s *service) UpdateRequest(ctx context.Context, orgID, id string, input Upd
 				return nil, ErrInvalidColorTheme
 			}
 			req.AccentColor = strings.TrimSpace(*input.AccentColor)
+		}
+		if input.ReferenceMedia != nil {
+			sanitizedMedia, err := SanitizeReferenceMedia(*input.ReferenceMedia)
+			if err != nil {
+				return nil, err
+			}
+			req.ReferenceMedia = sanitizedMedia
 		}
 		if input.Position != nil {
 			req.Position = *input.Position

@@ -64,6 +64,7 @@ export interface RoadmapItem {
 
 export interface ReferenceMediaItem {
   asset_id: string;
+  external_url?: string;
   original_name: string;
   mime_type: string;
   size_bytes: number;
