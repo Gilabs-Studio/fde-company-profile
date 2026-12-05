@@ -138,6 +138,22 @@ export function ConsultationDetailView({
   const [revisionErr, setRevisionErr] = React.useState<string | null>(null);
   const [brokenAssetIds, setBrokenAssetIds] = React.useState<Record<string, boolean>>({});
 
+  // Sync newly arrived clarification rounds from realtime SSE updates without clobbering user drafts
+  React.useEffect(() => {
+    if (!activeRound) return;
+    setAnswersMap((prev) => {
+      let changed = false;
+      const next = { ...prev };
+      for (const q of activeRound.questions) {
+        if (next[q.id] === undefined) {
+          next[q.id] = q.answer ?? "";
+          changed = true;
+        }
+      }
+      return changed ? next : prev;
+    });
+  }, [activeRound]);
+
   // Staff response panel state
   const canClarify = Boolean(onRequestClarification) && rounds.length < 2;
   const [staffTab, setStaffTab] = React.useState<"brief" | "clarify">("brief");

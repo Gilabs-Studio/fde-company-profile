@@ -297,7 +297,7 @@ func (h *EventHub) PublishStaff(eventType string, orgID string, payload any) {
 	switch eventType {
 	case "feedback.created", "feedback.updated", "staff.updated", "billing.updated", "staff_activity.created":
 		h.PublishAdmin(eventType, orgID, payload)
-	case "request.updated", "asset.updated", "maintenance.updated", "workspace.message":
+	case "request.updated", "consultation.updated", "asset.updated", "maintenance.updated", "workspace.message":
 		h.PublishEngineer(eventType, orgID, payload)
 	default:
 		evt := h.nextEvent(orgID, eventType, payload)

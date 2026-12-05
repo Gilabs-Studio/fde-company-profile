@@ -557,6 +557,11 @@ func (s *Service) SendInvoice(ctx context.Context, invoiceID, staffID, ip, ua st
 		}
 	}
 
+	core.DefaultEventHub().PublishOrgAndStaff(inv.OrgID, "billing.updated", map[string]any{
+		"org_id":     inv.OrgID,
+		"invoice_id": inv.ID,
+		"status":     inv.Status,
+	})
 	core.EmitNotificationToOrgMembers(ctx, s.repo.DB(), inv.OrgID, staffID, core.EmitNotificationInput{
 		OrgID:       inv.OrgID,
 		Category:    core.NotifCategoryBilling,
@@ -605,6 +610,11 @@ func (s *Service) VoidInvoice(ctx context.Context, invoiceID, staffID, ip, ua st
 	}
 
 	inv.Status = InvoiceStatusVoid
+	core.DefaultEventHub().PublishOrgAndStaff(inv.OrgID, "billing.updated", map[string]any{
+		"org_id":     inv.OrgID,
+		"invoice_id": inv.ID,
+		"status":     inv.Status,
+	})
 	return inv, nil
 }
 
@@ -680,6 +690,12 @@ func (s *Service) UploadPaymentProof(
 		}
 	}
 
+	core.DefaultEventHub().PublishOrgAndStaff(orgID, "billing.updated", map[string]any{
+		"org_id":     orgID,
+		"invoice_id": invoiceID,
+		"payment_id": payment.ID,
+		"status":     payment.Status,
+	})
 	core.EmitNotificationToStaff(ctx, s.repo.DB(), orgID, userID, true, core.EmitNotificationInput{
 		OrgID:       orgID,
 		Category:    core.NotifCategoryBilling,
@@ -810,6 +826,12 @@ func (s *Service) ConfirmPayment(
 	}
 
 	if !alreadyConfirmed && inv != nil {
+		core.DefaultEventHub().PublishOrgAndStaff(payment.OrgID, "billing.updated", map[string]any{
+			"org_id":     payment.OrgID,
+			"invoice_id": inv.ID,
+			"payment_id": payment.ID,
+			"status":     payment.Status,
+		})
 		s.notifyOrgOwnersPaymentReviewed(ctx, payment.OrgID, inv.Number, true, "")
 		core.EmitNotificationToOrgMembers(ctx, s.repo.DB(), payment.OrgID, staffID, core.EmitNotificationInput{
 			OrgID:       payment.OrgID,
@@ -894,6 +916,12 @@ func (s *Service) RejectPayment(
 	if invNumber != "" {
 		title = "Pembayaran ditolak: " + invNumber
 	}
+	core.DefaultEventHub().PublishOrgAndStaff(payment.OrgID, "billing.updated", map[string]any{
+		"org_id":     payment.OrgID,
+		"invoice_id": payment.InvoiceID,
+		"payment_id": payment.ID,
+		"status":     payment.Status,
+	})
 	s.notifyOrgOwnersPaymentReviewed(ctx, payment.OrgID, invNumber, false, note)
 	core.EmitNotificationToOrgMembers(ctx, s.repo.DB(), payment.OrgID, staffID, core.EmitNotificationInput{
 		OrgID:       payment.OrgID,

@@ -558,9 +558,10 @@ func EmitNotificationToOrgMembers(ctx context.Context, gormDB *gorm.DB, orgID, e
 
 	if delivered > 0 {
 		DefaultEventHub().PublishOrg(orgID, "notification.created", map[string]any{
-			"org_id":    orgID,
-			"category":  normalizeNotificationCategory(input.Category),
-			"group_key": input.GroupKey,
+			"org_id":          orgID,
+			"category":        normalizeNotificationCategory(input.Category),
+			"group_key":       input.GroupKey,
+			"exclude_user_id": excludeUserID,
 		})
 	}
 }
@@ -629,9 +630,10 @@ func EmitNotificationToStaff(ctx context.Context, gormDB *gorm.DB, orgID, exclud
 
 	if delivered > 0 {
 		payload := map[string]any{
-			"org_id":    orgID,
-			"category":  cat,
-			"group_key": input.GroupKey,
+			"org_id":          orgID,
+			"category":        cat,
+			"group_key":       input.GroupKey,
+			"exclude_user_id": excludeUserID,
 		}
 		hasAdmin := false
 		hasEngineer := false

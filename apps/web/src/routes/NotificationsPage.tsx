@@ -3,6 +3,11 @@
 import * as React from "react";
 import { useRouter } from "@/i18n/routing";
 import { AppShell } from "@/components/layout/AppShell";
+import {
+  isNotificationSoundEnabled,
+  playNotificationSound,
+  setNotificationSoundEnabled,
+} from "@/shared/lib/notificationSound";
 import { NotificationsPageSkeleton } from "@/components/layout/PageSkeletons";
 import { useSession } from "@/app/session";
 import {
@@ -96,6 +101,24 @@ function NotificationsPageContent() {
     [markRead]
   );
 
+  const [soundEnabled, setSoundEnabled] = React.useState(true);
+
+  React.useEffect(() => {
+    setSoundEnabled(isNotificationSoundEnabled());
+  }, []);
+
+  const handleToggleSound = React.useCallback(() => {
+    setSoundEnabled((prev) => {
+      const next = !prev;
+      setNotificationSoundEnabled(next);
+      if (next) {
+        playNotificationSound();
+      }
+      setAnnouncement(next ? "Suara notifikasi diaktifkan." : "Suara notifikasi dimatikan.");
+      return next;
+    });
+  }, []);
+
   const handleMarkAllRead = React.useCallback(async () => {
     await markAllRead({
       category: categoryFilter !== "all" ? categoryFilter : undefined,
@@ -125,6 +148,8 @@ function NotificationsPageContent() {
         markingId={markingId}
         isMarkingAll={isMarkingAll}
         announcement={announcement}
+        soundEnabled={soundEnabled}
+        onToggleSound={handleToggleSound}
         onStatusFilterChange={setStatusFilter}
         onCategoryFilterChange={setCategoryFilter}
         onOrgFilterChange={setOrgFilter}

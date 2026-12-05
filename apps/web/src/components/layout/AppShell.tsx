@@ -33,7 +33,6 @@ import { Link, usePathname, useRouter } from "@/i18n/routing";
 import { cn } from "@/shared/lib/cn";
 import { useSession } from "@/app/session";
 import { useTheme } from "@/shared/hooks/useTheme";
-import { useRealtimeEvents } from "@/shared/hooks/useRealtimeEvents";
 import { assetsService } from "@/features/assets";
 import {
   BILLING_INVOICES_KEY,
@@ -324,10 +323,6 @@ const AppShellFrame = React.memo(function AppShellFrame({
   const isStaff = isStaffProp ?? Boolean(sessionUser?.staff_role);
   const isAdmin = sessionUser?.staff_role === "staff_admin";
   const isEngineer = isStaff && !isAdmin;
-  useRealtimeEvents({
-    isStaff,
-    enabled: Boolean(sessionUser),
-  });
   const {
     activeChannel,
     selectedStaffOrgId,

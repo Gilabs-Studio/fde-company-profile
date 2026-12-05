@@ -1,47 +1,9 @@
 import type { NextRequest } from "next/server";
+import { proxySSEStream } from "@/shared/lib/sseProxy";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
 export async function GET(request: NextRequest) {
-  const apiUrl =
-    process.env.NEXT_PUBLIC_API_URL || process.env.API_URL || "http://127.0.0.1:8085";
-  const cookie = request.headers.get("cookie");
-  const controller = new AbortController();
-
-  const onAbort = () => controller.abort();
-  request.signal.addEventListener("abort", onAbort);
-
-  try {
-    const upstream = await fetch(`${apiUrl}/api/v1/workspace/stream`, {
-      method: "GET",
-      headers: {
-        Accept: "text/event-stream",
-        "Accept-Encoding": "identity",
-        ...(cookie ? { Cookie: cookie } : {}),
-      },
-      cache: "no-store",
-      signal: controller.signal,
-    });
-
-    return new Response(upstream.body, {
-      status: upstream.status,
-      headers: {
-        "Content-Type": "text/event-stream; charset=utf-8",
-        "Cache-Control": "no-cache, no-transform",
-        Connection: "keep-alive",
-        "X-Accel-Buffering": "no",
-      },
-    });
-  } catch {
-    return new Response("event: error\ndata: {\"status\":\"disconnected\"}\n\n", {
-      status: 502,
-      headers: {
-        "Content-Type": "text/event-stream; charset=utf-8",
-        "Cache-Control": "no-cache, no-transform",
-      },
-    });
-  } finally {
-    request.signal.removeEventListener("abort", onAbort);
-  }
+  return proxySSEStream(request, "/api/v1/workspace/stream");
 }

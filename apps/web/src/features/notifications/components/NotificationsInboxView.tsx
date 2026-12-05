@@ -13,6 +13,8 @@ import {
   RotateCcw,
   Search,
   Server,
+  Volume2,
+  VolumeX,
 } from "lucide-react";
 import { Link } from "@/i18n/routing";
 import { Button } from "@/components/ui/button";
@@ -46,6 +48,8 @@ export interface NotificationsInboxViewProps {
   markingId?: string | null;
   isMarkingAll?: boolean;
   announcement?: string;
+  soundEnabled?: boolean;
+  onToggleSound?: () => void;
   onStatusFilterChange: (status: "unread" | "all") => void;
   onCategoryFilterChange: (category: NotificationCategory | "all") => void;
   onOrgFilterChange: (orgId: string) => void;
@@ -147,6 +151,8 @@ export function NotificationsInboxView({
   markingId,
   isMarkingAll = false,
   announcement = "",
+  soundEnabled = true,
+  onToggleSound,
   onStatusFilterChange,
   onCategoryFilterChange,
   onOrgFilterChange,
@@ -224,17 +230,36 @@ export function NotificationsInboxView({
           </p>
         </div>
 
-        <Button
-          type="button"
-          variant="outline"
-          size="sm"
-          disabled={unreadCount === 0 || isMarkingAll}
-          onClick={() => void onMarkAllRead()}
-          className="min-h-10 gap-1.5"
-        >
-          <CheckCheck className="h-4 w-4" aria-hidden="true" />
-          <span>{isMarkingAll ? "Memproses..." : "Tandai semua dibaca"}</span>
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          {onToggleSound && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              aria-pressed={soundEnabled}
+              onClick={onToggleSound}
+              className="min-h-11 gap-1.5 cursor-pointer"
+            >
+              {soundEnabled ? (
+                <Volume2 className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <VolumeX className="h-4 w-4 text-muted-foreground" aria-hidden="true" />
+              )}
+              <span>{soundEnabled ? "Suara Aktif" : "Suara Mati"}</span>
+            </Button>
+          )}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={unreadCount === 0 || isMarkingAll}
+            onClick={() => void onMarkAllRead()}
+            className="min-h-11 gap-1.5 cursor-pointer"
+          >
+            <CheckCheck className="h-4 w-4" aria-hidden="true" />
+            <span>{isMarkingAll ? "Memproses..." : "Tandai semua dibaca"}</span>
+          </Button>
+        </div>
       </div>
 
       {/* Filter Toolbar */}

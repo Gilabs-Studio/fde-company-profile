@@ -1,7 +1,11 @@
 "use client";
 
 import * as React from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, type QueryKey } from "@tanstack/react-query";
+import {
+  playNotificationSound,
+  registerNotificationSoundUnlock,
+} from "@/shared/lib/notificationSound";
 
 interface RealtimeEnvelope {
   id: string;
@@ -9,12 +13,17 @@ interface RealtimeEnvelope {
   org_id?: string;
   payload?: {
     request_id?: string;
+    consultation_id?: string;
     org_id?: string;
     status?: string;
     title?: string;
     confirmed_at?: string | null;
     updated_at?: string;
     reordered?: boolean;
+    exclude_user_id?: string;
+    sender_id?: string;
+    category?: string;
+    group_key?: string;
   };
   timestamp: string;
 }
@@ -31,36 +40,108 @@ interface CachedRequestsPayload {
   meta?: unknown;
 }
 
+const MAX_SEEN_EVENT_IDS = 256;
+const INVALIDATE_COALESCE_MS = 250;
+const BASE_RECONNECT_MS = 1000;
+const MAX_RECONNECT_MS = 30000;
+
 /**
- * Maintains a single SSE connection per tab for instant request, review, and asset updates
- * without any periodic polling.
+ * Maintains a single SSE connection per tab at the application root for instant
+ * consultation, request, dashboard, billing, asset, and notification updates.
+ *
+ * Includes:
+ * - Event ID deduplication (idempotent handling)
+ * - Coalesced active-query invalidation (prevents invalidation storms / DB spikes)
+ * - Exponential backoff + jitter reconnect (prevents retry storms)
+ * - Visibility-aware reconnect pausing & clean unmount teardown (prevents leaks)
+ * - Optional notification sound chime (skips self-triggered events)
  */
 export function useRealtimeEvents({
   isStaff,
   enabled,
+  currentUserId,
 }: {
   isStaff: boolean;
   enabled: boolean;
+  currentUserId?: string;
 }) {
   const queryClient = useQueryClient();
+  const currentUserIdRef = React.useRef(currentUserId);
+  currentUserIdRef.current = currentUserId;
 
   React.useEffect(() => {
     if (!enabled || typeof EventSource === "undefined") {
       return;
     }
 
+    const cleanupAudioUnlock = registerNotificationSoundUnlock();
     const url = isStaff ? "/api/v1/staff/events/stream" : "/api/v1/events/stream";
-    const es = new EventSource(url, { withCredentials: true });
+
+    let es: EventSource | null = null;
+    let disposed = false;
+    let reconnectAttempt = 0;
+    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    let flushTimer: ReturnType<typeof setTimeout> | null = null;
+
+    // Bounded FIFO set for idempotent event deduplication
+    const seenIds = new Set<string>();
+    const seenOrder: string[] = [];
+
+    // Coalesced query invalidation queue (deduplicates burst events)
+    const pendingInvalidations = new Map<string, QueryKey>();
+
+    const recordSeen = (id: string | undefined): boolean => {
+      if (!id) return false;
+      if (seenIds.has(id)) return true;
+      seenIds.add(id);
+      seenOrder.push(id);
+      if (seenOrder.length > MAX_SEEN_EVENT_IDS) {
+        const oldest = seenOrder.shift();
+        if (oldest) seenIds.delete(oldest);
+      }
+      return false;
+    };
+
+    const flushInvalidations = () => {
+      flushTimer = null;
+      if (disposed || pendingInvalidations.size === 0) return;
+      const keys = Array.from(pendingInvalidations.values());
+      pendingInvalidations.clear();
+      for (const queryKey of keys) {
+        void queryClient.invalidateQueries({
+          queryKey,
+          refetchType: "active",
+        });
+      }
+    };
+
+    const scheduleInvalidate = (queryKey: QueryKey) => {
+      const signature = JSON.stringify(queryKey);
+      pendingInvalidations.set(signature, queryKey);
+      if (!flushTimer) {
+        flushTimer = setTimeout(flushInvalidations, INVALIDATE_COALESCE_MS);
+      }
+    };
 
     const handleEvent = (ev: MessageEvent) => {
       try {
         const parsed = JSON.parse(ev.data) as RealtimeEnvelope;
         if (!parsed?.type) return;
+        if (recordSeen(parsed.id)) return;
 
-        if (parsed.type === "request.updated") {
-          const p = parsed.payload;
-          let patchedAny = false;
+        const p = parsed.payload;
 
+        if (parsed.type === "consultation.updated") {
+          scheduleInvalidate(["consultations"]);
+          if (p?.consultation_id) {
+            scheduleInvalidate([
+              "consultations",
+              "detail",
+              isStaff ? "staff" : "client",
+              p.consultation_id,
+            ]);
+          }
+        } else if (parsed.type === "request.updated") {
           if (p?.request_id && !p.reordered) {
             queryClient.setQueriesData<CachedRequestsPayload>(
               { queryKey: ["requests"] },
@@ -79,79 +160,124 @@ export function useRealtimeEvents({
                   };
                 });
                 if (!changed) return old;
-                patchedAny = true;
                 return { ...old, data: nextData };
               }
             );
+            scheduleInvalidate(["request", p.request_id]);
+            scheduleInvalidate(["request-history", p.request_id]);
           }
 
-          // Reconcile full fields (roadmap, counts, new requests) only on active queries
-          void queryClient.invalidateQueries({
-            queryKey: ["requests"],
-            refetchType: patchedAny ? "active" : "active",
-          });
-          void queryClient.invalidateQueries({
-            queryKey: ["consultations"],
-            refetchType: "active",
-          });
-          void queryClient.invalidateQueries({
-            queryKey: ["change-requests"],
-            refetchType: "active",
-          });
+          scheduleInvalidate(["requests"]);
+          scheduleInvalidate(["change-requests"]);
+          scheduleInvalidate(["capacity"]);
+        } else if (parsed.type === "billing.updated") {
+          scheduleInvalidate(["billing"]);
+          scheduleInvalidate(["staff", "billing"]);
         } else if (parsed.type === "asset.updated") {
-          void queryClient.invalidateQueries({
-            queryKey: ["assets"],
-            refetchType: "active",
-          });
+          scheduleInvalidate(["assets"]);
         } else if (parsed.type === "maintenance.updated") {
-          void queryClient.invalidateQueries({
-            queryKey: ["maintenance"],
-            refetchType: "active",
-          });
-          void queryClient.invalidateQueries({
-            queryKey: ["notifications"],
-            refetchType: "active",
-          });
+          scheduleInvalidate(["maintenance"]);
+          scheduleInvalidate(["notifications"]);
         } else if (parsed.type === "feedback.created" || parsed.type === "feedback.updated") {
-          void queryClient.invalidateQueries({
-            queryKey: ["feedback"],
-            refetchType: "active",
-          });
+          scheduleInvalidate(["feedback"]);
         } else if (parsed.type === "staff.updated") {
-          void queryClient.invalidateQueries({
-            queryKey: ["staff-team"],
-            refetchType: "active",
-          });
+          scheduleInvalidate(["staff-team"]);
         } else if (parsed.type === "staff_activity.created") {
-          void queryClient.invalidateQueries({
-            queryKey: ["staff-activity"],
-            refetchType: "active",
-          });
-        } else if (
-          parsed.type === "notification.created" ||
-          parsed.type === "workspace.message"
-        ) {
-          void queryClient.invalidateQueries({
-            queryKey: ["notifications"],
-            refetchType: "active",
-          });
+          scheduleInvalidate(["staff-activity"]);
+        } else if (parsed.type === "notification.created") {
+          scheduleInvalidate(["notifications"]);
+          const myId = currentUserIdRef.current;
+          if (!myId || p?.exclude_user_id !== myId) {
+            playNotificationSound();
+          }
+        } else if (parsed.type === "workspace.message") {
+          scheduleInvalidate(["notifications"]);
+          const myId = currentUserIdRef.current;
+          if (!myId || p?.sender_id !== myId) {
+            playNotificationSound();
+          }
         }
       } catch {
         // Ignore malformed SSE frames
       }
     };
 
-    const handlePageHide = () => {
-      es.close();
+    const handleReady = () => {
+      reconnectAttempt = 0;
     };
 
-    es.addEventListener("event", handleEvent as EventListener);
+    const closeStream = () => {
+      if (!es) return;
+      es.removeEventListener("event", handleEvent as EventListener);
+      es.removeEventListener("ready", handleReady as EventListener);
+      es.onerror = null;
+      es.close();
+      es = null;
+    };
+
+    const scheduleReconnect = () => {
+      if (disposed || reconnectTimer) return;
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+        // Defer reconnect until tab returns to foreground
+        return;
+      }
+      const expDelay = Math.min(MAX_RECONNECT_MS, BASE_RECONNECT_MS * 2 ** reconnectAttempt);
+      const jitter = Math.floor(Math.random() * 500);
+      reconnectAttempt = Math.min(reconnectAttempt + 1, 6);
+      reconnectTimer = setTimeout(() => {
+        reconnectTimer = null;
+        connect();
+      }, expDelay + jitter);
+    };
+
+    const connect = () => {
+      if (disposed || es) return;
+      const source = new EventSource(url, { withCredentials: true });
+      es = source;
+      source.addEventListener("event", handleEvent as EventListener);
+      source.addEventListener("ready", handleReady as EventListener);
+      source.onerror = () => {
+        // Close and use controlled exponential backoff + jitter instead of tight retry loops
+        closeStream();
+        scheduleReconnect();
+      };
+    };
+
+    const handleVisibilityChange = () => {
+      if (disposed) return;
+      if (document.visibilityState === "visible" && !es) {
+        if (reconnectTimer) {
+          clearTimeout(reconnectTimer);
+          reconnectTimer = null;
+        }
+        reconnectAttempt = 0;
+        connect();
+      }
+    };
+
+    const handlePageHide = () => {
+      closeStream();
+    };
+
+    connect();
+    document.addEventListener("visibilitychange", handleVisibilityChange);
     window.addEventListener("pagehide", handlePageHide);
 
     return () => {
+      disposed = true;
+      cleanupAudioUnlock();
+      document.removeEventListener("visibilitychange", handleVisibilityChange);
       window.removeEventListener("pagehide", handlePageHide);
-      es.removeEventListener("event", handleEvent as EventListener);
-      es.close();
+      if (reconnectTimer) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+      }
+      if (flushTimer) {
+        clearTimeout(flushTimer);
+        flushTimer = null;
+      }
+      pendingInvalidations.clear();
+      closeStream();
     };
   }, [enabled, isStaff, queryClient]);
 }

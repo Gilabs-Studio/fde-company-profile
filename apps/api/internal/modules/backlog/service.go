@@ -82,6 +82,18 @@ func publishRequestUpdated(req *Request) {
 	})
 }
 
+func publishConsultationUpdated(c *Consultation) {
+	if c == nil || c.OrgID == "" {
+		return
+	}
+	core.DefaultEventHub().PublishOrgAndStaff(c.OrgID, "consultation.updated", map[string]any{
+		"consultation_id": c.ID,
+		"org_id":          c.OrgID,
+		"status":          c.Status,
+		"updated_at":      c.UpdatedAt,
+	})
+}
+
 func (s *service) CreateRequest(ctx context.Context, orgID, userID, userName string, input CreateRequestInput) (*Request, error) {
 	kind := strings.TrimSpace(input.Kind)
 	if kind == "" {
@@ -2425,7 +2437,7 @@ func (s *service) notifySubmittedConsultation(ctx context.Context, c *Consultati
 		preview = businessLabel + " - " + preview
 	}
 
-	core.DefaultEventHub().PublishOrgAndStaff(c.OrgID, "request.updated", map[string]any{"org_id": c.OrgID})
+	publishConsultationUpdated(c)
 	core.EmitNotificationToStaff(ctx, s.repo.DB(), c.OrgID, userID, false, core.EmitNotificationInput{
 		OrgID:       c.OrgID,
 		Category:    core.NotifCategoryRequest,
@@ -2791,7 +2803,7 @@ func (s *service) RequestConsultationClarification(ctx context.Context, id, staf
 		ContextText:   c.BusinessProblem,
 		OutcomeNote:   preview,
 	})
-	core.DefaultEventHub().PublishOrgAndStaff(c.OrgID, "request.updated", map[string]any{"org_id": c.OrgID})
+	publishConsultationUpdated(c)
 	core.EmitNotificationToOrgMembers(ctx, s.repo.DB(), c.OrgID, staffID, core.EmitNotificationInput{
 		OrgID:       c.OrgID,
 		Category:    core.NotifCategoryRequest,
@@ -2836,7 +2848,7 @@ func (s *service) AnswerConsultationClarification(ctx context.Context, orgID, id
 	}
 	c.AfterFind(nil)
 
-	core.DefaultEventHub().PublishOrgAndStaff(c.OrgID, "request.updated", map[string]any{"org_id": c.OrgID})
+	publishConsultationUpdated(c)
 	core.EmitNotificationToStaff(ctx, s.repo.DB(), c.OrgID, userID, false, core.EmitNotificationInput{
 		OrgID:       c.OrgID,
 		Category:    core.NotifCategoryRequest,
@@ -2893,7 +2905,7 @@ func (s *service) ScheduleConsultation(ctx context.Context, id, staffID, staffNa
 		ContextText:   c.BusinessProblem,
 		OutcomeNote:   c.ScheduledNote,
 	})
-	core.DefaultEventHub().PublishOrgAndStaff(c.OrgID, "request.updated", map[string]any{"org_id": c.OrgID})
+	publishConsultationUpdated(c)
 	core.EmitNotificationToOrgMembers(ctx, s.repo.DB(), c.OrgID, staffID, core.EmitNotificationInput{
 		OrgID:       c.OrgID,
 		Category:    core.NotifCategoryRequest,
@@ -2968,7 +2980,7 @@ func (s *service) SubmitConsultationBrief(ctx context.Context, id, staffID, staf
 		ContextText:   c.BriefSummary,
 		OutcomeNote:   fmt.Sprintf("Perkiraan awal: %s (%d fitur diusulkan)", c.PreliminaryEstimate, len(c.ProposedRoadmap)),
 	})
-	core.DefaultEventHub().PublishOrgAndStaff(c.OrgID, "request.updated", map[string]any{"org_id": c.OrgID})
+	publishConsultationUpdated(c)
 	core.EmitNotificationToOrgMembers(ctx, s.repo.DB(), c.OrgID, staffID, core.EmitNotificationInput{
 		OrgID:       c.OrgID,
 		Category:    core.NotifCategoryRequest,
@@ -3003,7 +3015,7 @@ func (s *service) ReviseConsultationBrief(ctx context.Context, orgID, id, note s
 		return nil, err
 	}
 	c.AfterFind(nil)
-	core.DefaultEventHub().PublishOrgAndStaff(c.OrgID, "request.updated", map[string]any{"org_id": c.OrgID})
+	publishConsultationUpdated(c)
 	core.EmitNotificationToStaff(ctx, s.repo.DB(), c.OrgID, c.RequestedBy, false, core.EmitNotificationInput{
 		OrgID:       c.OrgID,
 		Category:    core.NotifCategoryRequest,
@@ -3161,6 +3173,7 @@ func (s *service) ApproveConsultationBrief(ctx context.Context, orgID, id, userI
 	c.AfterFind(nil)
 	req.AfterFind(nil)
 	req.OrgName = c.OrgName
+	publishConsultationUpdated(c)
 	publishRequestUpdated(req)
 	core.EmitNotificationToStaff(ctx, s.repo.DB(), orgID, userID, false, core.EmitNotificationInput{
 		OrgID:       orgID,
@@ -3198,6 +3211,6 @@ func (s *service) CancelConsultation(ctx context.Context, orgID, id string) (*Co
 		return nil, err
 	}
 	c.AfterFind(nil)
-	core.DefaultEventHub().PublishOrgAndStaff(c.OrgID, "request.updated", map[string]any{"org_id": c.OrgID})
+	publishConsultationUpdated(c)
 	return c, nil
 }
