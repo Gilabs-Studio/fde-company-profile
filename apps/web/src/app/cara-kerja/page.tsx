@@ -4,10 +4,21 @@ import { CaraKerjaPage } from "@/routes/CaraKerjaPage";
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://gilabs.id";
 
 export const metadata: Metadata = {
-  title: "Cara Kerja | GiLabs - PT Griya Innovations Labs",
+  title: "Cara Kerja",
   description:
     "Simulasi interaktif alur kerja GiLabs mulai dari pengisian formulir project, peninjauan estimasi FDE, pemantauan Gantt di Workspace, hingga penyerahan source code dan rilis ke server Anda.",
   alternates: { canonical: "/cara-kerja" },
+  openGraph: {
+    title: "Cara Kerja | GiLabs - PT Griya Innovations Labs",
+    description:
+      "Simulasi interaktif alur kerja GiLabs mulai dari pengisian formulir project, peninjauan estimasi FDE, hingga penyerahan source code dan rilis ke server Anda.",
+    url: "/cara-kerja",
+  },
+  twitter: {
+    title: "Cara Kerja | GiLabs - PT Griya Innovations Labs",
+    description:
+      "Alur kerja pengembangan software berlangganan GiLabs dari formulir request hingga source code 100% milik Anda.",
+  },
 };
 
 const HOWTO_STRUCTURED_DATA = {

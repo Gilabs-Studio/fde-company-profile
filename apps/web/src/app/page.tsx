@@ -19,11 +19,17 @@ const STRUCTURED_DATA = {
       "@type": "Organization",
       "@id": `${SITE_URL}/#organization`,
       name: "GiLabs",
+      alternateName: "PT Griya Innovations Labs",
       legalName: "PT Griya Innovations Labs",
       url: SITE_URL,
       logo: {
         "@type": "ImageObject",
         url: `${SITE_URL}/logo-gilabs.png`,
+      },
+      address: {
+        "@type": "PostalAddress",
+        addressLocality: "Semarang",
+        addressCountry: "ID",
       },
       description:
         "PT Griya Innovations Labs (GiLabs) adalah perusahaan pengembang perangkat lunak yang menyediakan layanan pengembangan software bisnis berbasis langganan bulanan.",

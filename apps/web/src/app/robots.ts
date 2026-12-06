@@ -7,7 +7,17 @@ export default function robots(): MetadataRoute.Robots {
     rules: [
       {
         userAgent: "*",
-        allow: ["/", "/pricing", "/login", "/signup", "/privacy", "/terms"],
+        allow: [
+          "/",
+          "/cara-kerja",
+          "/about-us",
+          "/industry",
+          "/pricing",
+          "/privacy",
+          "/terms",
+          "/login",
+          "/signup",
+        ],
         disallow: [
           "/api/",
           "/dashboard",
@@ -19,7 +29,6 @@ export default function robots(): MetadataRoute.Robots {
           "/clients",
           "/account",
           "/schedule",
-          "/checkout",
           "/admin",
           "/apps",
           "/consultations",

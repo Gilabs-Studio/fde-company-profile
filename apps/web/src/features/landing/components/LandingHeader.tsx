@@ -15,13 +15,14 @@ import { LandingFillLink } from "./LandingFillLink";
 export const LANDING_NAV_LINKS = [
   { href: "/cara-kerja", label: "Cara Kerja" },
   { href: "/industry", label: "Industri" },
+  { href: "/pricing", label: "Harga" },
   { href: "/about-us", label: "Tentang Kami" },
 ] as const;
 
 export interface LandingHeaderProps {
   headerSurface?: LandingHeaderSurface;
   positionMode?: "fixed" | "sticky";
-  activePath?: "/cara-kerja" | "/industry" | "/about-us";
+  activePath?: "/cara-kerja" | "/industry" | "/pricing" | "/about-us";
   activeIndustrySlug?: IndustrySlug;
   isAuthenticated: boolean;
   user?: { name: string; email: string } | null;
@@ -356,6 +357,14 @@ export function LandingHeader({
           </div>
 
           <Link
+            href="/pricing"
+            aria-current={activePath === "/pricing" ? "page" : undefined}
+            className="landing-nav-link px-3.5 py-2 cursor-pointer"
+          >
+            Harga
+          </Link>
+
+          <Link
             href="/about-us"
             aria-current={activePath === "/about-us" ? "page" : undefined}
             className="landing-nav-link px-3.5 py-2 cursor-pointer"
@@ -527,6 +536,15 @@ export function LandingHeader({
                   </div>
                 )}
               </div>
+
+              <Link
+                href="/pricing"
+                aria-current={activePath === "/pricing" ? "page" : undefined}
+                onClick={() => setMobileNavOpen(false)}
+                className="min-h-11 px-3 py-2.5 rounded-xl text-xs text-foreground hover:bg-secondary flex items-center transition-colors cursor-pointer"
+              >
+                Harga
+              </Link>
 
               <Link
                 href="/about-us"

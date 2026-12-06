@@ -1,10 +1,14 @@
 import type { MetadataRoute } from "next";
-import { INDUSTRY_SLUGS } from "@/features/landing";
+import {
+  ABOUT_US_CONTENT,
+  INDUSTRY_SLUGS,
+  getIndustryDetail,
+} from "@/features/landing";
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://gilabs.id";
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const lastModified = new Date("2026-12-03");
+  const lastModified = new Date("2026-12-06");
 
   return [
     {
@@ -12,6 +16,10 @@ export default function sitemap(): MetadataRoute.Sitemap {
       lastModified,
       changeFrequency: "weekly",
       priority: 1,
+      images: [
+        `${SITE_URL}/images/hero-video-frame.webp`,
+        `${SITE_URL}/logo-gilabs.png`,
+      ],
     },
     {
       url: `${SITE_URL}/cara-kerja`,
@@ -21,9 +29,10 @@ export default function sitemap(): MetadataRoute.Sitemap {
     },
     {
       url: `${SITE_URL}/about-us`,
-      lastModified: new Date("2026-12-04"),
+      lastModified,
       changeFrequency: "monthly",
       priority: 0.85,
+      images: [`${SITE_URL}${ABOUT_US_CONTENT.hero.imageSrc}`],
     },
     {
       url: `${SITE_URL}/industry`,
@@ -31,29 +40,24 @@ export default function sitemap(): MetadataRoute.Sitemap {
       changeFrequency: "weekly",
       priority: 0.9,
     },
-    ...INDUSTRY_SLUGS.map((slug) => ({
-      url: `${SITE_URL}/industry/${slug}`,
-      lastModified,
-      changeFrequency: "weekly" as const,
-      priority: 0.85,
-    })),
+    ...INDUSTRY_SLUGS.map((slug) => {
+      const detail = getIndustryDetail(slug);
+      return {
+        url: `${SITE_URL}/industry/${slug}`,
+        lastModified,
+        changeFrequency: "weekly" as const,
+        priority: 0.85,
+        images: [
+          `${SITE_URL}${detail.heroImageSrc}`,
+          `${SITE_URL}${detail.showcaseImageSrc}`,
+        ],
+      };
+    }),
     {
       url: `${SITE_URL}/pricing`,
       lastModified,
       changeFrequency: "weekly",
       priority: 0.9,
-    },
-    {
-      url: `${SITE_URL}/login`,
-      lastModified,
-      changeFrequency: "yearly",
-      priority: 0.5,
-    },
-    {
-      url: `${SITE_URL}/signup`,
-      lastModified,
-      changeFrequency: "yearly",
-      priority: 0.6,
     },
     {
       url: `${SITE_URL}/terms`,

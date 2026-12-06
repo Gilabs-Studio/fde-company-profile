@@ -15,6 +15,11 @@ export const metadata: Metadata = {
       "Bandingkan paket Starter, Growth, dan Scale. Satu biaya bulanan, kode dan data 100% milik Anda.",
     url: "/pricing",
   },
+  twitter: {
+    title: "Harga Paket Langganan | GiLabs - PT Griya Innovations Labs",
+    description:
+      "Bandingkan paket Starter, Growth, dan Scale. Satu biaya bulanan, kode dan data 100% milik Anda.",
+  },
 };
 
 const STRUCTURED_DATA = {
@@ -30,6 +35,8 @@ const STRUCTURED_DATA = {
     ...DEFAULT_LANDING_PLANS.map((plan) => ({
       "@type": "Product",
       name: `GiLabs ${plan.name}`,
+      description: plan.description,
+      image: `${SITE_URL}/logo-gilabs.png`,
       brand: { "@type": "Brand", name: "GiLabs" },
       offers: {
         "@type": "Offer",
