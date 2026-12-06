@@ -32,6 +32,26 @@ export function HeroOpeningSection({
   children,
 }: HeroOpeningSectionProps) {
   const heroVideoRef = React.useRef<HTMLVideoElement | null>(null);
+  const [videoSourceAttached, setVideoSourceAttached] = React.useState(false);
+
+  React.useEffect(() => {
+    if (reducedMotion || showcaseInteractive) return;
+    if (typeof window === "undefined") return;
+
+    let rafId = 0;
+    let timerId: ReturnType<typeof setTimeout> | null = null;
+
+    rafId = window.requestAnimationFrame(() => {
+      timerId = globalThis.setTimeout(() => {
+        setVideoSourceAttached(true);
+      }, 150);
+    });
+
+    return () => {
+      if (rafId !== 0) window.cancelAnimationFrame(rafId);
+      if (timerId !== null) globalThis.clearTimeout(timerId);
+    };
+  }, [reducedMotion, showcaseInteractive]);
 
   React.useEffect(() => {
     const video = heroVideoRef.current;
@@ -40,9 +60,12 @@ export function HeroOpeningSection({
     }
 
     const syncPlayback = () => {
-      if (reducedMotion || showcaseInteractive || document.hidden) {
+      if (reducedMotion || showcaseInteractive || document.hidden || !videoSourceAttached) {
         video.pause();
       } else {
+        if (video.networkState === HTMLMediaElement.NETWORK_EMPTY) {
+          video.load();
+        }
         void video.play().catch(() => {});
       }
     };
@@ -53,7 +76,7 @@ export function HeroOpeningSection({
       document.removeEventListener("visibilitychange", syncPlayback);
       video.pause();
     };
-  }, [reducedMotion, showcaseInteractive]);
+  }, [reducedMotion, showcaseInteractive, videoSourceAttached]);
 
   return (
     <div ref={refs.shellRef} className="hero-opening-shell">
@@ -75,20 +98,22 @@ export function HeroOpeningSection({
               width={1366}
               height={720}
               poster="/images/hero-video-frame.webp"
-              autoPlay={!reducedMotion}
+              autoPlay={!reducedMotion && videoSourceAttached}
               muted
               loop
               playsInline
-              preload="metadata"
+              preload="none"
               disablePictureInPicture
               disableRemotePlayback
               tabIndex={-1}
               className="hero-bg-image"
             >
-              <source
-                src="https://media.gilabs.id/gilabs-media/fde-company-profile/video-bg2.webm"
-                type="video/webm"
-              />
+              {videoSourceAttached && (
+                <source
+                  src="https://media.gilabs.id/gilabs-media/fde-company-profile/video-bg2.webm"
+                  type="video/webm"
+                />
+              )}
             </video>
           </div>
           <div className="hero-top-vignette" />

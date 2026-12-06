@@ -16,6 +16,7 @@ export interface WorkShowcaseItem {
   ctaHref: string;
   ctaIsRoute?: boolean;
   imageSrc: string;
+  imageSrcSet?: string;
   imageAlt: string;
   imageWidth: number;
   imageHeight: number;
@@ -35,6 +36,8 @@ export const WORK_SHOWCASE_ITEMS: ReadonlyArray<WorkShowcaseItem> = [
     ctaHref: "/pricing",
     ctaIsRoute: true,
     imageSrc: "/images/showcase/work/custom-software.webp",
+    imageSrcSet:
+      "/images/showcase/work/custom-software-800w.webp 800w, /images/showcase/work/custom-software.webp 1600w",
     imageAlt:
       "Dashboard Custom Business Software untuk ERP, CRM, HRIS, inventory, procurement, dan workflow management",
     imageWidth: 1600,
@@ -51,6 +54,8 @@ export const WORK_SHOWCASE_ITEMS: ReadonlyArray<WorkShowcaseItem> = [
     ctaHref: "/cara-kerja",
     ctaIsRoute: true,
     imageSrc: "/images/showcase/work/ai.webp",
+    imageSrcSet:
+      "/images/showcase/work/ai-800w.webp 800w, /images/showcase/work/ai.webp 1600w",
     imageAlt:
       "Editor workflow AI & Automation untuk AI assistant, chatbot bisnis, document processing, dan workflow automation",
     imageWidth: 1600,
@@ -69,8 +74,8 @@ export const WORK_SHOWCASE_ITEMS: ReadonlyArray<WorkShowcaseItem> = [
     imageSrc: "/images/showcase/work/website.webp",
     imageAlt:
       "Website & Digital Experience untuk company profile, landing page, customer portal, dan web application",
-    imageWidth: 1600,
-    imageHeight: 900,
+    imageWidth: 800,
+    imageHeight: 450,
     videoSrc: `${WORK_VIDEO_BASE_URL}/website.webm`,
   },
 ];
@@ -176,10 +181,12 @@ export function WorkShowcaseSection({ workShowcase }: WorkShowcaseSectionProps) 
                     <div className="work-orbit-card-surface">
                       <ProgressiveImage
                         src={item.imageSrc}
+                        srcSet={item.imageSrcSet}
+                        sizes={item.imageSrcSet ? "(max-width: 1024px) 92vw, 580px" : undefined}
                         alt={item.imageAlt}
                         width={item.imageWidth}
                         height={item.imageHeight}
-                        loading={idx === 0 ? "eager" : "lazy"}
+                        loading="lazy"
                         decoding="async"
                         wrapperClassName="h-full w-full"
                         className="h-full w-full object-contain"

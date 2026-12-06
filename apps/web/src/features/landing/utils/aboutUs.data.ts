@@ -23,21 +23,21 @@ export const ABOUT_US_CONTENT = {
   storyBeats: [
     {
       id: "alasan",
-      eyebrow: "01 / Latar Belakang",
+      eyebrow: "Latar Belakang",
       heading: "Prototipe cepat tidak cukup untuk operasional bisnis.",
       description:
         "Banyak aplikasi hasil vibe coding berhenti di tahap demo karena celah keamanan dan kode yang berantakan. Tim engineer GiLabs turun langsung membangun fondasi sistem agar aman dipakai harian.",
     },
     {
       id: "tim",
-      eyebrow: "02 / Tim Inti · Semarang",
+      eyebrow: "Tim Inti · Semarang",
       heading: "Tim kecil yang langsung mengerjakan kode Anda.",
       description:
         "Kami bekerja remote dari Semarang tanpa lapisan sales atau account manager. Anda berdiskusi langsung dengan engineer yang merancang dan menulis aplikasinya.",
     },
     {
       id: "kepemilikan",
-      eyebrow: "03 / Kepemilikan Penuh",
+      eyebrow: "Kepemilikan Penuh",
       heading: "Kode sumber dan server sepenuhnya milik Anda.",
       description:
         "Tidak ada platform tertutup atau ketergantungan vendor. Sejak hari pertama, repositori Git, database, dan server produksi berada di bawah kendali perusahaan Anda.",

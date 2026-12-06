@@ -217,7 +217,7 @@ export function useLandingWorkShowcase(itemCount: number): LandingWorkShowcaseSt
 
     let rafId = 0;
     let lastTime = 0;
-    let inViewport = true;
+    let inViewport = typeof IntersectionObserver === "undefined";
 
     const applyOrbitLayout = (pos: number, spin: number, settled: boolean) => {
       const stageWidth = stageRef.current?.clientWidth || 640;
@@ -309,9 +309,11 @@ export function useLandingWorkShowcase(itemCount: number): LandingWorkShowcaseSt
     };
     wakeOrbitRef.current = wake;
 
-    // Initial placement and start continuous orbit
+    // Initial placement; start continuous orbit only if stage is in view or IO is unavailable
     applyOrbitLayout(orbitStateRef.current.pos, orbitStateRef.current.spin, true);
-    wake();
+    if (inViewport) {
+      wake();
+    }
 
     let observer: IntersectionObserver | null = null;
     if (typeof IntersectionObserver !== "undefined" && trackRef.current) {
@@ -405,7 +407,7 @@ export function useLandingWorkShowcase(itemCount: number): LandingWorkShowcaseSt
       }
     };
 
-    update();
+    schedule();
     window.addEventListener("scroll", schedule, { passive: true });
     window.addEventListener("resize", schedule, { passive: true });
 

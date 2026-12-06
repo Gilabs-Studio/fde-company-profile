@@ -138,12 +138,10 @@ export function useLandingHeroSequence(): LandingHeroSequenceState {
       };
     }
 
-    let grid: TriangleGrid = buildTriangleGrid(window.innerWidth, window.innerHeight);
-    let palette: TrianglePalette = readTrianglePalette(shell);
-    let lightSections: HTMLElement[] = Array.from(
-      document.querySelectorAll<HTMLElement>('[data-light-section="true"]')
-    );
-    let cachedStickyTravel = Math.max(1, pinZone.offsetHeight - showcaseBox.offsetHeight);
+    let grid: TriangleGrid | null = null;
+    let palette: TrianglePalette = DEFAULT_PALETTE;
+    let lightSections: HTMLElement[] = [];
+    let cachedStickyTravel = 1;
     let lastClipPath = "";
     let lastHeaderSurface: LandingHeaderSurface = "hero";
     let lastHeroActive = true;
@@ -154,8 +152,29 @@ export function useLandingHeroSequence(): LandingHeroSequenceState {
     let isTabHidden = typeof document !== "undefined" ? document.hidden : false;
     let currentRevealProgress = 0;
     let currentShimmer = 0;
+    let isInitialized = false;
+    let idleHandle: number | null = null;
+    let idleTimer: ReturnType<typeof setTimeout> | null = null;
+
+    const win = window as Window & {
+      requestIdleCallback?: (cb: IdleRequestCallback, opts?: IdleRequestOptions) => number;
+      cancelIdleCallback?: (handle: number) => void;
+    };
+
+    const clearIdleInit = () => {
+      if (idleHandle !== null && typeof win.cancelIdleCallback === "function") {
+        win.cancelIdleCallback(idleHandle);
+        idleHandle = null;
+      }
+      if (idleTimer !== null) {
+        globalThis.clearTimeout(idleTimer);
+        idleTimer = null;
+      }
+    };
 
     const syncCanvasSize = () => {
+      clearIdleInit();
+      isInitialized = true;
       cachedStickyTravel = Math.max(1, pinZone.offsetHeight - showcaseBox.offsetHeight);
       lightSections = Array.from(
         document.querySelectorAll<HTMLElement>('[data-light-section="true"]')
@@ -178,11 +197,16 @@ export function useLandingHeroSequence(): LandingHeroSequenceState {
       lastClipPath = "";
     };
 
-    syncCanvasSize();
+    const ensureInitialized = () => {
+      if (!isInitialized) {
+        syncCanvasSize();
+      }
+    };
 
     let resizeObserver: ResizeObserver | null = null;
     if (typeof ResizeObserver !== "undefined") {
       resizeObserver = new ResizeObserver(() => {
+        if (!isInitialized && window.scrollY <= 4) return;
         syncCanvasSize();
         scheduleFrame();
       });
@@ -197,7 +221,9 @@ export function useLandingHeroSequence(): LandingHeroSequenceState {
           for (const entry of entries) {
             if (entry.target === shell) {
               isShellVisible = entry.isIntersecting;
-              if (isShellVisible && !isTabHidden) scheduleFrame();
+              if (isShellVisible && !isTabHidden && (isInitialized || window.scrollY > 4)) {
+                scheduleFrame();
+              }
             }
           }
         },
@@ -209,6 +235,8 @@ export function useLandingHeroSequence(): LandingHeroSequenceState {
     const applyFrame = (nowMs: number) => {
       rafId = 0;
       if (isTabHidden) return;
+      ensureInitialized();
+      if (!grid) return;
 
       // READ PHASE: batch all layout reads BEFORE any DOM writes (prevents forced synchronous layout)
       const shellRect = shell.getBoundingClientRect();
@@ -344,6 +372,7 @@ export function useLandingHeroSequence(): LandingHeroSequenceState {
     };
 
     const onScrollOrResize = () => {
+      ensureInitialized();
       scheduleFrame();
     };
 
@@ -354,17 +383,36 @@ export function useLandingHeroSequence(): LandingHeroSequenceState {
           window.cancelAnimationFrame(rafId);
           rafId = 0;
         }
-      } else if (isShellVisible) {
+      } else if (isShellVisible && (isInitialized || window.scrollY > 4)) {
         scheduleFrame();
       }
     };
 
-    scheduleFrame();
+    if (window.scrollY > 4) {
+      ensureInitialized();
+      scheduleFrame();
+    } else {
+      showcaseBox.style.visibility = "hidden";
+      showcaseBox.style.pointerEvents = "none";
+      if (typeof win.requestIdleCallback === "function") {
+        idleHandle = win.requestIdleCallback(() => {
+          idleHandle = null;
+          ensureInitialized();
+        }, { timeout: 1200 });
+      } else {
+        idleTimer = globalThis.setTimeout(() => {
+          idleTimer = null;
+          ensureInitialized();
+        }, 150);
+      }
+    }
+
     window.addEventListener("scroll", onScrollOrResize, { passive: true });
     window.addEventListener("resize", syncCanvasSize, { passive: true });
     document.addEventListener("visibilitychange", onVisibilityChange);
 
     return () => {
+      clearIdleInit();
       if (rafId !== 0) window.cancelAnimationFrame(rafId);
       window.removeEventListener("scroll", onScrollOrResize);
       window.removeEventListener("resize", syncCanvasSize);

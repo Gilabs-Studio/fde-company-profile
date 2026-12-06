@@ -464,12 +464,22 @@ export function LandingTransitionProvider({ children }: { children: React.ReactN
     }
   }, [pathname, resetToIdle, startDirectReveal]);
 
-  // Warm-prefetch primary landing routes during idle time so next page renders almost instantaneously
+  // Warm-prefetch primary landing routes after window load + idle so initial TBT stays untouched
   React.useEffect(() => {
     const currentPath = normalizePathname(pathname);
     if (!isLandingRoute(currentPath) || typeof window === "undefined") return;
 
+    let cancelled = false;
+    let delayTimer: ReturnType<typeof setTimeout> | null = null;
+    let idleId: number | null = null;
+
+    const win = window as Window & {
+      requestIdleCallback?: (cb: IdleRequestCallback, opts?: IdleRequestOptions) => number;
+      cancelIdleCallback?: (handle: number) => void;
+    };
+
     const prefetchRoutes = () => {
+      if (cancelled) return;
       for (const route of PRIMARY_LANDING_PREFETCH_ROUTES) {
         if (route !== currentPath) {
           router.prefetch(route);
@@ -477,17 +487,32 @@ export function LandingTransitionProvider({ children }: { children: React.ReactN
       }
     };
 
-    const win = window as Window & {
-      requestIdleCallback?: (cb: IdleRequestCallback, opts?: IdleRequestOptions) => number;
-      cancelIdleCallback?: (handle: number) => void;
+    const scheduleAfterLoad = () => {
+      if (cancelled) return;
+      delayTimer = globalThis.setTimeout(() => {
+        if (cancelled) return;
+        if (typeof win.requestIdleCallback === "function") {
+          idleId = win.requestIdleCallback(prefetchRoutes, { timeout: 3000 });
+        } else {
+          prefetchRoutes();
+        }
+      }, 2500);
     };
 
-    if (typeof win.requestIdleCallback === "function") {
-      const idleId = win.requestIdleCallback(prefetchRoutes, { timeout: 1500 });
-      return () => win.cancelIdleCallback?.(idleId);
+    if (document.readyState === "complete") {
+      scheduleAfterLoad();
+    } else {
+      window.addEventListener("load", scheduleAfterLoad, { once: true });
     }
-    const timerId = globalThis.setTimeout(prefetchRoutes, 400);
-    return () => globalThis.clearTimeout(timerId);
+
+    return () => {
+      cancelled = true;
+      window.removeEventListener("load", scheduleAfterLoad);
+      if (delayTimer !== null) globalThis.clearTimeout(delayTimer);
+      if (idleId !== null && typeof win.cancelIdleCallback === "function") {
+        win.cancelIdleCallback(idleId);
+      }
+    };
   }, [pathname, router]);
 
   // Clean abort on tab backgrounding (battery & thermal hygiene)

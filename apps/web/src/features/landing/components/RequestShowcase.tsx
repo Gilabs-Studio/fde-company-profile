@@ -1,7 +1,9 @@
 "use client";
 
 import * as React from "react";
-import { LayoutGroup, motion } from "framer-motion";
+import { LazyMotion, LayoutGroup, m } from "framer-motion";
+
+const loadMotionFeatures = () => import("framer-motion").then((mod) => mod.domMax);
 import { ArrowRight, CheckCircle2, FileText, GripVertical, Plus } from "lucide-react";
 import { Link } from "@/i18n/routing";
 import { cn } from "@/shared/lib/cn";
@@ -25,6 +27,7 @@ interface ShowcaseScenario {
   projectTitle: string;
   features: [FeatureItemSpec, FeatureItemSpec, FeatureItemSpec];
   imageSrc: string;
+  imageSrcSet: string;
   imageAlt: string;
 }
 
@@ -85,6 +88,8 @@ const SHOWCASE_SCENARIOS: ReadonlyArray<ShowcaseScenario> = [
       },
     ],
     imageSrc: "/images/showcase/pos-floor-layout.webp",
+    imageSrcSet:
+      "/images/showcase/pos-floor-layout-960w.webp 960w, /images/showcase/pos-floor-layout.webp 1600w",
     imageAlt: "Tampilan penuh aplikasi Denah Lantai & Kasir POS Outlet",
   },
   {
@@ -121,6 +126,8 @@ const SHOWCASE_SCENARIOS: ReadonlyArray<ShowcaseScenario> = [
       },
     ],
     imageSrc: "/images/showcase/visit-planner-map.webp",
+    imageSrcSet:
+      "/images/showcase/visit-planner-map-960w.webp 960w, /images/showcase/visit-planner-map.webp 1600w",
     imageAlt: "Tampilan penuh aplikasi Visit Planner dan pemetaan rute kunjungan",
   },
   {
@@ -157,6 +164,8 @@ const SHOWCASE_SCENARIOS: ReadonlyArray<ShowcaseScenario> = [
       },
     ],
     imageSrc: "/images/showcase/sales-overview-analytics.webp",
+    imageSrcSet:
+      "/images/showcase/sales-overview-analytics-960w.webp 960w, /images/showcase/sales-overview-analytics.webp 1600w",
     imageAlt: "Tampilan penuh aplikasi Dashboard Sales Overview",
   },
   {
@@ -193,6 +202,8 @@ const SHOWCASE_SCENARIOS: ReadonlyArray<ShowcaseScenario> = [
       },
     ],
     imageSrc: "/images/showcase/crm-deal-pipeline.webp",
+    imageSrcSet:
+      "/images/showcase/crm-deal-pipeline-960w.webp 960w, /images/showcase/crm-deal-pipeline.webp 1600w",
     imageAlt: "Tampilan penuh aplikasi CRM Deal Pipeline",
   },
 ];
@@ -383,6 +394,7 @@ export function RequestShowcase() {
           </div>
 
           {/* Morphing Body: Feature List <-> Gantt Timeline */}
+          <LazyMotion features={loadMotionFeatures} strict>
           <LayoutGroup id={`left-card-${active.id}`}>
             <div className="p-4 min-h-64 flex flex-col justify-between gap-3">
               {!isGantt ? (
@@ -394,7 +406,7 @@ export function RequestShowcase() {
                     </div>
 
                     {active.features.slice(0, 2).map((feat, idx) => (
-                      <motion.div
+                      <m.div
                         key={feat.id}
                         layoutId={`row-${feat.id}`}
                         className="px-3 py-2 rounded-lg border border-border/70 bg-background/70 flex items-center justify-between gap-2 text-xs"
@@ -407,11 +419,11 @@ export function RequestShowcase() {
                           <span className="text-foreground truncate">{feat.title}</span>
                         </div>
                         <span className="text-muted-foreground shrink-0">{feat.kind}</span>
-                      </motion.div>
+                      </m.div>
                     ))}
 
                     {featureAdded && (
-                      <motion.div
+                      <m.div
                         key={thirdFeature.id}
                         layoutId={`row-${thirdFeature.id}`}
                         initial={reducedMotion ? false : { opacity: 0, y: 8, scale: 0.98 }}
@@ -429,7 +441,7 @@ export function RequestShowcase() {
                           </span>
                         </div>
                         <span className="text-info shrink-0">{thirdFeature.kind}</span>
-                      </motion.div>
+                      </m.div>
                     )}
                   </div>
 
@@ -479,7 +491,7 @@ export function RequestShowcase() {
                       const barDone = idx === 0 || isDone;
 
                       return (
-                        <motion.div
+                        <m.div
                           key={feat.id}
                           layoutId={`row-${feat.id}`}
                           transition={{ type: "spring", stiffness: 320, damping: 28 }}
@@ -490,7 +502,7 @@ export function RequestShowcase() {
                           </span>
 
                           <div className="col-span-7 grid grid-cols-7 items-center bg-surface-sunken/80 rounded-md p-0.5">
-                            <motion.div
+                            <m.div
                               layout
                               transition={{ type: "spring", stiffness: 280, damping: 24 }}
                               className={cn(
@@ -506,9 +518,9 @@ export function RequestShowcase() {
                               {barDone && (
                                 <CheckCircle2 className="h-3 w-3 shrink-0" aria-hidden="true" />
                               )}
-                            </motion.div>
+                            </m.div>
                           </div>
-                        </motion.div>
+                        </m.div>
                       );
                     })}
                   </div>
@@ -523,6 +535,7 @@ export function RequestShowcase() {
               )}
             </div>
           </LayoutGroup>
+          </LazyMotion>
         </div>
 
         {/* Card 2 (Background Right): Full 1600x900 Progressive-Fade Showcase Image (waits until both left animations finish) */}
@@ -540,11 +553,12 @@ export function RequestShowcase() {
                 <ProgressiveImage
                   key={item.id}
                   src={item.imageSrc}
+                  srcSet={item.imageSrcSet}
+                  sizes="(max-width: 1024px) 92vw, 800px"
                   alt={item.imageAlt}
                   width={1600}
                   height={900}
-                  loading={idx === 0 ? undefined : "lazy"}
-                  fetchPriority={idx === 0 ? undefined : "low"}
+                  loading="lazy"
                   decoding="async"
                   wrapperClassName="showcase-preview-img absolute inset-0 h-full w-full"
                   wrapperDataState={imgState}

@@ -11,6 +11,8 @@ export function LandingBrandLogo({ className }: LandingBrandLogoProps) {
   return (
     <ProgressiveImage
       src="/logo-gilabs.png"
+      srcSet="/logo-gilabs-200w.png 200w, /logo-gilabs.png 563w"
+      sizes="98px"
       alt="GiLabs"
       width={563}
       height={138}

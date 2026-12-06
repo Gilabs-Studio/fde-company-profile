@@ -75,7 +75,7 @@ export function useLandingIndustries(initialIndex = 0): LandingIndustriesState {
       isVisible = true;
     }
 
-    update();
+    schedule();
     window.addEventListener("scroll", schedule, { passive: true });
     window.addEventListener("resize", schedule, { passive: true });
 

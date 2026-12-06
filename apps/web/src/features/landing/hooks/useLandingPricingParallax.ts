@@ -79,7 +79,7 @@ export function useLandingPricingParallax(): LandingPricingParallaxState {
       isVisible = true;
     }
 
-    update();
+    schedule();
     window.addEventListener("scroll", schedule, { passive: true });
     window.addEventListener("resize", schedule, { passive: true });
 

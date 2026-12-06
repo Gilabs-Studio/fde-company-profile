@@ -7,6 +7,10 @@ const nextConfig: NextConfig = {
   typescript: {
     ignoreBuildErrors: false,
   },
+  experimental: {
+    inlineCss: true,
+    optimizePackageImports: ["lucide-react", "framer-motion"],
+  },
   async headers() {
     const privatePaths = [
       "dashboard", "requests", "billing", "assets", "workspace", "team", "clients",

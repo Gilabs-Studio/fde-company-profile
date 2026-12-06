@@ -108,7 +108,7 @@ export function useLandingStatementReveal(wordCount: number): LandingStatementRe
       resizeObserver.observe(track);
     }
 
-    update();
+    schedule();
     window.addEventListener("scroll", schedule, { passive: true });
     window.addEventListener("resize", onResize, { passive: true });
 

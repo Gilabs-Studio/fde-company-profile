@@ -111,7 +111,7 @@ export function IndustriesShowcaseSection({
                       alt={idx === activeIndex ? item.imageAlt : ""}
                       width={640}
                       height={800}
-                      loading="eager"
+                      loading="lazy"
                       decoding="async"
                       data-state={state}
                       aria-hidden={idx !== activeIndex}
