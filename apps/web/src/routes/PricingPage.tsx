@@ -5,7 +5,14 @@ import { useSession } from "@/app/session";
 
 export function PricingPage() {
   const { plans } = useLandingPlans();
-  const { status } = useSession();
+  const { status, user, logoutStub } = useSession();
 
-  return <PricingView plans={plans} isAuthenticated={status === "authenticated"} />;
+  return (
+    <PricingView
+      plans={plans}
+      isAuthenticated={status === "authenticated"}
+      user={user}
+      onLogout={logoutStub}
+    />
+  );
 }

@@ -110,10 +110,10 @@ const STRUCTURED_DATA = {
       mainEntity: [
         {
           "@type": "Question",
-          name: "Apa arti unlimited request backlog jika tetap ada batas pengerjaan aktif?",
+          name: "Bagaimana alur kerja dan kapasitas pengerjaan di setiap paket?",
           acceptedAnswer: {
             "@type": "Answer",
-            text: "Anda dapat menambahkan daftar permintaan fitur, perbaikan, atau modul baru sebanyak yang dibutuhkan ke dalam antrean backlog portal kapan saja. Tim engineering kami akan mengerjakan sesuai batas tugas* aktif paralel di paket Anda (1 di Starter, 2 di Growth, dan hingga 4 di Scale) berdasarkan urutan prioritas yang Anda tentukan.",
+            text: "Anda dapat memasukkan daftar kebutuhan fitur, perbaikan, atau modul baru ke dalam antrean prioritas di portal. Tim engineering kami akan mengeksekusi tugas secara berurutan sesuai kapasitas slot aktif paralel pada paket Anda (1 tugas aktif di Starter, 2 di Growth, dan hingga 4 di Scale) sehingga setiap deliverable tetap fokus dan terukur.",
           },
         },
         {
