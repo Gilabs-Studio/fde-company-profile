@@ -22,6 +22,21 @@ const nextConfig: NextConfig = {
       { source: `/${p}/:path*`, headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] },
     ]);
   },
+  // sementara
+  async redirects() {
+    return [
+      {
+        source: "/id",
+        destination: "/",
+        permanent: false,
+      },
+      {
+        source: "/en",
+        destination: "/",
+        permanent: false,
+      },
+    ];
+  },
   async rewrites() {
     return [
       {
