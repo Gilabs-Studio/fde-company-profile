@@ -56,15 +56,33 @@ export function useIndustryDetail(industryId: IndustrySlug): IndustryPageState {
   const timersRef = React.useRef<number[]>([]);
   const activeCountsRef = React.useRef<Map<CountField, ActiveCountTween>>(new Map());
   const countRafRef = React.useRef<number>(0);
+  const sequenceRunIdRef = React.useRef(0);
   const stageInViewRef = React.useRef(false);
   const tabHiddenRef = React.useRef(false);
 
   const [headerSurface, setHeaderSurface] = React.useState<LandingHeaderSurface>("hero");
   const [reducedMotion, setReducedMotion] = React.useState(false);
+  const [isStageInView, setIsStageInView] = React.useState(false);
   const [activeScenarioIndex, setActiveScenarioIndex] = React.useState(0);
-  const [activeScenarioSlot, setActiveScenarioSlot] = React.useState<IndustryMediaSlotState>(() =>
-    createSlotState(false)
-  );
+  const activeScenarioIndexRef = React.useRef(activeScenarioIndex);
+  activeScenarioIndexRef.current = activeScenarioIndex;
+
+  const [slotState, setSlotState] = React.useState<{
+    scenarioIndex: number;
+    slot: IndustryMediaSlotState;
+  }>(() => ({
+    scenarioIndex: 0,
+    slot: createSlotState(false),
+  }));
+
+  const activeScenarioSlot = React.useMemo<IndustryMediaSlotState>(() => {
+    if (reducedMotion) return createSlotState(true);
+    if (!isStageInView || slotState.scenarioIndex !== activeScenarioIndex) {
+      return createSlotState(false);
+    }
+    return slotState.slot;
+  }, [activeScenarioIndex, isStageInView, reducedMotion, slotState]);
+
   const activeSlotRef = React.useRef(activeScenarioSlot);
   activeSlotRef.current = activeScenarioSlot;
 
@@ -94,6 +112,7 @@ export function useIndustryDetail(industryId: IndustrySlug): IndustryPageState {
   }, []);
 
   const clearChoreography = React.useCallback(() => {
+    sequenceRunIdRef.current += 1;
     for (const id of timersRef.current) {
       window.clearTimeout(id);
     }
@@ -125,7 +144,12 @@ export function useIndustryDetail(industryId: IndustrySlug): IndustryPageState {
     }
 
     if (hasUpdates) {
-      setActiveScenarioSlot((prev) => ({ ...prev, ...patch }));
+      const currentScenarioIdx = activeScenarioIndexRef.current;
+      setSlotState((prev) =>
+        prev.scenarioIndex === currentScenarioIdx
+          ? { scenarioIndex: prev.scenarioIndex, slot: { ...prev.slot, ...patch } }
+          : prev
+      );
     }
 
     if (activeCountsRef.current.size > 0 && typeof window !== "undefined") {
@@ -147,27 +171,41 @@ export function useIndustryDetail(industryId: IndustrySlug): IndustryPageState {
     [stepCountTweens]
   );
 
-  const patchSlot = React.useCallback((patch: Partial<IndustryMediaSlotState>) => {
-    setActiveScenarioSlot((prev) => ({ ...prev, ...patch }));
-  }, []);
+  const patchSlot = React.useCallback(
+    (scenarioIdx: number, patch: Partial<IndustryMediaSlotState>) => {
+      setSlotState((prev) =>
+        prev.scenarioIndex === scenarioIdx
+          ? { scenarioIndex: prev.scenarioIndex, slot: { ...prev.slot, ...patch } }
+          : prev
+      );
+    },
+    []
+  );
 
   const startScenarioSequence = React.useCallback(
     (scenarioIdx: number, caseIndex: number) => {
       if (typeof window === "undefined") return;
       clearChoreography();
+      const runId = sequenceRunIdRef.current;
 
-      const setStage = (stage: IndustryMediaStage) => patchSlot({ stage });
-      setActiveScenarioSlot({
-        stage: 0,
-        caseIndex,
-        countA: 0,
-        countB: 0,
-        countC: 0,
+      const setStage = (stage: IndustryMediaStage) => patchSlot(scenarioIdx, { stage });
+      setSlotState({
+        scenarioIndex: scenarioIdx,
+        slot: {
+          stage: 0,
+          caseIndex,
+          countA: 0,
+          countB: 0,
+          countC: 0,
+        },
       });
 
       const caseCount = scenarioCaseCounts[scenarioIdx] ?? 1;
       const later = (ms: number, fn: () => void) => {
-        const id = window.setTimeout(fn, ms);
+        const id = window.setTimeout(() => {
+          if (runId !== sequenceRunIdRef.current) return;
+          fn();
+        }, ms);
         timersRef.current.push(id);
       };
 
@@ -177,20 +215,20 @@ export function useIndustryDetail(industryId: IndustrySlug): IndustryPageState {
       });
       later(680, () => {
         activeCountsRef.current.delete("countA");
-        patchSlot({ stage: 2, countA: 1 });
+        patchSlot(scenarioIdx, { stage: 2, countA: 1 });
         beginCountTween("countB", 460);
       });
       later(1160, () => {
         activeCountsRef.current.delete("countB");
-        patchSlot({ stage: 3, countB: 1 });
+        patchSlot(scenarioIdx, { stage: 3, countB: 1 });
         beginCountTween("countC", 460);
       });
       later(1640, () => {
         activeCountsRef.current.delete("countC");
-        patchSlot({ stage: 4, countC: 1 });
+        patchSlot(scenarioIdx, { stage: 4, countC: 1 });
       });
       later(2000, () => {
-        patchSlot({ stage: 5, countA: 1, countB: 1, countC: 1 });
+        patchSlot(scenarioIdx, { stage: 5, countA: 1, countB: 1, countC: 1 });
       });
 
       if (caseCount > 1) {
@@ -218,8 +256,9 @@ export function useIndustryDetail(industryId: IndustrySlug): IndustryPageState {
   React.useEffect(() => {
     clearChoreography();
     stageInViewRef.current = false;
+    setIsStageInView(false);
     setActiveScenarioIndex(0);
-    setActiveScenarioSlot(createSlotState(reducedMotion));
+    setSlotState({ scenarioIndex: 0, slot: createSlotState(reducedMotion) });
     setOpenFaqIndex(null);
     setHoveredOtherIndustry(null);
   }, [clearChoreography, industryId, reducedMotion]);
@@ -310,13 +349,57 @@ export function useIndustryDetail(industryId: IndustrySlug): IndustryPageState {
     };
   }, [industryId, scenarioCount]);
 
-  // Observe scenarios stage visibility & run stepped choreography for activeScenarioIndex
+  // Observe scenarios stage visibility independently of activeScenarioIndex
+  React.useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    if (reducedMotion) {
+      stageInViewRef.current = true;
+      setIsStageInView(true);
+      return;
+    }
+
+    const stageEl = scenariosStageRef.current;
+    if (typeof IntersectionObserver === "undefined" || !stageEl) {
+      stageInViewRef.current = true;
+      setIsStageInView(true);
+      return;
+    }
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        for (const entry of entries) {
+          if (entry.target !== stageEl) continue;
+          const nextInView = entry.isIntersecting;
+          if (stageInViewRef.current !== nextInView) {
+            stageInViewRef.current = nextInView;
+            setIsStageInView(nextInView);
+          }
+        }
+      },
+      { threshold: 0.01 }
+    );
+
+    observer.observe(stageEl);
+
+    return () => {
+      observer.disconnect();
+    };
+  }, [industryId, reducedMotion]);
+
+  // Run stepped choreography whenever the stage is in view or activeScenarioIndex changes
   React.useEffect(() => {
     if (typeof window === "undefined") return;
 
     if (reducedMotion) {
       clearChoreography();
-      setActiveScenarioSlot(createSlotState(true));
+      setSlotState({ scenarioIndex: activeScenarioIndex, slot: createSlotState(true) });
+      return;
+    }
+
+    if (!isStageInView) {
+      clearChoreography();
+      setSlotState({ scenarioIndex: activeScenarioIndex, slot: createSlotState(false) });
       return;
     }
 
@@ -339,51 +422,17 @@ export function useIndustryDetail(industryId: IndustrySlug): IndustryPageState {
       document.addEventListener("visibilitychange", handleVisibility);
     }
 
-    const stageEl = scenariosStageRef.current;
-    if (typeof IntersectionObserver === "undefined" || !stageEl) {
-      stageInViewRef.current = true;
-      if (!tabHiddenRef.current) {
-        startScenarioSequence(activeScenarioIndex, 0);
-      }
-      return () => {
-        clearChoreography();
-        if (typeof document !== "undefined") {
-          document.removeEventListener("visibilitychange", handleVisibility);
-        }
-      };
+    if (!tabHiddenRef.current) {
+      startScenarioSequence(activeScenarioIndex, 0);
     }
 
-    const observer = new IntersectionObserver(
-      (entries) => {
-        for (const entry of entries) {
-          if (entry.target !== stageEl) continue;
-          if (entry.isIntersecting) {
-            if (!stageInViewRef.current) {
-              stageInViewRef.current = true;
-              if (!tabHiddenRef.current) {
-                startScenarioSequence(activeScenarioIndex, 0);
-              }
-            }
-          } else if (stageInViewRef.current) {
-            stageInViewRef.current = false;
-            clearChoreography();
-            setActiveScenarioSlot(createSlotState(false));
-          }
-        }
-      },
-      { threshold: 0.05 }
-    );
-
-    observer.observe(stageEl);
-
     return () => {
-      observer.disconnect();
       clearChoreography();
       if (typeof document !== "undefined") {
         document.removeEventListener("visibilitychange", handleVisibility);
       }
     };
-  }, [activeScenarioIndex, clearChoreography, industryId, reducedMotion, startScenarioSequence]);
+  }, [activeScenarioIndex, clearChoreography, industryId, isStageInView, reducedMotion, startScenarioSequence]);
 
   // Scroll-driven parallax and section reveal fallbacks for browsers without animation-timeline
   React.useEffect(() => {

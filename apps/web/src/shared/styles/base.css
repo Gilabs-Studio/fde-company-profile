@@ -3471,7 +3471,6 @@ progress.discovery-progress::-moz-progress-bar {
 }
 
 .ind-scenario-step-inner {
-  border-top: 1px solid var(--landing-white-border);
   padding-top: 1.5rem;
   display: flex;
   flex-direction: column;

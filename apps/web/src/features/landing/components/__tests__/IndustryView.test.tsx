@@ -211,6 +211,77 @@ describe("IndustryView & useIndustryDetail", () => {
     expect(mediaStage.getAttribute("data-stage")).toBe("0");
   });
 
+  it("restarts and completes choreography cleanly when scrolling rapidly across scenarios while stage stays in view", () => {
+    vi.useFakeTimers();
+    const io = installIntersectionObserverMock();
+    const { container } = render(<IndustryHarness slug="fnb" />);
+
+    const stage = container.querySelector<HTMLElement>(".ind-scenarios-stage")!;
+    const mediaStage = container.querySelector<HTMLElement>(".ind-scenarios-frame.ind-media-stage")!;
+    const steps = Array.from(container.querySelectorAll<HTMLElement>(".ind-scenario-step"));
+    const fnb = getIndustryDetail("fnb");
+
+    let centeredStepIdx = 0;
+    for (let i = 0; i < steps.length; i++) {
+      vi.spyOn(steps[i], "getBoundingClientRect").mockImplementation(() => {
+        const offset = (i - centeredStepIdx) * 900;
+        return {
+          top: offset,
+          bottom: offset + 800,
+          height: 800,
+          left: 0,
+          right: 600,
+          width: 600,
+          x: 0,
+          y: offset,
+          toJSON: () => ({}),
+        };
+      });
+    }
+
+    const scrollToStep = (idx: number) => {
+      centeredStepIdx = idx;
+      act(() => {
+        fireEvent.scroll(window);
+        vi.advanceTimersByTime(20);
+      });
+    };
+
+    // Enter scenarios stage on step 0 and advance partway through choreography (stage 1)
+    act(() => {
+      io.emit(stage, true);
+    });
+    act(() => {
+      vi.advanceTimersByTime(320);
+    });
+    expect(mediaStage.getAttribute("data-stage")).toBe("1");
+
+    // Rapidly scroll across scenarios 0 -> 1 -> 2 -> 1 -> 2 before choreography finishes
+    scrollToStep(1);
+    expect(mediaStage.getAttribute("data-stage")).toBe("0");
+    scrollToStep(2);
+    expect(mediaStage.getAttribute("data-stage")).toBe("0");
+    scrollToStep(1);
+    expect(mediaStage.getAttribute("data-stage")).toBe("0");
+    scrollToStep(2);
+    expect(mediaStage.getAttribute("data-stage")).toBe("0");
+
+    // Once scroll settles on scenario 2, choreography runs cleanly from 0 -> 1 -> 5
+    act(() => {
+      vi.advanceTimersByTime(320);
+    });
+    expect(mediaStage.getAttribute("data-stage")).toBe("1");
+
+    act(() => {
+      vi.advanceTimersByTime(1900);
+    });
+    expect(mediaStage.getAttribute("data-stage")).toBe("5");
+    expect(screen.getAllByText(fnb.scenarios[2].cases[0].cardTitle).length).toBeGreaterThanOrEqual(1);
+    expect(
+      container.querySelectorAll(".ind-curtain-layer")[2].getAttribute("data-active")
+    ).toBe("true");
+  });
+
   it("toggles FAQ accordion panels smoothly", () => {
     installIntersectionObserverMock();
     render(<IndustryHarness slug="manufaktur" />);
