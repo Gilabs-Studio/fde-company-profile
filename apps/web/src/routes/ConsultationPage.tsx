@@ -4,6 +4,7 @@ import * as React from "react";
 import { useSearchParams } from "next/navigation";
 import { useRouter } from "@/i18n/routing";
 import { useSession } from "@/app/session";
+import { useRealtimeConnectionStatus } from "@/shared/hooks/useRealtimeEvents";
 import { useSubscription } from "@/features/billing";
 import { assetsService } from "@/features/assets";
 import { useWorkspaceUIStore } from "@/features/workspace";
@@ -308,6 +309,7 @@ export function ConsultationDetailPage({ id }: { id: string }) {
   const router = useRouter();
   const { user } = useSession();
   const isStaff = Boolean(user?.staff_role);
+  const realtimeStatus = useRealtimeConnectionStatus();
   const { setActiveChannel } = useWorkspaceUIStore();
   const { subscription, refetch: refetchSub } = useSubscription({ enabled: !isStaff });
   const { contact: adminSupportContact } = useAdminSupportContact({ enabled: !isStaff });
@@ -466,6 +468,7 @@ export function ConsultationDetailPage({ id }: { id: string }) {
       <ConsultationDetailView
         consultation={consultation}
         isStaff={isStaff}
+        streamStatus={realtimeStatus}
         isAnsweringClarification={isAnsweringClarification}
         isApprovingBrief={isApproving}
         isRevisingBrief={isRevising}

@@ -1846,3 +1846,112 @@ func TestAutoCompleteAndReopenProjectFromRoadmap(t *testing.T) {
 		t.Fatalf("expected reqB to auto-complete via UpdateRoadmapItem, got status=%s doneAt=%v", completedB.Status, completedB.DoneAt)
 	}
 }
+
+func TestConsultationClarificationBroadcastsSSEPayload(t *testing.T) {
+	env := setupTestBacklog(t)
+	if env == nil {
+		return
+	}
+	ctx := context.Background()
+	orgID, userID := createTestOrg(t, env.db, 1)
+
+	submitted, err := env.svc.CreateConsultation(ctx, orgID, userID, "Sari", backlog.CreateConsultationInput{
+		BusinessProblem: "Pelacakan armada logistik masih dilakukan secara manual setiap hari.",
+		DesiredOutcome:  "Dashboard posisi armada realtime untuk operasional.",
+		PreferredMode:   backlog.ConsultationModeWritten,
+	})
+	if err != nil {
+		t.Fatalf("create consultation failed: %v", err)
+	}
+
+	hub := core.DefaultEventHub()
+	orgCh := hub.SubscribeOrg(orgID)
+	defer hub.UnsubscribeOrg(orgID, orgCh)
+	engCh := hub.SubscribeStaffRole(core.StaffRoleEngineer)
+	defer hub.UnsubscribeStaffRole(core.StaffRoleEngineer, engCh)
+
+	drainEvents := func(ch <-chan core.RealtimeEvent) {
+		for {
+			select {
+			case <-ch:
+			default:
+				return
+			}
+		}
+	}
+	waitConsultationEvent := func(ch <-chan core.RealtimeEvent, label string) map[string]any {
+		deadline := time.After(2 * time.Second)
+		for {
+			select {
+			case evt := <-ch:
+				if evt.Type != "consultation.updated" {
+					continue
+				}
+				payload, ok := evt.Payload.(map[string]any)
+				if !ok {
+					t.Fatalf("%s: expected map payload, got %T", label, evt.Payload)
+				}
+				if payload["consultation_id"] == submitted.ID {
+					return payload
+				}
+			case <-deadline:
+				t.Fatalf("%s: timed out waiting for consultation.updated", label)
+				return nil
+			}
+		}
+	}
+
+	drainEvents(orgCh)
+	drainEvents(engCh)
+
+	// 1. Staff asks clarification -> client & engineer channels receive full clarification_rounds
+	asked, err := env.svc.RequestConsultationClarification(ctx, submitted.ID, "staff_1", "Dimas", backlog.RequestClarificationInput{
+		Questions: []backlog.ClarificationQuestionInput{
+			{StepKey: "D", Question: "Apakah GPS armada sudah ada API?", Reason: "Menentukan metode integrasi GPS."},
+		},
+	})
+	if err != nil {
+		t.Fatalf("RequestConsultationClarification failed: %v", err)
+	}
+
+	orgPayload := waitConsultationEvent(orgCh, "org ask")
+	engPayload := waitConsultationEvent(engCh, "eng ask")
+	for _, p := range []map[string]any{orgPayload, engPayload} {
+		if p["status"] != backlog.ConsultationStatusNeedsClarification {
+			t.Fatalf("expected status needs_clarification, got %v", p["status"])
+		}
+		if _, hasDiscovery := p["discovery_answers"]; hasDiscovery {
+			t.Fatalf("SSE payload must omit heavy discovery_answers")
+		}
+		rounds, ok := p["clarification_rounds"].([]backlog.ClarificationRound)
+		if !ok || len(rounds) != 1 || len(rounds[0].Questions) != 1 {
+			t.Fatalf("expected 1 clarification round with 1 question, got %#v", p["clarification_rounds"])
+		}
+		if rounds[0].Questions[0].Question != "Apakah GPS armada sudah ada API?" {
+			t.Fatalf("unexpected question text: %q", rounds[0].Questions[0].Question)
+		}
+	}
+
+	drainEvents(orgCh)
+	drainEvents(engCh)
+
+	// 2. Client answers clarification -> engineer & client receive answered round instantaneously
+	qID := asked.ClarificationRounds[0].Questions[0].ID
+	if _, err := env.svc.AnswerConsultationClarification(ctx, orgID, submitted.ID, userID, "Sari", backlog.AnswerClarificationInput{
+		Answers: map[string]string{qID: "Sudah pakai vendor Traccar yang punya REST API."},
+	}); err != nil {
+		t.Fatalf("AnswerConsultationClarification failed: %v", err)
+	}
+
+	orgAnsPayload := waitConsultationEvent(orgCh, "org answer")
+	engAnsPayload := waitConsultationEvent(engCh, "eng answer")
+	for _, p := range []map[string]any{orgAnsPayload, engAnsPayload} {
+		if p["status"] != backlog.ConsultationStatusSubmitted {
+			t.Fatalf("expected status submitted after answer, got %v", p["status"])
+		}
+		rounds, ok := p["clarification_rounds"].([]backlog.ClarificationRound)
+		if !ok || len(rounds) != 1 || rounds[0].Questions[0].Answer != "Sudah pakai vendor Traccar yang punya REST API." {
+			t.Fatalf("expected answered clarification round in SSE payload, got %#v", p["clarification_rounds"])
+		}
+	}
+}

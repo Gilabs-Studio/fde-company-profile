@@ -7,6 +7,41 @@ import {
   registerNotificationSoundUnlock,
 } from "@/shared/lib/notificationSound";
 
+export type RealtimeConnectionStatus = "connecting" | "connected" | "reconnecting";
+
+let currentRealtimeStatus: RealtimeConnectionStatus = "connecting";
+const realtimeStatusListeners = new Set<() => void>();
+
+function setRealtimeConnectionStatus(next: RealtimeConnectionStatus) {
+  if (currentRealtimeStatus === next) return;
+  currentRealtimeStatus = next;
+  for (const listener of realtimeStatusListeners) {
+    listener();
+  }
+}
+
+function subscribeRealtimeStatus(listener: () => void) {
+  realtimeStatusListeners.add(listener);
+  return () => {
+    realtimeStatusListeners.delete(listener);
+  };
+}
+
+function getRealtimeStatusSnapshot(): RealtimeConnectionStatus {
+  return currentRealtimeStatus;
+}
+
+/**
+ * Reads the shared root SSE connection status without opening an extra EventSource.
+ */
+export function useRealtimeConnectionStatus(): RealtimeConnectionStatus {
+  return React.useSyncExternalStore(
+    subscribeRealtimeStatus,
+    getRealtimeStatusSnapshot,
+    () => "connecting"
+  );
+}
+
 interface RealtimeEnvelope {
   id: string;
   type: string;
@@ -19,6 +54,16 @@ interface RealtimeEnvelope {
     title?: string;
     confirmed_at?: string | null;
     updated_at?: string;
+    handled_by_name?: string;
+    clarification_rounds?: unknown[];
+    brief_title?: string;
+    brief_summary?: string;
+    open_decisions?: string;
+    acceptance_criteria?: string;
+    preliminary_estimate?: string;
+    proposed_roadmap?: unknown[];
+    client_revision_note?: string;
+    converted_request_id?: string | null;
     reordered?: boolean;
     exclude_user_id?: string;
     sender_id?: string;
@@ -26,6 +71,28 @@ interface RealtimeEnvelope {
     group_key?: string;
   };
   timestamp: string;
+}
+
+interface CachedConsultationItem {
+  id: string;
+  status?: string;
+  handled_by_name?: string;
+  clarification_rounds?: unknown[];
+  brief_title?: string;
+  brief_summary?: string;
+  open_decisions?: string;
+  acceptance_criteria?: string;
+  preliminary_estimate?: string;
+  proposed_roadmap?: unknown[];
+  client_revision_note?: string;
+  converted_request_id?: string | null;
+  updated_at?: string;
+  [key: string]: unknown;
+}
+
+interface CachedConsultationsListPayload {
+  data?: CachedConsultationItem[];
+  meta?: unknown;
 }
 
 interface CachedRequestsPayload {
@@ -79,6 +146,7 @@ export function useRealtimeEvents({
 
     let es: EventSource | null = null;
     let disposed = false;
+    let hadConnected = false;
     let reconnectAttempt = 0;
     let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
     let flushTimer: ReturnType<typeof setTimeout> | null = null;
@@ -132,15 +200,60 @@ export function useRealtimeEvents({
         const p = parsed.payload;
 
         if (parsed.type === "consultation.updated") {
-          scheduleInvalidate(["consultations"]);
           if (p?.consultation_id) {
-            scheduleInvalidate([
+            const detailKey: QueryKey = [
               "consultations",
               "detail",
               isStaff ? "staff" : "client",
               p.consultation_id,
-            ]);
+            ];
+            const applyConsultationPatch = (
+              item: CachedConsultationItem
+            ): CachedConsultationItem => ({
+              ...item,
+              ...(p.status !== undefined ? { status: p.status } : {}),
+              ...(p.handled_by_name !== undefined ? { handled_by_name: p.handled_by_name } : {}),
+              ...(p.clarification_rounds !== undefined
+                ? { clarification_rounds: p.clarification_rounds }
+                : {}),
+              ...(p.brief_title !== undefined ? { brief_title: p.brief_title } : {}),
+              ...(p.brief_summary !== undefined ? { brief_summary: p.brief_summary } : {}),
+              ...(p.open_decisions !== undefined ? { open_decisions: p.open_decisions } : {}),
+              ...(p.acceptance_criteria !== undefined
+                ? { acceptance_criteria: p.acceptance_criteria }
+                : {}),
+              ...(p.preliminary_estimate !== undefined
+                ? { preliminary_estimate: p.preliminary_estimate }
+                : {}),
+              ...(p.proposed_roadmap !== undefined ? { proposed_roadmap: p.proposed_roadmap } : {}),
+              ...(p.client_revision_note !== undefined
+                ? { client_revision_note: p.client_revision_note }
+                : {}),
+              ...(p.converted_request_id !== undefined
+                ? { converted_request_id: p.converted_request_id }
+                : {}),
+              ...(p.updated_at !== undefined ? { updated_at: p.updated_at } : {}),
+            });
+
+            queryClient.setQueryData<CachedConsultationItem | undefined>(detailKey, (old) =>
+              old ? applyConsultationPatch(old) : old
+            );
+            queryClient.setQueriesData<CachedConsultationsListPayload>(
+              { queryKey: ["consultations"] },
+              (old) => {
+                if (!old || !Array.isArray(old.data)) return old;
+                let changed = false;
+                const nextData = old.data.map((item) => {
+                  if (item.id !== p.consultation_id) return item;
+                  changed = true;
+                  return applyConsultationPatch(item);
+                });
+                return changed ? { ...old, data: nextData } : old;
+              }
+            );
+            scheduleInvalidate(detailKey);
           }
+          scheduleInvalidate(["consultations"]);
         } else if (parsed.type === "request.updated") {
           if (p?.request_id && !p.reordered) {
             queryClient.setQueriesData<CachedRequestsPayload>(
@@ -204,6 +317,13 @@ export function useRealtimeEvents({
 
     const handleReady = () => {
       reconnectAttempt = 0;
+      setRealtimeConnectionStatus("connected");
+      if (hadConnected) {
+        scheduleInvalidate(["consultations"]);
+        scheduleInvalidate(["requests"]);
+        scheduleInvalidate(["notifications"]);
+      }
+      hadConnected = true;
     };
 
     const closeStream = () => {
@@ -232,11 +352,13 @@ export function useRealtimeEvents({
 
     const connect = () => {
       if (disposed || es) return;
+      setRealtimeConnectionStatus(hadConnected ? "reconnecting" : "connecting");
       const source = new EventSource(url, { withCredentials: true });
       es = source;
       source.addEventListener("event", handleEvent as EventListener);
       source.addEventListener("ready", handleReady as EventListener);
       source.onerror = () => {
+        setRealtimeConnectionStatus("reconnecting");
         // Close and use controlled exponential backoff + jitter instead of tight retry loops
         closeStream();
         scheduleReconnect();
@@ -278,6 +400,7 @@ export function useRealtimeEvents({
       }
       pendingInvalidations.clear();
       closeStream();
+      setRealtimeConnectionStatus("connecting");
     };
   }, [enabled, isStaff, queryClient]);
 }

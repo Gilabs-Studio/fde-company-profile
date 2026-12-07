@@ -86,11 +86,29 @@ func publishConsultationUpdated(c *Consultation) {
 	if c == nil || c.OrgID == "" {
 		return
 	}
+	rounds := c.ClarificationRounds
+	if rounds == nil {
+		rounds = []ClarificationRound{}
+	}
+	roadmap := c.ProposedRoadmap
+	if roadmap == nil {
+		roadmap = []RoadmapItem{}
+	}
 	core.DefaultEventHub().PublishOrgAndStaff(c.OrgID, "consultation.updated", map[string]any{
-		"consultation_id": c.ID,
-		"org_id":          c.OrgID,
-		"status":          c.Status,
-		"updated_at":      c.UpdatedAt,
+		"consultation_id":      c.ID,
+		"org_id":               c.OrgID,
+		"status":               c.Status,
+		"handled_by_name":      c.HandledByName,
+		"clarification_rounds": rounds,
+		"brief_title":          c.BriefTitle,
+		"brief_summary":        c.BriefSummary,
+		"open_decisions":       c.OpenDecisions,
+		"acceptance_criteria":  c.AcceptanceCriteria,
+		"preliminary_estimate": c.PreliminaryEstimate,
+		"proposed_roadmap":     roadmap,
+		"client_revision_note": c.ClientRevisionNote,
+		"converted_request_id": c.ConvertedRequestID,
+		"updated_at":           c.UpdatedAt,
 	})
 }
 

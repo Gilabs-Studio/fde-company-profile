@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { requestService } from '../services/request.service';
 import type {
   AnswerClarificationPayload,
+  ConsultationItem,
   CreateConsultationPayload,
   RequestClarificationPayload,
   SaveConsultationDraftPayload,
@@ -90,6 +91,16 @@ export function useConsultations(
     void queryClient.invalidateQueries({ queryKey: ['requests'] });
   };
 
+  const syncDetailAndInvalidate = (updated: ConsultationItem) => {
+    if (updated?.id) {
+      queryClient.setQueriesData<ConsultationItem>(
+        { queryKey: [...CONSULTATIONS_QUERY_KEY, 'detail'] },
+        (old) => (old?.id === updated.id ? updated : old)
+      );
+    }
+    invalidateAll();
+  };
+
   const createMutation = useMutation({
     mutationFn: (payload: CreateConsultationPayload) =>
       requestService.createConsultation(payload),
@@ -116,13 +127,13 @@ export function useConsultations(
   const requestClarificationMutation = useMutation({
     mutationFn: ({ id, payload }: { id: string; payload: RequestClarificationPayload }) =>
       requestService.staffRequestClarification(id, payload),
-    onSuccess: invalidateAll,
+    onSuccess: syncDetailAndInvalidate,
   });
 
   const answerClarificationMutation = useMutation({
     mutationFn: ({ id, payload }: { id: string; payload: AnswerClarificationPayload }) =>
       requestService.answerConsultationClarification(id, payload),
-    onSuccess: invalidateAll,
+    onSuccess: syncDetailAndInvalidate,
   });
 
   const approveMutation = useMutation({
@@ -133,7 +144,7 @@ export function useConsultations(
   const reviseMutation = useMutation({
     mutationFn: ({ id, note }: { id: string; note: string }) =>
       requestService.reviseConsultationBrief(id, note),
-    onSuccess: invalidateAll,
+    onSuccess: syncDetailAndInvalidate,
   });
 
   const cancelMutation = useMutation({
@@ -150,7 +161,7 @@ export function useConsultations(
   const submitBriefMutation = useMutation({
     mutationFn: ({ id, payload }: { id: string; payload: SubmitBriefPayload }) =>
       requestService.staffSubmitBrief(id, payload),
-    onSuccess: invalidateAll,
+    onSuccess: syncDetailAndInvalidate,
   });
 
   return {

@@ -28,9 +28,12 @@ import {
   extractDiscoverySummarySections,
 } from "../utils/discoverySchema";
 
+export type ConsultationStreamStatus = "connecting" | "connected" | "reconnecting";
+
 export interface ConsultationDetailViewProps {
   consultation: ConsultationItem;
   isStaff?: boolean;
+  streamStatus?: ConsultationStreamStatus;
   isAnsweringClarification?: boolean;
   isApprovingBrief?: boolean;
   isRevisingBrief?: boolean;
@@ -102,9 +105,31 @@ function renderTextWithLinks(text: string): React.ReactNode {
   });
 }
 
+const STREAM_STATUS_META: Record<
+  ConsultationStreamStatus,
+  { label: string; badgeClass: string; dotClass: string }
+> = {
+  connected: {
+    label: "Live",
+    badgeClass: "bg-success-subtle text-success",
+    dotClass: "bg-success",
+  },
+  reconnecting: {
+    label: "Menyambung ulang...",
+    badgeClass: "bg-warning-subtle text-warning",
+    dotClass: "bg-warning",
+  },
+  connecting: {
+    label: "Menyambungkan...",
+    badgeClass: "bg-secondary text-muted-foreground",
+    dotClass: "bg-muted-foreground",
+  },
+};
+
 export function ConsultationDetailView({
   consultation,
   isStaff = false,
+  streamStatus,
   isAnsweringClarification = false,
   isApprovingBrief = false,
   isRevisingBrief = false,
@@ -137,6 +162,18 @@ export function ConsultationDetailView({
   const [revisionNote, setRevisionNote] = React.useState("");
   const [revisionErr, setRevisionErr] = React.useState<string | null>(null);
   const [brokenAssetIds, setBrokenAssetIds] = React.useState<Record<string, boolean>>({});
+  const [liveNotice, setLiveNotice] = React.useState<string | null>(null);
+
+  const totalRounds = rounds.length;
+  const answeredRounds = rounds.filter(
+    (r) =>
+      Boolean(r.answered_at) ||
+      (r.questions.length > 0 && r.questions.every((q) => Boolean(q.answer?.trim())))
+  ).length;
+  const prevClarificationSigRef = React.useRef({
+    rounds: totalRounds,
+    answered: answeredRounds,
+  });
 
   // Sync newly arrived clarification rounds from realtime SSE updates without clobbering user drafts
   React.useEffect(() => {
@@ -153,6 +190,26 @@ export function ConsultationDetailView({
       return changed ? next : prev;
     });
   }, [activeRound]);
+
+  React.useEffect(() => {
+    setClarifyErr(null);
+  }, [activeRound?.round]);
+
+  React.useEffect(() => {
+    const prev = prevClarificationSigRef.current;
+    if (!isStaff && totalRounds > prev.rounds) {
+      setLiveNotice(`Pertanyaan klarifikasi Putaran ${totalRounds} baru masuk.`);
+    } else if (isStaff && answeredRounds > prev.answered) {
+      setLiveNotice(`Jawaban klarifikasi Putaran ${totalRounds} baru masuk.`);
+    }
+    prevClarificationSigRef.current = { rounds: totalRounds, answered: answeredRounds };
+
+    if (consultation.status !== "needs_clarification") {
+      setStaffSuccessMsg((prevMsg) =>
+        prevMsg === "Pertanyaan klarifikasi terkirim ke klien." ? null : prevMsg
+      );
+    }
+  }, [answeredRounds, consultation.status, isStaff, totalRounds]);
 
   // Staff response panel state
   const canClarify = Boolean(onRequestClarification) && rounds.length < 2;
@@ -202,6 +259,7 @@ export function ConsultationDetailView({
       return;
     }
     setClarifyErr(null);
+    setLiveNotice(null);
     const cleaned: Record<string, string> = {};
     for (const q of activeRound.questions) {
       cleaned[q.id] = (answersMap[q.id] ?? "").trim();
@@ -231,6 +289,7 @@ export function ConsultationDetailView({
     }
     setStaffErr(null);
     setStaffSuccessMsg(null);
+    setLiveNotice(null);
     const cleaned = proposedItems
       .filter((it) => it.title.trim().length >= 2)
       .map((it, idx) => ({ ...it, priority_order: idx + 1, done: false }));
@@ -261,6 +320,7 @@ export function ConsultationDetailView({
     }
     setStaffErr(null);
     setStaffSuccessMsg(null);
+    setLiveNotice(null);
     await onRequestClarification({ questions: valid.slice(0, 5) });
     setClarifyDrafts([{ step_key: "", question: "", reason: "" }]);
     setStaffSuccessMsg("Pertanyaan klarifikasi terkirim ke klien.");
@@ -575,6 +635,19 @@ export function ConsultationDetailView({
     );
   };
 
+  const renderLiveNoticeBanner = () => {
+    if (!liveNotice) return null;
+    return (
+      <div
+        role="status"
+        aria-live="polite"
+        className="rounded-xl border border-info/30 bg-info-subtle px-4 py-2.5 text-xs text-info font-medium"
+      >
+        {liveNotice}
+      </div>
+    );
+  };
+
   const renderStaffResponsePanel = () => {
     const canEdit =
       consultation.status !== "converted" &&
@@ -583,6 +656,9 @@ export function ConsultationDetailView({
 
     return (
       <div className="space-y-4">
+        {renderLiveNoticeBanner()}
+        {renderClarificationHistory()}
+
         {consultation.client_revision_note && (
           <div
             role="note"
@@ -897,6 +973,7 @@ export function ConsultationDetailView({
 
   const renderClientRightPanel = () => (
     <div className="space-y-4">
+      {renderLiveNoticeBanner()}
       {activeRound && (
         <form
           onSubmit={handleClarifySubmit}
@@ -996,6 +1073,20 @@ export function ConsultationDetailView({
               <span className={cn("px-2 py-0.5 rounded-full text-xs font-semibold", meta.className)}>
                 {meta.label}
               </span>
+              {streamStatus && (
+                <span
+                  className={cn(
+                    "inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-xs font-medium",
+                    STREAM_STATUS_META[streamStatus].badgeClass
+                  )}
+                >
+                  <span
+                    aria-hidden="true"
+                    className={cn("w-2 h-2 rounded-full", STREAM_STATUS_META[streamStatus].dotClass)}
+                  />
+                  <span>{STREAM_STATUS_META[streamStatus].label}</span>
+                </span>
+              )}
               {isStaff && consultation.org_name && (
                 <span className="text-xs text-muted-foreground">{consultation.org_name}</span>
               )}
@@ -1039,7 +1130,7 @@ export function ConsultationDetailView({
             {renderDiscoveryAnswersContent()}
           </section>
 
-          {renderClarificationHistory()}
+          {!isStaff && renderClarificationHistory()}
         </div>
 
         {/* Kolom Kanan: Panel Tanggapan & Status */}

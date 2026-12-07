@@ -250,4 +250,76 @@ describe("StaffInboxHub & Dev ConsultationDetailView", () => {
       answers: { "q-1": "Saat ini ada 3 gudang di Jawa Tengah." },
     });
   });
+
+  it("menampilkan badge Live SSE, menaruh riwayat klarifikasi di panel kanan staf, dan membersihkan pesan sukses saat jawaban klien masuk", async () => {
+    const onRequestClarification = vi.fn().mockResolvedValue(undefined);
+    const onSubmitBrief = vi.fn().mockResolvedValue(undefined);
+
+    const { rerender } = render(
+      <ConsultationDetailView
+        consultation={consultations[0]}
+        isStaff={true}
+        streamStatus="connected"
+        onRequestClarification={onRequestClarification}
+        onSubmitBrief={onSubmitBrief}
+      />
+    );
+
+    expect(screen.getByText("Live")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: /Tanya Klarifikasi/i }));
+    fireEvent.change(screen.getByLabelText("Pertanyaan klarifikasi 1"), {
+      target: { value: "Apakah gudang sudah pakai barcode?" },
+    });
+    fireEvent.change(screen.getByLabelText("Alasan ditanyakan 1"), {
+      target: { value: "Menentukan kebutuhan modul scanner" },
+    });
+    await React.act(async () => {
+      fireEvent.submit(
+        screen.getByRole("button", { name: "Kirim Klarifikasi" }).closest("form")!
+      );
+    });
+
+    expect(screen.getByText("Pertanyaan klarifikasi terkirim ke klien.")).toBeTruthy();
+
+    // Simulasi SSE: klien menjawab klarifikasi secara realtime
+    const answeredConsultation: ConsultationItem = {
+      ...consultations[0],
+      status: "submitted",
+      clarification_rounds: [
+        {
+          round: 1,
+          asked_by_name: "Dev GiLabs",
+          asked_at: "2026-12-07T05:00:00Z",
+          answered_at: "2026-12-07T05:01:00Z",
+          questions: [
+            {
+              id: "q-1",
+              question: "Apakah gudang sudah pakai barcode?",
+              reason: "Menentukan kebutuhan modul scanner",
+              answer: "Belum, saat ini baru SKU manual.",
+              answered_at: "2026-12-07T05:01:00Z",
+            },
+          ],
+        },
+      ],
+    };
+
+    rerender(
+      <ConsultationDetailView
+        consultation={answeredConsultation}
+        isStaff={true}
+        streamStatus="connected"
+        onRequestClarification={onRequestClarification}
+        onSubmitBrief={onSubmitBrief}
+      />
+    );
+
+    expect(screen.queryByText("Pertanyaan klarifikasi terkirim ke klien.")).toBeNull();
+    expect(screen.getByText("Jawaban klarifikasi Putaran 1 baru masuk.")).toBeTruthy();
+
+    const rightPanel = screen.getByRole("complementary");
+    expect(rightPanel.textContent).toContain("Riwayat Klarifikasi Tertulis (1/2)");
+    expect(rightPanel.textContent).toContain("Belum, saat ini baru SKU manual.");
+  });
 });
