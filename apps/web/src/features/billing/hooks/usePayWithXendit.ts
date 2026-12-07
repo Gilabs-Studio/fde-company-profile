@@ -38,19 +38,40 @@ export function usePayWithXendit() {
       setSubscribingPlanCode(null);
       queryClient.invalidateQueries({ queryKey: BILLING_SUBSCRIPTION_KEY });
       queryClient.invalidateQueries({ queryKey: BILLING_INVOICES_KEY });
+      const action = res.data?.action;
+      if (action === "downgrade_scheduled" || action === "kept_current") {
+        toast({
+          title:
+            action === "downgrade_scheduled"
+              ? "Downgrade Dijadwalkan"
+              : "Perubahan Terjadwal Dibatalkan",
+          description:
+            res.data?.message ||
+            "Perubahan paket Anda dijadwalkan pada akhir periode berjalan.",
+          type: "info",
+        });
+        return;
+      }
       const paymentURL = res.data?.payment_url;
       if (paymentURL && typeof window !== "undefined") {
         toast({
-          title: "Mengarahkan ke Xendit",
-          description: "Invoice dibuat. Silakan selesaikan pembayaran Anda di halaman Xendit.",
+          title:
+            action === "upgrade"
+              ? "Tagihan Upgrade Prorata Dibuat"
+              : "Mengarahkan ke Xendit",
+          description:
+            action === "upgrade"
+              ? "Mengalihkan ke Xendit untuk membayar selisih prorata. Paket aktif Anda tetap berjalan."
+              : "Invoice dibuat. Silakan selesaikan pembayaran Anda di halaman Xendit.",
           type: "success",
         });
         window.location.href = paymentURL;
         return;
       }
       toast({
-        title: "Tagihan Dibuat",
+        title: action === "upgrade" ? "Tagihan Upgrade Prorata Dibuat" : "Tagihan Dibuat",
         description:
+          res.data?.message ||
           "Invoice berhasil dibuat. Pembayaran otomatis Xendit belum dikonfigurasi, silakan unggah bukti transfer manual.",
         type: "info",
       });
@@ -115,6 +136,47 @@ export function usePayWithXendit() {
     },
   });
 
+  const cancelMutation = useMutation({
+    mutationFn: () => billingService.cancelSubscription(),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: BILLING_SUBSCRIPTION_KEY });
+      toast({
+        title: "Pembatalan Dijadwalkan",
+        description:
+          "Langganan akan berakhir di akhir periode berjalan. Anda tetap dapat menggunakan paket aktif sampai tanggal tersebut.",
+        type: "info",
+      });
+    },
+    onError: (err: unknown) => {
+      const msg = err instanceof Error ? err.message : "Gagal menjadwalkan pembatalan langganan.";
+      toast({
+        title: "Gagal Membatalkan",
+        description: msg,
+        type: "error",
+      });
+    },
+  });
+
+  const clearScheduleMutation = useMutation({
+    mutationFn: () => billingService.clearScheduledChange(),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: BILLING_SUBSCRIPTION_KEY });
+      toast({
+        title: "Jadwal Perubahan Dibatalkan",
+        description: "Paket langganan Anda saat ini tetap diperpanjang seperti biasa.",
+        type: "success",
+      });
+    },
+    onError: (err: unknown) => {
+      const msg = err instanceof Error ? err.message : "Gagal membatalkan jadwal perubahan.";
+      toast({
+        title: "Gagal Memperbarui Jadwal",
+        description: msg,
+        type: "error",
+      });
+    },
+  });
+
   return {
     subscribePlan: async (planCode: PlanCode): Promise<Invoice | null> => {
       const res = await subscribeMutation.mutateAsync(planCode);
@@ -126,5 +188,8 @@ export function usePayWithXendit() {
     isCreatingXendit: xenditMutation.isPending,
     uploadProof: proofMutation.mutateAsync,
     isUploadingProof: proofMutation.isPending,
+    cancelSubscription: cancelMutation.mutateAsync,
+    clearScheduledChange: clearScheduleMutation.mutateAsync,
+    isMutatingSchedule: cancelMutation.isPending || clearScheduleMutation.isPending,
   };
 }

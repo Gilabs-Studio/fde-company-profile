@@ -15,6 +15,9 @@ export interface SubscriptionCardProps {
   onSubscribe?: (planCode: PlanCode) => void;
   isSubscribing?: boolean;
   subscribingPlanCode?: PlanCode | null;
+  onCancelSubscription?: () => void;
+  onClearScheduledChange?: () => void;
+  isMutatingSchedule?: boolean;
 }
 
 const FALLBACK_PLANS: Array<{
@@ -82,6 +85,9 @@ export function SubscriptionCard({
   onSubscribe,
   isSubscribing = false,
   subscribingPlanCode = null,
+  onCancelSubscription,
+  onClearScheduledChange,
+  isMutatingSchedule = false,
 }: SubscriptionCardProps) {
   if (isLoading) {
     return (
@@ -111,9 +117,62 @@ export function SubscriptionCard({
 
   const catalog = plans.length > 0 ? plans : FALLBACK_PLANS;
   const hasActiveSubscription = subscription?.status === "active";
+  const currentPlanPrice =
+    subscription?.plan?.price_idr ??
+    catalog.find(
+      (p) => p.code === subscription?.plan?.code || ("id" in p && p.id === subscription?.plan_id)
+    )?.price_idr ??
+    0;
 
   return (
-    <div className="grid grid-cols-1 md:grid-cols-3 gap-5 pt-2">
+    <div className="space-y-4 pt-2">
+      {subscription && (subscription.scheduled_plan || subscription.cancel_at_period_end) && (
+        <div
+          role="status"
+          className="rounded-xl border border-warning/30 bg-warning-subtle px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs"
+        >
+          <div className="space-y-0.5">
+            <p className="font-semibold text-foreground">
+              {subscription.cancel_at_period_end
+                ? "Langganan dijadwalkan berhenti di akhir periode"
+                : `Downgrade ke paket ${subscription.scheduled_plan?.name ?? "baru"} dijadwalkan`}
+            </p>
+            <p className="text-muted-foreground">
+              Paket {subscription.plan?.name ?? "saat ini"} tetap aktif hingga{" "}
+              {formatDateID(subscription.current_period_end)}.
+              {subscription.scheduled_plan
+                ? ` Perubahan ke ${subscription.scheduled_plan.name} berlaku otomatis setelah periode berakhir.`
+                : " Tidak ada tagihan otomatis pada siklus berikutnya."}
+            </p>
+          </div>
+          {onClearScheduledChange && (
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              isLoading={isMutatingSchedule}
+              onClick={onClearScheduledChange}
+            >
+              Batalkan Jadwal
+            </Button>
+          )}
+        </div>
+      )}
+
+      {subscription?.status === "past_due" && (
+        <div
+          role="alert"
+          className="rounded-xl border border-destructive/30 bg-danger-subtle px-4 py-3 text-xs text-destructive"
+        >
+          Langganan Anda berstatus menunggak. Segera lunasi tagihan perpanjangan di tab Riwayat
+          {subscription.grace_period_end
+            ? ` sebelum ${formatDateID(subscription.grace_period_end)}`
+            : ""}{" "}
+          agar akses tidak terhenti.
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
       {catalog.map((plan) => {
         const code = plan.code as PlanCode;
         const features = PLAN_FEATURES[code] ?? [plan.description];
@@ -123,6 +182,16 @@ export function SubscriptionCard({
             ("id" in plan && subscription?.plan_id === plan.id));
         const isActiveCurrentPlan = isCurrentPlan && subscription?.status === "active";
         const isPendingCurrentPlan = isCurrentPlan && subscription?.status === "pending";
+        const isScheduledTarget =
+          hasActiveSubscription &&
+          Boolean(subscription?.scheduled_plan_id) &&
+          ("id" in plan
+            ? subscription?.scheduled_plan_id === plan.id
+            : subscription?.scheduled_plan?.code === code);
+        const isUpgrade =
+          hasActiveSubscription && !isCurrentPlan && plan.price_idr > currentPlanPrice;
+        const isDowngrade =
+          hasActiveSubscription && !isCurrentPlan && plan.price_idr <= currentPlanPrice;
         const isHighlighted = highlightedPlan
           ? highlightedPlan === code
           : code === "growth";
@@ -132,12 +201,23 @@ export function SubscriptionCard({
           ? "Paket Aktif"
           : isPendingCurrentPlan
           ? "Lanjutkan Pembayaran"
-          : hasActiveSubscription
-          ? `Pindah ke ${plan.name}`
+          : isScheduledTarget
+          ? "Dijadwalkan Akhir Periode"
+          : isUpgrade
+          ? `Upgrade ke ${plan.name}`
+          : isDowngrade
+          ? `Downgrade ke ${plan.name}`
           : `Pilih ${plan.name}`;
 
+        const helperCaption = isUpgrade
+          ? "Aktif instan · bayar selisih prorata"
+          : isDowngrade
+          ? "Berlaku akhir periode · tanpa kehilangan akses"
+          : null;
+
         const usePrimaryStyle =
-          isPendingCurrentPlan || (!isActiveCurrentPlan && isHighlighted);
+          isPendingCurrentPlan ||
+          (!isActiveCurrentPlan && !isScheduledTarget && (isUpgrade || isHighlighted));
 
         return (
           <div
@@ -155,6 +235,8 @@ export function SubscriptionCard({
               </h2>
               {isCurrentPlan && subscription ? (
                 <StatusBadge status={subscription.status} />
+              ) : isScheduledTarget ? (
+                <StatusBadge status="pending" label="Dijadwalkan" />
               ) : isHighlighted ? (
                 <span className="text-xs text-muted-foreground">Populer</span>
               ) : null}
@@ -195,26 +277,44 @@ export function SubscriptionCard({
             </ul>
 
             {onSubscribe && (
-              <div className="mt-6">
+              <div className="mt-6 space-y-2">
                 <Button
                   type="button"
                   variant={usePrimaryStyle ? "default" : "secondary"}
                   size="default"
-                  disabled={isSubscribing || isActiveCurrentPlan}
+                  disabled={isSubscribing || isActiveCurrentPlan || isScheduledTarget}
                   isLoading={isBusy}
                   onClick={() => onSubscribe(code)}
                   className={cn(
                     "w-full rounded-xl min-h-[44px] sm:min-h-10",
-                    isActiveCurrentPlan && "opacity-70"
+                    (isActiveCurrentPlan || isScheduledTarget) && "opacity-70"
                   )}
                 >
                   {ctaLabel}
                 </Button>
+                {helperCaption && (
+                  <p className="text-xs text-center text-muted-foreground">
+                    {helperCaption}
+                  </p>
+                )}
+                {isActiveCurrentPlan &&
+                  !subscription?.cancel_at_period_end &&
+                  onCancelSubscription && (
+                    <button
+                      type="button"
+                      disabled={isMutatingSchedule}
+                      onClick={onCancelSubscription}
+                      className="w-full text-center text-xs text-muted-foreground hover:text-destructive transition-colors cursor-pointer py-1"
+                    >
+                      Batalkan di Akhir Periode
+                    </button>
+                  )}
               </div>
             )}
           </div>
         );
       })}
+      </div>
     </div>
   );
 }

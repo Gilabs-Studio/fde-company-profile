@@ -3,6 +3,7 @@ import { Receipt } from "lucide-react";
 import { cn } from "@/shared/lib/cn";
 import { SubscriptionCard } from "./SubscriptionCard";
 import { InvoiceList } from "./InvoiceList";
+import { getEffectiveInvoiceStatus } from "../utils/invoiceStatus";
 import type { Subscription, Invoice, Plan, PlanCode } from "../types/billing.types";
 
 export type BillingViewMode = "plans" | "history";
@@ -21,6 +22,9 @@ export interface BillingOverviewProps {
   onSubscribe?: (planCode: PlanCode) => void;
   isSubscribing?: boolean;
   subscribingPlanCode?: PlanCode | null;
+  onCancelSubscription?: () => void;
+  onClearScheduledChange?: () => void;
+  isMutatingSchedule?: boolean;
   onSelectInvoice?: (invoice: Invoice) => void;
   onPayXendit?: (invoice: Invoice) => void;
   isPayingXendit?: boolean;
@@ -40,11 +44,14 @@ export function BillingOverview({
   onSubscribe,
   isSubscribing = false,
   subscribingPlanCode = null,
+  onCancelSubscription,
+  onClearScheduledChange,
+  isMutatingSchedule = false,
   onSelectInvoice,
   onPayXendit,
   isPayingXendit = false,
 }: BillingOverviewProps) {
-  const unpaidCount = invoices.filter((inv) => inv.status === "sent").length;
+  const unpaidCount = invoices.filter((inv) => getEffectiveInvoiceStatus(inv) === "sent").length;
 
   return (
     <div className="space-y-8">
@@ -141,6 +148,9 @@ export function BillingOverview({
           onSubscribe={onSubscribe}
           isSubscribing={isSubscribing}
           subscribingPlanCode={subscribingPlanCode}
+          onCancelSubscription={onCancelSubscription}
+          onClearScheduledChange={onClearScheduledChange}
+          isMutatingSchedule={isMutatingSchedule}
         />
       ) : (
         <InvoiceList

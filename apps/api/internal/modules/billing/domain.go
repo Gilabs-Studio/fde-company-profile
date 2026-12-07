@@ -22,6 +22,7 @@ const (
 const (
 	SubscriptionStatusPending   = "pending"
 	SubscriptionStatusActive    = "active"
+	SubscriptionStatusPastDue   = "past_due"
 	SubscriptionStatusPaused    = "paused"
 	SubscriptionStatusCancelled = "cancelled"
 
@@ -34,6 +35,7 @@ const (
 const (
 	InvoiceKindSubscription = "subscription"
 	InvoiceKindMaintenance  = "maintenance"
+	InvoiceKindUpgrade      = "upgrade"
 )
 
 // Status Invoice
@@ -71,16 +73,20 @@ func (Plan) TableName() string {
 
 // Subscription merepresentasikan status langganan aktif suatu organisasi.
 type Subscription struct {
-	ID                 string    `gorm:"primaryKey" json:"id"`
-	OrgID              string    `gorm:"uniqueIndex;not null" json:"org_id"`
-	PlanID             string    `gorm:"not null" json:"plan_id"`
-	Status             string    `gorm:"not null;default:'pending'" json:"status"`
-	CurrentPeriodStart time.Time `gorm:"not null" json:"current_period_start"`
-	CurrentPeriodEnd   time.Time `gorm:"not null" json:"current_period_end"`
-	CreatedAt          time.Time `json:"created_at"`
-	UpdatedAt          time.Time `json:"updated_at"`
+	ID                 string     `gorm:"primaryKey" json:"id"`
+	OrgID              string     `gorm:"uniqueIndex;not null" json:"org_id"`
+	PlanID             string     `gorm:"not null" json:"plan_id"`
+	ScheduledPlanID    *string    `json:"scheduled_plan_id,omitempty"`
+	CancelAtPeriodEnd  bool       `gorm:"not null;default:false" json:"cancel_at_period_end"`
+	GracePeriodEnd     *time.Time `json:"grace_period_end,omitempty"`
+	Status             string     `gorm:"not null;default:'pending'" json:"status"`
+	CurrentPeriodStart time.Time  `gorm:"not null" json:"current_period_start"`
+	CurrentPeriodEnd   time.Time  `gorm:"not null" json:"current_period_end"`
+	CreatedAt          time.Time  `json:"created_at"`
+	UpdatedAt          time.Time  `json:"updated_at"`
 
-	Plan *Plan `gorm:"foreignKey:PlanID" json:"plan,omitempty"`
+	Plan          *Plan `gorm:"foreignKey:PlanID" json:"plan,omitempty"`
+	ScheduledPlan *Plan `gorm:"foreignKey:ScheduledPlanID" json:"scheduled_plan,omitempty"`
 }
 
 func (Subscription) TableName() string {
@@ -93,6 +99,7 @@ type Invoice struct {
 	OrgID            string     `gorm:"not null;index" json:"org_id"`
 	Number           string     `gorm:"not null;index" json:"number"`
 	InvoiceKind      string     `gorm:"column:invoice_kind;not null;default:'subscription'" json:"invoice_kind"`
+	TargetPlanID     *string    `json:"target_plan_id,omitempty"`
 	PeriodStart      time.Time  `gorm:"not null" json:"period_start"`
 	PeriodEnd        time.Time  `gorm:"not null" json:"period_end"`
 	Total            int64      `gorm:"not null" json:"total"`
@@ -270,11 +277,25 @@ type ClientSubscribeInput struct {
 	PlanCode string `json:"plan_code" binding:"required"`
 }
 
+// ProrationBreakdown menyimpan rincian perhitungan prorata saat upgrade paket di tengah siklus.
+type ProrationBreakdown struct {
+	OldPlanPriceIDR  int64 `json:"old_plan_price_idr"`
+	NewPlanPriceIDR  int64 `json:"new_plan_price_idr"`
+	UnusedCreditIDR  int64 `json:"unused_credit_idr"`
+	RemainingCostIDR int64 `json:"remaining_cost_idr"`
+	AmountDueIDR     int64 `json:"amount_due_idr"`
+	RemainingDays    int   `json:"remaining_days"`
+	TotalDays        int   `json:"total_days"`
+}
+
 type SubscribeCheckoutResult struct {
-	Subscription     *Subscription `json:"subscription"`
-	Invoice          *Invoice      `json:"invoice"`
-	PaymentURL       string        `json:"payment_url,omitempty"`
-	XenditConfigured bool          `json:"xendit_configured"`
+	Action           string              `json:"action"`
+	Subscription     *Subscription       `json:"subscription"`
+	Invoice          *Invoice            `json:"invoice,omitempty"`
+	Proration        *ProrationBreakdown `json:"proration,omitempty"`
+	PaymentURL       string              `json:"payment_url,omitempty"`
+	Message          string              `json:"message,omitempty"`
+	XenditConfigured bool                `json:"xendit_configured"`
 }
 
 // BillingAnalyticsSummary merangkum metrik komersial langganan dan pembelian untuk dashboard admin.

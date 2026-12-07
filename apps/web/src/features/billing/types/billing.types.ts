@@ -18,18 +18,22 @@ export interface Plan {
   updated_at: string;
 }
 
-export type SubscriptionStatus = 'pending' | 'active' | 'paused' | 'cancelled';
+export type SubscriptionStatus = 'pending' | 'active' | 'past_due' | 'paused' | 'cancelled';
 
 export interface Subscription {
   id: string;
   org_id: string;
   plan_id: string;
+  scheduled_plan_id?: string | null;
+  cancel_at_period_end?: boolean;
+  grace_period_end?: string | null;
   status: SubscriptionStatus;
   current_period_start: string;
   current_period_end: string;
   created_at: string;
   updated_at: string;
   plan?: Plan;
+  scheduled_plan?: Plan | null;
 }
 
 export type InvoiceStatus = 'draft' | 'sent' | 'paid' | 'void' | 'expired';
@@ -48,6 +52,8 @@ export interface Invoice {
   id: string;
   org_id: string;
   number: string;
+  invoice_kind?: 'subscription' | 'maintenance' | 'upgrade';
+  target_plan_id?: string | null;
   period_start: string;
   period_end: string;
   total: number;
@@ -68,10 +74,25 @@ export interface XenditPaymentLinkResponse {
   payment_url: string;
 }
 
+export interface ProrationBreakdown {
+  old_plan_price_idr: number;
+  new_plan_price_idr: number;
+  unused_credit_idr: number;
+  remaining_cost_idr: number;
+  amount_due_idr: number;
+  remaining_days: number;
+  total_days: number;
+}
+
+export type SubscribeAction = 'new' | 'upgrade' | 'downgrade_scheduled' | 'kept_current';
+
 export interface SubscribeCheckoutResult {
+  action: SubscribeAction;
   subscription: Subscription;
-  invoice: Invoice;
+  invoice?: Invoice | null;
+  proration?: ProrationBreakdown;
   payment_url?: string;
+  message?: string;
   xendit_configured: boolean;
 }
 

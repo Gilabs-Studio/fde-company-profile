@@ -30,7 +30,7 @@ export function Badge({ className, variant = "default", children, ...props }: Ba
 }
 
 export interface StatusBadgeProps {
-  status: "active" | "in_progress" | "pending" | "review" | "completed" | "cancelled" | "expired" | string;
+  status: "active" | "in_progress" | "pending" | "review" | "completed" | "cancelled" | "expired" | "past_due" | string;
   label?: string;
   className?: string;
 }
@@ -49,6 +49,7 @@ export function StatusBadge({ status, label, className }: StatusBadgeProps) {
     pending: { dotClass: "bg-warning", textClass: "text-warning", defaultLabel: "Menunggu" },
     cancelled: { dotClass: "bg-muted-foreground", textClass: "text-muted-foreground", defaultLabel: "Dibatalkan" },
     expired: { dotClass: "bg-destructive", textClass: "text-destructive", defaultLabel: "Kedaluwarsa" },
+    past_due: { dotClass: "bg-destructive", textClass: "text-destructive", defaultLabel: "Menunggak" },
   };
 
   const item = statusMap[status] || { dotClass: "bg-muted-foreground", textClass: "text-muted-foreground", defaultLabel: status };

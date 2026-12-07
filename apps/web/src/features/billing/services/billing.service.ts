@@ -37,6 +37,18 @@ export const billingService = {
     });
   },
 
+  async cancelSubscription(): Promise<{ data: Subscription }> {
+    return apiClient<Subscription>('/api/v1/billing/subscription/cancel', {
+      method: 'POST',
+    });
+  },
+
+  async clearScheduledChange(): Promise<{ data: Subscription }> {
+    return apiClient<Subscription>('/api/v1/billing/subscription/scheduled-change', {
+      method: 'DELETE',
+    });
+  },
+
   /**
    * Mengambil data langganan aktif organisasi saat ini
    */

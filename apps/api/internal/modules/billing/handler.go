@@ -523,6 +523,11 @@ func (h *Handler) ClientSubscribe(c *gin.Context) {
 		c.Request.Context(), orgID, input.PlanCode, payerEmail, userID, c.ClientIP(), c.Request.UserAgent(),
 	)
 	if err != nil {
+		if errors.Is(err, ErrSamePlan) {
+			httpx.Error(c, http.StatusBadRequest, "SAME_PLAN",
+				"Anda sudah berlangganan paket ini.", "You are already subscribed to this plan.", nil)
+			return
+		}
 		if errors.Is(err, ErrNotFound) {
 			httpx.Error(c, http.StatusNotFound, httpx.ErrCodeNotFound,
 				"Paket langganan tidak ditemukan.", "Subscription plan not found.", nil)
@@ -534,6 +539,55 @@ func (h *Handler) ClientSubscribe(c *gin.Context) {
 	}
 
 	httpx.Created(c, result)
+}
+
+// ClientCancelSubscription schedules cancellation of an active subscription at the end of the current period.
+func (h *Handler) ClientCancelSubscription(c *gin.Context) {
+	orgID := c.GetString(core.ContextKeyOrgID)
+	userID := c.GetString(core.ContextKeyUserID)
+
+	sub, err := h.service.ScheduleCancelSubscription(
+		c.Request.Context(), orgID, userID, c.ClientIP(), c.Request.UserAgent(),
+	)
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			httpx.Error(c, http.StatusNotFound, httpx.ErrCodeNotFound,
+				"Langganan tidak ditemukan.", "Subscription not found.", nil)
+			return
+		}
+		if errors.Is(err, ErrNoActiveSubscription) {
+			httpx.Error(c, http.StatusBadRequest, "NO_ACTIVE_SUBSCRIPTION",
+				"Hanya langganan aktif yang dapat dijadwalkan pembatalannya.", "Only active subscriptions can be scheduled for cancellation.", nil)
+			return
+		}
+		httpx.Error(c, http.StatusInternalServerError, httpx.ErrCodeInternal,
+			"Gagal menjadwalkan pembatalan langganan.", "Failed to schedule subscription cancellation.", nil)
+		return
+	}
+
+	httpx.Ok(c, sub, nil)
+}
+
+// ClientClearScheduledChange clears any pending scheduled downgrade or cancellation at period end.
+func (h *Handler) ClientClearScheduledChange(c *gin.Context) {
+	orgID := c.GetString(core.ContextKeyOrgID)
+	userID := c.GetString(core.ContextKeyUserID)
+
+	sub, err := h.service.ClearScheduledSubscriptionChange(
+		c.Request.Context(), orgID, userID, c.ClientIP(), c.Request.UserAgent(),
+	)
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			httpx.Error(c, http.StatusNotFound, httpx.ErrCodeNotFound,
+				"Langganan tidak ditemukan.", "Subscription not found.", nil)
+			return
+		}
+		httpx.Error(c, http.StatusInternalServerError, httpx.ErrCodeInternal,
+			"Gagal membatalkan jadwal perubahan langganan.", "Failed to clear scheduled subscription change.", nil)
+		return
+	}
+
+	httpx.Ok(c, sub, nil)
 }
 
 // ClientCreateXenditPayment creates or returns a hosted Xendit checkout URL for a sent invoice.

@@ -59,6 +59,9 @@ function BillingPageContent() {
     isCreatingXendit,
     uploadProof,
     isUploadingProof,
+    cancelSubscription,
+    clearScheduledChange,
+    isMutatingSchedule,
   } = usePayWithXendit();
 
   const [selectedInvoice, setSelectedInvoice] = React.useState<Invoice | null>(null);
@@ -100,6 +103,9 @@ function BillingPageContent() {
         onSubscribe={handleSubscribe}
         isSubscribing={isSubscribing}
         subscribingPlanCode={subscribingPlanCode}
+        onCancelSubscription={() => void cancelSubscription()}
+        onClearScheduledChange={() => void clearScheduledChange()}
+        isMutatingSchedule={isMutatingSchedule}
         onSelectInvoice={setSelectedInvoice}
         onPayXendit={handlePayXendit}
         isPayingXendit={isCreatingXendit}

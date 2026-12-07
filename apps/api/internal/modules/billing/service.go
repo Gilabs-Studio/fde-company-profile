@@ -26,11 +26,13 @@ var (
 	ErrNoteRequired      = errors.New("REVIEW_NOTE_REQUIRED")
 	ErrCannotVoidPaid    = errors.New("CANNOT_VOID_PAID_INVOICE")
 	ErrCannotVoidActive  = errors.New("CANNOT_VOID_WITH_CONFIRMED_PAYMENT")
-	ErrInvoiceNotDraft   = errors.New("INVOICE_NOT_DRAFT")
-	ErrInvoiceNotSent    = errors.New("INVOICE_NOT_SENT")
-	ErrInvoiceExpired    = errors.New("INVOICE_EXPIRED")
-	ErrSubscriptionEmpty = errors.New("SUBSCRIPTION_NOT_FOUND")
-	ErrInvalidAmount     = errors.New("INVALID_PAYMENT_AMOUNT")
+	ErrInvoiceNotDraft      = errors.New("INVOICE_NOT_DRAFT")
+	ErrInvoiceNotSent       = errors.New("INVOICE_NOT_SENT")
+	ErrInvoiceExpired       = errors.New("INVOICE_EXPIRED")
+	ErrSubscriptionEmpty    = errors.New("SUBSCRIPTION_NOT_FOUND")
+	ErrInvalidAmount        = errors.New("INVALID_PAYMENT_AMOUNT")
+	ErrSamePlan             = errors.New("SAME_PLAN")
+	ErrNoActiveSubscription = errors.New("NO_ACTIVE_SUBSCRIPTION")
 )
 
 type Service struct {
@@ -217,6 +219,7 @@ func (s *Service) UpdatePlan(ctx context.Context, id string, input UpdatePlanInp
 
 func (s *Service) GetClientSubscription(ctx context.Context, orgID string) (*Subscription, error) {
 	s.SyncPendingXenditInvoices(ctx, orgID)
+	_ = s.ApplyScheduledSubscriptionTransitions(ctx, orgID, time.Now().UTC())
 	return s.repo.GetSubscriptionByOrgID(ctx, orgID)
 }
 
@@ -276,6 +279,9 @@ func (s *Service) AssignSubscription(
 			ID:                 subID,
 			OrgID:              orgID,
 			PlanID:             plan.ID,
+			ScheduledPlanID:    nil,
+			CancelAtPeriodEnd:  false,
+			GracePeriodEnd:     nil,
 			Status:             SubscriptionStatusActive,
 			CurrentPeriodStart: start,
 			CurrentPeriodEnd:   end,
@@ -325,7 +331,9 @@ func invoiceDurationSeconds(now, dueDate time.Time) int {
 
 func (s *Service) ClientListInvoices(ctx context.Context, orgID string, limit, offset int) ([]Invoice, int64, error) {
 	s.SyncPendingXenditInvoices(ctx, orgID)
-	_, _ = s.repo.ExpireOverdueInvoices(ctx, orgID, time.Now().UTC())
+	now := time.Now().UTC()
+	_ = s.ApplyScheduledSubscriptionTransitions(ctx, orgID, now)
+	_, _ = s.repo.ExpireOverdueInvoices(ctx, orgID, now)
 	if limit <= 0 || limit > 100 {
 		limit = 20
 	}
@@ -807,34 +815,10 @@ func (s *Service) ConfirmPayment(
 			}
 		}
 
-		// 3. Extend subscription period one calendar month (only for engineering billing, not maintenance)
+		// 3. Apply paid invoice to subscription (only for engineering billing, not maintenance)
 		if inv.InvoiceKind != InvoiceKindMaintenance && !wasAlreadyPaid {
-			sub, err := s.repo.GetSubscriptionByOrgIDForUpdate(ctx, tx, payment.OrgID)
-			if err != nil && !errors.Is(err, ErrNotFound) {
+			if err := s.applyPaidInvoiceToSubscriptionTx(ctx, tx, inv, now); err != nil {
 				return err
-			}
-
-			if sub != nil {
-				baseDate := sub.CurrentPeriodEnd
-				if baseDate.Before(inv.PeriodStart) {
-					baseDate = inv.PeriodStart
-				}
-
-				newEnd := AddCalendarMonth(baseDate)
-				if sub.Status == SubscriptionStatusPending {
-					sub.CurrentPeriodStart = now
-					newEnd = AddCalendarMonth(now)
-				}
-				if sub.Plan != nil && sub.Plan.ActiveSlots > 0 {
-					_ = s.coreOrgs.SetActiveSlotLimit(ctx, tx, payment.OrgID, sub.Plan.ActiveSlots)
-				}
-				sub.CurrentPeriodEnd = newEnd
-				sub.Status = SubscriptionStatusActive
-				sub.UpdatedAt = now
-
-				if err := s.repo.UpsertSubscription(ctx, tx, sub); err != nil {
-					return err
-				}
 			}
 		}
 
@@ -962,8 +946,230 @@ func (s *Service) RejectPayment(
 	return payment, nil
 }
 
+// ComputeUpgradeProration menghitung rincian prorata upgrade paket secara integer Rupiah (tanpa float).
+func ComputeUpgradeProration(oldPriceIDR, newPriceIDR int64, periodStart, periodEnd, now time.Time) ProrationBreakdown {
+	totalSec := int64(periodEnd.Sub(periodStart).Seconds())
+	if totalSec <= 0 {
+		totalSec = 30 * 86400
+	}
+	remSec := int64(periodEnd.Sub(now).Seconds())
+	if remSec < 0 {
+		remSec = 0
+	}
+	if remSec > totalSec {
+		remSec = totalSec
+	}
+
+	unusedCredit := (oldPriceIDR * remSec) / totalSec
+	remainingCost := (newPriceIDR * remSec) / totalSec
+	amountDue := remainingCost - unusedCredit
+	if amountDue < 0 {
+		amountDue = 0
+	}
+
+	totalDays := int((totalSec + 86399) / 86400)
+	if totalDays < 1 {
+		totalDays = 1
+	}
+	remDays := int((remSec + 86399) / 86400)
+	if remDays < 0 {
+		remDays = 0
+	}
+	if remDays > totalDays {
+		remDays = totalDays
+	}
+
+	return ProrationBreakdown{
+		OldPlanPriceIDR:  oldPriceIDR,
+		NewPlanPriceIDR:  newPriceIDR,
+		UnusedCreditIDR:  unusedCredit,
+		RemainingCostIDR: remainingCost,
+		AmountDueIDR:     amountDue,
+		RemainingDays:    remDays,
+		TotalDays:        totalDays,
+	}
+}
+
+func (s *Service) applyPaidInvoiceToSubscriptionTx(ctx context.Context, tx *gorm.DB, inv *Invoice, now time.Time) error {
+	sub, err := s.repo.GetSubscriptionByOrgIDForUpdate(ctx, tx, inv.OrgID)
+	if err != nil {
+		if errors.Is(err, ErrNotFound) {
+			return nil
+		}
+		return err
+	}
+	if sub == nil {
+		return nil
+	}
+
+	if inv.TargetPlanID != nil && *inv.TargetPlanID != "" {
+		sub.PlanID = *inv.TargetPlanID
+		sub.Plan = nil
+	}
+
+	if inv.InvoiceKind == InvoiceKindUpgrade {
+		// Upgrade instan: pertahankan billing anchor (CurrentPeriodStart/End) kecuali periode sudah berakhir.
+		if !sub.CurrentPeriodEnd.After(now) {
+			sub.CurrentPeriodStart = now
+			sub.CurrentPeriodEnd = AddCalendarMonth(now)
+		}
+	} else {
+		if sub.Status == SubscriptionStatusPending ||
+			sub.Status == SubscriptionStatusPastDue ||
+			sub.Status == SubscriptionStatusCancelled {
+			sub.CurrentPeriodStart = now
+			sub.CurrentPeriodEnd = AddCalendarMonth(now)
+		} else {
+			baseDate := sub.CurrentPeriodEnd
+			if baseDate.Before(inv.PeriodStart) {
+				baseDate = inv.PeriodStart
+			}
+			sub.CurrentPeriodEnd = AddCalendarMonth(baseDate)
+		}
+	}
+
+	sub.ScheduledPlanID = nil
+	sub.ScheduledPlan = nil
+	sub.CancelAtPeriodEnd = false
+	sub.GracePeriodEnd = nil
+	sub.Status = SubscriptionStatusActive
+	sub.UpdatedAt = now
+
+	var targetPlan *Plan
+	if p, pErr := s.repo.GetPlanByID(ctx, sub.PlanID); pErr == nil && p != nil {
+		targetPlan = p
+		sub.Plan = p
+	}
+
+	if err := s.repo.UpsertSubscription(ctx, tx, sub); err != nil {
+		return err
+	}
+
+	if targetPlan != nil && targetPlan.ActiveSlots > 0 {
+		_ = s.coreOrgs.SetActiveSlotLimit(ctx, tx, inv.OrgID, targetPlan.ActiveSlots)
+	}
+	return nil
+}
+
+// ApplyScheduledSubscriptionTransitions memproses pembatalan atau downgrade terjadwal ketika periode berjalan berakhir.
+func (s *Service) ApplyScheduledSubscriptionTransitions(ctx context.Context, orgID string, now time.Time) error {
+	if orgID == "" {
+		return nil
+	}
+
+	return s.repo.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		sub, err := s.repo.GetSubscriptionByOrgIDForUpdate(ctx, tx, orgID)
+		if err != nil {
+			if errors.Is(err, ErrNotFound) {
+				return nil
+			}
+			return err
+		}
+
+		if sub.Status != SubscriptionStatusActive || sub.CurrentPeriodEnd.After(now) {
+			return nil
+		}
+
+		if sub.CancelAtPeriodEnd {
+			sub.Status = SubscriptionStatusCancelled
+			sub.CancelAtPeriodEnd = false
+			sub.ScheduledPlanID = nil
+			sub.ScheduledPlan = nil
+			sub.UpdatedAt = now
+			if err := s.repo.UpsertSubscription(ctx, tx, sub); err != nil {
+				return err
+			}
+			details, _ := json.Marshal(map[string]any{
+				"subscription_id": sub.ID,
+				"plan_id":         sub.PlanID,
+			})
+			_ = s.coreAudit.Log(ctx, tx, &orgID, nil, "BILLING_SUBSCRIPTION_CANCELLED_AT_PERIOD_END", "subscription", sub.ID, details, "", "system")
+			return nil
+		}
+
+		if sub.ScheduledPlanID != nil && *sub.ScheduledPlanID != "" {
+			scheduledPlan, pErr := s.repo.GetPlanByID(ctx, *sub.ScheduledPlanID)
+			if pErr != nil || scheduledPlan == nil {
+				return pErr
+			}
+
+			graceEnd := now.AddDate(0, 0, 3)
+			newPeriodEnd := AddCalendarMonth(now)
+			sub.PlanID = scheduledPlan.ID
+			sub.Plan = scheduledPlan
+			sub.ScheduledPlanID = nil
+			sub.ScheduledPlan = nil
+			sub.CancelAtPeriodEnd = false
+			sub.Status = SubscriptionStatusPastDue
+			sub.CurrentPeriodStart = now
+			sub.CurrentPeriodEnd = newPeriodEnd
+			sub.GracePeriodEnd = &graceEnd
+			sub.UpdatedAt = now
+
+			if err := s.repo.UpsertSubscription(ctx, tx, sub); err != nil {
+				return err
+			}
+			if scheduledPlan.ActiveSlots > 0 {
+				_ = s.coreOrgs.SetActiveSlotLimit(ctx, tx, orgID, scheduledPlan.ActiveSlots)
+			}
+
+			seq, err := s.coreNumbering.Next(ctx, tx, "INV", orgID)
+			if err != nil {
+				return fmt.Errorf("generating downgrade renewal invoice number: %w", err)
+			}
+			invNumber := fmt.Sprintf("INV-%d-%04d", now.Year(), seq)
+			invUID, _ := uuid.NewV7()
+			itemUID, _ := uuid.NewV7()
+			targetID := scheduledPlan.ID
+			items := []InvoiceItem{
+				{
+					ID:          itemUID.String(),
+					InvoiceID:   invUID.String(),
+					Description: fmt.Sprintf("Perpanjangan Paket %s (Downgrade Terjadwal)", scheduledPlan.Name),
+					Qty:         1,
+					UnitPrice:   scheduledPlan.PriceIDR,
+					Amount:      scheduledPlan.PriceIDR,
+					CreatedAt:   now,
+					UpdatedAt:   now,
+				},
+			}
+			inv := Invoice{
+				ID:           invUID.String(),
+				OrgID:        orgID,
+				Number:       invNumber,
+				InvoiceKind:  InvoiceKindSubscription,
+				TargetPlanID: &targetID,
+				PeriodStart:  now,
+				PeriodEnd:    newPeriodEnd,
+				Total:        scheduledPlan.PriceIDR,
+				Status:       InvoiceStatusSent,
+				DueDate:      graceEnd,
+				IssuedAt:     &now,
+				CreatedAt:    now,
+				UpdatedAt:    now,
+			}
+			if err := s.repo.CreateInvoiceWithItems(ctx, tx, &inv, items); err != nil {
+				return fmt.Errorf("creating downgrade renewal invoice: %w", err)
+			}
+
+			details, _ := json.Marshal(map[string]any{
+				"subscription_id": sub.ID,
+				"new_plan_id":     scheduledPlan.ID,
+				"new_plan_code":   scheduledPlan.Code,
+				"invoice_id":      inv.ID,
+			})
+			_ = s.coreAudit.Log(ctx, tx, &orgID, nil, "BILLING_SUBSCRIPTION_DOWNGRADE_APPLIED", "subscription", sub.ID, details, "", "system")
+		}
+
+		return nil
+	})
+}
+
 // SubscribeAndCheckout creates or updates a client organization's subscription and issues a sent invoice,
 // returning a hosted Xendit checkout URL when Xendit is configured.
+// For active subscriptions:
+// - Upgrade (higher price): non-destructive; keeps active plan until prorated invoice is paid.
+// - Downgrade (lower/equal price): schedules change at end of current period without interrupting current plan.
 func (s *Service) SubscribeAndCheckout(
 	ctx context.Context,
 	orgID, planCode, payerEmail, userID, ip, ua string,
@@ -981,14 +1187,152 @@ func (s *Service) SubscribeAndCheckout(
 	}
 
 	now := time.Now().UTC()
-	periodEnd := AddCalendarMonth(now)
-	dueDate := now.AddDate(0, 0, 3)
+	_ = s.ApplyScheduledSubscriptionTransitions(ctx, orgID, now)
 
-	var savedSub Subscription
-	var savedInv Invoice
+	var (
+		action        string
+		savedSub      *Subscription
+		savedInv      *Invoice
+		proration     *ProrationBreakdown
+		resultMessage string
+		dueDate       = now.AddDate(0, 0, 3)
+	)
 
 	err = s.repo.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
-		existing, _ := s.repo.GetSubscriptionByOrgID(ctx, orgID)
+		existing, exErr := s.repo.GetSubscriptionByOrgIDForUpdate(ctx, tx, orgID)
+		if exErr != nil && !errors.Is(exErr, ErrNotFound) {
+			return exErr
+		}
+
+		// Branch 1: Langganan sedang aktif dan belum melewati akhir periode.
+		if existing != nil && existing.Status == SubscriptionStatusActive && existing.CurrentPeriodEnd.After(now) {
+			currentPlan := existing.Plan
+			if currentPlan == nil {
+				var pErr error
+				currentPlan, pErr = s.repo.GetPlanByID(ctx, existing.PlanID)
+				if pErr != nil {
+					return pErr
+				}
+			}
+
+			// 1a. Memilih paket yang sama -> batalkan jadwal perubahan jika ada, atau kembalikan ErrSamePlan.
+			if plan.ID == existing.PlanID {
+				if existing.ScheduledPlanID != nil || existing.CancelAtPeriodEnd {
+					existing.ScheduledPlanID = nil
+					existing.ScheduledPlan = nil
+					existing.CancelAtPeriodEnd = false
+					existing.UpdatedAt = now
+					if err := s.repo.UpsertSubscription(ctx, tx, existing); err != nil {
+						return fmt.Errorf("clearing scheduled change: %w", err)
+					}
+					existing.Plan = currentPlan
+					savedSub = existing
+					action = "kept_current"
+					resultMessage = "Perubahan paket terjadwal dibatalkan. Paket Anda saat ini tetap aktif."
+					details, _ := json.Marshal(map[string]any{"plan_code": plan.Code})
+					_ = s.coreAudit.Log(ctx, tx, &orgID, &userID, "BILLING_SUBSCRIPTION_SCHEDULE_CLEARED", "subscription", existing.ID, details, ip, ua)
+					return nil
+				}
+				return ErrSamePlan
+			}
+
+			// 1b. Upgrade (harga paket baru lebih tinggi): Non-destruktif, buat tagihan prorata instan.
+			if plan.PriceIDR > currentPlan.PriceIDR {
+				pr := ComputeUpgradeProration(currentPlan.PriceIDR, plan.PriceIDR, existing.CurrentPeriodStart, existing.CurrentPeriodEnd, now)
+				upgradeDue := now.AddDate(0, 0, 3)
+				if upgradeDue.After(existing.CurrentPeriodEnd) {
+					upgradeDue = existing.CurrentPeriodEnd
+					minDue := now.Add(time.Hour)
+					if upgradeDue.Before(minDue) {
+						upgradeDue = minDue
+					}
+				}
+				dueDate = upgradeDue
+
+				seq, err := s.coreNumbering.Next(ctx, tx, "INV", orgID)
+				if err != nil {
+					return fmt.Errorf("generating upgrade invoice number: %w", err)
+				}
+				invNumber := fmt.Sprintf("INV-%d-%04d", now.Year(), seq)
+				invUID, _ := uuid.NewV7()
+				itemUID, _ := uuid.NewV7()
+				targetID := plan.ID
+
+				items := []InvoiceItem{
+					{
+						ID:          itemUID.String(),
+						InvoiceID:   invUID.String(),
+						Description: fmt.Sprintf("Upgrade Prorata %s → %s (%d/%d hari tersisa, kredit sisa %s)", currentPlan.Name, plan.Name, pr.RemainingDays, pr.TotalDays, core.FormatRupiahID(pr.UnusedCreditIDR)),
+						Qty:         1,
+						UnitPrice:   pr.AmountDueIDR,
+						Amount:      pr.AmountDueIDR,
+						CreatedAt:   now,
+						UpdatedAt:   now,
+					},
+				}
+
+				inv := Invoice{
+					ID:           invUID.String(),
+					OrgID:        orgID,
+					Number:       invNumber,
+					InvoiceKind:  InvoiceKindUpgrade,
+					TargetPlanID: &targetID,
+					PeriodStart:  now,
+					PeriodEnd:    existing.CurrentPeriodEnd,
+					Total:        pr.AmountDueIDR,
+					Status:       InvoiceStatusSent,
+					DueDate:      dueDate,
+					IssuedAt:     &now,
+					CreatedAt:    now,
+					UpdatedAt:    now,
+				}
+				if err := s.repo.CreateInvoiceWithItems(ctx, tx, &inv, items); err != nil {
+					return fmt.Errorf("creating upgrade invoice: %w", err)
+				}
+				inv.Items = items
+
+				existing.Plan = currentPlan
+				savedSub = existing
+				savedInv = &inv
+				proration = &pr
+				action = "upgrade"
+				resultMessage = fmt.Sprintf("Tagihan upgrade prorata ke paket %s dibuat. Paket %s tetap aktif hingga pembayaran dikonfirmasi.", plan.Name, currentPlan.Name)
+
+				details, _ := json.Marshal(map[string]any{
+					"from_plan":  currentPlan.Code,
+					"to_plan":    plan.Code,
+					"invoice_id": inv.ID,
+					"amount_due": pr.AmountDueIDR,
+				})
+				_ = s.coreAudit.Log(ctx, tx, &orgID, &userID, "BILLING_SUBSCRIPTION_UPGRADE_INVOICE", "subscription", existing.ID, details, ip, ua)
+				return nil
+			}
+
+			// 1c. Downgrade (harga paket baru lebih rendah atau sama): Jadwalkan di akhir periode.
+			targetID := plan.ID
+			existing.ScheduledPlanID = &targetID
+			existing.ScheduledPlan = plan
+			existing.CancelAtPeriodEnd = false
+			existing.UpdatedAt = now
+			if err := s.repo.UpsertSubscription(ctx, tx, existing); err != nil {
+				return fmt.Errorf("scheduling downgrade: %w", err)
+			}
+			existing.Plan = currentPlan
+			savedSub = existing
+			action = "downgrade_scheduled"
+			resultMessage = fmt.Sprintf("Downgrade ke paket %s dijadwalkan untuk %s. Paket %s tetap aktif hingga akhir periode.", plan.Name, existing.CurrentPeriodEnd.Format("02 Jan 2006"), currentPlan.Name)
+
+			details, _ := json.Marshal(map[string]any{
+				"from_plan":    currentPlan.Code,
+				"to_plan":      plan.Code,
+				"effective_at": existing.CurrentPeriodEnd,
+			})
+			_ = s.coreAudit.Log(ctx, tx, &orgID, &userID, "BILLING_SUBSCRIPTION_DOWNGRADE_SCHEDULED", "subscription", existing.ID, details, ip, ua)
+			return nil
+		}
+
+		// Branch 2: Belum berlangganan / pending / past_due / cancelled / expired -> checkout baru.
+		periodEnd := AddCalendarMonth(now)
 		subID := ""
 		if existing != nil {
 			subID = existing.ID
@@ -997,20 +1341,23 @@ func (s *Service) SubscribeAndCheckout(
 			subID = uid.String()
 		}
 
-		savedSub = Subscription{
+		sub := Subscription{
 			ID:                 subID,
 			OrgID:              orgID,
 			PlanID:             plan.ID,
+			ScheduledPlanID:    nil,
+			CancelAtPeriodEnd:  false,
+			GracePeriodEnd:     nil,
 			Status:             SubscriptionStatusPending,
 			CurrentPeriodStart: now,
 			CurrentPeriodEnd:   periodEnd,
 			CreatedAt:          now,
 			UpdatedAt:          now,
 		}
-		if err := s.repo.UpsertSubscription(ctx, tx, &savedSub); err != nil {
+		if err := s.repo.UpsertSubscription(ctx, tx, &sub); err != nil {
 			return fmt.Errorf("upserting subscription: %w", err)
 		}
-		savedSub.Plan = plan
+		sub.Plan = plan
 
 		seq, err := s.coreNumbering.Next(ctx, tx, "INV", orgID)
 		if err != nil {
@@ -1019,6 +1366,7 @@ func (s *Service) SubscribeAndCheckout(
 		invNumber := fmt.Sprintf("INV-%d-%04d", now.Year(), seq)
 		invUID, _ := uuid.NewV7()
 		itemUID, _ := uuid.NewV7()
+		targetID := plan.ID
 
 		items := []InvoiceItem{
 			{
@@ -1033,30 +1381,36 @@ func (s *Service) SubscribeAndCheckout(
 			},
 		}
 
-		savedInv = Invoice{
-			ID:          invUID.String(),
-			OrgID:       orgID,
-			Number:      invNumber,
-			PeriodStart: now,
-			PeriodEnd:   periodEnd,
-			Total:       plan.PriceIDR,
-			Status:      InvoiceStatusSent,
-			DueDate:     dueDate,
-			IssuedAt:    &now,
-			CreatedAt:   now,
-			UpdatedAt:   now,
+		inv := Invoice{
+			ID:           invUID.String(),
+			OrgID:        orgID,
+			Number:       invNumber,
+			InvoiceKind:  InvoiceKindSubscription,
+			TargetPlanID: &targetID,
+			PeriodStart:  now,
+			PeriodEnd:    periodEnd,
+			Total:        plan.PriceIDR,
+			Status:       InvoiceStatusSent,
+			DueDate:      dueDate,
+			IssuedAt:     &now,
+			CreatedAt:    now,
+			UpdatedAt:    now,
 		}
-		if err := s.repo.CreateInvoiceWithItems(ctx, tx, &savedInv, items); err != nil {
+		if err := s.repo.CreateInvoiceWithItems(ctx, tx, &inv, items); err != nil {
 			return fmt.Errorf("creating checkout invoice: %w", err)
 		}
-		savedInv.Items = items
+		inv.Items = items
+
+		savedSub = &sub
+		savedInv = &inv
+		action = "new"
 
 		details, _ := json.Marshal(map[string]any{
 			"plan_code":  plan.Code,
-			"invoice_id": savedInv.ID,
+			"invoice_id": inv.ID,
 			"amount":     plan.PriceIDR,
 		})
-		_ = s.coreAudit.Log(ctx, tx, &orgID, &userID, "BILLING_SUBSCRIPTION_CHECKOUT", "subscription", savedSub.ID, details, ip, ua)
+		_ = s.coreAudit.Log(ctx, tx, &orgID, &userID, "BILLING_SUBSCRIPTION_CHECKOUT", "subscription", sub.ID, details, ip, ua)
 		return nil
 	})
 	if err != nil {
@@ -1064,12 +1418,15 @@ func (s *Service) SubscribeAndCheckout(
 	}
 
 	result := &SubscribeCheckoutResult{
-		Subscription:     &savedSub,
-		Invoice:          &savedInv,
+		Action:           action,
+		Subscription:     savedSub,
+		Invoice:          savedInv,
+		Proration:        proration,
+		Message:          resultMessage,
 		XenditConfigured: s.xendit != nil && s.xendit.IsConfigured(),
 	}
 
-	if result.XenditConfigured {
+	if savedInv != nil && savedInv.Total > 0 && result.XenditConfigured {
 		xenditRes, xErr := s.xendit.CreateInvoice(ctx, XenditCreateInvoiceParams{
 			ExternalID:      savedInv.Number,
 			Amount:          savedInv.Total,
@@ -1089,6 +1446,66 @@ func (s *Service) SubscribeAndCheckout(
 	s.clearOrgSyncCooldown(orgID)
 
 	return result, nil
+}
+
+// ScheduleCancelSubscription menjadwalkan pembatalan langganan aktif di akhir periode berjalan.
+func (s *Service) ScheduleCancelSubscription(ctx context.Context, orgID, userID, ip, ua string) (*Subscription, error) {
+	now := time.Now().UTC()
+	var updated *Subscription
+	err := s.repo.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		sub, err := s.repo.GetSubscriptionByOrgIDForUpdate(ctx, tx, orgID)
+		if err != nil {
+			return err
+		}
+		if sub.Status != SubscriptionStatusActive || !sub.CurrentPeriodEnd.After(now) {
+			return ErrNoActiveSubscription
+		}
+		sub.CancelAtPeriodEnd = true
+		sub.ScheduledPlanID = nil
+		sub.ScheduledPlan = nil
+		sub.UpdatedAt = now
+		if err := s.repo.UpsertSubscription(ctx, tx, sub); err != nil {
+			return err
+		}
+		details, _ := json.Marshal(map[string]any{
+			"subscription_id": sub.ID,
+			"effective_at":    sub.CurrentPeriodEnd,
+		})
+		_ = s.coreAudit.Log(ctx, tx, &orgID, &userID, "BILLING_SUBSCRIPTION_CANCEL_SCHEDULED", "subscription", sub.ID, details, ip, ua)
+		updated = sub
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return updated, nil
+}
+
+// ClearScheduledSubscriptionChange membatalkan jadwal downgrade atau pembatalan di akhir periode.
+func (s *Service) ClearScheduledSubscriptionChange(ctx context.Context, orgID, userID, ip, ua string) (*Subscription, error) {
+	now := time.Now().UTC()
+	var updated *Subscription
+	err := s.repo.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		sub, err := s.repo.GetSubscriptionByOrgIDForUpdate(ctx, tx, orgID)
+		if err != nil {
+			return err
+		}
+		sub.ScheduledPlanID = nil
+		sub.ScheduledPlan = nil
+		sub.CancelAtPeriodEnd = false
+		sub.UpdatedAt = now
+		if err := s.repo.UpsertSubscription(ctx, tx, sub); err != nil {
+			return err
+		}
+		details, _ := json.Marshal(map[string]any{"subscription_id": sub.ID})
+		_ = s.coreAudit.Log(ctx, tx, &orgID, &userID, "BILLING_SUBSCRIPTION_SCHEDULE_CLEARED", "subscription", sub.ID, details, ip, ua)
+		updated = sub
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return updated, nil
 }
 
 // CreateXenditPaymentLink creates or reuses a hosted Xendit checkout invoice URL for a sent invoice.
@@ -1326,29 +1743,8 @@ func (s *Service) HandleXenditWebhook(
 		}
 
 		if inv.InvoiceKind != InvoiceKindMaintenance {
-			sub, err := s.repo.GetSubscriptionByOrgIDForUpdate(ctx, tx, inv.OrgID)
-			if err != nil && !errors.Is(err, ErrNotFound) {
+			if err := s.applyPaidInvoiceToSubscriptionTx(ctx, tx, inv, now); err != nil {
 				return err
-			}
-			if sub != nil {
-				if sub.Status == SubscriptionStatusPending {
-					sub.CurrentPeriodStart = now
-					sub.CurrentPeriodEnd = AddCalendarMonth(now)
-				} else {
-					baseDate := sub.CurrentPeriodEnd
-					if baseDate.Before(inv.PeriodStart) {
-						baseDate = inv.PeriodStart
-					}
-					sub.CurrentPeriodEnd = AddCalendarMonth(baseDate)
-				}
-				sub.Status = SubscriptionStatusActive
-				sub.UpdatedAt = now
-				if err := s.repo.UpsertSubscription(ctx, tx, sub); err != nil {
-					return err
-				}
-				if plan, pErr := s.repo.GetPlanByID(ctx, sub.PlanID); pErr == nil && plan.ActiveSlots > 0 {
-					_ = s.coreOrgs.SetActiveSlotLimit(ctx, tx, inv.OrgID, plan.ActiveSlots)
-				}
 			}
 		}
 

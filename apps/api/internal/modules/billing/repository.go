@@ -78,6 +78,7 @@ func (r *Repository) GetSubscriptionByOrgID(ctx context.Context, orgID string) (
 	var sub Subscription
 	err := r.db.WithContext(ctx).
 		Preload("Plan").
+		Preload("ScheduledPlan").
 		Take(&sub, "org_id = ?", orgID).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -93,6 +94,7 @@ func (r *Repository) GetSubscriptionByOrgIDForUpdate(ctx context.Context, tx *go
 	err := tx.WithContext(ctx).
 		Clauses(clause.Locking{Strength: "UPDATE"}).
 		Preload("Plan").
+		Preload("ScheduledPlan").
 		Take(&sub, "org_id = ?", orgID).Error
 	if err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
@@ -112,7 +114,8 @@ func (r *Repository) UpsertSubscription(ctx context.Context, tx *gorm.DB, sub *S
 	return target.WithContext(ctx).Clauses(clause.OnConflict{
 		Columns: []clause.Column{{Name: "org_id"}},
 		DoUpdates: clause.AssignmentColumns([]string{
-			"plan_id", "status", "current_period_start", "current_period_end", "updated_at",
+			"plan_id", "scheduled_plan_id", "cancel_at_period_end", "grace_period_end",
+			"status", "current_period_start", "current_period_end", "updated_at",
 		}),
 	}).Create(sub).Error
 }
@@ -869,7 +872,7 @@ func (r *Repository) getInvoiceByNumberOrXenditID(ctx context.Context, gdb *gorm
 	}
 
 	if xenditInvoiceID != "" {
-		err := buildQ().Take(&inv, "xendit_invoice_id = ?", xenditInvoiceID).Error
+		err := buildQ().Order("created_at DESC").Take(&inv, "xendit_invoice_id = ?", xenditInvoiceID).Error
 		if err == nil {
 			return &inv, nil
 		}

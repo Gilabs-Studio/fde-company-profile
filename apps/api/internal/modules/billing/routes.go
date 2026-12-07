@@ -43,6 +43,8 @@ func (m *Module) RegisterRoutes(rg *gin.RouterGroup, db *gorm.DB) {
 		{
 			clientOrg.GET("/subscription", h.ClientGetSubscription)
 			clientOrg.POST("/subscribe", h.ClientSubscribe)
+			clientOrg.POST("/subscription/cancel", h.ClientCancelSubscription)
+			clientOrg.DELETE("/subscription/scheduled-change", h.ClientClearScheduledChange)
 			clientOrg.GET("/invoices", h.ClientListInvoices)
 			clientOrg.GET("/invoices/:id", h.ClientGetInvoice)
 			clientOrg.POST("/invoices/:id/payments", h.ClientUploadPayment)
