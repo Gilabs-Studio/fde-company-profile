@@ -135,3 +135,55 @@ func TestConcurrentApproveConsultationBrief_SingleProjectCreated(t *testing.T) {
 		t.Fatalf("expected exactly 1 converted bl_requests row, got %d", reqCount)
 	}
 }
+
+func TestConcurrentUpdateRoadmap_NoVersionConflict(t *testing.T) {
+	env := setupTestBacklog(t)
+	if env == nil {
+		return
+	}
+
+	ctx := context.Background()
+	orgID, userID := createTestOrg(t, env.db, 2)
+
+	created, err := env.svc.CreateRequest(ctx, orgID, userID, "Pemilik", backlog.CreateRequestInput{
+		Title:       "Project Gantt Concurrent",
+		Description: "Uji update jadwal Gantt paralel agar tidak terjadi ErrVersionConflict.",
+		Kind:        backlog.KindFeature,
+		Priority:    backlog.PriorityNormal,
+		RoadmapItems: []backlog.RoadmapItem{
+			{Title: "Fitur A", Kind: backlog.KindFeature},
+			{Title: "Fitur B", Kind: backlog.KindFeature},
+		},
+	})
+	if err != nil {
+		t.Fatalf("CreateRequest failed: %v", err)
+	}
+
+	const workers = 5
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	errs := make([]error, workers)
+
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			<-start
+			items := make([]backlog.RoadmapItem, len(created.RoadmapItems))
+			copy(items, created.RoadmapItems)
+			day := fmt.Sprintf("2026-12-%02d", 10+idx)
+			endDay := fmt.Sprintf("2026-12-%02d", 12+idx)
+			items[0].StartDate = day
+			items[0].EndDate = endDay
+			_, errs[idx] = env.svc.UpdateRoadmap(ctx, orgID, created.ID, items, true)
+		}(i)
+	}
+	close(start)
+	wg.Wait()
+
+	for i, e := range errs {
+		if e != nil {
+			t.Fatalf("concurrent UpdateRoadmap worker %d failed unexpectedly: %v", i, e)
+		}
+	}
+}

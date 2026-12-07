@@ -19,6 +19,9 @@ import { Button } from '@/components/ui/button';
 import { Skeleton } from '@/components/ui/skeleton';
 import { cn } from '@/shared/lib/cn';
 import { formatDateID, formatIDR } from '@/shared/lib/format';
+import { isProjectCompleted } from '@/shared/lib/projectMeta';
+import type { TodaySlotSummary } from '@/shared/lib/slotCapacity';
+import { ProjectBriefMeta, SlotUsageBadge } from '@/shared/ui';
 import type {
   StaffClientDirectoryItem,
   StaffClientProjectItem,
@@ -31,6 +34,7 @@ export interface StaffClientDetailViewProps {
   members: StaffOrgMember[];
   invites: StaffOrgInvite[];
   projects: StaffClientProjectItem[];
+  todaySlotSummary?: TodaySlotSummary;
   showProjectsSection?: boolean;
   isLoading: boolean;
   isError: boolean;
@@ -69,6 +73,7 @@ export function StaffClientDetailView({
   members,
   invites,
   projects,
+  todaySlotSummary,
   showProjectsSection = true,
   isLoading,
   isError,
@@ -117,7 +122,9 @@ export function StaffClientDetailView({
   }
 
   const subMeta = getSubscriptionStatusLabel(client.subscription_status);
-  const completedProjects = projects.filter((p) => p.status === 'done').length;
+  const completedProjects = projects.filter((p) =>
+    isProjectCompleted(p.status, p.roadmap_done, p.roadmap_total)
+  ).length;
   const periodText =
     client.period_start && client.period_end
       ? `${formatDateID(client.period_start)} s/d ${formatDateID(client.period_end)}`
@@ -246,9 +253,14 @@ export function StaffClientDetailView({
                 ) : (
                   <ol className="p-4 space-y-3">
                     {projects.map((proj, idx) => {
-                      const isDone = proj.status === 'done';
-                      const statusMeta = REQUEST_STATUS_META[proj.status] || {
-                        label: proj.status,
+                      const isDone = isProjectCompleted(
+                        proj.status,
+                        proj.roadmap_done,
+                        proj.roadmap_total
+                      );
+                      const effectiveStatus = isDone ? 'done' : proj.status;
+                      const statusMeta = REQUEST_STATUS_META[effectiveStatus] || {
+                        label: effectiveStatus,
                         textClass: 'text-muted-foreground',
                       };
                       return (
@@ -270,8 +282,8 @@ export function StaffClientDetailView({
                             )}
                           </div>
 
-                          <div className="flex-1 min-w-0 pb-1">
-                            <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                          <div className="flex-1 min-w-0 pb-1 space-y-1.5">
+                            <div className="flex flex-wrap items-center justify-between gap-2">
                               <span className="text-xs font-semibold text-foreground truncate">
                                 {proj.title}
                               </span>
@@ -297,6 +309,17 @@ export function StaffClientDetailView({
                                 aria-hidden="true"
                               />
                             </Link>
+
+                            <ProjectBriefMeta
+                              compact
+                              priority={proj.priority}
+                              uiStyle={proj.ui_style}
+                              uiStyleNote={proj.ui_style_note}
+                              colorTheme={proj.color_theme}
+                              secondaryColor={proj.secondary_color}
+                              accentColor={proj.accent_color}
+                              kind={proj.kind}
+                            />
                           </div>
                         </li>
                       );
@@ -449,9 +472,14 @@ export function StaffClientDetailView({
 
               <div className="px-4 py-3 flex items-center justify-between gap-3">
                 <dt className="text-muted-foreground">Batas Slot</dt>
-                <dd className="font-medium text-foreground tabular-nums inline-flex items-center gap-1.5">
-                  <Hash className="h-3.5 w-3.5 text-muted-foreground shrink-0" aria-hidden="true" />
-                  <span>{client.active_slot_limit} slot aktif</span>
+                <dd className="font-medium text-foreground tabular-nums flex flex-col items-end gap-1">
+                  <span className="inline-flex items-center gap-1.5">
+                    <Hash className="h-3.5 w-3.5 text-muted-foreground shrink-0" aria-hidden="true" />
+                    <span>{client.active_slot_limit} slot aktif</span>
+                  </span>
+                  {todaySlotSummary && todaySlotSummary.limit > 0 && (
+                    <SlotUsageBadge summary={todaySlotSummary} compact />
+                  )}
                 </dd>
               </div>
 

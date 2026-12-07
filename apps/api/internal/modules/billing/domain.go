@@ -180,6 +180,7 @@ type StaffClientOverview struct {
 	SubscriptionStatus string     `json:"subscription_status"`
 	PlanCode           string     `json:"plan_code,omitempty"`
 	PlanName           string     `json:"plan_name,omitempty"`
+	ActiveSlotLimit    int        `json:"active_slot_limit"`
 	PriceIDR           int64      `json:"price_idr"`
 	CurrentPeriodStart *time.Time `json:"current_period_start,omitempty"`
 	CurrentPeriodEnd   *time.Time `json:"current_period_end,omitempty"`

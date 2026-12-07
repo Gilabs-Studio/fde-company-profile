@@ -85,10 +85,39 @@ describe('StaffClientsListView & StaffClientDetailView', () => {
             request_number: 1,
             title: 'Portal Customer',
             status: 'active',
+            priority: 'high',
+            ui_style: 'modern',
+            color_theme: 'blue',
             roadmap_done: 2,
             roadmap_total: 5,
           },
+          {
+            id: 'req-2',
+            request_number: 2,
+            title: 'Company Profile',
+            status: 'planned',
+            priority: 'normal',
+            ui_style: 'clean',
+            color_theme: 'emerald',
+            roadmap_done: 4,
+            roadmap_total: 4,
+          },
         ]}
+        todaySlotSummary={{
+          used: 1,
+          limit: 2,
+          remaining: 1,
+          isFull: false,
+          isOverLimit: false,
+          activeFeatures: [
+            {
+              projectId: 'req-1',
+              projectTitle: 'Portal Customer',
+              featureId: 'f-1',
+              featureTitle: 'Checkout',
+            },
+          ],
+        }}
         isLoading={false}
         isError={false}
         onRetry={vi.fn()}
@@ -99,6 +128,11 @@ describe('StaffClientsListView & StaffClientDetailView', () => {
     expect(screen.getByRole('heading', { name: 'Detail Organisasi' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Workspace Project' })).toBeTruthy();
     expect(screen.getByText('2 slot aktif')).toBeTruthy();
+    expect(screen.getByText(/Slot hari ini: 1\/2/)).toBeTruthy();
+    expect(screen.getByText('1 dari 2 selesai')).toBeTruthy();
+    expect(screen.getByText('Prioritas: Tinggi')).toBeTruthy();
+    expect(screen.getByText('Gaya: Modern')).toBeTruthy();
+    expect(screen.getByText('Selesai')).toBeTruthy();
     expect(screen.getByText('Budi Owner')).toBeTruthy();
     const projectLink = screen.getByRole('link', { name: /Prioritas #1/i });
     expect(projectLink.getAttribute('href')).toBe('/workspace?request=req-1&org=org-1');

@@ -1,6 +1,12 @@
 import * as React from "react";
 import { Calendar, ChevronLeft, ChevronRight, GripHorizontal } from "lucide-react";
 import { cn } from "@/shared/lib/cn";
+import {
+  computeDailySlotUsage,
+  computeTodaySlotSummary,
+  type SlotProjectInput,
+} from "@/shared/lib/slotCapacity";
+import { SlotUsageBadge } from "@/shared/ui";
 import type { WorkspaceRoadmapItem } from "../types/workspace.types";
 
 export interface FeatureGanttMiniProps {
@@ -9,6 +15,11 @@ export interface FeatureGanttMiniProps {
   projectEndDate?: string;
   canEdit: boolean;
   isSaving?: boolean;
+  slotLimit?: number;
+  planName?: string;
+  currentProjectId?: string;
+  currentProjectTitle?: string;
+  otherProjects?: SlotProjectInput[];
   onUpdateItems: (items: WorkspaceRoadmapItem[]) => Promise<unknown> | void;
 }
 
@@ -70,6 +81,11 @@ export function FeatureGanttMini({
   projectEndDate,
   canEdit,
   isSaving = false,
+  slotLimit = 0,
+  planName,
+  currentProjectId = "current-project",
+  currentProjectTitle = "",
+  otherProjects = [],
   onUpdateItems,
 }: FeatureGanttMiniProps) {
   const todayISO = React.useMemo(() => getTodayISO(), []);
@@ -208,16 +224,63 @@ export function FeatureGanttMini({
     [indexedItems]
   );
 
+  const effectiveCurrentItems = items.map((item, idx) => {
+    const range = getEffectiveRange(item, idx);
+    if (!range) return item;
+    return {
+      ...item,
+      start_date: range.start,
+      end_date: range.end,
+    };
+  });
+
+  const combinedSlotProjects: SlotProjectInput[] = [
+    ...otherProjects.filter((p) => p.id !== currentProjectId),
+    {
+      id: currentProjectId,
+      title: currentProjectTitle,
+      status: "active",
+      roadmap_items: effectiveCurrentItems,
+    },
+  ];
+
+  const hasSlotLimit = slotLimit > 0;
+  const dailySlots = hasSlotLimit
+    ? computeDailySlotUsage(combinedSlotProjects, days, slotLimit)
+    : {};
+  const todaySlotSummary = hasSlotLimit
+    ? computeTodaySlotSummary(combinedSlotProjects, slotLimit, todayISO)
+    : null;
+
   if (items.length === 0) {
     return (
-      <div className="rounded-lg border border-dashed border-border p-4 text-xs text-text-muted text-center">
-        Tambahkan fitur pada project ini untuk menata timeline Gantt per fitur.
+      <div className="space-y-2.5">
+        {todaySlotSummary && (
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface-raised/60 px-3 py-2 text-xs">
+            <SlotUsageBadge summary={todaySlotSummary} planName={planName} />
+            <span className="text-text-muted">
+              Info kapasitas fleksibel lintas semua project klien (tidak memblokir penjadwalan).
+            </span>
+          </div>
+        )}
+        <div className="rounded-lg border border-dashed border-border p-4 text-xs text-text-muted text-center">
+          Tambahkan fitur pada project ini untuk menata timeline Gantt per fitur.
+        </div>
       </div>
     );
   }
 
   return (
     <div className="space-y-2.5">
+      {todaySlotSummary && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface-raised/60 px-3 py-2 text-xs">
+          <SlotUsageBadge summary={todaySlotSummary} planName={planName} />
+          <span className="text-text-muted">
+            Info kapasitas fleksibel lintas semua project klien (tidak memblokir penjadwalan).
+          </span>
+        </div>
+      )}
+
       {scheduledEntries.length > 0 && (
         <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
           <div className="flex items-center gap-1.5 text-text-muted">
@@ -262,7 +325,12 @@ export function FeatureGanttMini({
           Belum ada fitur yang dijadwalkan pada timeline.
         </div>
       ) : (
-      <div className="overflow-x-auto rounded-lg border border-border bg-surface">
+      <div
+        tabIndex={0}
+        role="region"
+        aria-label="Timeline Gantt per fitur"
+        className="overflow-x-auto rounded-lg border border-border bg-surface"
+      >
         <table ref={tableRef} className="w-full border-collapse text-xs">
           <thead>
             <tr className="bg-surface-raised/60 border-b border-border text-text-muted">
@@ -287,6 +355,52 @@ export function FeatureGanttMini({
                 );
               })}
             </tr>
+            {hasSlotLimit && (
+              <tr className="bg-surface-sunken/60 border-b border-border text-xs">
+                <th
+                  scope="row"
+                  className="text-left font-medium px-3 py-1.5 border-r border-border text-text-muted"
+                >
+                  Slot / hari
+                </th>
+                {days.map((dayISO) => {
+                  const entry = dailySlots[dayISO];
+                  const isToday = dayISO === todayISO;
+                  const used = entry?.used ?? 0;
+                  const limit = entry?.limit ?? slotLimit;
+                  const toneClass = entry?.isOverLimit
+                    ? "bg-warning-subtle text-warning font-semibold"
+                    : entry?.isFull
+                    ? "bg-success-subtle/70 text-success font-semibold"
+                    : used > 0
+                    ? "bg-info-subtle/50 text-info font-medium"
+                    : "text-text-muted";
+                  const tooltip =
+                    entry && entry.features.length > 0
+                      ? `${dayISO}: ${used}/${limit} slot (${entry.features
+                          .map((f) =>
+                            f.projectTitle ? `${f.projectTitle}: ${f.featureTitle}` : f.featureTitle
+                          )
+                          .join(", ")})`
+                      : `${dayISO}: 0/${limit} slot terpakai`;
+
+                  return (
+                    <td
+                      key={`slot-${dayISO}`}
+                      title={tooltip}
+                      aria-label={tooltip}
+                      className={cn(
+                        "px-1 py-1.5 text-center tabular-nums border-r border-border/40",
+                        isToday && "border-l-2 border-l-info",
+                        toneClass
+                      )}
+                    >
+                      {used}/{limit}
+                    </td>
+                  );
+                })}
+              </tr>
+            )}
           </thead>
 
           <tbody>

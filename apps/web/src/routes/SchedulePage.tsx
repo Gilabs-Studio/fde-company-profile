@@ -51,6 +51,8 @@ function SchedulePageContent() {
         org_id: c.org_id,
         org_name: c.org_name,
         subscription_end: c.current_period_end,
+        active_slot_limit: c.active_slot_limit,
+        plan_name: c.plan_name,
       })),
     [staffClients.clients]
   );
@@ -65,6 +67,36 @@ function SchedulePageContent() {
         : undefined,
     [isStaff, organization?.id, selectedClientId]
   );
+
+  const slotScope = React.useMemo(
+    () =>
+      isStaff
+        ? selectedClientId
+          ? ({ staff: true, orgId: selectedClientId } as const)
+          : undefined
+        : organization?.id
+        ? ({ client: true } as const)
+        : undefined,
+    [isStaff, organization?.id, selectedClientId]
+  );
+
+  const { requests: slotCalculationRequests } = useRequests(
+    {
+      sort: "schedule_asc",
+      exclude_cancelled: true,
+      per_page: 100,
+    },
+    slotScope,
+    { enabled: Boolean(slotScope) }
+  );
+
+  const selectedClientOption = clientOptions.find((c) => c.org_id === selectedClientId);
+  const activeSlotLimit = isStaff
+    ? selectedClientOption?.active_slot_limit ?? 0
+    : subscription?.plan?.active_slots ?? organization?.active_slot_limit ?? 0;
+  const activePlanName = isStaff
+    ? selectedClientOption?.plan_name
+    : subscription?.plan?.name;
 
   const {
     requests,
@@ -159,6 +191,9 @@ function SchedulePageContent() {
           setPage(1);
         }}
         subscriptionEndDate={!isStaff ? subscription?.current_period_end : undefined}
+        activeSlotLimit={activeSlotLimit}
+        planName={activePlanName}
+        slotCalculationRequests={slotCalculationRequests}
         isLoading={isLoading}
         isError={isError}
         onRetry={() => void refetch()}

@@ -105,6 +105,8 @@ describe('WorkspaceView UX Cleanup, Markdown Collapsible & Completion Flow', () 
         requests={[baseRequest]}
         isRequestsLoading={false}
         selectedRequest={baseRequest}
+        activeSlotLimit={2}
+        planName="Growth"
         messages={[]}
         isLoadingMessages={false}
         isMessagesError={false}
@@ -124,9 +126,11 @@ describe('WorkspaceView UX Cleanup, Markdown Collapsible & Completion Flow', () 
     const backLink = screen.getByRole('link', { name: 'PT Nusantara' });
     expect(backLink.getAttribute('href')).toBe('/clients/org-1');
 
-    // Indikator style/color/status di samping title dihapus
-    expect(screen.queryByText('clay')).toBeNull();
-    expect(screen.queryByText('emerald')).toBeNull();
+    // Visual brief metadata (prioritas, gaya tampilan, palet warna) & info slot tampil di brief
+    expect(screen.getByText('Prioritas: Normal')).toBeTruthy();
+    expect(screen.getByText('Gaya: Clay')).toBeTruthy();
+    expect(screen.getByLabelText('Palet warna project')).toBeTruthy();
+    expect(screen.getByText(/Slot hari ini: 0\/2/)).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Mulai Kerjakan' })).toBeNull();
 
     // Fitur review project dihapus, namun Deliver Source Code tetap tersedia
@@ -208,6 +212,8 @@ describe('WorkspaceView UX Cleanup, Markdown Collapsible & Completion Flow', () 
         requests={[baseRequest]}
         isRequestsLoading={false}
         selectedRequest={baseRequest}
+        activeSlotLimit={2}
+        planName="Growth"
         messages={[]}
         isLoadingMessages={false}
         isMessagesError={false}
@@ -415,6 +421,8 @@ describe('WorkspaceView UX Cleanup, Markdown Collapsible & Completion Flow', () 
         requests={[baseRequest]}
         isRequestsLoading={false}
         selectedRequest={baseRequest}
+        activeSlotLimit={2}
+        planName="Growth"
         messages={[]}
         isLoadingMessages={false}
         isMessagesError={false}
@@ -900,5 +908,87 @@ describe('WorkspaceView UX Cleanup, Markdown Collapsible & Completion Flow', () 
     const devDriveLink = screen.getByRole('link', { name: /Buka Drive/i }) as HTMLAnchorElement;
     expect(devDriveLink.href).toBe(driveUrl);
     expect(devDriveLink.target).toBe('_blank');
+  });
+
+  it('menjaga urutan hooks konsisten saat transisi dari isRequestsLoading=true ke selectedRequest terisi', () => {
+    const commonProps = {
+      isStaff: false,
+      activeChannel: 'req:req-1',
+      onSelectChannel: vi.fn(),
+      mobilePane: 'roadmap' as const,
+      onSelectMobilePane: vi.fn(),
+      threads: [],
+      messages: [],
+      isLoadingMessages: false,
+      isMessagesError: false,
+      onRetryMessages: vi.fn(),
+      onSendMessage: vi.fn(),
+      isSending: false,
+      streamStatus: 'connected' as const,
+      onCreateRequest: vi.fn(),
+      activeSlotLimit: 2,
+      planName: 'Growth',
+    };
+
+    const { rerender } = render(
+      <WorkspaceView
+        {...commonProps}
+        requests={[]}
+        isRequestsLoading={true}
+        selectedRequest={null}
+      />
+    );
+
+    rerender(
+      <WorkspaceView
+        {...commonProps}
+        requests={[baseRequest]}
+        isRequestsLoading={false}
+        selectedRequest={baseRequest}
+      />
+    );
+
+    expect(screen.getByText('Prioritas: Normal')).toBeTruthy();
+    expect(screen.getByText('Gaya: Clay')).toBeTruthy();
+  });
+
+  it('menangkap penolakan onUpdateRoadmap tanpa unhandled rejection dan tetap menampilkan pesan roadmapError', async () => {
+    const onUpdateRoadmap = vi
+      .fn()
+      .mockRejectedValue(new Error('Data project telah diperbarui. Muat ulang halaman sebelum menyimpan perubahan.'));
+
+    render(
+      <WorkspaceView
+        isStaff={true}
+        selectedOrgId="org-1"
+        activeChannel="req:req-1"
+        onSelectChannel={vi.fn()}
+        mobilePane="roadmap"
+        onSelectMobilePane={vi.fn()}
+        threads={[]}
+        requests={[baseRequest]}
+        isRequestsLoading={false}
+        selectedRequest={baseRequest}
+        messages={[]}
+        isLoadingMessages={false}
+        isMessagesError={false}
+        onRetryMessages={vi.fn()}
+        onSendMessage={vi.fn()}
+        isSending={false}
+        streamStatus="connected"
+        onCreateRequest={vi.fn()}
+        onUpdateRoadmap={onUpdateRoadmap}
+        roadmapError="Data project telah diperbarui. Muat ulang halaman sebelum menyimpan perubahan."
+      />
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: /1\. Katalog Produk/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Simpan Jadwal' }));
+
+    await Promise.resolve();
+    expect(onUpdateRoadmap).toHaveBeenCalledTimes(1);
+    expect(
+      screen.getByText('Data project telah diperbarui. Muat ulang halaman sebelum menyimpan perubahan.')
+    ).toBeTruthy();
   });
 });

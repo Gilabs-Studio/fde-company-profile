@@ -13,3 +13,5 @@ export * from "@/shared/ui/file-preview";
 export * from "@/shared/ui/markdown-text";
 export * from "@/shared/ui/progressive-image";
 export * from "@/shared/ui/tilted-card";
+export * from "@/shared/ui/project-brief-meta";
+export * from "@/shared/ui/slot-usage-badge";

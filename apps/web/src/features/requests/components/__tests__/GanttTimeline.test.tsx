@@ -121,4 +121,57 @@ describe('GanttTimeline', () => {
     fireEvent.click(page2Btn);
     expect(onPageChange).toHaveBeenCalledWith(2);
   });
+
+  it('menampilkan kapasitas slot harian lintas project untuk klien tanpa memblokir', () => {
+    const secondProject: RequestItem = {
+      ...sampleRequest,
+      id: 'req-2',
+      request_number: 2,
+      formatted_number: 'REQ-2',
+      title: 'Dashboard Operasional',
+      roadmap_items: [
+        {
+          id: 'm-2-1',
+          title: 'Rekap Penjualan',
+          priority_order: 1,
+          done: false,
+          start_date: todayISO,
+          end_date: todayISO,
+        },
+        {
+          id: 'm-2-2',
+          title: 'Export CSV',
+          priority_order: 2,
+          done: false,
+          start_date: todayISO,
+          end_date: todayISO,
+        },
+      ],
+    };
+
+    render(
+      <GanttTimeline
+        isStaff={false}
+        requests={[sampleRequest, secondProject]}
+        slotCalculationRequests={[sampleRequest, secondProject]}
+        activeSlotLimit={2}
+        planName="Growth"
+        total={2}
+        page={1}
+        perPage={10}
+        onPageChange={vi.fn()}
+        statusFilter="all"
+        onStatusFilterChange={vi.fn()}
+        searchQuery=""
+        onSearchQueryChange={vi.fn()}
+        isLoading={false}
+        isError={false}
+        onRetry={vi.fn()}
+      />
+    );
+
+    expect(screen.getByText(/Slot hari ini: 3\/2/)).toBeTruthy();
+    expect(screen.getByText('Slot / hari (2 slot aktif)')).toBeTruthy();
+    expect(screen.getAllByText('3/2').length).toBeGreaterThanOrEqual(1);
+  });
 });

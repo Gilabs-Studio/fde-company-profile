@@ -4,6 +4,7 @@ import * as React from "react";
 import dynamic from "next/dynamic";
 import {
   ArrowRight,
+  CheckCircle2,
   CreditCard,
   GripVertical,
   Layers,
@@ -22,6 +23,8 @@ import { StatusBadge } from "@/components/ui/badge";
 import { PaginationBar } from "@/components/ui/pagination";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/shared/lib/cn";
+import { isProjectCompleted } from "@/shared/lib/projectMeta";
+import { ProjectBriefMeta } from "@/shared/ui";
 import { useSession } from "@/app/session";
 import {
   AdminBillingDashboard,
@@ -1097,6 +1100,8 @@ function HomePageContent() {
                     const roadmapTotal = proj.roadmap_items?.length || 0;
                     const roadmapDone =
                       proj.roadmap_items?.filter((item) => item.done).length || 0;
+                    const isDone = isProjectCompleted(proj.status, roadmapDone, roadmapTotal);
+                    const effectiveStatus = isDone ? "done" : proj.status;
                     const unreadDone = isStaff
                       ? 0
                       : proj.roadmap_items?.filter((item) => item.done && !item.client_read_at).length || 0;
@@ -1159,11 +1164,22 @@ function HomePageContent() {
                             </button>
                           )}
 
-                          <span className="h-6 w-6 rounded-full bg-secondary text-foreground text-xs font-semibold flex items-center justify-center shrink-0 tabular-nums mt-0.5">
-                            {displayIdx}
+                          <span
+                            className={cn(
+                              "h-6 w-6 rounded-full text-xs font-semibold flex items-center justify-center shrink-0 tabular-nums mt-0.5",
+                              isDone
+                                ? "bg-success-subtle text-success"
+                                : "bg-secondary text-foreground"
+                            )}
+                          >
+                            {isDone ? (
+                              <CheckCircle2 className="h-4 w-4 text-success" aria-label="Selesai" />
+                            ) : (
+                              displayIdx
+                            )}
                           </span>
 
-                          <div className="min-w-0 space-y-1">
+                          <div className="min-w-0 space-y-1.5">
                             <div className="flex flex-wrap items-center gap-2">
                               <Link
                                 href={`/workspace?request=${proj.id}`}
@@ -1172,7 +1188,7 @@ function HomePageContent() {
                               >
                                 {proj.title}
                               </Link>
-                              <StatusBadge status={proj.status} />
+                              <StatusBadge status={effectiveStatus} />
                               {unreadDone > 0 && (
                                 <span className="px-2 py-0.5 rounded-full bg-success-subtle text-success text-xs font-semibold tabular-nums">
                                   {unreadDone} fitur baru selesai
@@ -1198,8 +1214,6 @@ function HomePageContent() {
                                   ? proj.estimated_duration
                                   : "Menunggu perkiraan FDE"}
                               </span>
-                              <span>•</span>
-                              <span>{proj.ui_style || "normal"}</span>
                               {roadmapTotal > 0 && (
                                 <>
                                   <span>•</span>
@@ -1209,11 +1223,21 @@ function HomePageContent() {
                                 </>
                               )}
                             </div>
+
+                            <ProjectBriefMeta
+                              compact
+                              priority={proj.priority}
+                              uiStyle={proj.ui_style}
+                              uiStyleNote={proj.ui_style_note}
+                              colorTheme={proj.color_theme}
+                              secondaryColor={proj.secondary_color}
+                              accentColor={proj.accent_color}
+                            />
                           </div>
                         </div>
 
                         <div className="flex items-center justify-end gap-1.5 shrink-0 pl-9 sm:pl-0">
-                          {!isStaff && proj.status === "done" && (() => {
+                          {!isStaff && isDone && (() => {
                             const dep = clientDeployRequests.find((d) => d.request_ref === proj.id);
                             const hasActiveDeploy = dep && dep.status !== "cancelled" && dep.status !== "rejected";
                             return hasActiveDeploy ? (

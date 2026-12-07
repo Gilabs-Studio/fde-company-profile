@@ -162,6 +162,7 @@ export interface StaffClientOverview {
   subscription_status: SubscriptionStatus | 'expired' | 'none';
   plan_code?: string;
   plan_name?: string;
+  active_slot_limit?: number;
   price_idr: number;
   current_period_start?: string | null;
   current_period_end?: string | null;

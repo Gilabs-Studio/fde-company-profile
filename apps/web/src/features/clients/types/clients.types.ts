@@ -60,6 +60,13 @@ export interface StaffClientProjectItem {
   request_number: number;
   title: string;
   status: string;
+  kind?: string;
+  priority?: string;
+  ui_style?: string;
+  ui_style_note?: string;
+  color_theme?: string;
+  secondary_color?: string;
+  accent_color?: string;
   estimated_duration?: string;
   roadmap_done: number;
   roadmap_total: number;

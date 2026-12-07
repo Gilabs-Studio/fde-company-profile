@@ -847,8 +847,182 @@ func (s *service) ConfirmEstimate(ctx context.Context, orgID, id, staffID, staff
 }
 
 
+func areAllRoadmapItemsDone(items []RoadmapItem) bool {
+	if len(items) == 0 {
+		return false
+	}
+	for _, it := range items {
+		if !it.Done && it.Status != ItemStatusDone {
+			return false
+		}
+	}
+	return true
+}
+
+func (s *service) persistRoadmapWithAutoCompletionTx(
+	ctx context.Context,
+	tx *gorm.DB,
+	orgID string,
+	req *Request,
+	isStaff bool,
+	staffActor core.StaffActor,
+) error {
+	if !isStaff {
+		return s.repo.UpdateRequest(ctx, tx, req)
+	}
+
+	allDone := areAllRoadmapItemsDone(req.RoadmapItems)
+	actorName := strings.TrimSpace(staffActor.Name)
+	if actorName == "" {
+		actorName = "Tim GiLabs"
+	}
+
+	if allDone && req.Status != StatusDone && req.Status != StatusCancelled {
+		ownTx := tx == nil
+		if ownTx {
+			tx = s.repo.DB().Begin()
+			defer func() {
+				if r := recover(); r != nil {
+					tx.Rollback()
+				}
+			}()
+		}
+
+		fromStatus := req.Status
+		req.Status = StatusDone
+		if req.DoneAt == nil {
+			now := req.UpdatedAt
+			req.DoneAt = &now
+		}
+
+		if err := s.repo.UpdateRequest(ctx, tx, req); err != nil {
+			if ownTx {
+				tx.Rollback()
+			}
+			return err
+		}
+
+		histID, _ := uuid.NewV7()
+		if err := s.repo.CreateStatusHistory(ctx, tx, &StatusHistory{
+			ID:         histID.String(),
+			OrgID:      orgID,
+			RequestID:  req.ID,
+			FromStatus: fromStatus,
+			ToStatus:   StatusDone,
+			ActorID:    staffActor.ID,
+			ActorName:  actorName,
+			ActorType:  ActorTypeStaff,
+			Notes:      "Seluruh fitur roadmap selesai",
+			CreatedAt:  req.UpdatedAt,
+		}); err != nil {
+			if ownTx {
+				tx.Rollback()
+			}
+			return err
+		}
+		if ownTx {
+			return tx.Commit().Error
+		}
+		return nil
+	}
+
+	if !allDone && req.Status == StatusDone {
+		ownTx := tx == nil
+		if ownTx {
+			tx = s.repo.DB().Begin()
+			defer func() {
+				if r := recover(); r != nil {
+					tx.Rollback()
+				}
+			}()
+		}
+
+		org, err := s.orgs.LockOrgForUpdate(ctx, tx, orgID)
+		if err != nil {
+			if ownTx {
+				tx.Rollback()
+			}
+			return fmt.Errorf("locking org for roadmap reopen: %w", err)
+		}
+		activeCount, err := s.repo.CountActiveRequests(ctx, tx, orgID)
+		if err != nil {
+			if ownTx {
+				tx.Rollback()
+			}
+			return fmt.Errorf("counting active requests: %w", err)
+		}
+
+		fromStatus := req.Status
+		if req.StartedAt != nil && activeCount < org.ActiveSlotLimit {
+			req.Status = StatusActive
+		} else if req.ConfirmedAt != nil || req.StartedAt != nil {
+			req.Status = StatusPlanned
+		} else {
+			req.Status = StatusInbox
+		}
+		req.DoneAt = nil
+
+		if err := s.repo.UpdateRequest(ctx, tx, req); err != nil {
+			if ownTx {
+				tx.Rollback()
+			}
+			return err
+		}
+
+		histID, _ := uuid.NewV7()
+		if err := s.repo.CreateStatusHistory(ctx, tx, &StatusHistory{
+			ID:         histID.String(),
+			OrgID:      orgID,
+			RequestID:  req.ID,
+			FromStatus: fromStatus,
+			ToStatus:   req.Status,
+			ActorID:    staffActor.ID,
+			ActorName:  actorName,
+			ActorType:  ActorTypeStaff,
+			Notes:      "Fitur dibuka kembali",
+			CreatedAt:  req.UpdatedAt,
+		}); err != nil {
+			if ownTx {
+				tx.Rollback()
+			}
+			return err
+		}
+		if ownTx {
+			return tx.Commit().Error
+		}
+		return nil
+	}
+
+	return s.repo.UpdateRequest(ctx, tx, req)
+}
+
+func (s *service) persistRoadmapWithAutoCompletion(
+	ctx context.Context,
+	orgID string,
+	req *Request,
+	isStaff bool,
+	staffActor core.StaffActor,
+) error {
+	return s.persistRoadmapWithAutoCompletionTx(ctx, nil, orgID, req, isStaff, staffActor)
+}
+
 func (s *service) UpdateRoadmap(ctx context.Context, orgID, id string, items []RoadmapItem, isStaff bool) (*Request, error) {
-	req, err := s.repo.GetRequestByID(ctx, orgID, id)
+	tx := s.repo.DB().Begin()
+	if tx.Error != nil {
+		return nil, tx.Error
+	}
+	committed := false
+	defer func() {
+		if r := recover(); r != nil {
+			tx.Rollback()
+			panic(r)
+		}
+		if !committed {
+			tx.Rollback()
+		}
+	}()
+
+	req, err := s.repo.LockRequestForUpdate(ctx, tx, orgID, id)
 	if err != nil {
 		return nil, err
 	}
@@ -983,9 +1157,13 @@ func (s *service) UpdateRoadmap(ctx context.Context, orgID, id string, items []R
 	req.SyncRoadmapJSON()
 	req.Version++
 	req.UpdatedAt = time.Now().UTC()
-	if err := s.repo.UpdateRequest(ctx, nil, req); err != nil {
+	if err := s.persistRoadmapWithAutoCompletionTx(ctx, tx, orgID, req, isStaff, staffActor); err != nil {
 		return nil, err
 	}
+	if err := tx.Commit().Error; err != nil {
+		return nil, err
+	}
+	committed = true
 
 	req.AfterFind(nil)
 	publishRequestUpdated(req)
@@ -1381,7 +1559,7 @@ func (s *service) UpdateRoadmapItem(ctx context.Context, orgID, requestID, itemI
 	req.Version++
 	req.UpdatedAt = time.Now().UTC()
 
-	if err := s.repo.UpdateRequest(ctx, nil, req); err != nil {
+	if err := s.persistRoadmapWithAutoCompletion(ctx, orgID, req, isStaff && input.Status != nil, staffActor); err != nil {
 		return nil, err
 	}
 	req.AfterFind(nil)

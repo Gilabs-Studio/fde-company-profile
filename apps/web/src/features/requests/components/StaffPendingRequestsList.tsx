@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { PaginationBar } from "@/components/ui/pagination";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/shared/lib/cn";
+import { ProjectBriefMeta } from "@/shared/ui";
 import type {
   ConfirmEstimatePayload,
   RequestItem,
@@ -189,6 +190,16 @@ function ExpandablePendingRequestRow({
               Buka Workspace
             </Link>
           </div>
+
+          <ProjectBriefMeta
+            compact
+            priority={request.priority}
+            uiStyle={request.ui_style}
+            uiStyleNote={request.ui_style_note}
+            colorTheme={request.color_theme}
+            secondaryColor={request.secondary_color}
+            accentColor={request.accent_color}
+          />
 
           <div className="space-y-2.5 border-t border-border/50 pt-3">
             <div className="text-xs font-semibold text-foreground">

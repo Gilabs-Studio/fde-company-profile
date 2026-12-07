@@ -7,7 +7,7 @@ import { useRouter } from "@/i18n/routing";
 import { AppShell } from "@/components/layout/AppShell";
 import { WorkspacePageSkeleton } from "@/components/layout/PageSkeletons";
 import { useSession } from "@/app/session";
-import { useSubscription } from "@/features/billing";
+import { useStaffClientOverviews, useSubscription } from "@/features/billing";
 import { useClientDeployRequests } from "@/features/maintenance";
 import { assetsService, useUploadAsset } from "@/features/assets";
 import {
@@ -71,6 +71,34 @@ function WorkspacePageContent() {
   const effectiveOrgId = isStaff
     ? orgParam || selectedStaffOrgId || orgs[0]?.org_id || ""
     : organization?.id || "";
+
+  const staffClientOverviews = useStaffClientOverviews(
+    { status: "all", page: 1, per_page: 100 },
+    { enabled: isStaff && Boolean(effectiveOrgId) }
+  );
+
+  const resolvedSlotContext = React.useMemo(() => {
+    if (isStaff) {
+      const ov = staffClientOverviews.clients.find((c) => c.org_id === effectiveOrgId);
+      const orgSummary = orgs.find((o) => o.org_id === effectiveOrgId);
+      return {
+        activeSlotLimit: ov?.active_slot_limit || orgSummary?.active_slot_limit || 0,
+        planName: ov?.plan_name,
+      };
+    }
+    return {
+      activeSlotLimit: subscription?.plan?.active_slots || organization?.active_slot_limit || 0,
+      planName: subscription?.plan?.name,
+    };
+  }, [
+    effectiveOrgId,
+    isStaff,
+    organization?.active_slot_limit,
+    orgs,
+    staffClientOverviews.clients,
+    subscription?.plan?.active_slots,
+    subscription?.plan?.name,
+  ]);
 
   const { requests: staffLookupRequests } = useRequests(
     {},
@@ -538,6 +566,8 @@ function WorkspacePageContent() {
         isRequestsLoading={isRequestsLoading}
         selectedRequest={selectedRequest}
         projectPriorityRank={selectedIndex >= 0 ? selectedIndex + 1 : 1}
+        activeSlotLimit={resolvedSlotContext.activeSlotLimit}
+        planName={resolvedSlotContext.planName}
         messages={messages}
         isLoadingMessages={isLoadingMessages}
         isMessagesError={isMessagesError}

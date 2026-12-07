@@ -39,6 +39,8 @@ import { FileUploadPreview } from "@/shared/ui/file-preview";
 import { MarkdownCollapsible, MarkdownText } from "@/shared/ui/markdown-text";
 import { cn } from "@/shared/lib/cn";
 import { formatBytes, formatDateID, formatRemainingDaysID } from "@/shared/lib/format";
+import { computeTodaySlotSummary } from "@/shared/lib/slotCapacity";
+import { ProjectBriefMeta, SlotUsageBadge } from "@/shared/ui";
 import type { WorkspaceMobilePane } from "../stores/useWorkspaceUIStore";
 import type {
   StreamConnectionStatus,
@@ -93,6 +95,8 @@ export interface WorkspaceViewProps {
   isRequestsLoading: boolean;
   selectedRequest: WorkspaceRequestSummary | null;
   projectPriorityRank?: number;
+  activeSlotLimit?: number;
+  planName?: string;
   messages: WorkspaceMessage[];
   isLoadingMessages: boolean;
   isMessagesError: boolean;
@@ -310,8 +314,11 @@ export function WorkspaceView({
   mobilePane,
   onSelectMobilePane,
   isRequestsLoading,
+  requests,
   selectedRequest,
   projectPriorityRank = 1,
+  activeSlotLimit = 0,
+  planName,
   messages,
   isLoadingMessages,
   isMessagesError,
@@ -473,6 +480,24 @@ export function WorkspaceView({
   const completionFileInputRef = React.useRef<HTMLInputElement>(null);
   const deliverFileInputRef = React.useRef<HTMLInputElement>(null);
   const deliverProofInputRef = React.useRef<HTMLInputElement>(null);
+  const ganttDebounceTimerRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+  const roadmapSaveInFlightRef = React.useRef(false);
+  const queuedRoadmapSaveRef = React.useRef<{
+    requestId: string;
+    items: WorkspaceRoadmapItem[];
+  } | null>(null);
+  const activeRequestIdRef = React.useRef<string>(selectedRequest?.id ?? "");
+  activeRequestIdRef.current = selectedRequest?.id ?? "";
+
+  React.useEffect(() => {
+    return () => {
+      if (ganttDebounceTimerRef.current) {
+        clearTimeout(ganttDebounceTimerRef.current);
+        ganttDebounceTimerRef.current = null;
+      }
+      queuedRoadmapSaveRef.current = null;
+    };
+  }, [selectedRequest?.id]);
 
   React.useEffect(() => {
     setScheduleSavedMsg(null);
@@ -496,8 +521,15 @@ export function WorkspaceView({
     isNearBottomRef.current = true;
     setShowScrollToBottom(false);
 
+    const hasPendingLocalGanttEdit =
+      Boolean(ganttDebounceTimerRef.current) ||
+      roadmapSaveInFlightRef.current ||
+      Boolean(queuedRoadmapSaveRef.current);
+
     if (selectedRequest) {
-      setDraftRoadmap(selectedRequest.roadmap_items ? [...selectedRequest.roadmap_items] : []);
+      if (!hasPendingLocalGanttEdit) {
+        setDraftRoadmap(selectedRequest.roadmap_items ? [...selectedRequest.roadmap_items] : []);
+      }
     } else {
       setDraftRoadmap([]);
     }
@@ -719,14 +751,67 @@ export function WorkspaceView({
     }
   };
 
+  const flushRoadmapSave = React.useCallback(
+    async (requestId: string, items: WorkspaceRoadmapItem[]) => {
+      if (!onUpdateRoadmap) return;
+      if (roadmapSaveInFlightRef.current) {
+        queuedRoadmapSaveRef.current = { requestId, items };
+        return;
+      }
+      roadmapSaveInFlightRef.current = true;
+      try {
+        await onUpdateRoadmap(requestId, items);
+        if (activeRequestIdRef.current === requestId && !queuedRoadmapSaveRef.current) {
+          setScheduleSavedMsg("Jadwal fitur disimpan.");
+        }
+      } catch {
+        // Error ditangkap & ditampilkan lewat roadmapError banner agar tidak memicu unhandled rejection
+        if (activeRequestIdRef.current === requestId) {
+          setScheduleSavedMsg(null);
+        }
+      } finally {
+        roadmapSaveInFlightRef.current = false;
+        const queued = queuedRoadmapSaveRef.current;
+        if (queued && queued.requestId === activeRequestIdRef.current) {
+          queuedRoadmapSaveRef.current = null;
+          void flushRoadmapSave(queued.requestId, queued.items);
+        } else {
+          queuedRoadmapSaveRef.current = null;
+        }
+      }
+    },
+    [onUpdateRoadmap]
+  );
+
   const handleSaveRoadmapList = async (items: WorkspaceRoadmapItem[]) => {
+    if (ganttDebounceTimerRef.current) {
+      clearTimeout(ganttDebounceTimerRef.current);
+      ganttDebounceTimerRef.current = null;
+    }
     setScheduleSavedMsg(null);
     setDismissedDeployPrompt(false);
     setDraftRoadmap(items);
     if (selectedRequest && onUpdateRoadmap) {
-      await onUpdateRoadmap(selectedRequest.id, items);
-      setScheduleSavedMsg("Jadwal fitur disimpan.");
+      await flushRoadmapSave(selectedRequest.id, items);
     }
+  };
+
+  const handleDebouncedGanttSave = (items: WorkspaceRoadmapItem[]) => {
+    setDismissedDeployPrompt(false);
+    setDraftRoadmap(items);
+    if (!selectedRequest || !onUpdateRoadmap) return;
+
+    const targetRequestId = selectedRequest.id;
+    setScheduleSavedMsg("Menyimpan perubahan jadwal...");
+    if (ganttDebounceTimerRef.current) {
+      clearTimeout(ganttDebounceTimerRef.current);
+    }
+    ganttDebounceTimerRef.current = setTimeout(() => {
+      ganttDebounceTimerRef.current = null;
+      if (activeRequestIdRef.current === targetRequestId) {
+        void flushRoadmapSave(targetRequestId, items);
+      }
+    }, 450);
   };
 
   const handleReorderRoadmap = async (fromIdx: number, toIdx: number, persistImmediately: boolean) => {
@@ -738,7 +823,7 @@ export function WorkspaceView({
     setDraftRoadmap(normalized);
 
     if (persistImmediately && selectedRequest && onUpdateRoadmap) {
-      await onUpdateRoadmap(selectedRequest.id, normalized);
+      await flushRoadmapSave(selectedRequest.id, normalized);
     }
   };
 
@@ -760,7 +845,7 @@ export function WorkspaceView({
     );
     setDraftRoadmap(updated);
     if (onUpdateRoadmap) {
-      await onUpdateRoadmap(selectedRequest.id, updated);
+      await flushRoadmapSave(selectedRequest.id, updated);
     }
   };
 
@@ -818,6 +903,39 @@ export function WorkspaceView({
       setIsDelivering(false);
     }
   };
+
+  const otherClientProjects = React.useMemo(
+    () =>
+      (requests || []).filter(
+        (r) => r.id !== selectedRequest?.id && r.status !== "cancelled"
+      ),
+    [requests, selectedRequest?.id]
+  );
+
+  const allProjectsWithDraft = React.useMemo(
+    () =>
+      selectedRequest
+        ? [
+            ...otherClientProjects,
+            {
+              id: selectedRequest.id,
+              title: selectedRequest.title,
+              status: selectedRequest.status,
+              roadmap_items: draftRoadmap,
+            },
+          ]
+        : otherClientProjects,
+    [
+      draftRoadmap,
+      otherClientProjects,
+      selectedRequest,
+    ]
+  );
+
+  const todaySlotSummary = React.useMemo(
+    () => computeTodaySlotSummary(allProjectsWithDraft, activeSlotLimit),
+    [activeSlotLimit, allProjectsWithDraft]
+  );
 
   if (isRequestsLoading) {
     return (
@@ -1577,8 +1695,17 @@ export function WorkspaceView({
               mobilePane === "chat" && "hidden lg:flex"
             )}
           >
-            {/* Project Brief (.md collapsible) & Reference Media */}
+            {/* Project Brief (.md collapsible), Visual Brief Metadata & Reference Media */}
             <div className="space-y-3">
+              <ProjectBriefMeta
+                priority={selectedRequest.priority}
+                uiStyle={selectedRequest.ui_style}
+                uiStyleNote={selectedRequest.ui_style_note}
+                colorTheme={selectedRequest.color_theme}
+                secondaryColor={selectedRequest.secondary_color}
+                accentColor={selectedRequest.accent_color}
+              />
+
               {selectedRequest.description && (
                 <MarkdownCollapsible
                   content={selectedRequest.description}
@@ -1859,11 +1986,14 @@ export function WorkspaceView({
 
               {isStaff ? (
                 <div className="p-3 rounded-xl border border-border bg-surface-raised flex flex-wrap items-center justify-between gap-2.5 text-xs">
-                  <div className="space-y-0.5">
-                    <div className="font-medium text-foreground tabular-nums">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="font-medium text-foreground tabular-nums">
                       {scheduledCount}/{draftRoadmap.length} fitur terjadwal
                       {selectedRequest.estimated_duration ? ` · ${selectedRequest.estimated_duration}` : ""}
-                    </div>
+                    </span>
+                    {activeSlotLimit > 0 && (
+                      <SlotUsageBadge summary={todaySlotSummary} planName={planName} compact />
+                    )}
                   </div>
 
                   {onTransitionStatus && selectedRequest.status === "inbox" && (
@@ -1934,10 +2064,15 @@ export function WorkspaceView({
                       : "bg-warning-subtle border-warning/30"
                   )}
                 >
-                  <div className="font-semibold text-foreground">
-                    {selectedRequest.confirmed_at || selectedRequest.status !== "inbox"
-                      ? `Disetujui Tim Developer${selectedRequest.estimated_duration ? `: ${selectedRequest.estimated_duration}` : ""}`
-                      : "Menunggu konfirmasi tim developer"}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="font-semibold text-foreground">
+                      {selectedRequest.confirmed_at || selectedRequest.status !== "inbox"
+                        ? `Disetujui Tim Developer${selectedRequest.estimated_duration ? `: ${selectedRequest.estimated_duration}` : ""}`
+                        : "Menunggu konfirmasi tim developer"}
+                    </div>
+                    {activeSlotLimit > 0 && (
+                      <SlotUsageBadge summary={todaySlotSummary} planName={planName} compact />
+                    )}
                   </div>
                   {selectedRequest.developer_note && (
                     <MarkdownText content={selectedRequest.developer_note} />
@@ -2042,7 +2177,12 @@ export function WorkspaceView({
                   projectEndDate={selectedRequest.target_end_date}
                   canEdit={isStaff}
                   isSaving={isUpdatingRoadmap}
-                  onUpdateItems={(nextItems) => void handleSaveRoadmapList(nextItems)}
+                  slotLimit={activeSlotLimit}
+                  planName={planName}
+                  currentProjectId={selectedRequest.id}
+                  currentProjectTitle={selectedRequest.title}
+                  otherProjects={otherClientProjects}
+                  onUpdateItems={(nextItems) => handleDebouncedGanttSave(nextItems)}
                 />
               ) : draftRoadmap.length === 0 ? (
                 <div className="p-4 rounded-xl border border-dashed border-border text-xs text-muted-foreground text-center">

@@ -6,12 +6,20 @@ import { Input } from "@/components/ui/input";
 import { PaginationBar } from "@/components/ui/pagination";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/shared/lib/cn";
+import { isProjectCompleted } from "@/shared/lib/projectMeta";
+import {
+  computeDailySlotUsage,
+  computeTodaySlotSummary,
+} from "@/shared/lib/slotCapacity";
+import { SlotUsageBadge } from "@/shared/ui";
 import type { RequestItem, RequestStatus, RoadmapItem } from "../types/request.types";
 
 export interface GanttClientOption {
   org_id: string;
   org_name: string;
   subscription_end?: string | null;
+  active_slot_limit?: number;
+  plan_name?: string;
 }
 
 export interface GanttTimelineProps {
@@ -30,6 +38,9 @@ export interface GanttTimelineProps {
   clientOptions?: GanttClientOption[];
   onClientFilterChange?: (orgId: string) => void;
   subscriptionEndDate?: string | null;
+  activeSlotLimit?: number;
+  planName?: string;
+  slotCalculationRequests?: RequestItem[];
   isLoading: boolean;
   isError: boolean;
   onRetry: () => void;
@@ -181,6 +192,9 @@ export function GanttTimeline({
   clientOptions = [],
   onClientFilterChange,
   subscriptionEndDate,
+  activeSlotLimit = 0,
+  planName,
+  slotCalculationRequests,
   isLoading,
   isError,
   onRetry,
@@ -215,6 +229,27 @@ export function GanttTimeline({
     }
     return null;
   }, [clientOptions, isStaff, selectedClientId, subscriptionEndDate]);
+
+  const dayISOs = React.useMemo(() => days.map(toUTCDateISO), [days]);
+  const showSingleClientSlots =
+    (!isStaff || Boolean(selectedClientId)) && activeSlotLimit > 0;
+  const slotSourceRequests = slotCalculationRequests ?? requests;
+
+  const dailySlots = React.useMemo(
+    () =>
+      showSingleClientSlots
+        ? computeDailySlotUsage(slotSourceRequests, dayISOs, activeSlotLimit)
+        : {},
+    [activeSlotLimit, dayISOs, showSingleClientSlots, slotSourceRequests]
+  );
+
+  const todaySlotSummary = React.useMemo(
+    () =>
+      showSingleClientSlots
+        ? computeTodaySlotSummary(slotSourceRequests, activeSlotLimit, todayISO)
+        : null,
+    [activeSlotLimit, showSingleClientSlots, slotSourceRequests, todayISO]
+  );
 
   const toggleExpand = (id: string) => {
     setExpandedIds((prev) => ({
@@ -459,6 +494,16 @@ export function GanttTimeline({
         </search>
       </div>
 
+      {/* Single-Client Dynamic Slot Capacity Strip */}
+      {todaySlotSummary && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-card px-3.5 py-2.5 text-xs">
+          <SlotUsageBadge summary={todaySlotSummary} planName={planName} />
+          <span className="text-muted-foreground">
+            Kapasitas slot bersifat info fleksibel lintas semua project klien.
+          </span>
+        </div>
+      )}
+
       {/* States: Loading / Error / Empty / Gantt Table */}
       {isLoading ? (
         <div className="space-y-2 rounded-2xl border border-border bg-card p-4">
@@ -548,17 +593,66 @@ export function GanttTimeline({
                   );
                 })}
               </tr>
+              {showSingleClientSlots && (
+                <tr className="border-b border-border bg-surface-sunken/70 text-xs">
+                  <th
+                    scope="row"
+                    colSpan={3}
+                    className="md:sticky md:left-0 z-20 bg-surface-sunken px-3 py-1.5 text-left font-medium text-muted-foreground border-r-2 border-r-border"
+                  >
+                    Slot / hari ({activeSlotLimit} slot aktif)
+                  </th>
+                  {dayISOs.map((iso) => {
+                    const entry = dailySlots[iso];
+                    const used = entry?.used ?? 0;
+                    const limit = entry?.limit ?? activeSlotLimit;
+                    const isTodayCol = iso === todayISO;
+                    const toneClass = entry?.isOverLimit
+                      ? "bg-warning-subtle text-warning font-semibold"
+                      : entry?.isFull
+                      ? "bg-success-subtle/70 text-success font-semibold"
+                      : used > 0
+                      ? "bg-info-subtle/50 text-info font-medium"
+                      : "text-muted-foreground";
+                    const tooltip =
+                      entry && entry.features.length > 0
+                        ? `${iso}: ${used}/${limit} slot (${entry.features
+                            .map((f) =>
+                              f.projectTitle ? `${f.projectTitle}: ${f.featureTitle}` : f.featureTitle
+                            )
+                            .join(", ")})`
+                        : `${iso}: 0/${limit} slot terpakai`;
+
+                    return (
+                      <td
+                        key={`slot-${iso}`}
+                        title={tooltip}
+                        aria-label={tooltip}
+                        className={cn(
+                          "py-1.5 px-1 text-center tabular-nums border-l border-l-border/20",
+                          isTodayCol && "border-l-2 border-l-info",
+                          toneClass
+                        )}
+                      >
+                        {used}/{limit}
+                      </td>
+                    );
+                  })}
+                </tr>
+              )}
             </thead>
 
             <tbody>
               {requests.map((req) => {
                 const milestones = req.roadmap_items || [];
                 const isExpanded = expandedIds[req.id] ?? true;
-                const statusMeta = getStatusMeta(req.status);
-                const dueMeta = getDueBadgeText(req, todayDate);
                 const doneCount = milestones.filter((m) => m.done).length;
+                const isDone = isProjectCompleted(req.status, doneCount, milestones.length);
+                const effectiveReq: RequestItem = isDone ? { ...req, status: "done" } : req;
+                const statusMeta = getStatusMeta(effectiveReq.status);
+                const dueMeta = getDueBadgeText(effectiveReq, todayDate);
                 const progressPct =
-                  req.status === "done"
+                  isDone
                     ? 100
                     : milestones.length > 0
                     ? Math.round((doneCount / milestones.length) * 100)
@@ -567,6 +661,9 @@ export function GanttTimeline({
                     : req.status === "active"
                     ? 35
                     : 0;
+                const clientSlotLimit = isStaff
+                  ? clientOptions.find((c) => c.org_id === req.org_id)?.active_slot_limit
+                  : undefined;
                 const fallbackDate = req.created_at?.slice(0, 10);
                 const parentStart = req.target_start_date || fallbackDate;
                 const parentEnd = req.target_end_date || req.target_start_date || fallbackDate;
@@ -614,7 +711,14 @@ export function GanttTimeline({
                               <span className="tabular-nums">
                                 {req.formatted_number || `REQ-${req.request_number}`}
                               </span>
-                              {isStaff && req.org_name && <span className="truncate">• {req.org_name}</span>}
+                              {isStaff && req.org_name && (
+                                <span className="truncate">
+                                  • {req.org_name}
+                                  {clientSlotLimit && clientSlotLimit > 0 && !selectedClientId
+                                    ? ` · ${clientSlotLimit} slot`
+                                    : ""}
+                                </span>
+                              )}
                               {isOverSubscriptionCycle && (
                                 <span className="text-warning">• Lanjut siklus depan</span>
                               )}

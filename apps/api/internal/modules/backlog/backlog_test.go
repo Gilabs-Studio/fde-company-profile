@@ -1767,3 +1767,82 @@ func TestGoogleDriveReferenceMediaValidationAndPersistence(t *testing.T) {
 		}
 	}
 }
+
+func TestAutoCompleteAndReopenProjectFromRoadmap(t *testing.T) {
+	env := setupTestBacklog(t)
+	if env == nil {
+		return
+	}
+
+	ctx := context.Background()
+	orgID, clientID := createTestOrg(t, env.db, 1) // 1 active slot limit
+
+	reqA, err := env.svc.CreateRequest(ctx, orgID, clientID, "Klien", backlog.CreateRequestInput{
+		Title:       "Project Auto Complete A",
+		Description: "Project uji auto-complete saat semua fitur selesai.",
+		RoadmapItems: []backlog.RoadmapItem{
+			{Title: "Fitur 1", Kind: backlog.KindFeature},
+			{Title: "Fitur 2", Kind: backlog.KindFeature},
+		},
+	})
+	if err != nil {
+		t.Fatalf("create reqA: %v", err)
+	}
+	reqB, err := env.svc.CreateRequest(ctx, orgID, clientID, "Klien", backlog.CreateRequestInput{
+		Title:       "Project Pengambil Slot B",
+		Description: "Project kedua yang mengambil slot aktif.",
+		RoadmapItems: []backlog.RoadmapItem{
+			{Title: "Fitur B1", Kind: backlog.KindFeature},
+		},
+	})
+	if err != nil {
+		t.Fatalf("create reqB: %v", err)
+	}
+
+	_, _ = env.svc.TransitionStatus(ctx, orgID, reqA.ID, backlog.TransitionInput{ToStatus: backlog.StatusPlanned}, "staff_1", "FDE", backlog.ActorTypeStaff)
+	_, _ = env.svc.TransitionStatus(ctx, orgID, reqA.ID, backlog.TransitionInput{ToStatus: backlog.StatusActive}, "staff_1", "FDE", backlog.ActorTypeStaff)
+
+	// (a) Completing all items via UpdateRoadmap sets StatusDone + DoneAt + history
+	itemsDone := append([]backlog.RoadmapItem{}, reqA.RoadmapItems...)
+	itemsDone[0].Done = true
+	itemsDone[1].Done = true
+	completedA, err := env.svc.UpdateRoadmap(ctx, orgID, reqA.ID, itemsDone, true)
+	if err != nil {
+		t.Fatalf("UpdateRoadmap complete all failed: %v", err)
+	}
+	if completedA.Status != backlog.StatusDone || completedA.DoneAt == nil {
+		t.Fatalf("expected StatusDone and DoneAt populated, got status=%s doneAt=%v", completedA.Status, completedA.DoneAt)
+	}
+
+	// Occupy the single active slot with reqB
+	_, _ = env.svc.TransitionStatus(ctx, orgID, reqB.ID, backlog.TransitionInput{ToStatus: backlog.StatusPlanned}, "staff_1", "FDE", backlog.ActorTypeStaff)
+	if _, err := env.svc.TransitionStatus(ctx, orgID, reqB.ID, backlog.TransitionInput{ToStatus: backlog.StatusActive}, "staff_1", "FDE", backlog.ActorTypeStaff); err != nil {
+		t.Fatalf("activate reqB failed: %v", err)
+	}
+
+	// (b) Unchecking an item on done reqA while slot is full MUST reopen to StatusPlanned (not StatusActive)
+	reopenItems := append([]backlog.RoadmapItem{}, completedA.RoadmapItems...)
+	reopenItems[1].Done = false
+	reopenedA, err := env.svc.UpdateRoadmap(ctx, orgID, reqA.ID, reopenItems, true)
+	if err != nil {
+		t.Fatalf("UpdateRoadmap reopen failed: %v", err)
+	}
+	if reopenedA.Status != backlog.StatusPlanned || reopenedA.DoneAt != nil {
+		t.Fatalf("expected reopened project to stay StatusPlanned when slot full, got status=%s doneAt=%v", reopenedA.Status, reopenedA.DoneAt)
+	}
+	activeCount, _ := env.repo.CountActiveRequests(ctx, nil, orgID)
+	if activeCount != 1 {
+		t.Fatalf("expected activeCount=1 (no slot bypass), got %d", activeCount)
+	}
+
+	// (c) Completing the last item via UpdateRoadmapItem also auto-completes reqB
+	completedB, err := env.svc.UpdateRoadmapItem(ctx, orgID, reqB.ID, reqB.RoadmapItems[0].ID, backlog.UpdateRoadmapItemInput{
+		Status: ptrStr(backlog.ItemStatusDone),
+	}, true)
+	if err != nil {
+		t.Fatalf("UpdateRoadmapItem complete failed: %v", err)
+	}
+	if completedB.Status != backlog.StatusDone || completedB.DoneAt == nil {
+		t.Fatalf("expected reqB to auto-complete via UpdateRoadmapItem, got status=%s doneAt=%v", completedB.Status, completedB.DoneAt)
+	}
+}

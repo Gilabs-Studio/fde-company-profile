@@ -419,16 +419,18 @@ func (r *Repository) GetLatestPendingPaymentByOrgID(ctx context.Context, orgID s
 }
 
 type orgOverviewRow struct {
-	ID          string     `gorm:"column:id"`
-	Name        string     `gorm:"column:name"`
-	Slug        string     `gorm:"column:slug"`
-	CreatedAt   time.Time  `gorm:"column:created_at"`
-	SubStatus   *string    `gorm:"column:sub_status"`
-	PlanCode    *string    `gorm:"column:plan_code"`
-	PlanName    *string    `gorm:"column:plan_name"`
-	PriceIDR    *int64     `gorm:"column:price_idr"`
-	PeriodStart *time.Time `gorm:"column:period_start"`
-	PeriodEnd   *time.Time `gorm:"column:period_end"`
+	ID              string     `gorm:"column:id"`
+	Name            string     `gorm:"column:name"`
+	Slug            string     `gorm:"column:slug"`
+	ActiveSlotLimit int        `gorm:"column:active_slot_limit"`
+	CreatedAt       time.Time  `gorm:"column:created_at"`
+	SubStatus       *string    `gorm:"column:sub_status"`
+	PlanCode        *string    `gorm:"column:plan_code"`
+	PlanName        *string    `gorm:"column:plan_name"`
+	PlanActiveSlots *int       `gorm:"column:plan_active_slots"`
+	PriceIDR        *int64     `gorm:"column:price_idr"`
+	PeriodStart     *time.Time `gorm:"column:period_start"`
+	PeriodEnd       *time.Time `gorm:"column:period_end"`
 }
 
 func overviewBucket(o StaffClientOverview) int {
@@ -450,8 +452,8 @@ func (r *Repository) ListStaffClientOverviews(ctx context.Context, now time.Time
 	var rows []orgOverviewRow
 	err := r.db.WithContext(ctx).
 		Table("core_orgs o").
-		Select("o.id AS id, o.name AS name, o.slug AS slug, o.created_at AS created_at, "+
-			"s.status AS sub_status, p.code AS plan_code, p.name AS plan_name, p.price_idr AS price_idr, "+
+		Select("o.id AS id, o.name AS name, o.slug AS slug, o.active_slot_limit AS active_slot_limit, o.created_at AS created_at, "+
+			"s.status AS sub_status, p.code AS plan_code, p.name AS plan_name, p.active_slots AS plan_active_slots, p.price_idr AS price_idr, "+
 			"s.current_period_start AS period_start, s.current_period_end AS period_end").
 		Joins("LEFT JOIN bill_subscriptions s ON s.org_id = o.id").
 		Joins("LEFT JOIN bill_plans p ON p.id = s.plan_id").
@@ -532,6 +534,11 @@ func (r *Repository) ListStaffClientOverviews(ctx context.Context, now time.Time
 		if row.PlanName != nil {
 			item.PlanName = *row.PlanName
 		}
+		if row.ActiveSlotLimit > 0 {
+			item.ActiveSlotLimit = row.ActiveSlotLimit
+		} else if row.PlanActiveSlots != nil && *row.PlanActiveSlots > 0 {
+			item.ActiveSlotLimit = *row.PlanActiveSlots
+		}
 		if row.PriceIDR != nil {
 			item.PriceIDR = *row.PriceIDR
 		}
@@ -602,8 +609,8 @@ func (r *Repository) ListStaffClientOverviewsPaginated(
 	var rows []orgOverviewRow
 	err := r.db.WithContext(ctx).
 		Table("core_orgs o").
-		Select("o.id AS id, o.name AS name, o.slug AS slug, o.created_at AS created_at, "+
-			"s.status AS sub_status, p.code AS plan_code, p.name AS plan_name, p.price_idr AS price_idr, "+
+		Select("o.id AS id, o.name AS name, o.slug AS slug, o.active_slot_limit AS active_slot_limit, o.created_at AS created_at, "+
+			"s.status AS sub_status, p.code AS plan_code, p.name AS plan_name, p.active_slots AS plan_active_slots, p.price_idr AS price_idr, "+
 			"s.current_period_start AS period_start, s.current_period_end AS period_end").
 		Joins("LEFT JOIN bill_subscriptions s ON s.org_id = o.id").
 		Joins("LEFT JOIN bill_plans p ON p.id = s.plan_id").
@@ -694,6 +701,11 @@ func (r *Repository) ListStaffClientOverviewsPaginated(
 		}
 		if row.PlanName != nil {
 			item.PlanName = *row.PlanName
+		}
+		if row.ActiveSlotLimit > 0 {
+			item.ActiveSlotLimit = row.ActiveSlotLimit
+		} else if row.PlanActiveSlots != nil && *row.PlanActiveSlots > 0 {
+			item.ActiveSlotLimit = *row.PlanActiveSlots
 		}
 		if row.PriceIDR != nil {
 			item.PriceIDR = *row.PriceIDR

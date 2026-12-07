@@ -806,3 +806,63 @@ func TestIssueMaintenanceQuoteInvoice_DoesNotMutateSubscription(t *testing.T) {
 		t.Fatalf("maintenance invoice payment mutated subscription period_end: before=%v after=%v", subBefore.CurrentPeriodEnd, subAfter.CurrentPeriodEnd)
 	}
 }
+
+func TestStaffClientOverviews_IncludesActiveSlotLimit(t *testing.T) {
+	gormDB, _ := setupTestDB(t)
+	svc, _, _, _, _ := setupTestServices(t, gormDB)
+	ctx := context.Background()
+
+	orgID := "org_slot_ov_" + uuid.NewString()[:8]
+	userID := "usr_slot_ov_" + uuid.NewString()[:8]
+	now := time.Now().UTC()
+	if err := gormDB.Exec(
+		"INSERT INTO core_orgs (id, name, slug, status, active_slot_limit, created_at, updated_at) VALUES (?, 'Org Slot Overview', ?, 'active', 1, ?, ?)",
+		orgID, "org-slot-ov-"+uuid.NewString()[:6], now, now,
+	).Error; err != nil {
+		t.Fatalf("insert org: %v", err)
+	}
+	if err := gormDB.Exec(
+		"INSERT INTO core_users (id, email, name, password_hash, staff_role, created_at, updated_at) VALUES (?, ?, 'Owner Slot', 'hash', '', ?, ?)",
+		userID, "own_slot_"+uuid.NewString()[:6]+"@example.com", now, now,
+	).Error; err != nil {
+		t.Fatalf("insert user: %v", err)
+	}
+	if err := gormDB.Exec(
+		"INSERT INTO core_memberships (id, user_id, org_id, role, created_at, updated_at) VALUES (?, ?, ?, 'client_owner', ?, ?)",
+		"mem_"+uuid.NewString()[:8], userID, orgID, now, now,
+	).Error; err != nil {
+		t.Fatalf("insert membership: %v", err)
+	}
+
+	if _, err := svc.AssignSubscription(ctx, orgID, billing.AssignSubscriptionInput{
+		PlanID: billing.PlanCodeGrowth,
+	}, "staff_test", "127.0.0.1", "go-test"); err != nil {
+		t.Fatalf("AssignSubscription failed: %v", err)
+	}
+
+	overviews, err := svc.StaffListClientOverviews(ctx)
+	if err != nil {
+		t.Fatalf("StaffListClientOverviews failed: %v", err)
+	}
+	var matched *billing.StaffClientOverview
+	for i := range overviews {
+		if overviews[i].OrgID == orgID {
+			matched = &overviews[i]
+			break
+		}
+	}
+	if matched == nil {
+		t.Fatalf("expected org %s in StaffListClientOverviews", orgID)
+	}
+	if matched.ActiveSlotLimit != 2 {
+		t.Fatalf("expected ActiveSlotLimit=2 from Growth plan/org, got %d", matched.ActiveSlotLimit)
+	}
+
+	paginated, total, err := svc.StaffListClientOverviewsPaginated(ctx, "active", "Org Slot Overview", 1, 20)
+	if err != nil {
+		t.Fatalf("StaffListClientOverviewsPaginated failed: %v", err)
+	}
+	if total < 1 || len(paginated) == 0 || paginated[0].ActiveSlotLimit != 2 {
+		t.Fatalf("expected paginated ActiveSlotLimit=2, got total=%d items=%+v", total, paginated)
+	}
+}

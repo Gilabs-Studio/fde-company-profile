@@ -114,4 +114,67 @@ describe('FeatureGanttMini', () => {
     expect(screen.queryByRole('table')).toBeNull();
     expect(screen.queryByText(/Fitur Belum Dijadwalkan/)).toBeNull();
   });
+
+  it('menghitung slot harian lintas project dan tetap fleksibel saat melebihi batas paket', () => {
+    const start = todayISO;
+    const end = addDays(todayISO, 1);
+    const items: WorkspaceRoadmapItem[] = [
+      {
+        id: 'f1',
+        title: 'Fitur A1',
+        kind: 'feature',
+        priority_order: 1,
+        done: false,
+        start_date: start,
+        end_date: end,
+      },
+      {
+        id: 'f2',
+        title: 'Fitur A2',
+        kind: 'feature',
+        priority_order: 2,
+        done: false,
+        start_date: start,
+        end_date: end,
+      },
+    ];
+    const otherProjects = [
+      {
+        id: 'proj-b',
+        title: 'Project B',
+        status: 'active',
+        roadmap_items: [
+          {
+            id: 'b1',
+            title: 'Fitur B1',
+            done: false,
+            start_date: start,
+            end_date: end,
+          },
+        ],
+      },
+    ];
+
+    const onUpdateItems = vi.fn();
+    render(
+      <FeatureGanttMini
+        items={items}
+        slotLimit={2}
+        planName="Growth"
+        currentProjectId="proj-a"
+        currentProjectTitle="Project A"
+        otherProjects={otherProjects}
+        canEdit={true}
+        onUpdateItems={onUpdateItems}
+      />
+    );
+
+    expect(screen.getByText(/Slot hari ini: 3\/2/)).toBeTruthy();
+    expect(screen.getByText('Slot / hari')).toBeTruthy();
+    expect(screen.getAllByText('3/2').length).toBeGreaterThanOrEqual(2);
+
+    // Tetap fleksibel dan tidak memblokir perubahan jadwal
+    fireEvent.click(screen.getByRole('button', { name: 'Geser maju 1 hari Fitur A1' }));
+    expect(onUpdateItems).toHaveBeenCalledTimes(1);
+  });
 });

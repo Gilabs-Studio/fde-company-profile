@@ -31,6 +31,7 @@ import {
 } from "./Sidebar";
 import { Link, usePathname, useRouter } from "@/i18n/routing";
 import { cn } from "@/shared/lib/cn";
+import { isProjectCompleted } from "@/shared/lib/projectMeta";
 import { useSession } from "@/app/session";
 import { useTheme } from "@/shared/hooks/useTheme";
 import { assetsService } from "@/features/assets";
@@ -146,6 +147,7 @@ function shallowEqualProjects(
       a[i].org_id !== b[i].org_id ||
       a[i].org_name !== b[i].org_name ||
       a[i].is_starred !== b[i].is_starred ||
+      a[i].is_done !== b[i].is_done ||
       a[i].unread_done_count !== b[i].unread_done_count ||
       a[i].unread_chat_count !== b[i].unread_chat_count ||
       a[i].roadmap_items?.length !== b[i].roadmap_items?.length
@@ -421,39 +423,54 @@ const AppShellFrame = React.memo(function AppShellFrame({
     if (isStaff) {
       return (fetchedStaffRequests || [])
         .filter((r: RequestItem) => r.status !== "cancelled")
-        .map((r: RequestItem) => ({
+        .map((r: RequestItem) => {
+          const doneCount = (r.roadmap_items || []).filter((it) => it.done).length;
+          const totalCount = r.roadmap_items?.length ?? 0;
+          return {
+            id: r.id,
+            request_number: r.request_number ?? 0,
+            title: r.title || "",
+            status: r.status,
+            is_done: isProjectCompleted(r.status, doneCount, totalCount),
+            unread_done_count: 0,
+            unread_chat_count: getUnreadChatCount(r.id, r.org_id),
+            org_id: r.org_id,
+            org_name: r.org_name,
+            is_starred: starredSet.has(r.id),
+          };
+        });
+    }
+
+    if (projectsProp) {
+      return projectsProp.map((p) => {
+        const doneCount = (p.roadmap_items || []).filter((it) => it.done).length;
+        const totalCount = p.roadmap_items?.length ?? 0;
+        return {
+          id: p.id,
+          request_number: p.request_number,
+          title: p.title,
+          status: p.status,
+          is_done: p.is_done ?? isProjectCompleted(p.status, doneCount, totalCount),
+          unread_done_count: p.unread_done_count ?? countUnreadDone(p.roadmap_items),
+          unread_chat_count: p.unread_chat_count ?? getUnreadChatCount(p.id, organization?.id),
+        };
+      });
+    }
+    return (fetchedClientRequests || [])
+      .filter((r: RequestItem) => r.status !== "cancelled")
+      .map((r: RequestItem) => {
+        const doneCount = (r.roadmap_items || []).filter((it) => it.done).length;
+        const totalCount = r.roadmap_items?.length ?? 0;
+        return {
           id: r.id,
           request_number: r.request_number ?? 0,
           title: r.title || "",
           status: r.status,
-          unread_done_count: 0,
-          unread_chat_count: getUnreadChatCount(r.id, r.org_id),
-          org_id: r.org_id,
-          org_name: r.org_name,
-          is_starred: starredSet.has(r.id),
-        }));
-    }
-
-    if (projectsProp) {
-      return projectsProp.map((p) => ({
-        id: p.id,
-        request_number: p.request_number,
-        title: p.title,
-        status: p.status,
-        unread_done_count: p.unread_done_count ?? countUnreadDone(p.roadmap_items),
-        unread_chat_count: p.unread_chat_count ?? getUnreadChatCount(p.id, organization?.id),
-      }));
-    }
-    return (fetchedClientRequests || [])
-      .filter((r: RequestItem) => r.status !== "cancelled")
-      .map((r: RequestItem) => ({
-        id: r.id,
-        request_number: r.request_number ?? 0,
-        title: r.title || "",
-        status: r.status,
-        unread_done_count: countUnreadDone(r.roadmap_items),
-        unread_chat_count: getUnreadChatCount(r.id, organization?.id),
-      }));
+          is_done: isProjectCompleted(r.status, doneCount, totalCount),
+          unread_done_count: countUnreadDone(r.roadmap_items),
+          unread_chat_count: getUnreadChatCount(r.id, organization?.id),
+        };
+      });
   }, [
     fetchedClientRequests,
     fetchedStaffRequests,

@@ -36,6 +36,7 @@ import {
 } from '@/features/clients';
 import { useRequests, type RequestItem } from '@/features/requests';
 import { useWorkspaceChat, useWorkspaceUIStore } from '@/features/workspace';
+import { computeTodaySlotSummary } from '@/shared/lib/slotCapacity';
 
 function ClientDetailPageContent() {
   const params = useParams<{ id: string }>();
@@ -93,11 +94,23 @@ function ClientDetailPageContent() {
           request_number: r.request_number ?? 0,
           title: r.title || '',
           status: r.status,
+          kind: r.kind,
+          priority: r.priority,
+          ui_style: r.ui_style,
+          ui_style_note: r.ui_style_note,
+          color_theme: r.color_theme,
+          secondary_color: r.secondary_color,
+          accent_color: r.accent_color,
           estimated_duration: r.estimated_duration,
           roadmap_done: r.roadmap_items?.filter((m) => m.done).length ?? 0,
           roadmap_total: r.roadmap_items?.length ?? 0,
         })),
     [requests]
+  );
+
+  const todaySlotSummary = React.useMemo(
+    () => computeTodaySlotSummary(requests || [], clientItem?.active_slot_limit ?? 0),
+    [clientItem?.active_slot_limit, requests]
   );
 
   const projectOptions = React.useMemo(
@@ -190,6 +203,7 @@ function ClientDetailPageContent() {
         members={orgMembers.members}
         invites={orgMembers.invites}
         projects={isAdmin ? [] : projectItems}
+        todaySlotSummary={isAdmin ? undefined : todaySlotSummary}
         showProjectsSection={!isAdmin}
         isLoading={orgDetail.isLoading || (isEngineer && isRequestsLoading)}
         isError={orgDetail.isError}

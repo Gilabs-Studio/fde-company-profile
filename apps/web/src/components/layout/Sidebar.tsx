@@ -6,6 +6,7 @@ import {
   Bell,
   CalendarRange,
   Check,
+  CheckCircle2,
   ChevronDown,
   ClipboardList,
   CreditCard,
@@ -44,6 +45,7 @@ export interface SidebarProjectItem {
   org_id?: string;
   org_name?: string;
   is_starred?: boolean;
+  is_done?: boolean;
 }
 
 export interface SidebarOrgItem {
@@ -504,7 +506,7 @@ export const Sidebar = React.memo(function Sidebar({
                   {visibleProjects.map((proj, idx) => {
                     const isSelected = pathname === "/workspace" && selectedProjectId === proj.id;
                     const isDragTarget = dragOverId === proj.id && draggingId !== proj.id;
-                    const isDone = proj.status === "done";
+                    const isDone = proj.status === "done" || Boolean(proj.is_done);
                     const unreadDoneCount = isStaff ? 0 : proj.unread_done_count ?? 0;
                     const unreadChatCount = proj.unread_chat_count ?? 0;
                     const hasUnreadDone = unreadDoneCount > 0;
@@ -567,19 +569,24 @@ export const Sidebar = React.memo(function Sidebar({
                           }}
                           className="flex-1 min-w-0 flex items-center gap-2 text-left text-xs py-1 cursor-pointer"
                         >
-                          <span
-                            aria-hidden="true"
-                            className={cn(
-                              "h-2 w-2 rounded-full shrink-0",
-                              isDone
-                                ? "bg-success"
-                                : hasUnreadDone
-                                ? "bg-success ring-4 ring-success/20"
-                                : isActiveWork
-                                ? "bg-info"
-                                : "bg-muted-foreground/50"
-                            )}
-                          />
+                          {isDone ? (
+                            <CheckCircle2
+                              className="h-3.5 w-3.5 text-success shrink-0"
+                              aria-hidden="true"
+                            />
+                          ) : (
+                            <span
+                              aria-hidden="true"
+                              className={cn(
+                                "h-2 w-2 rounded-full shrink-0",
+                                hasUnreadDone
+                                  ? "bg-success ring-4 ring-success/20"
+                                  : isActiveWork
+                                  ? "bg-info"
+                                  : "bg-muted-foreground/50"
+                              )}
+                            />
+                          )}
                           <div className="min-w-0 flex-1">
                             <div className="truncate">{proj.title}</div>
                             {isStaff && sidebarProjectFilter !== "client" && proj.org_name && (
