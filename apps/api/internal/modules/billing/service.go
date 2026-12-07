@@ -28,6 +28,7 @@ var (
 	ErrCannotVoidActive  = errors.New("CANNOT_VOID_WITH_CONFIRMED_PAYMENT")
 	ErrInvoiceNotDraft   = errors.New("INVOICE_NOT_DRAFT")
 	ErrInvoiceNotSent    = errors.New("INVOICE_NOT_SENT")
+	ErrInvoiceExpired    = errors.New("INVOICE_EXPIRED")
 	ErrSubscriptionEmpty = errors.New("SUBSCRIPTION_NOT_FOUND")
 	ErrInvalidAmount     = errors.New("INVALID_PAYMENT_AMOUNT")
 )
@@ -307,10 +308,24 @@ func (s *Service) AssignSubscription(
 	return &savedSub, nil
 }
 
+// invoiceDurationSeconds menghitung durasi tautan Xendit dalam detik agar selaras dengan due_date.
+func invoiceDurationSeconds(now, dueDate time.Time) int {
+	secs := int(dueDate.Sub(now).Seconds())
+	if secs < 60 {
+		return 60
+	}
+	const maxXenditDuration = 31536000
+	if secs > maxXenditDuration {
+		return maxXenditDuration
+	}
+	return secs
+}
+
 // --- Invoices ---
 
 func (s *Service) ClientListInvoices(ctx context.Context, orgID string, limit, offset int) ([]Invoice, int64, error) {
 	s.SyncPendingXenditInvoices(ctx, orgID)
+	_, _ = s.repo.ExpireOverdueInvoices(ctx, orgID, time.Now().UTC())
 	if limit <= 0 || limit > 100 {
 		limit = 20
 	}
@@ -319,10 +334,12 @@ func (s *Service) ClientListInvoices(ctx context.Context, orgID string, limit, o
 
 func (s *Service) ClientGetInvoice(ctx context.Context, orgID, invoiceID string) (*Invoice, error) {
 	s.SyncPendingXenditInvoices(ctx, orgID)
+	_, _ = s.repo.ExpireOverdueInvoices(ctx, orgID, time.Now().UTC())
 	return s.repo.ClientGetInvoice(ctx, orgID, invoiceID)
 }
 
 func (s *Service) StaffListInvoices(ctx context.Context, orgID string, limit, offset int) ([]Invoice, int64, error) {
+	_, _ = s.repo.ExpireOverdueInvoices(ctx, orgID, time.Now().UTC())
 	if limit <= 0 || limit > 100 {
 		limit = 20
 	}
@@ -330,6 +347,7 @@ func (s *Service) StaffListInvoices(ctx context.Context, orgID string, limit, of
 }
 
 func (s *Service) StaffGetInvoice(ctx context.Context, invoiceID string) (*Invoice, error) {
+	_, _ = s.repo.ExpireOverdueInvoices(ctx, "", time.Now().UTC())
 	return s.repo.StaffGetInvoice(ctx, invoiceID)
 }
 
@@ -637,8 +655,15 @@ func (s *Service) UploadPaymentProof(
 		return nil, err
 	}
 
+	if inv.Status == InvoiceStatusExpired {
+		return nil, ErrInvoiceExpired
+	}
 	if inv.Status != InvoiceStatusSent {
 		return nil, ErrInvoiceNotSent
+	}
+	if inv.DueDate.Before(time.Now().UTC()) {
+		_, _ = s.repo.ExpireOverdueInvoices(ctx, orgID, time.Now().UTC())
+		return nil, ErrInvoiceExpired
 	}
 
 	// Generate safe random proof key in storage
@@ -1046,12 +1071,13 @@ func (s *Service) SubscribeAndCheckout(
 
 	if result.XenditConfigured {
 		xenditRes, xErr := s.xendit.CreateInvoice(ctx, XenditCreateInvoiceParams{
-			ExternalID:  savedInv.Number,
-			Amount:      savedInv.Total,
-			Description: fmt.Sprintf("Langganan GiLabs Paket %s (%s)", plan.Name, savedInv.Number),
-			PayerEmail:  payerEmail,
-			InvoiceID:   savedInv.ID,
-			OrgID:       orgID,
+			ExternalID:      savedInv.Number,
+			Amount:          savedInv.Total,
+			Description:     fmt.Sprintf("Langganan GiLabs Paket %s (%s)", plan.Name, savedInv.Number),
+			PayerEmail:      payerEmail,
+			InvoiceID:       savedInv.ID,
+			OrgID:           orgID,
+			InvoiceDuration: invoiceDurationSeconds(now, dueDate),
 		})
 		if xErr == nil {
 			_ = s.repo.UpdateInvoiceXenditFields(ctx, savedInv.ID, xenditRes.ID, xenditRes.InvoiceURL)
@@ -1074,13 +1100,37 @@ func (s *Service) CreateXenditPaymentLink(
 	if err != nil {
 		return "", "", err
 	}
+	if inv.Status == InvoiceStatusExpired {
+		return "", "", ErrInvoiceExpired
+	}
 	if inv.Status != InvoiceStatusSent {
 		return "", "", ErrInvoiceNotSent
+	}
+	now := time.Now().UTC()
+	if inv.DueDate.Before(now) {
+		_, _ = s.repo.ExpireOverdueInvoices(ctx, orgID, now)
+		return "", "", ErrInvoiceExpired
 	}
 	if inv.XenditInvoiceURL != nil && *inv.XenditInvoiceURL != "" {
 		id := ""
 		if inv.XenditInvoiceID != nil {
 			id = *inv.XenditInvoiceID
+		}
+		if id != "" && s.xendit != nil && s.xendit.IsConfigured() {
+			if xRes, rawBytes, xErr := s.xendit.GetInvoice(ctx, id); xErr == nil && xRes != nil {
+				if strings.EqualFold(xRes.Status, "PAID") || strings.EqualFold(xRes.Status, "SETTLED") {
+					amount := inv.Total
+					if xRes.Amount > 0 {
+						amount = xRes.Amount
+					}
+					_, _ = s.HandleXenditWebhook(ctx, "sync_"+id, inv.Number, id, xRes.Status, amount, rawBytes)
+					return "", "", ErrInvoiceNotSent
+				}
+				if strings.EqualFold(xRes.Status, "EXPIRED") {
+					_, _ = s.HandleXenditWebhook(ctx, "sync_expired_"+id, inv.Number, id, xRes.Status, inv.Total, rawBytes)
+					return "", "", ErrInvoiceExpired
+				}
+			}
 		}
 		return id, *inv.XenditInvoiceURL, nil
 	}
@@ -1089,12 +1139,13 @@ func (s *Service) CreateXenditPaymentLink(
 	}
 
 	res, err := s.xendit.CreateInvoice(ctx, XenditCreateInvoiceParams{
-		ExternalID:  inv.Number,
-		Amount:      inv.Total,
-		Description: fmt.Sprintf("Tagihan GiLabs %s", inv.Number),
-		PayerEmail:  payerEmail,
-		InvoiceID:   inv.ID,
-		OrgID:       orgID,
+		ExternalID:      inv.Number,
+		Amount:          inv.Total,
+		Description:     fmt.Sprintf("Tagihan GiLabs %s", inv.Number),
+		PayerEmail:      payerEmail,
+		InvoiceID:       inv.ID,
+		OrgID:           orgID,
+		InvoiceDuration: invoiceDurationSeconds(now, inv.DueDate),
 	})
 	if err != nil {
 		return "", "", err
@@ -1133,6 +1184,67 @@ func (s *Service) HandleXenditWebhook(
 	}
 
 	normStatus := strings.ToUpper(strings.TrimSpace(status))
+	if normStatus == "EXPIRED" {
+		if _, err := s.repo.GetInvoiceByNumberOrXenditID(ctx, externalID, xenditInvoiceID); err != nil {
+			return "", err
+		}
+
+		now := time.Now().UTC()
+		alreadyProcessed := false
+		err := s.repo.DB().WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+			evtUID, _ := uuid.NewV7()
+			eid := eventID
+			if eid == "" {
+				eid = evtUID.String()
+			}
+			inserted, err := s.repo.RecordWebhookEventIdempotent(ctx, tx, &WebhookEvent{
+				ID:          evtUID.String(),
+				Provider:    "xendit",
+				EventID:     eid,
+				Payload:     string(rawPayload),
+				ProcessedAt: now,
+			})
+			if err != nil {
+				return err
+			}
+			if !inserted {
+				alreadyProcessed = true
+				return nil
+			}
+
+			inv, err := s.repo.GetInvoiceByNumberOrXenditIDForUpdate(ctx, tx, externalID, xenditInvoiceID)
+			if err != nil {
+				return err
+			}
+			if inv.Status != InvoiceStatusSent {
+				return nil
+			}
+			for _, p := range inv.Payments {
+				if p.Status == PaymentStatusPending {
+					return nil
+				}
+			}
+
+			if err := s.repo.UpdateInvoiceStatus(ctx, tx, inv.ID, InvoiceStatusExpired, nil, nil); err != nil {
+				return err
+			}
+
+			details, _ := json.Marshal(map[string]any{
+				"invoice_id":        inv.ID,
+				"xendit_invoice_id": xenditInvoiceID,
+			})
+			_ = s.coreAudit.Log(ctx, tx, &inv.OrgID, nil, "BILLING_XENDIT_WEBHOOK_EXPIRED", "invoice", inv.ID, details, "xendit", "webhook")
+			return nil
+		})
+		if err != nil {
+			return "", err
+		}
+		if alreadyProcessed {
+			return "already_processed", nil
+		}
+		return "expired", nil
+	}
+
 	if normStatus != "PAID" && normStatus != "SETTLED" {
 		evtID, _ := uuid.NewV7()
 		if eventID == "" {
@@ -1309,6 +1421,16 @@ func (s *Service) SyncPendingXenditInvoices(ctx context.Context, orgID string) {
 						*inv.XenditInvoiceID,
 						res.Status,
 						amount,
+						rawBytes,
+					)
+				} else if strings.EqualFold(res.Status, "EXPIRED") {
+					_, _ = s.HandleXenditWebhook(
+						syncCtx,
+						"sync_expired_"+*inv.XenditInvoiceID,
+						inv.Number,
+						*inv.XenditInvoiceID,
+						res.Status,
+						inv.Total,
 						rawBytes,
 					)
 				}
@@ -1563,12 +1685,13 @@ func (s *Service) IssueMaintenanceQuoteInvoice(
 	var paymentURL string
 	if s.xendit != nil && s.xendit.IsConfigured() {
 		xenditRes, xErr := s.xendit.CreateInvoice(ctx, XenditCreateInvoiceParams{
-			ExternalID:  savedInv.Number,
-			Amount:      savedInv.Total,
-			Description: fmt.Sprintf("Tagihan Deploy & Maintenance GiLabs (%s)", savedInv.Number),
-			PayerEmail:  payerEmail,
-			InvoiceID:   savedInv.ID,
-			OrgID:       orgID,
+			ExternalID:      savedInv.Number,
+			Amount:          savedInv.Total,
+			Description:     fmt.Sprintf("Tagihan Deploy & Maintenance GiLabs (%s)", savedInv.Number),
+			PayerEmail:      payerEmail,
+			InvoiceID:       savedInv.ID,
+			OrgID:           orgID,
+			InvoiceDuration: invoiceDurationSeconds(now, dueDate),
 		})
 		if xErr == nil {
 			_ = s.repo.UpdateInvoiceXenditFields(ctx, savedInv.ID, xenditRes.ID, xenditRes.InvoiceURL)
@@ -1609,10 +1732,11 @@ func (s *Service) GetInvoiceStatusForOrg(ctx context.Context, orgID, invoiceID s
 		}
 		return "", err
 	}
-	if status == InvoiceStatusPaid || status == InvoiceStatusVoid {
+	if status == InvoiceStatusPaid || status == InvoiceStatusVoid || status == InvoiceStatusExpired {
 		return status, nil
 	}
 	s.SyncPendingXenditInvoices(ctx, orgID)
+	_, _ = s.repo.ExpireOverdueInvoices(ctx, orgID, time.Now().UTC())
 	status, err = s.repo.GetInvoiceStatusQuick(ctx, orgID, invoiceID)
 	if err != nil {
 		if errors.Is(err, ErrNotFound) {

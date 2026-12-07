@@ -98,12 +98,13 @@ func (c *XenditClient) IsConfigured() bool {
 
 // XenditCreateInvoiceParams holds arguments to create a hosted Xendit invoice.
 type XenditCreateInvoiceParams struct {
-	ExternalID  string
-	Amount      int64
-	Description string
-	PayerEmail  string
-	InvoiceID   string
-	OrgID       string
+	ExternalID      string
+	Amount          int64
+	Description     string
+	PayerEmail      string
+	InvoiceID       string
+	OrgID           string
+	InvoiceDuration int
 }
 
 // XenditCreateInvoiceResult holds the hosted invoice ID and checkout URL.
@@ -166,12 +167,17 @@ func (c *XenditClient) CreateInvoice(ctx context.Context, params XenditCreateInv
 		return nil, ErrXenditNotConfigured
 	}
 
+	duration := params.InvoiceDuration
+	if duration <= 0 {
+		duration = 86400
+	}
+
 	payload := map[string]any{
 		"external_id":          params.ExternalID,
 		"amount":               params.Amount,
 		"currency":             "IDR",
 		"description":          params.Description,
-		"invoice_duration":     86400,
+		"invoice_duration":     duration,
 		"success_redirect_url": c.appBaseURL + "/billing?payment=success",
 		"failure_redirect_url": c.appBaseURL + "/billing?payment=failed",
 		"metadata": map[string]string{

@@ -4,9 +4,11 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"testing"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/google/uuid"
@@ -246,4 +248,121 @@ func TestGetClientSubscription_AutoSyncsPaidXenditInvoice(t *testing.T) {
 		t.Errorf("expected active slot limit 2 after auto-sync, got %d (err: %v)", limit, err)
 	}
 }
+
+func TestXenditInvoiceDurationMatchesDueDate(t *testing.T) {
+	gormDB, sqlDB := setupTestDB(t)
+	defer sqlDB.Close()
+
+	svc, _, _, _, _ := setupTestServices(t, gormDB)
+	ctx := context.Background()
+
+	uid := uuid.NewString()[:8]
+	orgID := "org_dur_" + uid
+	if err := gormDB.Exec(`
+		INSERT INTO core_orgs (id, name, slug, status, active_slot_limit)
+		VALUES (?, 'Duration Org', ?, 'active', 1)
+	`, orgID, "duration-org-"+uid).Error; err != nil {
+		t.Fatalf("failed to create test org: %v", err)
+	}
+
+	var capturedDuration float64
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		if d, ok := body["invoice_duration"].(float64); ok {
+			capturedDuration = d
+		}
+		w.WriteHeader(http.StatusOK)
+		_, _ = w.Write([]byte(`{"id":"xnd_dur_` + uid + `","invoice_url":"https://checkout.xendit.co/web/xnd_dur_` + uid + `","status":"PENDING"}`))
+	}))
+	defer srv.Close()
+
+	svc.SetXenditClient(billing.NewXenditClient("xnd_key", "cb_tok", srv.URL, "http://localhost:3000", ""))
+	if _, err := svc.SubscribeAndCheckout(ctx, orgID, "growth", "owner@example.com", "usr_1", "127.0.0.1", "test"); err != nil {
+		t.Fatalf("SubscribeAndCheckout failed: %v", err)
+	}
+
+	// 3 hari = 259200 detik (beri toleransi kecil untuk waktu eksekusi)
+	if capturedDuration < 259000 || capturedDuration > 259300 {
+		t.Errorf("expected Xendit invoice_duration around 259200s (3 days), got %.0f", capturedDuration)
+	}
+}
+
+func TestInvoiceExpiration_OverdueAndXenditExpired(t *testing.T) {
+	gormDB, sqlDB := setupTestDB(t)
+	defer sqlDB.Close()
+
+	svc, _, _, _, _ := setupTestServices(t, gormDB)
+	ctx := context.Background()
+
+	uid := uuid.NewString()[:8]
+	orgID := "org_exp_" + uid
+	if err := gormDB.Exec(`
+		INSERT INTO core_orgs (id, name, slug, status, active_slot_limit)
+		VALUES (?, 'Expire Org', ?, 'active', 1)
+	`, orgID, "expire-org-"+uid).Error; err != nil {
+		t.Fatalf("failed to create test org: %v", err)
+	}
+
+	xndExpiredID := "xnd_exp_" + uid
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusOK)
+		if r.Method == http.MethodPost && r.URL.Path == "/v2/invoices" {
+			_, _ = w.Write([]byte(`{"id":"` + xndExpiredID + `","invoice_url":"https://checkout.xendit.co/web/` + xndExpiredID + `","status":"PENDING"}`))
+			return
+		}
+		if r.Method == http.MethodGet && r.URL.Path == "/v2/invoices/"+xndExpiredID {
+			_, _ = w.Write([]byte(`{"id":"` + xndExpiredID + `","invoice_url":"https://checkout.xendit.co/web/` + xndExpiredID + `","status":"EXPIRED","amount":8000000}`))
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer srv.Close()
+
+	svc.SetXenditClient(billing.NewXenditClient("xnd_key", "cb_tok", srv.URL, "http://localhost:3000", ""))
+
+	// 1. Invoice yang Xendit-nya sudah EXPIRED (meskipun due_date masih di masa depan)
+	resXenditExp, err := svc.SubscribeAndCheckout(ctx, orgID, "growth", "owner@example.com", "usr_1", "127.0.0.1", "test")
+	if err != nil {
+		t.Fatalf("SubscribeAndCheckout failed: %v", err)
+	}
+
+	// 2. Invoice yang sudah melewati due_date (overdue tanpa Xendit)
+	overdueInv, err := svc.CreateInvoice(ctx, orgID, billing.CreateInvoiceInput{
+		PeriodStart: time.Now().UTC().AddDate(0, 0, -10),
+		PeriodEnd:   time.Now().UTC().AddDate(0, 1, -10),
+		DueDate:     time.Now().UTC().AddDate(0, 0, -3),
+		Items: []billing.CreateInvoiceItemInput{
+			{Description: "Tagihan Lama", Qty: 1, UnitPrice: 1700000},
+		},
+	}, "staff_1", "127.0.0.1", "test")
+	if err != nil {
+		t.Fatalf("CreateInvoice failed: %v", err)
+	}
+	if _, err := svc.SendInvoice(ctx, overdueInv.ID, "staff_1", "127.0.0.1", "test"); err != nil {
+		t.Fatalf("SendInvoice failed: %v", err)
+	}
+
+	// 3. ClientListInvoices menyinkronkan Xendit EXPIRED dan menandai invoice overdue menjadi expired
+	invs, _, err := svc.ClientListInvoices(ctx, orgID, 20, 0)
+	if err != nil {
+		t.Fatalf("ClientListInvoices failed: %v", err)
+	}
+	statusByID := make(map[string]string, len(invs))
+	for _, inv := range invs {
+		statusByID[inv.ID] = inv.Status
+	}
+	if statusByID[resXenditExp.Invoice.ID] != billing.InvoiceStatusExpired {
+		t.Errorf("expected Xendit-expired invoice to be %q, got %q", billing.InvoiceStatusExpired, statusByID[resXenditExp.Invoice.ID])
+	}
+	if statusByID[overdueInv.ID] != billing.InvoiceStatusExpired {
+		t.Errorf("expected overdue invoice to be %q, got %q", billing.InvoiceStatusExpired, statusByID[overdueInv.ID])
+	}
+
+	// 4. CreateXenditPaymentLink menolak invoice yang sudah expired
+	if _, _, err := svc.CreateXenditPaymentLink(ctx, orgID, overdueInv.ID, "owner@example.com", "usr_1", "127.0.0.1", "test"); !errors.Is(err, billing.ErrInvoiceExpired) {
+		t.Errorf("expected ErrInvoiceExpired when paying expired invoice, got %v", err)
+	}
+}
+
 

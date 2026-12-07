@@ -38,10 +38,11 @@ const (
 
 // Status Invoice
 const (
-	InvoiceStatusDraft = "draft"
-	InvoiceStatusSent  = "sent"
-	InvoiceStatusPaid  = "paid"
-	InvoiceStatusVoid  = "void"
+	InvoiceStatusDraft   = "draft"
+	InvoiceStatusSent    = "sent"
+	InvoiceStatusPaid    = "paid"
+	InvoiceStatusVoid    = "void"
+	InvoiceStatusExpired = "expired"
 )
 
 // Status Pembayaran

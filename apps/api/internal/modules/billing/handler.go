@@ -138,6 +138,12 @@ func (h *Handler) ClientUploadPayment(c *gin.Context) {
 				"Payment amount is invalid or exceeds maximum allowed.", map[string]string{"amount": "jumlah tidak valid"})
 			return
 		}
+		if errors.Is(err, ErrInvoiceExpired) {
+			httpx.Error(c, http.StatusBadRequest, "INVOICE_EXPIRED",
+				"Tagihan sudah melewati jatuh tempo (kedaluwarsa) dan tidak dapat dibayar.",
+				"Invoice has expired and can no longer be paid.", nil)
+			return
+		}
 		if errors.Is(err, ErrInvoiceNotSent) {
 			httpx.Error(c, http.StatusBadRequest, httpx.ErrCodeBadRequest,
 				"Hanya tagihan berstatus sent yang dapat dibayar.",
@@ -557,6 +563,12 @@ func (h *Handler) ClientCreateXenditPayment(c *gin.Context) {
 			httpx.Error(c, http.StatusBadRequest, httpx.ErrCodeValidationFailed,
 				"Jumlah pembayaran tidak valid atau melebihi batas maksimum.",
 				"Payment amount is invalid or exceeds maximum allowed.", map[string]string{"amount": "jumlah tidak valid"})
+			return
+		}
+		if errors.Is(err, ErrInvoiceExpired) {
+			httpx.Error(c, http.StatusBadRequest, "INVOICE_EXPIRED",
+				"Tagihan sudah melewati jatuh tempo (kedaluwarsa) dan tidak dapat dibayar.",
+				"Invoice has expired and can no longer be paid.", nil)
 			return
 		}
 		if errors.Is(err, ErrInvoiceNotSent) {

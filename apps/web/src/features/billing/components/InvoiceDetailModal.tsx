@@ -6,6 +6,11 @@ import { Field, FieldLabel, FieldDescription } from "@/components/ui/field";
 import { FileUploadPreview } from "@/shared/ui/file-preview";
 import { formatDateID, formatIDR } from "@/shared/lib/format";
 import type { Invoice } from "../types/billing.types";
+import {
+  getEffectiveInvoiceStatus,
+  getInvoiceBadgeStatus,
+  INVOICE_STATUS_LABELS,
+} from "../utils/invoiceStatus";
 
 export interface InvoiceDetailModalProps {
   invoice: Invoice | null;
@@ -32,6 +37,8 @@ export function InvoiceDetailModal({
 
   if (!invoice) return null;
 
+  const effectiveStatus = getEffectiveInvoiceStatus(invoice);
+
   const handleUpload = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedFile) return;
@@ -56,8 +63,8 @@ export function InvoiceDetailModal({
             </div>
           </div>
           <StatusBadge
-            status={invoice.status === "paid" ? "active" : "pending"}
-            label={invoice.status === "paid" ? "Lunas" : invoice.status === "sent" ? "Menunggu" : invoice.status}
+            status={getInvoiceBadgeStatus(effectiveStatus)}
+            label={INVOICE_STATUS_LABELS[effectiveStatus] || effectiveStatus}
           />
         </div>
 
@@ -77,7 +84,13 @@ export function InvoiceDetailModal({
           </div>
         )}
 
-        {invoice.status === "sent" && (
+        {effectiveStatus === "expired" && (
+          <div className="rounded-lg border border-destructive/30 bg-danger-subtle px-3 py-2.5 text-xs text-destructive">
+            Tagihan ini sudah melewati batas waktu pembayaran (jatuh tempo {formatDateID(invoice.due_date)}) dan tidak dapat dibayar lagi.
+          </div>
+        )}
+
+        {effectiveStatus === "sent" && (
           <div className="space-y-4 pt-2 border-t border-border/40">
             <Button
               type="button"

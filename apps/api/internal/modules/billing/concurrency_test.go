@@ -43,7 +43,7 @@ func TestConcurrentConfirmPaymentAndXenditWebhook_SinglePeriodExtension(t *testi
 	inv, err := svc.CreateInvoice(ctx, orgID, billing.CreateInvoiceInput{
 		PeriodStart: now,
 		PeriodEnd:   endInitial,
-		DueDate:     endInitial,
+		DueDate:     time.Now().UTC().AddDate(0, 0, 7),
 		Items: []billing.CreateInvoiceItemInput{
 			{Description: "Starter Subscription", Qty: 1, UnitPrice: 7500000},
 		},

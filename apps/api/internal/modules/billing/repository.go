@@ -123,10 +123,10 @@ func (r *Repository) ClientListInvoices(ctx context.Context, orgID string, limit
 	var invoices []Invoice
 	var total int64
 
-	// Klien hanya boleh melihat invoice berstatus sent, paid, atau void (bukan draft!)
+	// Klien hanya boleh melihat invoice berstatus sent, paid, void, atau expired (bukan draft!)
 	base := r.db.WithContext(ctx).
 		Scopes(db.TenantScope(orgID)).
-		Where("status IN ?", []string{InvoiceStatusSent, InvoiceStatusPaid, InvoiceStatusVoid})
+		Where("status IN ?", []string{InvoiceStatusSent, InvoiceStatusPaid, InvoiceStatusVoid, InvoiceStatusExpired})
 
 	if err := base.Model(&Invoice{}).Count(&total).Error; err != nil {
 		return nil, 0, err
@@ -147,7 +147,7 @@ func (r *Repository) ClientGetInvoice(ctx context.Context, orgID, invoiceID stri
 	var inv Invoice
 	err := r.db.WithContext(ctx).
 		Scopes(db.TenantScope(orgID)).
-		Where("status IN ?", []string{InvoiceStatusSent, InvoiceStatusPaid, InvoiceStatusVoid}).
+		Where("status IN ?", []string{InvoiceStatusSent, InvoiceStatusPaid, InvoiceStatusVoid, InvoiceStatusExpired}).
 		Preload("Items").
 		Preload("Payments").
 		First(&inv, "id = ?", invoiceID).Error
@@ -225,7 +225,7 @@ func (r *Repository) GetInvoiceStatusQuick(ctx context.Context, orgID, invoiceID
 	err := r.db.WithContext(ctx).
 		Model(&Invoice{}).
 		Scopes(db.TenantScope(orgID)).
-		Where("id = ? AND status IN ?", invoiceID, []string{InvoiceStatusSent, InvoiceStatusPaid, InvoiceStatusVoid}).
+		Where("id = ? AND status IN ?", invoiceID, []string{InvoiceStatusSent, InvoiceStatusPaid, InvoiceStatusVoid, InvoiceStatusExpired}).
 		Limit(1).
 		Pluck("status", &status).Error
 	if err != nil {
@@ -328,6 +328,23 @@ func (r *Repository) UpdateInvoiceStatus(ctx context.Context, tx *gorm.DB, invoi
 		return ErrNotFound
 	}
 	return nil
+}
+
+// ExpireOverdueInvoices menandai tagihan berstatus sent yang sudah melewati due_date menjadi expired,
+// kecuali jika tagihan memiliki pembayaran manual yang sedang menunggu konfirmasi staf.
+func (r *Repository) ExpireOverdueInvoices(ctx context.Context, orgID string, now time.Time) (int64, error) {
+	q := r.db.WithContext(ctx).
+		Model(&Invoice{}).
+		Where("status = ? AND due_date < ?", InvoiceStatusSent, now).
+		Where("NOT EXISTS (SELECT 1 FROM bill_payments p WHERE p.invoice_id = bill_invoices.id AND p.status = ?)", PaymentStatusPending)
+	if orgID != "" {
+		q = q.Where("org_id = ?", orgID)
+	}
+	res := q.Updates(map[string]any{
+		"status":     InvoiceStatusExpired,
+		"updated_at": now,
+	})
+	return res.RowsAffected, res.Error
 }
 
 // --- Payments ---

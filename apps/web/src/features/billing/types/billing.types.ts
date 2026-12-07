@@ -32,7 +32,7 @@ export interface Subscription {
   plan?: Plan;
 }
 
-export type InvoiceStatus = 'draft' | 'sent' | 'paid' | 'void';
+export type InvoiceStatus = 'draft' | 'sent' | 'paid' | 'void' | 'expired';
 
 export interface InvoiceItem {
   id: string;

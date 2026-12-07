@@ -6,6 +6,11 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Button } from "@/components/ui/button";
 import { formatDateID, formatIDR } from "@/shared/lib/format";
 import type { Invoice } from "../types/billing.types";
+import {
+  getEffectiveInvoiceStatus,
+  getInvoiceBadgeStatus,
+  INVOICE_STATUS_LABELS,
+} from "../utils/invoiceStatus";
 
 export interface InvoiceListProps {
   invoices: Invoice[];
@@ -17,13 +22,6 @@ export interface InvoiceListProps {
   onPayXendit?: (invoice: Invoice) => void;
   isPayingXendit?: boolean;
 }
-
-const INVOICE_STATUS_LABELS: Record<string, string> = {
-  paid: "Lunas",
-  sent: "Menunggu Pembayaran",
-  void: "Dibatalkan",
-  draft: "Draf",
-};
 
 export function InvoiceList({
   invoices,
@@ -67,7 +65,9 @@ export function InvoiceList({
         </div>
       ) : (
         <div className="border-t border-border/50 divide-y divide-border/50">
-          {invoices.map((inv) => (
+          {invoices.map((inv) => {
+            const effectiveStatus = getEffectiveInvoiceStatus(inv);
+            return (
             <div
               key={inv.id}
               className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 py-4 px-2 hover:bg-surface-raised/60 rounded-lg transition-colors"
@@ -90,16 +90,10 @@ export function InvoiceList({
                   {formatIDR(inv.total)}
                 </span>
                 <StatusBadge
-                  status={
-                    inv.status === "paid"
-                      ? "active"
-                      : inv.status === "void"
-                      ? "cancelled"
-                      : "pending"
-                  }
-                  label={INVOICE_STATUS_LABELS[inv.status] || inv.status}
+                  status={getInvoiceBadgeStatus(effectiveStatus)}
+                  label={INVOICE_STATUS_LABELS[effectiveStatus] || effectiveStatus}
                 />
-                {inv.status === "sent" && onPayXendit && (
+                {effectiveStatus === "sent" && onPayXendit && (
                   <Button
                     type="button"
                     variant="default"
@@ -113,7 +107,8 @@ export function InvoiceList({
                 )}
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>
