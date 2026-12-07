@@ -53,10 +53,10 @@ export const metadata: Metadata = {
       "Satu biaya bulanan untuk terus mengembangkan software bisnis Anda. Dari website dan internal tools hingga custom applications dan ERP, kode dan data 100% milik Anda.",
     images: [
       {
-        url: "/logo-gilabs.png",
-        width: 512,
-        height: 512,
-        alt: "Logo GiLabs - PT Griya Innovations Labs",
+        url: "/images/og-image.webp",
+        width: 1200,
+        height: 628,
+        alt: "GiLabs - Layanan Pengembangan Software Berlangganan",
       },
     ],
   },
@@ -65,7 +65,7 @@ export const metadata: Metadata = {
     title: "GiLabs - Layanan Pengembangan Software Berlangganan",
     description:
       "Satu biaya bulanan untuk terus mengembangkan software bisnis Anda. Kode sumber dan infrastruktur 100% milik Anda.",
-    images: ["/logo-gilabs.png"],
+    images: ["/images/og-image.webp"],
   },
   robots: {
     index: true,
