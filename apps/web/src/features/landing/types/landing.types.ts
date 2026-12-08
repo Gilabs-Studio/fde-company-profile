@@ -303,3 +303,47 @@ export interface AboutUsPageState {
   reducedMotion: boolean;
   activeBeatIndex: number;
 }
+
+export type MahasiswaProjectType = "crud-web" | "dynamic-landing";
+
+export type MahasiswaAddonId = "walkthrough" | "extra-module";
+
+export interface MahasiswaAddonOption {
+  id: MahasiswaAddonId;
+  title: string;
+  priceIDR: number;
+}
+
+export interface MahasiswaBriefFormValues {
+  name: string;
+  campus: string;
+  projectType: MahasiswaProjectType;
+  summary: string;
+  addons: MahasiswaAddonId[];
+}
+
+export interface MahasiswaBriefFieldErrors {
+  name?: string;
+  campus?: string;
+  summary?: string;
+}
+
+export interface MahasiswaPageState {
+  headerSurface: LandingHeaderSurface;
+  values: MahasiswaBriefFormValues;
+  errors: MahasiswaBriefFieldErrors;
+  totalEstimateIDR: number;
+  whatsappUrl: string;
+  quickWhatsappUrl: string;
+  lastSubmittedUrl: string | null;
+  nameRef: React.RefObject<HTMLInputElement | null>;
+  campusRef: React.RefObject<HTMLInputElement | null>;
+  summaryRef: React.RefObject<HTMLTextAreaElement | null>;
+  setField: <K extends keyof MahasiswaBriefFormValues>(
+    field: K,
+    value: MahasiswaBriefFormValues[K]
+  ) => void;
+  toggleAddon: (addonId: MahasiswaAddonId) => void;
+  validateField: (field: keyof MahasiswaBriefFieldErrors) => void;
+  handleSubmit: (event: React.FormEvent<HTMLFormElement>) => void;
+}

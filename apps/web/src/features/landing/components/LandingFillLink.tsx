@@ -8,6 +8,8 @@ export interface LandingFillLinkProps {
   href: string;
   variant?: "primary" | "outline";
   className?: string;
+  external?: boolean;
+  ariaLabel?: string;
   children: React.ReactNode;
 }
 
@@ -29,17 +31,42 @@ export function LandingFillLink({
   href,
   variant = "primary",
   className,
+  external,
+  ariaLabel,
   children,
 }: LandingFillLinkProps) {
+  const sharedClassName = cn(
+    variant === "primary" ? "landing-btn-curtain" : "landing-btn-outline",
+    className
+  );
+  const isExternal = external || /^https?:\/\//i.test(href);
+
+  if (isExternal) {
+    return (
+      <a
+        href={href}
+        target="_blank"
+        rel="noopener noreferrer"
+        aria-label={ariaLabel}
+        onPointerEnter={updateFillOrigin}
+        onPointerLeave={updateFillOrigin}
+        className={sharedClassName}
+      >
+        <span className="landing-fill-base">{children}</span>
+        <span className="landing-fill-ink" aria-hidden="true">
+          {children}
+        </span>
+      </a>
+    );
+  }
+
   return (
     <Link
       href={href}
+      aria-label={ariaLabel}
       onPointerEnter={updateFillOrigin}
       onPointerLeave={updateFillOrigin}
-      className={cn(
-        variant === "primary" ? "landing-btn-curtain" : "landing-btn-outline",
-        className
-      )}
+      className={sharedClassName}
     >
       <span className="landing-fill-base">{children}</span>
       <span className="landing-fill-ink" aria-hidden="true">

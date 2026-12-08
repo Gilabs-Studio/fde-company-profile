@@ -22,7 +22,7 @@ export const LANDING_NAV_LINKS = [
 export interface LandingHeaderProps {
   headerSurface?: LandingHeaderSurface;
   positionMode?: "fixed" | "sticky";
-  activePath?: "/cara-kerja" | "/industry" | "/pricing" | "/about-us";
+  activePath?: "/cara-kerja" | "/industry" | "/pricing" | "/about-us" | "/mahasiswa";
   activeIndustrySlug?: IndustrySlug;
   isAuthenticated: boolean;
   user?: { name: string; email: string } | null;

@@ -4413,3 +4413,48 @@ progress.discovery-progress::-moz-progress-bar {
     will-change: auto;
   }
 }
+
+/* Paket Mahasiswa: subtle semantic ambient gradient wash & progressive FAQ disclosure */
+.mahasiswa-ambient-bg {
+  background:
+    radial-gradient(
+      62% 52% at 18% 100%,
+      color-mix(in srgb, var(--color-info) 16%, transparent) 0%,
+      transparent 72%
+    ),
+    radial-gradient(
+      56% 48% at 50% 100%,
+      color-mix(in srgb, var(--color-accent-blue) 14%, transparent) 0%,
+      transparent 74%
+    ),
+    radial-gradient(
+      60% 50% at 84% 98%,
+      color-mix(in srgb, var(--color-warning) 13%, transparent) 0%,
+      transparent 72%
+    );
+}
+
+.mahasiswa-text-highlight {
+  color: var(--color-info);
+}
+
+.mahasiswa-pill-shadow {
+  box-shadow: 0 12px 36px -12px color-mix(in srgb, var(--color-foreground) 12%, transparent);
+}
+
+.mahasiswa-faq-item::details-content {
+  interpolate-size: allow-keywords;
+  overflow: clip;
+  contain: layout;
+}
+
+.mahasiswa-faq-item:not([open])::details-content {
+  block-size: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .mahasiswa-faq-item::details-content {
+    transition: block-size 0.28s ease-in-out, content-visibility 0.28s ease-in-out;
+    transition-behavior: allow-discrete;
+  }
+}

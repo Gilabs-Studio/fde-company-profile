@@ -70,6 +70,9 @@ export function PricingView({ plans, isAuthenticated, user, onLogout }: PricingV
           <Link href="/pricing" className="hover:text-foreground transition-colors cursor-pointer">
             Pricing
           </Link>
+          <Link href="/mahasiswa" className="hover:text-foreground transition-colors cursor-pointer">
+            Paket Mahasiswa
+          </Link>
           <Link href="/terms" className="hover:text-foreground transition-colors cursor-pointer">
             Syarat &amp; Ketentuan
           </Link>
