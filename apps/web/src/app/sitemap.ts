@@ -64,7 +64,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
       lastModified,
       changeFrequency: "weekly",
       priority: 0.85,
-      images: [`${SITE_URL}/images/og-image.webp`],
+      images: [`${SITE_URL}/images/mahasiswa-og.webp`],
     },
     {
       url: `${SITE_URL}/terms`,

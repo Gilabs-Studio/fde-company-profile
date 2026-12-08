@@ -14,7 +14,9 @@ export const metadata: Metadata = {
     url: "/mahasiswa",
     images: [
       {
-        url: "/images/og-image.webp",
+        url: "/images/mahasiswa-og.webp",
+        width: 1200,
+        height: 630,
         alt: "GiLabs Paket Mahasiswa - Rp300 Ribu, Project Langsung Jadi",
       },
     ],
@@ -22,7 +24,7 @@ export const metadata: Metadata = {
   twitter: {
     title: `${MAHASISWA_CONTENT.meta.title} | GiLabs - PT Griya Innovations Labs`,
     description: MAHASISWA_CONTENT.meta.description,
-    images: ["/images/og-image.webp"],
+    images: ["/images/mahasiswa-og.webp"],
   },
 };
 
@@ -40,7 +42,7 @@ const MAHASISWA_STRUCTURED_DATA = {
       "@type": "Product",
       name: "GiLabs Paket Mahasiswa (Web CRUD Sederhana)",
       description: MAHASISWA_CONTENT.meta.description,
-      image: `${SITE_URL}/images/og-image.webp`,
+      image: `${SITE_URL}/images/mahasiswa-og.webp`,
       brand: { "@type": "Brand", name: "GiLabs" },
       offers: {
         "@type": "Offer",
