@@ -127,7 +127,7 @@ export const MAHASISWA_CONTENT = {
     ctaLabel: "Chat WhatsApp",
   },
   includedItems: [
-    "1 project web CRUD / landing dinamis (maks. 5-7 halaman)",
+    "1 project website CRYD / landing page dinamis",
     "Maks. 1-2 role + login standar",
     "Maks. 3-4 modul CRUD + 1 dashboard ringkas",
     "Selesai 1-3 hari kerja + 2x revisi minor",

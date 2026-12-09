@@ -347,3 +347,38 @@ export interface MahasiswaPageState {
   validateField: (field: keyof MahasiswaBriefFieldErrors) => void;
   handleSubmit: (event: React.FormEvent<HTMLFormElement>) => void;
 }
+
+export type LinktreeIconKind =
+  | "whatsapp"
+  | "growgi"
+  | "salesview"
+  | "gilabs"
+  | "instagram"
+  | "tiktok"
+  | "linkedin";
+
+export interface LinktreeLinkItem {
+  id: string;
+  title: string;
+  subtitle?: string;
+  href: string;
+  external: boolean;
+  icon: LinktreeIconKind;
+  featured?: boolean;
+  imageSrc?: string;
+  imageAlt?: string;
+}
+
+export interface LinktreeSocialItem {
+  id: string;
+  label: string;
+  href: string;
+  external: boolean;
+  icon: LinktreeIconKind;
+}
+
+export interface LinktreePageState {
+  copied: boolean;
+  shareStatusText: string;
+  handleShare: () => Promise<void>;
+}

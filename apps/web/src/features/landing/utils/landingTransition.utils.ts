@@ -5,6 +5,7 @@ const LANDING_EXACT_ROUTES = new Set([
   "/about-us",
   "/pricing",
   "/mahasiswa",
+  "/linktree",
   "/terms",
   "/privacy",
   "/checkout",

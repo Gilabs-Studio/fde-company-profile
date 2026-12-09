@@ -48,7 +48,7 @@ export function HeroCategoryPill({ active, reducedMotion }: HeroCategoryPillProp
         setPrevIndex(prev);
         return (prev + 1) % APP_CATEGORIES.length;
       });
-    }, 2600);
+    }, 2000);
     return () => window.clearInterval(timer);
   }, [shouldCycle]);
 

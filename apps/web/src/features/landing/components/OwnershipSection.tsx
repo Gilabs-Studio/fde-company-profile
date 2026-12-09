@@ -32,7 +32,7 @@ export function OwnershipSection() {
           </svg>
 
           <p className="relative z-10 landing-title-quote text-2xl sm:text-3xl lg:text-4xl max-w-xl">
-            “Seluruh source code, repository Git, dan hak kekayaan intelektual 100% menjadi milik perusahaan Anda sejak hari pertama.”
+            Seluruh source code, repository Git, dan hak kekayaan intelektual 100% menjadi milik perusahaan Anda sejak hari pertama
           </p>
 
           <div className="relative z-10 flex items-center gap-3.5">
@@ -48,7 +48,7 @@ export function OwnershipSection() {
 
         <div className="lg:col-span-5 ownership-card-accent p-7 sm:p-10 min-h-80 sm:min-h-96 flex flex-col justify-between gap-12">
           <p className="relative z-10 landing-title-quote text-2xl sm:text-3xl lg:text-4xl max-w-xl">
-            “Aplikasi dan database berjalan langsung di server atau akun cloud milik Anda sendiri.”
+            Aplikasi dan database berjalan langsung di server atau akun cloud milik Anda sendiri
           </p>
 
           <div className="flex items-center gap-3.5">

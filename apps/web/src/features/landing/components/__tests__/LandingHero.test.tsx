@@ -54,14 +54,19 @@ describe("HeroCategoryPill & LandingView hero layout", () => {
     expect(screen.getByText("Sistem ERP")).toBeTruthy();
 
     act(() => {
-      vi.advanceTimersByTime(2600);
+      vi.advanceTimersByTime(1999);
+    });
+    expect(screen.getByText("Sistem ERP")).toBeTruthy();
+
+    act(() => {
+      vi.advanceTimersByTime(1);
     });
     expect(screen.getByText("Aplikasi CRM")).toBeTruthy();
     // Both exiting and entering full badge capsules coexist during the 500ms crossfade
     expect(document.querySelectorAll(".hero-pill-badge").length).toBe(2);
 
     act(() => {
-      vi.advanceTimersByTime(2600);
+      vi.advanceTimersByTime(2000);
     });
     expect(screen.getByText("Sistem Kasir POS")).toBeTruthy();
 
