@@ -26,7 +26,7 @@ const PLAN_METADATA: Record<
     features: [
       "1 tugas* aktif, unlimited request backlog",
       "Bebas request semua jenis aplikasi & fitur",
-      "Estimasi progres 3-7 hari kerja per tugas*",
+      "Estimasi 1-7 hari kerja per tugas*",
       "100% source code milik klien",
     ],
     specs: [

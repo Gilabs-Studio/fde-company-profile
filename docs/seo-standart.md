@@ -46,7 +46,7 @@ node scripts/check-blog-humanizer.mjs --test-violations
 
 ### Skill Agent yang Tersedia di Lingkungan Ini
 - **`modern-web-guidance`**: Wajib dijalankan sebelum mengubah HTML/CSS/JS frontend (LCP, CLS, semantic landmarks, aksesibilitas).
-- **`antislop-copywriting`**: Muat bersama dokumen ini setiap kali menulis atau menyunting copy landing page atau artikel blog agar bebas pola AI generik.
+- **`antislop-copywriting`**: Muat bersama dokumen ini dan [docs/human-writing-playbook.md](./human-writing-playbook.md) setiap kali menulis atau menyunting copy landing page, studi kasus, atau artikel blog agar bebas pola AI generik.
 
 ---
 

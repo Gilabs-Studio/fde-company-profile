@@ -5,15 +5,15 @@ import { CaseStudiesPage } from "@/routes/CaseStudiesPage";
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://gilabs.id";
 
 export const metadata: Metadata = {
-  title: "Studi Kasus Software, ERP & CRM Custom",
+  title: "Studi Kasus Software Custom & Sistem Internal Bisnis",
   description:
-    "Kumpulan studi kasus implementasi ERP, CRM, sistem kasir POS, dan portal bisnis dari PT Griya Innovations Labs (GiLabs), software house di Semarang.",
+    "Cerita implementasi nyata dan skenario referensi sistem ERP, CRM, POS, dan aplikasi internal bisnis dari tim engineering GiLabs di Semarang.",
   alternates: { canonical: "/studi-kasus" },
   openGraph: {
     type: "website",
-    title: "Studi Kasus Software, ERP & CRM Custom | GiLabs",
+    title: "Studi Kasus Software Custom & Sistem Internal Bisnis | GiLabs",
     description:
-      "Studi kasus nyata dan skenario referensi arsitektur sistem ERP multi-gudang, CRM healthcare AI, POS F&B, serta portal bisnis oleh GiLabs.",
+      "Cerita implementasi nyata dan skenario referensi sistem ERP, CRM, POS, dan aplikasi internal bisnis oleh GiLabs melalui langganan bulanan.",
     url: "/studi-kasus",
     images: [
       {
@@ -24,9 +24,9 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "Studi Kasus Software, ERP & CRM Custom | GiLabs",
+    title: "Studi Kasus Software Custom & Sistem Internal Bisnis | GiLabs",
     description:
-      "Pelajari studi kasus implementasi ERP, CRM, POS, dan sistem internal bisnis milik penuh dari GiLabs.",
+      "Pelajari bagaimana masalah operasional diubah menjadi sistem ERP, CRM, POS, dan aplikasi internal milik penuh bersama GiLabs.",
     images: ["/images/case-studies/salesview-erp/banner.webp"],
   },
 };
@@ -50,7 +50,7 @@ const CASE_STUDIES_STRUCTURED_DATA = {
       "@type": "CollectionPage",
       "@id": `${SITE_URL}/studi-kasus#collection`,
       url: `${SITE_URL}/studi-kasus`,
-      name: "Studi Kasus Software, ERP & CRM Custom GiLabs",
+      name: "Studi Kasus Software Custom & Sistem Internal Bisnis GiLabs",
       inLanguage: "id-ID",
       isPartOf: { "@id": `${SITE_URL}/#website` },
       about: { "@id": `${SITE_URL}/#organization` },

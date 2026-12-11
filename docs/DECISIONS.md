@@ -73,6 +73,13 @@ Menindaklanjuti hasil load test k6 produksi (`162x` alert `768 worker_connection
 ## ADR-023: Halaman Pemasaran Khusus Paket Mahasiswa (/mahasiswa) dengan Transaksi via WhatsApp
 Untuk menyasar segmen mahasiswa yang membandingkan biaya langganan AI (~Rp367.520/bulan) tanpa menurunkan persepsi nilai layanan langganan B2B GiLabs dan tanpa menambah kerumitan modul penagihan backend, kami menempatkan penawaran **Paket Mahasiswa (Rp300.000/project)** pada halaman pemasaran terpisah `/mahasiswa` berdesain vertikal super ringkas (`Hero` -> `Scope Rp300rb` -> `Form Brief WA & FAQ`) di atas latar gradient semantik halus dengan kontainer boilerplate `threads-container` dan sorotan warna semantik tanpa font latin, serta tautan silang ringan pada `/pricing`. Halaman tersebut membatasi lingkup secara eksplisit pada 1 proyek web CRUD sederhana atau landing page dinamis (maks. 1-2 role, 3-4 modul CRUD, 5-7 halaman, verifikasi KTM/email `.ac.id`, kuota 10 slot/bulan, bukan joki skripsi) dan mengarahkan seluruh transaksi melalui screening chat WhatsApp menggunakan generator brief tervalidasi Zod menuju `NEXT_PUBLIC_WHATSAPP_NUMBER` (fallback placeholder `6281234567890`).
 
+## ADR-024: Pipeline Konten Markdown Internal Tanpa Dependensi Tambahan
+Untuk menyajikan studi kasus dan artikel blog panjang (>= 1.200 kata) yang ramah terhadap linter `scripts/check-blog-humanizer.mjs` sekaligus aman dari penyisipan HTML sembarangan, kami membangun parser dan renderer Markdown terbatas internal di `apps/web/src/shared/lib/simpleMarkdown.ts` dan `apps/web/src/shared/ui/markdown-blocks.tsx` tanpa menambah pustaka eksternal seperti `remark`, `rehype`, atau `gray-matter` sesuai Prinsip 2.1. Berkas `.md` disimpan di `apps/web/src/content/<koleksi>/` dan hanya dibaca melalui `node:fs` di Server Component halaman Next.js (`page.tsx`) saat build/SSG sehingga bundel JavaScript klien tetap minimal dan bebas dari modul Node.js.
+
+## ADR-025: Registri Satu-Intent-Satu-URL dan Penyatuan Use Cases ke dalam Studi Kasus
+Untuk mencegah kanibalisasi kata kunci antara halaman layanan, studi kasus, dan artikel blog sekaligus menjaga transparansi faktual, kami menetapkan registri satu primary intent untuk satu URL di `docs/content-strategy.md` yang ditegakkan lewat tes keunikan `primaryKeyword` pada `caseStudies.content.test.ts`, mewajibkan label tegas antara `Implementasi Nyata` dan `Skenario Referensi` tanpa mengarang metrik performa klien, serta memutuskan tidak membuat pohon rute `/use-case/*` terpisah karena studi kasus problem-led di `/studi-kasus/[slug]` sudah mengisi peran penangkapan masalah operasional spesifik sementara niat komersial dikonsolidasikan ke `/solusi/[slug]`.
+
+
 
 
 

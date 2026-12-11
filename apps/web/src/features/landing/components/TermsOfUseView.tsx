@@ -83,7 +83,7 @@ export function TermsOfUseView() {
           <li>
             <strong className="text-foreground font-medium">Starter:</strong> 1 tugas* aktif dalam
             satu waktu untuk semua jenis aplikasi &amp; fitur tanpa batas cakupan, dengan estimasi
-            progres 3–7 hari kerja per tugas* dan respons portal asinkron maksimal 2 hari kerja.
+            1-7 hari kerja per tugas* dan respons portal asinkron maksimal 2 hari kerja.
           </li>
           <li>
             <strong className="text-foreground font-medium">Growth:</strong> 2 tugas* aktif paralel

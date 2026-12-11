@@ -2,6 +2,8 @@
 
 Dokumen ini ditujukan kepada tim pengembang dan *maintainer* GiLabs Portal (`app.gilabs.id`). Dokumen ini merangkum peta arsitektur, kontrak batas sistem, panduan sistem desain semantik, prosedur penambahan modul baru, serta inventaris kredensial/lingkungan.
 
+> Untuk strategi konten publik, registri anti-kanibalisasi intent-ke-URL, backlog 30 artikel, dan panduan pipeline Markdown studi kasus/blog, lihat [docs/content-strategy.md](./content-strategy.md).
+
 ---
 
 ## 1. Peta Arsitektur Lengkap

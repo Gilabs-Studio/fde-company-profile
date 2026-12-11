@@ -4,6 +4,7 @@ import * as React from "react";
 import {
   CaseStudyDetailView,
   type CaseStudySlug,
+  type CaseStudyStory,
   getCaseStudyBySlug,
   getRelatedCaseStudies,
   useCaseStudyDetailPage,
@@ -12,9 +13,10 @@ import { useSession } from "@/app/session";
 
 export interface CaseStudyDetailPageProps {
   slug: CaseStudySlug;
+  story: CaseStudyStory;
 }
 
-export function CaseStudyDetailPage({ slug }: CaseStudyDetailPageProps) {
+export function CaseStudyDetailPage({ slug, story }: CaseStudyDetailPageProps) {
   const study = getCaseStudyBySlug(slug);
   const relatedStudies = getRelatedCaseStudies(slug, 3);
   const state = useCaseStudyDetailPage(slug);
@@ -23,6 +25,7 @@ export function CaseStudyDetailPage({ slug }: CaseStudyDetailPageProps) {
   return (
     <CaseStudyDetailView
       study={study}
+      story={story}
       relatedStudies={relatedStudies}
       state={state}
       isAuthenticated={status === "authenticated"}

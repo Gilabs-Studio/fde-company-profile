@@ -1,16 +1,46 @@
+import fs from "node:fs";
+import path from "node:path";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import {
   CASE_STUDY_SLUGS,
+  type CaseStudySlug,
+  type CaseStudyStory,
   getCaseStudyBySlug,
   isValidCaseStudySlug,
 } from "@/features/landing";
+import {
+  countWords,
+  parseFrontmatter,
+  parseMarkdownBlocks,
+} from "@/shared/lib/simpleMarkdown";
 import { CaseStudyDetailPage } from "@/routes/CaseStudyDetailPage";
 
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://gilabs.id";
 
 interface CaseStudyDetailRouteProps {
   params: Promise<{ slug: string }>;
+}
+
+function loadStory(slug: CaseStudySlug): CaseStudyStory {
+  const filePath = path.join(
+    process.cwd(),
+    "src",
+    "content",
+    "studi-kasus",
+    `${slug}.md`
+  );
+  if (!fs.existsSync(filePath)) {
+    throw new Error(
+      `Berkas studi kasus Markdown tidak ditemukan untuk slug '${slug}' di '${filePath}'.`
+    );
+  }
+  const raw = fs.readFileSync(filePath, "utf-8");
+  const { body } = parseFrontmatter(raw);
+  const blocks = parseMarkdownBlocks(body);
+  const wordCount = countWords(body);
+  const readingMinutes = Math.max(1, Math.round(wordCount / 200));
+  return { blocks, wordCount, readingMinutes };
 }
 
 export function generateStaticParams() {
@@ -67,6 +97,7 @@ export default async function CaseStudyDetailRoute({
     notFound();
   }
   const study = getCaseStudyBySlug(slug);
+  const story = loadStory(study.slug);
   const canonicalUrl = `${SITE_URL}/studi-kasus/${study.slug}`;
 
   const structuredData = {
@@ -98,6 +129,7 @@ export default async function CaseStudyDetailRoute({
         image: study.screenshots.map((shot) => `${SITE_URL}${shot.src}`),
         datePublished: study.publishedAt,
         dateModified: study.updatedAt,
+        wordCount: story.wordCount,
         inLanguage: "id-ID",
         keywords: study.keywords.join(", "),
         author: {
@@ -137,7 +169,7 @@ export default async function CaseStudyDetailRoute({
         type="application/ld+json"
         dangerouslySetInnerHTML={{ __html: JSON.stringify(structuredData) }}
       />
-      <CaseStudyDetailPage slug={study.slug} />
+      <CaseStudyDetailPage slug={study.slug} story={story} />
     </>
   );
 }

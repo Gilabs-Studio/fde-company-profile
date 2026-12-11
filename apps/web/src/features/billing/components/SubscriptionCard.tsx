@@ -55,7 +55,7 @@ const PLAN_FEATURES: Record<PlanCode, string[]> = {
     "Unlimited request backlog",
     "1 tugas* aktif dalam satu waktu",
     "Website, landing page & internal tools",
-    "Estimasi 3-7 hari kerja per tugas*",
+    "Estimasi 1-7 hari kerja per tugas*",
     "100% kepemilikan source code",
     "Respons portal maks. 2 hari kerja",
   ],

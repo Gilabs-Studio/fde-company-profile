@@ -1,13 +1,15 @@
 "use client";
 
 import * as React from "react";
-import { ArrowLeft, ArrowUpRight, Check } from "lucide-react";
+import { ArrowLeft, ArrowUpRight } from "lucide-react";
 import { Link } from "@/i18n/routing";
 import { cn } from "@/shared/lib/cn";
+import { MarkdownBlocks } from "@/shared/ui/markdown-blocks";
 import { ProgressiveImage } from "@/shared/ui/progressive-image";
 import type {
   CaseStudyData,
   CaseStudyDetailPageState,
+  CaseStudyStory,
 } from "../types/landing.types";
 import { EditorialFaqSection } from "./EditorialFaqSection";
 import { LandingBrandLogo } from "./LandingBrandLogo";
@@ -16,6 +18,7 @@ import { LANDING_NAV_LINKS, LandingHeader } from "./LandingHeader";
 
 export interface CaseStudyDetailViewProps {
   study: CaseStudyData;
+  story: CaseStudyStory;
   relatedStudies: ReadonlyArray<CaseStudyData>;
   state: CaseStudyDetailPageState;
   isAuthenticated: boolean;
@@ -25,11 +28,12 @@ export interface CaseStudyDetailViewProps {
 
 /**
  * Minimalist, super-lean `/studi-kasus/[slug]` detail view aligned with `/mahasiswa`:
- * soft ambient gradient, floating header, clean vertical hierarchy without badge clutter,
- * interactive screenshot gallery, and structured SEO-ready sections.
+ * soft ambient gradient, floating header, plain metadata line, interactive gallery,
+ * in-page section index, and long-form Markdown story blocks.
  */
 export function CaseStudyDetailView({
   study,
+  story,
   relatedStudies,
   state,
   isAuthenticated,
@@ -40,6 +44,10 @@ export function CaseStudyDetailView({
   const primaryLabel = isAuthenticated ? "Buka Dashboard" : "Mulai berlangganan";
   const activeScreenshot =
     study.screenshots[state.activeImageIndex] ?? study.screenshots[0];
+  const headings = story.blocks.filter(
+    (block): block is Extract<(typeof story.blocks)[number], { type: "h2" }> =>
+      block.type === "h2"
+  );
 
   return (
     <div className="relative min-h-svh bg-background text-foreground flex flex-col overflow-x-clip">
@@ -105,7 +113,7 @@ export function CaseStudyDetailView({
                 {study.industryName}
               </Link>
               {" · "}
-              <span>{study.clientLabel}</span>
+              <span>{story.readingMinutes} menit baca</span>
             </p>
 
             {study.referenceDisclaimer ? (
@@ -182,92 +190,32 @@ export function CaseStudyDetailView({
             ) : null}
           </section>
 
-          {/* Kondisi Awal & Tantangan */}
-          <section
-            aria-label="Konteks bisnis dan tantangan operasional"
-            className="space-y-6 pt-8 border-t border-border/50"
-          >
-            <div className="space-y-3">
-              <h2 className="text-2xl sm:text-3xl font-normal tracking-tight text-foreground">
-                Kondisi Awal &amp; Tantangan
-              </h2>
-              <p className="text-sm sm:text-base text-muted-foreground leading-relaxed">
-                {study.businessContext}
-              </p>
-            </div>
+          {/* In-Page Outline */}
+          {headings.length > 0 ? (
+            <nav
+              aria-label="Di halaman ini"
+              className="pt-4 border-t border-border/50 space-y-2"
+            >
+              <p className="text-xs text-muted-foreground">Di halaman ini</p>
+              <ul className="flex flex-wrap gap-x-4 gap-y-1">
+                {headings.map((h) => (
+                  <li key={h.id}>
+                    <a
+                      href={`#${h.id}`}
+                      className="inline-flex items-center min-h-11 text-xs text-muted-foreground hover:text-foreground transition-colors cursor-pointer"
+                    >
+                      {h.text}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            </nav>
+          ) : null}
 
-            <ul className="space-y-2.5 text-sm text-foreground/90 leading-relaxed list-disc pl-5">
-              {study.challenges.map((challenge) => (
-                <li key={challenge}>{challenge}</li>
-              ))}
-            </ul>
-          </section>
-
-          {/* Solusi & Modul */}
-          <section
-            aria-label="Solusi dan modul yang diimplementasikan"
-            className="space-y-6 pt-8 border-t border-border/50"
-          >
-            <div className="space-y-3">
-              <h2 className="text-2xl sm:text-3xl font-normal tracking-tight text-foreground">
-                Solusi &amp; Modul yang Dibangun
-              </h2>
-              <p className="text-sm sm:text-base text-muted-foreground leading-relaxed">
-                {study.solutionOverview}
-              </p>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
-              {study.modules.map((group) => (
-                <div key={group.title} className="threads-container-raised p-6 space-y-3">
-                  <h3 className="text-sm font-medium text-foreground">{group.title}</h3>
-                  <ul className="space-y-2">
-                    {group.items.map((item) => (
-                      <li
-                        key={item}
-                        className="flex items-start gap-2.5 text-sm text-muted-foreground leading-relaxed"
-                      >
-                        <Check
-                          className="h-4 w-4 text-success shrink-0 mt-0.5"
-                          aria-hidden="true"
-                        />
-                        <span>{item}</span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
-              ))}
-            </div>
-          </section>
-
-          {/* Cakupan Sistem */}
-          <section
-            aria-label="Cakupan sistem dan teknologi"
-            className="space-y-6 pt-8 border-t border-border/50"
-          >
-            <h2 className="text-2xl sm:text-3xl font-normal tracking-tight text-foreground">
-              Cakupan Sistem yang Diselesaikan
-            </h2>
-
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              {study.deliveredScope.map((scope) => (
-                <div
-                  key={scope.label}
-                  className="pt-4 border-t border-border/60 space-y-1.5"
-                >
-                  <p className="text-xs text-muted-foreground">{scope.label}</p>
-                  <p className="text-base font-medium text-foreground">{scope.value}</p>
-                  <p className="text-sm text-muted-foreground leading-relaxed">
-                    {scope.detail}
-                  </p>
-                </div>
-              ))}
-            </div>
-
-            <p className="text-xs text-muted-foreground pt-2">
-              Teknologi: {study.technologies.join(", ")}
-            </p>
-          </section>
+          {/* Long-Form Markdown Body */}
+          <div className="max-w-3xl">
+            <MarkdownBlocks blocks={story.blocks} />
+          </div>
         </article>
 
         {/* Sector FAQs */}
@@ -342,11 +290,11 @@ export function CaseStudyDetailView({
             id="detail-cta-heading"
             className="text-2xl sm:text-4xl font-normal tracking-tight text-foreground text-balance"
           >
-            Ingin membangun arsitektur serupa untuk tim Anda?
+            Ingin sistem serupa dipakai oleh tim Anda?
           </h2>
           <p className="text-sm sm:text-base text-muted-foreground leading-relaxed max-w-xl mx-auto">
-            Mulai pengembangan bertahap dengan biaya bulanan tetap, progres terukur tiap
-            2 sampai 4 hari kerja, dan kepemilikan penuh atas kode sumber.
+            Kami kerjakan bertahap dengan biaya bulanan tetap, estimasi 1-7 hari kerja
+            per tugas, dan aplikasi menjadi milik penuh perusahaan Anda.
           </p>
           <div className="flex flex-wrap items-center justify-center gap-3 pt-1">
             <Link

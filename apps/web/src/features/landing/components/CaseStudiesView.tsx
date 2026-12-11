@@ -71,11 +71,12 @@ export function CaseStudiesView({
             id="case-studies-heading"
             className="text-3xl sm:text-5xl font-normal tracking-tight text-foreground text-balance"
           >
-            Sistem bisnis yang kami bangun untuk operasional nyata
+            Dari masalah operasional ke software yang dipakai tim
           </h1>
           <p className="text-sm sm:text-base text-muted-foreground leading-relaxed max-w-xl mx-auto">
-            Kumpulan implementasi nyata beserta tangkapan layar aplikasi dan skenario
-            referensi arsitektur ERP, CRM, serta POS dari tim GiLabs di Semarang.
+            Cerita implementasi nyata dan skenario referensi dari tim engineering GiLabs di
+            Semarang: masalahnya apa, sistem apa yang dibangun, dan bagaimana dikerjakan
+            bertahap lewat langganan bulanan.
           </p>
         </section>
 

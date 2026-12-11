@@ -22,7 +22,7 @@ const FAQ_ITEMS: FaqItem[] = [
   {
     question: "Berapa lama estimasi pengerjaan satu fitur atau modul?",
     answer:
-      "Tugas skala kecil seperti perbaikan UI, endpoint API, atau penyesuaian alur umumnya selesai dalam 1–3 hari kerja. Fitur atau modul yang lebih kompleks akan dipecah menjadi beberapa milestone kecil yang dirilis bertahap agar Anda bisa langsung meninjau progresnya di staging.",
+      "Setiap tugas* umumnya selesai dalam 1-7 hari kerja tergantung tingkat kerumitannya. Fitur atau modul yang lebih besar akan dipecah menjadi beberapa tugas kecil yang dirilis bertahap agar Anda bisa langsung meninjau progresnya.",
   },
   {
     question: "Siapa yang menanggung biaya server, domain, dan layanan pihak ketiga?",

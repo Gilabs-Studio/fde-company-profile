@@ -1,4 +1,5 @@
 import type * as React from "react";
+import type { MarkdownBlock } from "@/shared/lib/simpleMarkdown";
 
 export type LandingHeaderSurface = "hero" | "dark" | "light";
 
@@ -388,8 +389,11 @@ export type CaseStudySlug =
   | "crm-pharmaceutical-healthcare-ai"
   | "fiber-monitoring-proyek-lapangan"
   | "sitama-manajemen-magang-polines"
-  | "erp-distribusi-multi-gudang-referensi"
-  | "pos-hpp-multi-outlet-fnb-referensi";
+  | "sistem-sales-order-dan-penagihan-distributor"
+  | "pos-resep-hpp-central-kitchen-fnb"
+  | "sistem-purchase-requisition-approval-bertingkat"
+  | "manajemen-teknisi-lapangan-work-order"
+  | "dashboard-laporan-harian-multi-cabang";
 
 export type CaseStudyKind = "real" | "reference";
 
@@ -398,6 +402,7 @@ export type CaseStudyCategory =
   | "erp-inventory"
   | "crm-ai"
   | "operations-pos"
+  | "workflow-internal"
   | "education-portal";
 
 export interface CaseStudyScreenshot {
@@ -408,20 +413,15 @@ export interface CaseStudyScreenshot {
   height: number;
 }
 
-export interface CaseStudyModuleGroup {
-  title: string;
-  items: ReadonlyArray<string>;
-}
-
-export interface CaseStudyDeliveredScope {
-  label: string;
-  value: string;
-  detail: string;
-}
-
 export interface CaseStudyFaqItem {
   question: string;
   answer: string;
+}
+
+export interface CaseStudyStory {
+  blocks: ReadonlyArray<MarkdownBlock>;
+  wordCount: number;
+  readingMinutes: number;
 }
 
 export interface CaseStudyData {
@@ -433,6 +433,7 @@ export interface CaseStudyData {
   industrySlug: IndustrySlug;
   industryName: string;
   clientLabel: string;
+  primaryKeyword: string;
   title: string;
   shortTitle: string;
   summary: string;
@@ -442,11 +443,6 @@ export interface CaseStudyData {
   updatedAt: string;
   keywords: ReadonlyArray<string>;
   referenceDisclaimer?: string;
-  businessContext: string;
-  challenges: ReadonlyArray<string>;
-  solutionOverview: string;
-  modules: ReadonlyArray<CaseStudyModuleGroup>;
-  deliveredScope: ReadonlyArray<CaseStudyDeliveredScope>;
   technologies: ReadonlyArray<string>;
   screenshots: ReadonlyArray<CaseStudyScreenshot>;
   faqs: ReadonlyArray<CaseStudyFaqItem>;
