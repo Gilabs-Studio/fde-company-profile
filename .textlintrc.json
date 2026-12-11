@@ -1,0 +1,14 @@
+{
+  "rules": {
+    "no-todo": true,
+    "write-good": {
+      "passive": true,
+      "weasel": true,
+      "illusion": true,
+      "so": true,
+      "thereIs": true,
+      "cliches": true,
+      "eprime": false
+    }
+  }
+}
