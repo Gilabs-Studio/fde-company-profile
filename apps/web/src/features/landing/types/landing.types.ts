@@ -382,3 +382,89 @@ export interface LinktreePageState {
   shareStatusText: string;
   handleShare: () => Promise<void>;
 }
+
+export type CaseStudySlug =
+  | "salesview-erp-distributor-pos-crm"
+  | "crm-pharmaceutical-healthcare-ai"
+  | "fiber-monitoring-proyek-lapangan"
+  | "sitama-manajemen-magang-polines"
+  | "erp-distribusi-multi-gudang-referensi"
+  | "pos-hpp-multi-outlet-fnb-referensi";
+
+export type CaseStudyKind = "real" | "reference";
+
+export type CaseStudyCategory =
+  | "all"
+  | "erp-inventory"
+  | "crm-ai"
+  | "operations-pos"
+  | "education-portal";
+
+export interface CaseStudyScreenshot {
+  src: string;
+  alt: string;
+  caption: string;
+  width: number;
+  height: number;
+}
+
+export interface CaseStudyModuleGroup {
+  title: string;
+  items: ReadonlyArray<string>;
+}
+
+export interface CaseStudyDeliveredScope {
+  label: string;
+  value: string;
+  detail: string;
+}
+
+export interface CaseStudyFaqItem {
+  question: string;
+  answer: string;
+}
+
+export interface CaseStudyData {
+  slug: CaseStudySlug;
+  kind: CaseStudyKind;
+  kindLabel: "Implementasi Nyata" | "Skenario Referensi";
+  category: Exclude<CaseStudyCategory, "all">;
+  categoryLabel: string;
+  industrySlug: IndustrySlug;
+  industryName: string;
+  clientLabel: string;
+  title: string;
+  shortTitle: string;
+  summary: string;
+  metaTitle: string;
+  metaDescription: string;
+  publishedAt: string;
+  updatedAt: string;
+  keywords: ReadonlyArray<string>;
+  referenceDisclaimer?: string;
+  businessContext: string;
+  challenges: ReadonlyArray<string>;
+  solutionOverview: string;
+  modules: ReadonlyArray<CaseStudyModuleGroup>;
+  deliveredScope: ReadonlyArray<CaseStudyDeliveredScope>;
+  technologies: ReadonlyArray<string>;
+  screenshots: ReadonlyArray<CaseStudyScreenshot>;
+  faqs: ReadonlyArray<CaseStudyFaqItem>;
+}
+
+export interface CaseStudiesPageState {
+  headerSurface: LandingHeaderSurface;
+  selectedCategory: CaseStudyCategory;
+  setSelectedCategory: (category: CaseStudyCategory) => void;
+  filteredStudies: ReadonlyArray<CaseStudyData>;
+  openFaqIndex: number | null;
+  toggleFaq: (index: number) => void;
+}
+
+export interface CaseStudyDetailPageState {
+  headerSurface: LandingHeaderSurface;
+  activeImageIndex: number;
+  selectImage: (index: number) => void;
+  openFaqIndex: number | null;
+  toggleFaq: (index: number) => void;
+}

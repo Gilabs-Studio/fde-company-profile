@@ -12,6 +12,7 @@ export default function robots(): MetadataRoute.Robots {
           "/cara-kerja",
           "/about-us",
           "/industry",
+          "/studi-kasus",
           "/pricing",
           "/mahasiswa",
           "/linktree",

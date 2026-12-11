@@ -81,6 +81,8 @@ describe("AboutUsView & useAboutUsPage", () => {
     expect(navLinks.map((el) => el.textContent?.trim())).toEqual([
       "Cara Kerja",
       "Industri",
+      "Studi Kasus",
+      "Harga",
       "Tentang Kami",
       "Masuk",
     ]);

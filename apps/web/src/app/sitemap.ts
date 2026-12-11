@@ -1,6 +1,7 @@
 import type { MetadataRoute } from "next";
 import {
   ABOUT_US_CONTENT,
+  CASE_STUDIES,
   INDUSTRY_SLUGS,
   getIndustryDetail,
 } from "@/features/landing";
@@ -53,6 +54,20 @@ export default function sitemap(): MetadataRoute.Sitemap {
         ],
       };
     }),
+    {
+      url: `${SITE_URL}/studi-kasus`,
+      lastModified,
+      changeFrequency: "weekly",
+      priority: 0.9,
+      images: [`${SITE_URL}/images/case-studies/salesview-erp/banner.webp`],
+    },
+    ...CASE_STUDIES.map((study) => ({
+      url: `${SITE_URL}/studi-kasus/${study.slug}`,
+      lastModified,
+      changeFrequency: "monthly" as const,
+      priority: 0.85,
+      images: study.screenshots.map((shot) => `${SITE_URL}${shot.src}`),
+    })),
     {
       url: `${SITE_URL}/pricing`,
       lastModified,

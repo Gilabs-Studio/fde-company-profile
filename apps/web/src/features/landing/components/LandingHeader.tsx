@@ -15,6 +15,7 @@ import { LandingFillLink } from "./LandingFillLink";
 export const LANDING_NAV_LINKS = [
   { href: "/cara-kerja", label: "Cara Kerja" },
   { href: "/industry", label: "Industri" },
+  { href: "/studi-kasus", label: "Studi Kasus" },
   { href: "/pricing", label: "Harga" },
   { href: "/about-us", label: "Tentang Kami" },
 ] as const;
@@ -22,7 +23,7 @@ export const LANDING_NAV_LINKS = [
 export interface LandingHeaderProps {
   headerSurface?: LandingHeaderSurface;
   positionMode?: "fixed" | "sticky";
-  activePath?: "/cara-kerja" | "/industry" | "/pricing" | "/about-us" | "/mahasiswa";
+  activePath?: "/cara-kerja" | "/industry" | "/studi-kasus" | "/pricing" | "/about-us" | "/mahasiswa";
   activeIndustrySlug?: IndustrySlug;
   isAuthenticated: boolean;
   user?: { name: string; email: string } | null;
@@ -357,6 +358,14 @@ export function LandingHeader({
           </div>
 
           <Link
+            href="/studi-kasus"
+            aria-current={activePath === "/studi-kasus" ? "page" : undefined}
+            className="landing-nav-link px-3.5 py-2 cursor-pointer"
+          >
+            Studi Kasus
+          </Link>
+
+          <Link
             href="/pricing"
             aria-current={activePath === "/pricing" ? "page" : undefined}
             className="landing-nav-link px-3.5 py-2 cursor-pointer"
@@ -536,6 +545,15 @@ export function LandingHeader({
                   </div>
                 )}
               </div>
+
+              <Link
+                href="/studi-kasus"
+                aria-current={activePath === "/studi-kasus" ? "page" : undefined}
+                onClick={() => setMobileNavOpen(false)}
+                className="min-h-11 px-3 py-2.5 rounded-xl text-xs text-foreground hover:bg-secondary flex items-center transition-colors cursor-pointer"
+              >
+                Studi Kasus
+              </Link>
 
               <Link
                 href="/pricing"

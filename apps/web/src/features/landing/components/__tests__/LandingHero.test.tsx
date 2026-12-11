@@ -106,12 +106,14 @@ describe("HeroCategoryPill & LandingView hero layout", () => {
     const brandLogos = container.querySelectorAll('img.brand-logo[src="/logo-gilabs.png"]');
     expect(brandLogos.length).toBeGreaterThanOrEqual(2);
 
-    // Navbar links are [Cara Kerja, Industri, Tentang Kami] pointing to dedicated routes
+    // Navbar links are [Cara Kerja, Industri, Studi Kasus, Harga, Tentang Kami] pointing to dedicated routes
     const primaryNav = screen.getByRole("navigation", { name: "Navigasi Utama" });
     const navLinks = Array.from(primaryNav.querySelectorAll("a.landing-nav-link"));
     expect(navLinks.map((el) => [el.textContent?.trim(), el.getAttribute("href")])).toEqual([
       ["Cara Kerja", "/cara-kerja"],
       ["Industri", "/industry"],
+      ["Studi Kasus", "/studi-kasus"],
+      ["Harga", "/pricing"],
       ["Tentang Kami", "/about-us"],
       ["Masuk", "/login"],
     ]);
