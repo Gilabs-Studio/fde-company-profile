@@ -9,7 +9,7 @@ import {
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://gilabs.id";
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const lastModified = new Date("2026-12-06");
+  const lastModified = new Date("2026-12-13");
 
   return [
     {
@@ -23,10 +23,32 @@ export default function sitemap(): MetadataRoute.Sitemap {
       ],
     },
     {
+      url: `${SITE_URL}/daas-indonesia`,
+      lastModified,
+      changeFrequency: "weekly",
+      priority: 0.95,
+      images: [`${SITE_URL}/images/og-image.webp`],
+    },
+    {
+      url: `${SITE_URL}/fde-indonesia`,
+      lastModified,
+      changeFrequency: "weekly",
+      priority: 0.95,
+      images: [`${SITE_URL}/images/og-image.webp`],
+    },
+    {
+      url: `${SITE_URL}/kalkulator-biaya-software`,
+      lastModified,
+      changeFrequency: "weekly",
+      priority: 0.95,
+      images: [`${SITE_URL}/images/og-image.webp`],
+    },
+    {
       url: `${SITE_URL}/cara-kerja`,
       lastModified,
       changeFrequency: "weekly",
       priority: 0.9,
+      images: [`${SITE_URL}/images/og-image.webp`],
     },
     {
       url: `${SITE_URL}/about-us`,
@@ -40,6 +62,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
       lastModified,
       changeFrequency: "weekly",
       priority: 0.9,
+      images: [`${SITE_URL}/images/og-image.webp`],
     },
     ...INDUSTRY_SLUGS.map((slug) => {
       const detail = getIndustryDetail(slug);
@@ -63,7 +86,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     },
     ...CASE_STUDIES.map((study) => ({
       url: `${SITE_URL}/studi-kasus/${study.slug}`,
-      lastModified,
+      lastModified: new Date(study.updatedAt),
       changeFrequency: "monthly" as const,
       priority: 0.85,
       images: study.screenshots.map((shot) => `${SITE_URL}${shot.src}`),
@@ -73,6 +96,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
       lastModified,
       changeFrequency: "weekly",
       priority: 0.9,
+      images: [`${SITE_URL}/images/og-image.webp`],
     },
     {
       url: `${SITE_URL}/mahasiswa`,

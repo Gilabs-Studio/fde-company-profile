@@ -42,6 +42,7 @@ export function PricingView({ plans, isAuthenticated, user, onLogout }: PricingV
       <LandingHeader
         headerSurface="dark"
         positionMode="fixed"
+        activePath="/pricing"
         isAuthenticated={isAuthenticated}
         user={user}
         onLogout={onLogout}
@@ -67,8 +68,14 @@ export function PricingView({ plans, isAuthenticated, user, onLogout }: PricingV
               {item.label}
             </Link>
           ))}
-          <Link href="/pricing" className="hover:text-foreground transition-colors cursor-pointer">
-            Pricing
+          <Link href="/daas-indonesia" className="hover:text-foreground transition-colors cursor-pointer">
+            DaaS Indonesia
+          </Link>
+          <Link href="/fde-indonesia" className="hover:text-foreground transition-colors cursor-pointer">
+            FDE Indonesia
+          </Link>
+          <Link href="/kalkulator-biaya-software" className="hover:text-foreground transition-colors cursor-pointer">
+            Kalkulator Biaya
           </Link>
           <Link href="/mahasiswa" className="hover:text-foreground transition-colors cursor-pointer">
             Paket Mahasiswa

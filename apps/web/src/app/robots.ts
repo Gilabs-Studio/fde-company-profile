@@ -9,6 +9,9 @@ export default function robots(): MetadataRoute.Robots {
         userAgent: "*",
         allow: [
           "/",
+          "/daas-indonesia",
+          "/fde-indonesia",
+          "/kalkulator-biaya-software",
           "/cara-kerja",
           "/about-us",
           "/industry",
@@ -16,6 +19,8 @@ export default function robots(): MetadataRoute.Robots {
           "/pricing",
           "/mahasiswa",
           "/linktree",
+          "/llms.txt",
+          "/llms-full.txt",
           "/privacy",
           "/terms",
           "/login",

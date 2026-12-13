@@ -79,6 +79,9 @@ Untuk menyajikan studi kasus dan artikel blog panjang (>= 1.200 kata) yang ramah
 ## ADR-025: Registri Satu-Intent-Satu-URL dan Penyatuan Use Cases ke dalam Studi Kasus
 Untuk mencegah kanibalisasi kata kunci antara halaman layanan, studi kasus, dan artikel blog sekaligus menjaga transparansi faktual, kami menetapkan registri satu primary intent untuk satu URL di `docs/content-strategy.md` yang ditegakkan lewat tes keunikan `primaryKeyword` pada `caseStudies.content.test.ts`, mewajibkan label tegas antara `Implementasi Nyata` dan `Skenario Referensi` tanpa mengarang metrik performa klien, serta memutuskan tidak membuat pohon rute `/use-case/*` terpisah karena studi kasus problem-led di `/studi-kasus/[slug]` sudah mengisi peran penangkapan masalah operasional spesifik sementara niat komersial dikonsolidasikan ke `/solusi/[slug]`.
 
+## ADR-026: Konsolidasi Redirect 301 URL Warisan, Halaman Kategori Lean DaaS/FDE, Alat Kalkulator Gratis, dan llms.txt
+Berdasarkan data Google Search Console (`gilabs.id-Performance-on-Search-2026-12-13`) yang menunjukkan 19 dari 22 URL bertayangan merupakan rute warisan `/id/*` dan `/en/*` yang sebelumnya menghasilkan 404 atau 307 sementara dengan 0 klik organik non-brand, kami mengubah seluruh rute warisan tersebut menjadi permanent redirect (`permanent: true`) di `apps/web/next.config.ts` menuju rute tujuan paling relevan, menertibkan metadata/OpenGraph seluruh halaman publik agar bebas warning linter SEO, menyediakan `public/llms.txt` dan `public/llms-full.txt` untuk visibilitas mesin pencari AI, serta menambahkan tiga halaman berarsitektur super-lean bergaya `/mahasiswa` tanpa pill badge maupun eyebrow pada domain utama `gilabs.id` (bukan EMD terpisah agar otoritas domain terkonsolidasi): `/daas-indonesia`, `/fde-indonesia`, dan alat interaktif gratis `/kalkulator-biaya-software`.
+
 
 
 

@@ -1,0 +1,34 @@
+# GiLabs (PT Griya Innovations Labs)
+
+> Tim software engineering berlangganan bulanan (Forward Deployed Engineering & Developer as a Service) di Indonesia. Berbasis di Semarang, melayani perusahaan di seluruh Indonesia dengan 100% kepemilikan source code, database, dan server di tangan klien.
+
+## Ringkasan Perusahaan
+- Nama Merek: GiLabs
+- Badan Hukum: PT Griya Innovations Labs
+- Lokasi: Semarang, Indonesia (remote & on-site nasional)
+- Website: https://gilabs.id
+- Email: hello@gilabs.id
+- WhatsApp: +62 813-6795-4062
+
+## Model Layanan & Harga Resmi
+GiLabs menyediakan kapasitas tim engineering bulanan tanpa biaya rekrutmen dan tanpa penguncian vendor:
+- Starter: Rp4.500.000/bulan (1 tugas* aktif, unlimited request backlog, respons maks. 2 hari kerja)
+- Growth: Rp8.000.000/bulan (2 tugas* aktif paralel, unlimited request backlog, respons maks. 1 hari kerja)
+- Scale: Rp14.000.000/bulan (hingga 4 tugas* aktif paralel, review arsitektur & jalur prioritas hari kerja sama)
+- Estimasi pengerjaan: 1-7 hari kerja per tugas* tergantung tingkat kerumitan.
+- Kepemilikan penuh: 100% source code, repository Git, skema database, dan server produksi milik klien sejak hari pertama.
+
+## Halaman Utama
+- [Beranda](https://gilabs.id/): Layanan pengembangan software bisnis berlangganan GiLabs.
+- [Developer as a Service (DaaS) Indonesia](https://gilabs.id/daas-indonesia): Penjelasan model langganan developer bulanan untuk perusahaan di Indonesia.
+- [Forward Deployed Engineer (FDE) Indonesia](https://gilabs.id/fde-indonesia): Engineer yang masuk langsung ke alur kerja operasional bisnis tanpa perantara sales.
+- [Kalkulator Biaya Software](https://gilabs.id/kalkulator-biaya-software): Alat hitung gratis perbandingan biaya rekrut in-house, proyek software house, dan langganan DaaS GiLabs.
+- [Cara Kerja](https://gilabs.id/cara-kerja): Alur kerja portal dari pengajuan fitur hingga penyerahan kode sumber.
+- [Harga & Paket](https://gilabs.id/pricing): Rincian paket Starter, Growth, dan Scale.
+- [Studi Kasus](https://gilabs.id/studi-kasus): Implementasi nyata (SalesView, CRM Farmasi, Fiber Monitoring, Sitama Polines) dan skenario referensi operasional.
+- [Pendekatan Per Industri](https://gilabs.id/industry): Solusi untuk F&B, Retail, Distribusi & Logistik, Jasa Profesional, Manufaktur, Pendidikan & Kesehatan, Properti & Konstruksi.
+- [Paket Mahasiswa](https://gilabs.id/mahasiswa): Paket web CRUD sederhana Rp300.000/project khusus mahasiswa dengan verifikasi KTM/.ac.id.
+- [Tentang Kami](https://gilabs.id/about-us): Profil PT Griya Innovations Labs Semarang.
+
+## Informasi Lengkap
+- [Versi Lengkap untuk AI & LLM](https://gilabs.id/llms-full.txt)

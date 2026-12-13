@@ -9,20 +9,30 @@ import { IndustryPage } from "@/routes/IndustryPage";
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://gilabs.id";
 
 export const metadata: Metadata = {
-  title: "Pendekatan Per Industri",
+  title: "Software Bisnis Kustom Per Industri",
   description:
-    "Pendekatan sistem bisnis dan software GiLabs untuk F&B, Retail, Distribusi & Logistik, Jasa Profesional, Manufaktur, Pendidikan & Kesehatan, serta Properti & Konstruksi.",
+    "Solusi software bisnis kustom GiLabs untuk F&B, Retail, Distribusi, Jasa Profesional, Manufaktur, Kesehatan, Pendidikan, dan Properti.",
   alternates: { canonical: "/industry" },
   openGraph: {
-    title: "Pendekatan Per Industri | GiLabs - PT Griya Innovations Labs",
+    title: "Software Bisnis Kustom Per Industri | GiLabs",
     description:
-      "Pendekatan sistem bisnis dan software GiLabs untuk F&B, Retail, Distribusi & Logistik, Jasa Profesional, Manufaktur, Pendidikan & Kesehatan, serta Properti & Konstruksi.",
+      "Solusi software bisnis kustom GiLabs untuk 7 sektor industri di Indonesia dengan 100% kepemilikan source code.",
     url: "/industry",
+    images: [
+      {
+        url: "/images/og-image.webp",
+        width: 1200,
+        height: 628,
+        alt: "Pendekatan Software Bisnis Per Industri GiLabs",
+      },
+    ],
   },
   twitter: {
-    title: "Pendekatan Per Industri | GiLabs - PT Griya Innovations Labs",
+    card: "summary_large_image",
+    title: "Software Bisnis Kustom Per Industri | GiLabs",
     description:
       "Solusi software bisnis milik penuh untuk berbagai industri di Indonesia.",
+    images: ["/images/og-image.webp"],
   },
 };
 

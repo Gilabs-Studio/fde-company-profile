@@ -4,9 +4,11 @@ import { LandingPage } from "@/routes/LandingPage";
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://gilabs.id";
 
 export const metadata: Metadata = {
-  title: "GiLabs - Layanan Pengembangan Software Berlangganan | PT Griya Innovations Labs",
+  title: {
+    absolute: "GiLabs - Layanan Pengembangan Software Berlangganan (DaaS & FDE)",
+  },
   description:
-    "PT Griya Innovations Labs (GiLabs) membantu perusahaan membangun website, internal tools, aplikasi custom, integrasi API, dan ERP dengan satu biaya bulanan. Kode sumber dan data 100% milik Anda.",
+    "GiLabs (PT Griya Innovations Labs) menyediakan tim software engineering bulanan untuk aplikasi bisnis, internal tools, dan ERP. Kode 100% milik Anda.",
   alternates: {
     canonical: "/",
   },
@@ -44,6 +46,11 @@ const STRUCTURED_DATA = {
           email: "hello@gilabs.id",
           availableLanguage: ["Indonesian", "English"],
         },
+      ],
+      sameAs: [
+        "https://www.instagram.com/gilabs.id/",
+        "https://www.tiktok.com/@gilabs.id",
+        "https://www.linkedin.com/company/113306920/",
       ],
     },
     {

@@ -56,6 +56,9 @@ Dokumen ini menjadi panduan handoff untuk agent dan tim engineering yang membang
 | `/studi-kasus` & `/studi-kasus/[slug]` | Bukti implementasi nyata (4) dan skenario referensi masalah spesifik (5). Berfungsi ganda mengisi peran halaman Use Cases | Aktif |
 | `/solusi/[slug]` | Halaman komersial berintent tinggi per kategori solusi (ERP, CRM, Internal Apps, Automation, DaaS) | Belum dibuat (Prioritas Minggu 2) |
 | `/blog` & `/blog/[slug]` | Artikel problem-led, cost guide, field notes, dan otomasi AI (`BlogPosting` schema) | Belum dibuat (Prioritas Bulan 2) |
+| `/daas-indonesia` | Halaman kategori komersial Developer as a Service (DaaS) Indonesia bergaya ultra-lean | Aktif |
+| `/fde-indonesia` | Halaman kategori komersial Forward Deployed Engineer (FDE) Indonesia bergaya ultra-lean | Aktif |
+| `/kalkulator-biaya-software` | Alat interaktif gratis perbandingan biaya In-House vs Software House vs DaaS GiLabs | Aktif |
 | `/mahasiswa` | Penawaran proyek web mahasiswa Rp300rb terpisah dari B2B | Aktif |
 
 **Keputusan arsitektur (ADR-025):** Tidak membuat pohon URL `/use-case/*` terpisah. Studi kasus berbentuk cerita masalah operasional sudah mengisi peran tersebut. Jika satu skenario masalah membutuhkan halaman penawaran komersial khusus di luar format studi kasus, promosikan ke `/solusi/[slug]` dan perbarui registri di bawah.
@@ -72,6 +75,9 @@ Aturan keras: **Satu primary search intent hanya boleh dimiliki oleh satu URL.**
 | `/cara-kerja` | cara kerja forward deployed engineering subscription | Informational / Commercial | Aktif |
 | `/pricing` | harga langganan jasa pembuatan software bulanan | Transactional | Aktif |
 | `/about-us` | software house PT Griya Innovations Labs Semarang | Navigational / Local | Aktif |
+| `/daas-indonesia` | developer as a service indonesia | Commercial / Transactional | Aktif |
+| `/fde-indonesia` | forward deployed engineer indonesia | Commercial / Informational | Aktif |
+| `/kalkulator-biaya-software` | kalkulator biaya pembuatan software dan aplikasi indonesia | Transactional / Utility | Aktif |
 | `/mahasiswa` | jasa pembuatan web project mahasiswa murah | Transactional | Aktif |
 | `/industry` | software bisnis custom per industri Indonesia | Commercial | Aktif |
 | `/industry/fnb` | software sistem POS HPP restoran F&B | Commercial | Aktif |
@@ -95,7 +101,7 @@ Aturan keras: **Satu primary search intent hanya boleh dimiliki oleh satu URL.**
 | `/solusi/crm-custom` | jasa pembuatan CRM custom Indonesia | Transactional | Rencana |
 | `/solusi/aplikasi-internal-bisnis` | jasa pembuatan sistem internal perusahaan | Transactional | Rencana |
 | `/solusi/workflow-automation` | jasa workflow automation dan integrasi sistem | Transactional | Rencana |
-| `/solusi/langganan-pengembangan-software` | software development as a service Indonesia | Transactional | Rencana |
+| `/solusi/langganan-pengembangan-software` | software development subscription indonesia | Transactional | Digantikan oleh `/daas-indonesia` |
 
 ---
 

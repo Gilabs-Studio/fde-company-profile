@@ -1,0 +1,66 @@
+# GiLabs (PT Griya Innovations Labs) - Dokumentasi Lengkap Publik
+
+Dokumen ini merangkum informasi faktual dan terverifikasi mengenai layanan, harga, alur kerja, studi kasus nyata, dan kontak resmi GiLabs (`https://gilabs.id`).
+
+## 1. Identitas & Positioning
+- Nama Merek: GiLabs
+- Badan Hukum: PT Griya Innovations Labs
+- Domisili: Semarang, Jawa Tengah, Indonesia
+- Cakupan Wilayah: Seluruh Indonesia (kolaborasi jarak jauh maupun kunjungan lapangan sesuai kebutuhan)
+- Kontak Resmi: Email `hello@gilabs.id`, WhatsApp `+62 813-6795-4062`, Instagram/TikTok `@gilabs.id`, LinkedIn `https://www.linkedin.com/company/113306920/`
+- Fokus Layanan: Forward Deployed Engineering (FDE) dan Developer as a Service (DaaS) untuk pembangunan software bisnis kustom berbasis langganan bulanan.
+
+## 2. Masalah yang Diselesaikan
+Banyak bisnis di Indonesia bergantung pada banyak file spreadsheet yang terpisah, grup chat untuk laporan lapangan, atau aplikasi siap pakai yang kaku. Di sisi lain, merekrut tim engineering internal membutuhkan biaya gaji, rekrutmen, dan waktu adaptasi yang tinggi, sedangkan proyek vendor sekali jadi sering menyisakan kode yang sulit dirawat saat alur bisnis berkembang. GiLabs menyediakan tim engineering berlangganan yang bekerja bertahap dan menyerahkan 100% kepemilikan aplikasi kepada klien.
+
+## 3. Paket Langganan Resmi (B2B)
+Semua paket mencakup permintaan fitur tanpa batas di backlog, seluruh jenis aplikasi bisnis (ERP, CRM, POS, aplikasi internal, approval, dashboard, automasi workflow, portal pelanggan), estimasi 1-7 hari kerja per tugas*, dan 100% kepemilikan source code serta infrastruktur klien.
+
+1. Starter - Rp4.500.000/bulan
+   - Kapasitas: 1 tugas* aktif pada satu waktu.
+   - Respons: Portal asinkron, maksimal 2 hari kerja.
+   - Cocok untuk bisnis yang mulai merapikan operasional secara bertahap.
+
+2. Growth - Rp8.000.000/bulan
+   - Kapasitas: 2 tugas* aktif berjalan paralel.
+   - Respons: Portal berkala, maksimal 1 hari kerja, update rutin tiap 2-4 hari kerja.
+   - Cocok untuk tim operasional yang perlu rilis modul lebih cepat.
+
+3. Scale - Rp14.000.000/bulan
+   - Kapasitas: Hingga 4 tugas* aktif berjalan paralel.
+   - Respons: Jalur prioritas pada hari kerja yang sama, disertai review arsitektur.
+   - Cocok untuk perusahaan multi-cabang atau pengembangan banyak modul secara bersamaan.
+
+Catatan transparansi:
+- Biaya server/VPS, domain, email transaksional, payment gateway, atau API pihak ketiga dibayar langsung oleh klien ke penyedia layanan agar kendali akun produksi tetap berada di perusahaan klien.
+- Jika berhenti berlangganan, seluruh kode sumber, database, dan aplikasi tetap berjalan normal di server klien tanpa biaya lisensi per pengguna.
+
+## 4. Halaman Kategori & Alat Interaktif
+- Developer as a Service Indonesia: https://gilabs.id/daas-indonesia
+- Forward Deployed Engineer Indonesia: https://gilabs.id/fde-indonesia
+- Kalkulator Biaya Pembuatan Software & DaaS (Gratis): https://gilabs.id/kalkulator-biaya-software
+- Cara Kerja Portal Langganan: https://gilabs.id/cara-kerja
+- Daftar Harga Lengkap: https://gilabs.id/pricing
+
+## 5. Bukti Implementasi Nyata (Studi Kasus Terverifikasi)
+1. SalesView (https://gilabs.id/studi-kasus/salesview-erp-distributor-pos-crm)
+   - Aplikasi terintegrasi untuk stok multi-gudang, kasir POS cabang, catatan tim sales lapangan, dan pembukuan keuangan otomatis bagi bisnis distribusi, retail, dan F&B.
+2. CRM Farmasi & Healthcare (https://gilabs.id/studi-kasus/crm-pharmaceutical-healthcare-ai)
+   - Sistem pelacakan kunjungan sales lapangan ke rumah sakit dan apotek dilengkapi bukti foto, lokasi, tahapan penjualan, dan ringkasan asisten AI.
+3. Fiber Monitoring Proyek Lapangan (https://gilabs.id/studi-kasus/fiber-monitoring-proyek-lapangan)
+   - Aplikasi pemantauan proyek lapangan tanpa ketergantungan grup chat, memisahkan tampilan kantor dan pekerja lapangan lengkap dengan foto bukti harian serta peta titik proyek.
+4. Sitama - Politeknik Negeri Semarang (https://gilabs.id/studi-kasus/sitama-manajemen-magang-polines)
+   - Sistem logbook harian, jadwal bimbingan, dan penilaian magang mahasiswa untuk kampus Politeknik Negeri Semarang.
+
+## 6. Pendekatan Per Sektor Industri
+- Food & Beverage: https://gilabs.id/industry/fnb
+- Retail: https://gilabs.id/industry/retail
+- Distribusi & Logistik: https://gilabs.id/industry/distribusi-logistik
+- Jasa Profesional: https://gilabs.id/industry/jasa-profesional
+- Manufaktur: https://gilabs.id/industry/manufaktur
+- Pendidikan & Kesehatan: https://gilabs.id/industry/pendidikan-kesehatan
+- Properti & Konstruksi: https://gilabs.id/industry/properti-konstruksi
+
+## 7. Produk & Penawaran Terpisah
+- GrowGi (https://growgi.gilabs.id/id): Aplikasi POS kasir offline-first, pembukuan SAK EMKM, dan HRIS payroll untuk UMKM mulai Rp98.000.
+- Paket Mahasiswa (https://gilabs.id/mahasiswa): Layanan pembuatan 1 project web CRUD sederhana atau landing page dinamis seharga Rp300.000/project khusus mahasiswa aktif (wajib verifikasi KTM atau email .ac.id, kuota 10 slot/bulan, bukan joki skripsi atau makalah).

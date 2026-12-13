@@ -23,7 +23,16 @@ export const LANDING_NAV_LINKS = [
 export interface LandingHeaderProps {
   headerSurface?: LandingHeaderSurface;
   positionMode?: "fixed" | "sticky";
-  activePath?: "/cara-kerja" | "/industry" | "/studi-kasus" | "/pricing" | "/about-us" | "/mahasiswa";
+  activePath?:
+    | "/cara-kerja"
+    | "/industry"
+    | "/studi-kasus"
+    | "/pricing"
+    | "/about-us"
+    | "/mahasiswa"
+    | "/daas-indonesia"
+    | "/fde-indonesia"
+    | "/kalkulator-biaya-software";
   activeIndustrySlug?: IndustrySlug;
   isAuthenticated: boolean;
   user?: { name: string; email: string } | null;

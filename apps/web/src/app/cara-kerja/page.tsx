@@ -4,20 +4,30 @@ import { CaraKerjaPage } from "@/routes/CaraKerjaPage";
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://gilabs.id";
 
 export const metadata: Metadata = {
-  title: "Cara Kerja",
+  title: "Cara Kerja Langganan Software & FDE",
   description:
-    "Simulasi interaktif alur kerja GiLabs mulai dari pengisian formulir project, peninjauan estimasi FDE, pemantauan Gantt di Workspace, hingga penyerahan source code dan rilis ke server Anda.",
+    "Lihat alur kerja GiLabs dari pengajuan fitur, konfirmasi estimasi FDE, pantauan progres di Workspace, hingga rilis kode sumber ke server Anda.",
   alternates: { canonical: "/cara-kerja" },
   openGraph: {
-    title: "Cara Kerja | GiLabs - PT Griya Innovations Labs",
+    title: "Cara Kerja Langganan Software & FDE | GiLabs",
     description:
-      "Simulasi interaktif alur kerja GiLabs mulai dari pengisian formulir project, peninjauan estimasi FDE, hingga penyerahan source code dan rilis ke server Anda.",
+      "Alur kerja GiLabs dari pengajuan fitur, konfirmasi estimasi FDE, hingga penyerahan kode sumber penuh ke server Anda.",
     url: "/cara-kerja",
+    images: [
+      {
+        url: "/images/og-image.webp",
+        width: 1200,
+        height: 628,
+        alt: "Cara Kerja Layanan Pengembangan Software Berlangganan GiLabs",
+      },
+    ],
   },
   twitter: {
-    title: "Cara Kerja | GiLabs - PT Griya Innovations Labs",
+    card: "summary_large_image",
+    title: "Cara Kerja Langganan Software & FDE | GiLabs",
     description:
-      "Alur kerja pengembangan software berlangganan GiLabs dari formulir request hingga source code 100% milik Anda.",
+      "Alur kerja pengembangan software berlangganan GiLabs dari pengajuan fitur hingga source code 100% milik Anda.",
+    images: ["/images/og-image.webp"],
   },
 };
 

@@ -192,8 +192,14 @@ export function AboutUsView({
               {item.label}
             </Link>
           ))}
-          <Link href="/pricing" className="hover:text-foreground transition-colors cursor-pointer">
-            Harga
+          <Link href="/daas-indonesia" className="hover:text-foreground transition-colors cursor-pointer">
+            DaaS Indonesia
+          </Link>
+          <Link href="/fde-indonesia" className="hover:text-foreground transition-colors cursor-pointer">
+            FDE Indonesia
+          </Link>
+          <Link href="/kalkulator-biaya-software" className="hover:text-foreground transition-colors cursor-pointer">
+            Kalkulator Biaya
           </Link>
           <Link href="/terms" className="hover:text-foreground transition-colors cursor-pointer">
             Syarat &amp; Ketentuan

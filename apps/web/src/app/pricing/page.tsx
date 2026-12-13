@@ -7,18 +7,28 @@ const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://gilabs.id";
 export const metadata: Metadata = {
   title: "Harga Paket Langganan Pengembangan Software",
   description:
-    "Paket langganan GiLabs mulai Rp4,5 juta per bulan: Starter, Growth, dan Scale dengan unlimited request backlog, kapasitas tugas* aktif paralel, dan 100% kepemilikan source code.",
+    "Paket langganan GiLabs mulai Rp4,5 juta/bulan: Starter, Growth, dan Scale dengan unlimited request backlog dan 100% kepemilikan source code.",
   alternates: { canonical: "/pricing" },
   openGraph: {
-    title: "Harga Paket Langganan | GiLabs - PT Griya Innovations Labs",
+    title: "Harga Paket Langganan Pengembangan Software | GiLabs",
     description:
       "Bandingkan paket Starter, Growth, dan Scale. Satu biaya bulanan, kode dan data 100% milik Anda.",
     url: "/pricing",
+    images: [
+      {
+        url: "/images/og-image.webp",
+        width: 1200,
+        height: 628,
+        alt: "Harga Paket Langganan Pengembangan Software GiLabs",
+      },
+    ],
   },
   twitter: {
-    title: "Harga Paket Langganan | GiLabs - PT Griya Innovations Labs",
+    card: "summary_large_image",
+    title: "Harga Paket Langganan Pengembangan Software | GiLabs",
     description:
       "Bandingkan paket Starter, Growth, dan Scale. Satu biaya bulanan, kode dan data 100% milik Anda.",
+    images: ["/images/og-image.webp"],
   },
 };
 
