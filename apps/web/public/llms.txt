@@ -21,8 +21,15 @@ GiLabs menyediakan kapasitas tim engineering bulanan tanpa biaya rekrutmen dan t
 ## Halaman Utama
 - [Beranda](https://gilabs.id/): Layanan pengembangan software bisnis berlangganan GiLabs.
 - [Developer as a Service (DaaS) Indonesia](https://gilabs.id/daas-indonesia): Penjelasan model langganan developer bulanan untuk perusahaan di Indonesia.
-- [Forward Deployed Engineer (FDE) Indonesia](https://gilabs.id/fde-indonesia): Engineer yang masuk langsung ke alur kerja operasional bisnis tanpa perantara sales.
+- [Forward Deployed Engineer (FDE) & Jasa FDE Indonesia](https://gilabs.id/fde-indonesia): Jasa Forward Deployed Engineer (jasa FDE / jasa forward development Indonesia) yang masuk langsung ke alur kerja operasional bisnis tanpa perantara sales.
 - [Kalkulator Biaya Software](https://gilabs.id/kalkulator-biaya-software): Alat hitung gratis perbandingan biaya rekrut in-house, proyek software house, dan langganan DaaS GiLabs.
+- [Blog Engineering & Sistem Bisnis](https://gilabs.id/blog): Panduan mendalam tentang Forward Deployed Engineer (FDE), jasa forward development, dan DaaS di Indonesia.
+  - [Mengenal Forward Deployed Engineer (FDE) di Indonesia untuk Bisnis](https://gilabs.id/blog/mengenal-forward-deployed-engineer-indonesia)
+  - [Jasa FDE vs Software House di Indonesia: Mana yang Cocok untuk Bisnis?](https://gilabs.id/blog/jasa-fde-vs-software-house-indonesia)
+  - [Jasa Forward Development Indonesia: Panduan Implementasi untuk Bisnis](https://gilabs.id/blog/jasa-forward-development-indonesia-panduan-bisnis)
+  - [Cara Kerja Forward Deployed Engineer di Perusahaan Non-Tech Indonesia](https://gilabs.id/blog/cara-kerja-fde-untuk-perusahaan-non-tech)
+  - [Rekrut Developer In-House vs DaaS Indonesia: Hitungan Biaya Nyata](https://gilabs.id/blog/rekrut-developer-in-house-vs-daas-indonesia)
+  - [Mengapa Aplikasi Hasil AI Tetap Butuh Forward Deployed Engineer](https://gilabs.id/blog/mengapa-ai-generated-apps-butuh-engineer)
 - [Cara Kerja](https://gilabs.id/cara-kerja): Alur kerja portal dari pengajuan fitur hingga penyerahan kode sumber.
 - [Harga & Paket](https://gilabs.id/pricing): Rincian paket Starter, Growth, dan Scale.
 - [Studi Kasus](https://gilabs.id/studi-kasus): Implementasi nyata (SalesView, CRM Farmasi, Fiber Monitoring, Sitama Polines) dan skenario referensi operasional.

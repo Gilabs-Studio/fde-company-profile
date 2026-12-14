@@ -48,6 +48,11 @@ const STRUCTURED_DATA = {
     {
       "@type": "Service",
       name: CONTENT.serviceName,
+      alternateName: [
+        "Jasa FDE Indonesia",
+        "Jasa Forward Deployed Engineer Indonesia",
+        "Jasa Forward Development Indonesia",
+      ],
       description: CONTENT.meta.description,
       url: `${SITE_URL}${CONTENT.path}`,
       provider: { "@id": `${SITE_URL}/#organization` },

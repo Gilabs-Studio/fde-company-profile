@@ -12,6 +12,7 @@ export default function robots(): MetadataRoute.Robots {
           "/daas-indonesia",
           "/fde-indonesia",
           "/kalkulator-biaya-software",
+          "/blog",
           "/cara-kerja",
           "/about-us",
           "/industry",

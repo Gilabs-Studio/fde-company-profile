@@ -238,6 +238,9 @@ export function LandingView({
           <Link href="/kalkulator-biaya-software" className="hover:text-foreground transition-colors cursor-pointer">
             Kalkulator Biaya
           </Link>
+          <Link href="/blog" className="hover:text-foreground transition-colors cursor-pointer">
+            Blog
+          </Link>
           <Link href="/mahasiswa" className="hover:text-foreground transition-colors cursor-pointer">
             Paket Mahasiswa
           </Link>

@@ -10,6 +10,7 @@ export type MarkdownBlock =
   | { type: "ul"; items: string[] }
   | { type: "ol"; items: string[] }
   | { type: "flow"; steps: string[] }
+  | { type: "table"; headers: string[]; rows: string[][] }
   | { type: "note"; text: string };
 
 /**
@@ -56,6 +57,25 @@ export function parseMarkdownBlocks(body: string): MarkdownBlock[] {
   const blocks: MarkdownBlock[] = [];
   let i = 0;
 
+  const isTableRow = (line: string): boolean => {
+    const t = line.trim();
+    return t.startsWith("|") && t.endsWith("|") && t.slice(1, -1).includes("|");
+  };
+
+  const isTableDivider = (line: string): boolean => {
+    const t = line.trim();
+    if (!t.startsWith("|") || !t.endsWith("|")) return false;
+    const cells = t.slice(1, -1).split("|").map((c) => c.trim());
+    return cells.length >= 2 && cells.every((c) => /^:?-{3,}:?$/.test(c));
+  };
+
+  const parseTableCells = (line: string): string[] =>
+    line
+      .trim()
+      .slice(1, -1)
+      .split("|")
+      .map((c) => c.trim());
+
   const isBlockBoundary = (line: string): boolean => {
     const trimmed = line.trim();
     return (
@@ -65,7 +85,8 @@ export function parseMarkdownBlocks(body: string): MarkdownBlock[] {
       /^-\s+/.test(trimmed) ||
       /^\d+\.\s+/.test(trimmed) ||
       /^>\s?/.test(trimmed) ||
-      /^```flow\s*$/.test(trimmed)
+      /^```flow\s*$/.test(trimmed) ||
+      isTableRow(trimmed)
     );
   };
 
@@ -131,6 +152,20 @@ export function parseMarkdownBlocks(body: string): MarkdownBlock[] {
       continue;
     }
 
+    if (isTableRow(trimmed) && i + 1 < lines.length && isTableDivider(lines[i + 1])) {
+      const headers = parseTableCells(trimmed);
+      i += 2;
+      const rows: string[][] = [];
+      while (i < lines.length && isTableRow(lines[i])) {
+        rows.push(parseTableCells(lines[i]));
+        i += 1;
+      }
+      if (headers.length >= 2 && rows.length > 0) {
+        blocks.push({ type: "table", headers, rows });
+      }
+      continue;
+    }
+
     if (/^>\s?/.test(trimmed)) {
       const noteLines: string[] = [];
       while (i < lines.length && /^>\s?/.test(lines[i].trim())) {
@@ -161,7 +196,7 @@ export function countWords(body: string): number {
   const cleaned = body
     .replace(/```[a-zA-Z0-9_-]*\s*/g, " ")
     .replace(/```/g, " ")
-    .replace(/[#>\-]/g, " ")
+    .replace(/[#>\-|]/g, " ")
     .trim();
   if (!cleaned) return 0;
   return cleaned.split(/\s+/).filter(Boolean).length;

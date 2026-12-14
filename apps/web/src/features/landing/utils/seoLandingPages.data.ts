@@ -156,8 +156,8 @@ export const LEAN_SEO_PAGES: Record<LeanSeoPageId, LeanSeoPageContent> = {
       headlineHighlight: "tanpa rekrut dari nol.",
       description:
         "PT Griya Innovations Labs (Semarang) menyediakan tim pengembang software berlangganan bulanan untuk bisnis di seluruh Indonesia. Daftar permintaan Anda dikerjakan bertahap, estimasi 1-7 hari kerja per tugas*, dan 100% source code menjadi milik perusahaan Anda.",
-      primaryCtaLabel: "Lihat Paket Harga",
-      primaryCtaHref: "/pricing",
+      primaryCtaLabel: "Daftar Sekarang",
+      primaryCtaHref: "/signup",
       secondaryCtaLabel: "Hitung estimasi biaya",
       secondaryCtaHref: "/kalkulator-biaya-software",
     },
@@ -291,27 +291,27 @@ export const LEAN_SEO_PAGES: Record<LeanSeoPageId, LeanSeoPageContent> = {
     id: "fde-indonesia",
     path: "/fde-indonesia",
     breadcrumbName: "FDE Indonesia",
-    serviceName: "Forward Deployed Engineer (FDE) Indonesia - GiLabs",
+    serviceName: "Jasa Forward Deployed Engineer (FDE) Indonesia - GiLabs",
     meta: {
-      title: "Forward Deployed Engineer Indonesia (FDE) untuk Bisnis",
+      title: "Jasa FDE & Forward Deployed Engineer Indonesia",
       description:
-        "Forward Deployed Engineer (FDE) Indonesia dari GiLabs langsung memetakan alur kerja tim Anda dan membangun software bisnis bertahap mulai Rp4,5jt/bulan.",
-      ogAlt: "GiLabs Forward Deployed Engineer Indonesia - PT Griya Innovations Labs",
+        "Jasa FDE dan Forward Deployed Engineer Indonesia dari GiLabs. Layanan forward development software bisnis mulai Rp4,5jt/bulan, 100% kode milik Anda.",
+      ogAlt: "GiLabs Jasa FDE dan Forward Deployed Engineer Indonesia - PT Griya Innovations Labs",
     },
     hero: {
-      headlineLead: "Forward Deployed Engineer yang paham ",
+      headlineLead: "Jasa Forward Deployed Engineer yang paham ",
       headlineHighlight: "alur kerja bisnis Anda.",
       description:
-        "Di GiLabs, engineer tidak menunggu dokumen tebal di balik layar. Tim kami berdiskusi langsung dengan pemilik dan kepala divisi Anda, menerjemahkan masalah harian di lapangan menjadi software siap pakai, dan mengirim hasilnya tiap 1-7 hari kerja per tugas*.",
-      primaryCtaLabel: "Pelajari Cara Kerja",
-      primaryCtaHref: "/cara-kerja",
-      secondaryCtaLabel: "Lihat paket mulai Rp4,5jt/bln",
-      secondaryCtaHref: "/pricing",
+        "Lewat jasa FDE dan jasa forward development Indonesia dari GiLabs, engineer tidak menunggu dokumen tebal di balik layar. Tim kami berdiskusi langsung dengan pemilik dan kepala divisi Anda, menerjemahkan masalah harian di lapangan menjadi software siap pakai, dan mengirim hasilnya tiap 1-7 hari kerja per tugas*.",
+      primaryCtaLabel: "Daftar Sekarang",
+      primaryCtaHref: "/signup",
+      secondaryCtaLabel: "Hitung estimasi biaya",
+      secondaryCtaHref: "/kalkulator-biaya-software",
     },
     comparison: {
-      headingLead: "Bedanya FDE GiLabs dengan ",
+      headingLead: "Bedanya jasa FDE GiLabs dengan ",
       headingHighlight: "software house biasa.",
-      gilabsColumnTitle: "Pendekatan FDE GiLabs",
+      gilabsColumnTitle: "Jasa FDE GiLabs",
       traditionalColumnTitle: "Software House Konvensional",
       rows: [
         {
@@ -338,7 +338,7 @@ export const LEAN_SEO_PAGES: Record<LeanSeoPageId, LeanSeoPageContent> = {
         {
           topic: "Remote atau on-site sesuai kebutuhan",
           gilabs:
-            "Berbasis di Semarang dan melayani seluruh Indonesia secara remote, dengan opsi kunjungan on-site bila diperlukan.",
+            "Jasa Forward Deployed Engineer Indonesia berbasis di Semarang dan melayani seluruh kota secara remote, dengan opsi kunjungan on-site bila diperlukan.",
           traditional:
             "Kunjungan lapangan dan penyesuaian setelah serah terima biasanya dikenakan biaya terpisah yang tinggi.",
         },
@@ -346,7 +346,7 @@ export const LEAN_SEO_PAGES: Record<LeanSeoPageId, LeanSeoPageContent> = {
     },
     useCases: {
       headingLead: "Kapan bisnis Anda butuh ",
-      headingHighlight: "Forward Deployed Engineer.",
+      headingHighlight: "jasa Forward Deployed Engineer.",
       items: [
         {
           title: "Operasional tersebar di gudang, cabang, dan lapangan",
@@ -372,16 +372,30 @@ export const LEAN_SEO_PAGES: Record<LeanSeoPageId, LeanSeoPageContent> = {
         {
           title: "Belum memiliki manajer produk atau kepala IT internal",
           description:
-            "Anda cukup menyampaikan masalah bisnis yang ingin dibereskan; FDE membantu memecahnya menjadi urutan tugas yang jelas.",
+            "Anda cukup menyampaikan masalah bisnis yang ingin dibereskan; tim jasa forward development Indonesia kami membantu memecahnya menjadi urutan tugas yang jelas.",
           proofLabel: "Lihat semua studi kasus",
           proofHref: "/studi-kasus",
         },
       ],
-      proofHeading: "Contoh implementasi nyata bersama klien",
-      proofLinks: SHARED_PROOF_LINKS,
+      proofHeading: "Contoh implementasi nyata & panduan FDE untuk bisnis",
+      proofLinks: [
+        ...SHARED_PROOF_LINKS,
+        {
+          title: "Mengenal Forward Deployed Engineer (FDE) di Indonesia untuk Bisnis",
+          description:
+            "Panduan lengkap peran FDE di lapangan, cara kerjanya, serta bedanya dengan engineer biasa dan konsultan IT.",
+          href: "/blog/mengenal-forward-deployed-engineer-indonesia",
+        },
+        {
+          title: "Jasa FDE vs Software House di Indonesia: Mana yang Cocok?",
+          description:
+            "Perbandingan jujur biaya bulanan, kecepatan rilis, alur komunikasi, dan kepemilikan kode untuk bisnis Anda.",
+          href: "/blog/jasa-fde-vs-software-house-indonesia",
+        },
+      ],
     },
     pricing: {
-      headingLead: "Akses FDE lewat paket ",
+      headingLead: "Akses jasa FDE lewat paket ",
       headingHighlight: "langganan bulanan.",
       footnote:
         "*1 tugas adalah satu fitur atau modul terukur dengan estimasi pengerjaan 1-7 hari kerja.",
@@ -403,22 +417,22 @@ export const LEAN_SEO_PAGES: Record<LeanSeoPageId, LeanSeoPageContent> = {
     },
     faq: {
       headingLead: "Pertanyaan umum seputar ",
-      headingHighlight: "FDE Indonesia.",
+      headingHighlight: "jasa FDE Indonesia.",
       items: [
         {
-          question: "Apa bedanya Forward Deployed Engineer dengan software house biasa?",
+          question: "Apa bedanya jasa FDE dengan software house proyekan biasa?",
           answer:
-            "Pada software house tradisional, Anda biasanya diminta menyiapkan dokumen spesifikasi lengkap di depan lalu menunggu hingga proyek selesai. Forward Deployed Engineer di GiLabs terlibat langsung memetakan alur kerja tim Anda, memecah solusi menjadi tugas kecil 1-7 hari kerja, dan memastikan fitur benar-benar terpakai di operasional.",
+            "Pada software house tradisional, Anda biasanya diminta menyiapkan dokumen spesifikasi lengkap di depan lalu menunggu hingga proyek selesai. Lewat jasa Forward Deployed Engineer Indonesia di GiLabs, tim kami terlibat langsung memetakan alur kerja staf Anda, memecah solusi menjadi tugas kecil 1-7 hari kerja, dan memastikan fitur benar-benar terpakai di operasional.",
         },
         {
-          question: "Apakah FDE GiLabs harus berkantor setiap hari di tempat kami?",
+          question: "Apakah layanan jasa forward development Indonesia GiLabs harus on-site setiap hari?",
           answer:
             "Tidak harus. Sebagian besar kolaborasi berjalan remote melalui portal kerja dan sesi koordinasi rutin agar biaya tetap efisien mulai Rp4.500.000/bulan. Kami berbasis di Semarang dan melayani seluruh Indonesia, termasuk kunjungan on-site sesuai kebutuhan pemetaan operasional.",
         },
         {
           question: "Bagaimana jika tim kami tidak mengerti istilah teknis pembuatan aplikasi?",
           answer:
-            "Justru di situ peran FDE. Anda cukup menjelaskan proses kerja saat ini, laporan yang dibutuhkan, atau titik yang sering menghambat staf. Tim kami menerjemahkannya menjadi rancangan layar dan urutan pengerjaan dalam bahasa bisnis yang mudah dipahami.",
+            "Justru di situ peran jasa FDE. Anda cukup menjelaskan proses kerja saat ini, laporan yang dibutuhkan, atau titik yang sering menghambat staf. Tim kami menerjemahkannya menjadi rancangan layar dan urutan pengerjaan dalam bahasa bisnis yang mudah dipahami.",
         },
         {
           question: "Berapa banyak pekerjaan yang bisa berjalan bersamaan?",

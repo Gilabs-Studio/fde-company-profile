@@ -3,6 +3,7 @@ const LANDING_EXACT_ROUTES = new Set([
   "/daas-indonesia",
   "/fde-indonesia",
   "/kalkulator-biaya-software",
+  "/blog",
   "/cara-kerja",
   "/industry",
   "/studi-kasus",
@@ -31,7 +32,11 @@ export function isLandingRoute(pathname: string | null | undefined): boolean {
   if (LANDING_EXACT_ROUTES.has(normalized)) {
     return true;
   }
-  return normalized.startsWith("/industry/") || normalized.startsWith("/studi-kasus/");
+  return (
+    normalized.startsWith("/industry/") ||
+    normalized.startsWith("/studi-kasus/") ||
+    normalized.startsWith("/blog/")
+  );
 }
 
 export interface LandingTransitionDecision {

@@ -80,6 +80,52 @@ Purchasing terbitkan PO
     ]);
   });
 
+  it("parses markdown pipe tables without breaking surrounding paragraphs or flow blocks", () => {
+    const body = `Paragraf pembuka sebelum tabel.
+
+| Aspek | Model FDE | Software House |
+| --- | :---: | ---: |
+| Struktur Biaya | Langganan bulanan tetap | Proyek borongan |
+| Kecepatan Rilis | Mingguan | Akhir kontrak |
+
+Paragraf penutup setelah tabel.
+
+\`\`\`flow
+Pemetaan proses lapangan
+Rilis versi awal
+Evaluasi bersama tim
+\`\`\`
+`;
+
+    const blocks = parseMarkdownBlocks(body);
+    expect(blocks).toEqual([
+      {
+        type: "p",
+        text: "Paragraf pembuka sebelum tabel.",
+      },
+      {
+        type: "table",
+        headers: ["Aspek", "Model FDE", "Software House"],
+        rows: [
+          ["Struktur Biaya", "Langganan bulanan tetap", "Proyek borongan"],
+          ["Kecepatan Rilis", "Mingguan", "Akhir kontrak"],
+        ],
+      },
+      {
+        type: "p",
+        text: "Paragraf penutup setelah tabel.",
+      },
+      {
+        type: "flow",
+        steps: [
+          "Pemetaan proses lapangan",
+          "Rilis versi awal",
+          "Evaluasi bersama tim",
+        ],
+      },
+    ]);
+  });
+
   it("counts words accurately across prose and lists", () => {
     const body = `## Judul Pertama
 

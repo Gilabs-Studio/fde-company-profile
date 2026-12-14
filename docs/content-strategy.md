@@ -55,7 +55,7 @@ Dokumen ini menjadi panduan handoff untuk agent dan tim engineering yang membang
 | `/industry` & `/industry/[slug]` | Pendekatan sistem per sektor industri (7 sektor) | Aktif |
 | `/studi-kasus` & `/studi-kasus/[slug]` | Bukti implementasi nyata (4) dan skenario referensi masalah spesifik (5). Berfungsi ganda mengisi peran halaman Use Cases | Aktif |
 | `/solusi/[slug]` | Halaman komersial berintent tinggi per kategori solusi (ERP, CRM, Internal Apps, Automation, DaaS) | Belum dibuat (Prioritas Minggu 2) |
-| `/blog` & `/blog/[slug]` | Artikel problem-led, cost guide, field notes, dan otomasi AI (`BlogPosting` schema) | Belum dibuat (Prioritas Bulan 2) |
+| `/blog` & `/blog/[slug]` | Artikel problem-led, panduan FDE Indonesia, cost guide, dan otomasi AI (`BlogPosting` schema) | Aktif |
 | `/daas-indonesia` | Halaman kategori komersial Developer as a Service (DaaS) Indonesia bergaya ultra-lean | Aktif |
 | `/fde-indonesia` | Halaman kategori komersial Forward Deployed Engineer (FDE) Indonesia bergaya ultra-lean | Aktif |
 | `/kalkulator-biaya-software` | Alat interaktif gratis perbandingan biaya In-House vs Software House vs DaaS GiLabs | Aktif |
@@ -76,7 +76,14 @@ Aturan keras: **Satu primary search intent hanya boleh dimiliki oleh satu URL.**
 | `/pricing` | harga langganan jasa pembuatan software bulanan | Transactional | Aktif |
 | `/about-us` | software house PT Griya Innovations Labs Semarang | Navigational / Local | Aktif |
 | `/daas-indonesia` | developer as a service indonesia | Commercial / Transactional | Aktif |
-| `/fde-indonesia` | forward deployed engineer indonesia | Commercial / Informational | Aktif |
+| `/fde-indonesia` | jasa fde dan forward deployed engineer indonesia | Commercial / Transactional | Aktif |
+| `/blog` | blog engineering dan sistem bisnis indonesia | Informational Hub | Aktif |
+| `/blog/mengenal-forward-deployed-engineer-indonesia` | apa itu forward deployed engineer indonesia | Informational | Aktif |
+| `/blog/jasa-fde-vs-software-house-indonesia` | jasa fde vs software house indonesia | Commercial Investigation | Aktif |
+| `/blog/jasa-forward-development-indonesia-panduan-bisnis` | jasa forward development indonesia | Commercial Investigation | Aktif |
+| `/blog/cara-kerja-fde-untuk-perusahaan-non-tech` | cara kerja forward deployed engineer di perusahaan non tech | Informational | Aktif |
+| `/blog/rekrut-developer-in-house-vs-daas-indonesia` | rekrut developer in house vs daas indonesia | Commercial Investigation | Aktif |
+| `/blog/mengapa-ai-generated-apps-butuh-engineer` | risiko aplikasi hasil vibe coding tanpa engineer | Informational | Aktif |
 | `/kalkulator-biaya-software` | kalkulator biaya pembuatan software dan aplikasi indonesia | Transactional / Utility | Aktif |
 | `/mahasiswa` | jasa pembuatan web project mahasiswa murah | Transactional | Aktif |
 | `/industry` | software bisnis custom per industri Indonesia | Commercial | Aktif |

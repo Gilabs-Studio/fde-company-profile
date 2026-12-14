@@ -32,7 +32,8 @@ export interface LandingHeaderProps {
     | "/mahasiswa"
     | "/daas-indonesia"
     | "/fde-indonesia"
-    | "/kalkulator-biaya-software";
+    | "/kalkulator-biaya-software"
+    | "/blog";
   activeIndustrySlug?: IndustrySlug;
   isAuthenticated: boolean;
   user?: { name: string; email: string } | null;

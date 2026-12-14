@@ -506,6 +506,12 @@ export function SoftwareCostCalculatorView({
             Kalkulator Biaya
           </Link>
           <Link
+            href="/blog"
+            className="inline-flex items-center min-h-11 hover:text-foreground transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-focus-ring rounded-xl"
+          >
+            Blog
+          </Link>
+          <Link
             href="/mahasiswa"
             className="inline-flex items-center min-h-11 hover:text-foreground transition-colors cursor-pointer focus-visible:outline-2 focus-visible:outline-focus-ring rounded-xl"
           >

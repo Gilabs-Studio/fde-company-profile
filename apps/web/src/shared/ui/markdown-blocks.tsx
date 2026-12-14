@@ -19,7 +19,7 @@ export function MarkdownBlocks({ blocks }: MarkdownBlocksProps) {
               <h2
                 key={`${block.id}-${idx}`}
                 id={block.id}
-                className="scroll-mt-24 text-2xl sm:text-3xl font-normal tracking-tight text-foreground pt-10"
+                className="scroll-mt-24 text-xl sm:text-2xl font-semibold tracking-tight text-foreground pt-8 first:pt-0"
               >
                 {block.text}
               </h2>
@@ -29,7 +29,7 @@ export function MarkdownBlocks({ blocks }: MarkdownBlocksProps) {
             return (
               <h3
                 key={`h3-${idx}`}
-                className="text-lg font-medium text-foreground pt-4"
+                className="text-base sm:text-lg font-semibold text-foreground pt-4"
               >
                 {block.text}
               </h3>
@@ -39,7 +39,7 @@ export function MarkdownBlocks({ blocks }: MarkdownBlocksProps) {
             return (
               <p
                 key={`p-${idx}`}
-                className="text-sm sm:text-base text-muted-foreground leading-relaxed"
+                className="text-base text-foreground/85 leading-7 sm:leading-8"
               >
                 {block.text}
               </p>
@@ -49,7 +49,7 @@ export function MarkdownBlocks({ blocks }: MarkdownBlocksProps) {
             return (
               <ul
                 key={`ul-${idx}`}
-                className="list-disc pl-5 space-y-2 text-sm sm:text-base text-foreground/90 leading-relaxed"
+                className="list-disc pl-6 space-y-2 text-base text-foreground/85 leading-7"
               >
                 {block.items.map((item, itemIdx) => (
                   <li key={`ul-${idx}-${itemIdx}`}>{item}</li>
@@ -61,7 +61,7 @@ export function MarkdownBlocks({ blocks }: MarkdownBlocksProps) {
             return (
               <ol
                 key={`ol-${idx}`}
-                className="list-decimal pl-5 space-y-2 text-sm sm:text-base text-foreground/90 leading-relaxed"
+                className="list-decimal pl-6 space-y-2 text-base text-foreground/85 leading-7"
               >
                 {block.items.map((item, itemIdx) => (
                   <li key={`ol-${idx}-${itemIdx}`}>{item}</li>
@@ -69,15 +69,56 @@ export function MarkdownBlocks({ blocks }: MarkdownBlocksProps) {
               </ol>
             );
 
-          case "note":
+          case "table":
             return (
               <div
+                key={`table-${idx}`}
+                className="overflow-x-auto border border-border rounded-lg my-4"
+              >
+                <table className="w-full text-left border-collapse text-sm">
+                  <thead>
+                    <tr className="border-b border-border bg-surface-sunken">
+                      {block.headers.map((header, hIdx) => (
+                        <th
+                          key={`th-${idx}-${hIdx}`}
+                          scope="col"
+                          className="px-4 py-3 font-semibold text-foreground align-bottom"
+                        >
+                          {header}
+                        </th>
+                      ))}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-border">
+                    {block.rows.map((row, rIdx) => (
+                      <tr key={`tr-${idx}-${rIdx}`}>
+                        {row.map((cell, cIdx) => (
+                          <td
+                            key={`td-${idx}-${rIdx}-${cIdx}`}
+                            className={
+                              cIdx === 0
+                                ? "px-4 py-3 font-medium text-foreground align-top"
+                                : "px-4 py-3 text-muted-foreground leading-relaxed align-top tabular-nums"
+                            }
+                          >
+                            {cell}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            );
+
+          case "note":
+            return (
+              <blockquote
                 key={`note-${idx}`}
-                role="note"
-                className="threads-container p-4 text-sm text-muted-foreground leading-relaxed"
+                className="border-l-2 border-foreground/40 bg-surface-sunken/60 pl-4 pr-4 py-3 text-sm sm:text-base text-foreground/90 leading-relaxed my-4"
               >
                 {block.text}
-              </div>
+              </blockquote>
             );
 
           case "flow":
