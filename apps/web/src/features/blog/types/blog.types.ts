@@ -1,6 +1,7 @@
 import type { MarkdownBlock } from "@/shared/lib/simpleMarkdown";
 
 export type BlogSlug =
+  | "xqc-vibe-coding-brutal-pelajaran-software-bisnis"
   | "mengenal-forward-deployed-engineer-indonesia"
   | "jasa-fde-vs-software-house-indonesia"
   | "jasa-forward-development-indonesia-panduan-bisnis"
@@ -8,7 +9,7 @@ export type BlogSlug =
   | "rekrut-developer-in-house-vs-daas-indonesia"
   | "mengapa-ai-generated-apps-butuh-engineer";
 
-export type BlogCategory = "all" | "engineering" | "business-systems";
+export type BlogCategory = "all" | "news" | "engineering" | "business-systems";
 
 export interface BlogFaqItem {
   question: string;
@@ -36,6 +37,7 @@ export interface BlogPostMeta {
   updatedAt: string;
   coverImage: string;
   coverImageAlt: string;
+  coverCaption?: string;
   faqs: ReadonlyArray<BlogFaqItem>;
   relatedLinks: ReadonlyArray<BlogRelatedLink>;
 }

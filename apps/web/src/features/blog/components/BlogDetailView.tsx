@@ -89,6 +89,27 @@ export function BlogDetailView({
         <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_17rem] gap-10 lg:gap-14 items-start pt-8">
           {/* Left Main Reading Column */}
           <div className="min-w-0 max-w-3xl space-y-12">
+            {post.coverImage && post.coverImage !== "/images/og-image.webp" ? (
+              <figure className="space-y-2">
+                <div className="overflow-hidden rounded-lg border border-border bg-surface-sunken">
+                  <img
+                    src={post.coverImage}
+                    alt={post.coverImageAlt}
+                    width={1280}
+                    height={720}
+                    fetchPriority="high"
+                    decoding="async"
+                    className="w-full aspect-video object-cover object-center"
+                  />
+                </div>
+                {post.coverCaption ? (
+                  <figcaption className="text-xs text-muted-foreground">
+                    {post.coverCaption}
+                  </figcaption>
+                ) : null}
+              </figure>
+            ) : null}
+
             {/* Mobile-Only Collapsible TOC */}
             {tocItems.length >= 2 ? (
               <details className="lg:hidden group mahasiswa-faq-item border-b border-border pb-2">

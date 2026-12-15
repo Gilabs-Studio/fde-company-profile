@@ -9,11 +9,13 @@ export const BLOG_CATEGORIES: ReadonlyArray<{
   label: string;
 }> = [
   { id: "all", label: "Semua Artikel" },
+  { id: "news", label: "Berita" },
   { id: "engineering", label: "Engineering" },
   { id: "business-systems", label: "Business Systems" },
 ];
 
 export const BLOG_SLUGS: ReadonlyArray<BlogSlug> = [
+  "xqc-vibe-coding-brutal-pelajaran-software-bisnis",
   "mengenal-forward-deployed-engineer-indonesia",
   "jasa-fde-vs-software-house-indonesia",
   "jasa-forward-development-indonesia-panduan-bisnis",
@@ -23,6 +25,71 @@ export const BLOG_SLUGS: ReadonlyArray<BlogSlug> = [
 ];
 
 export const BLOG_POSTS: ReadonlyArray<BlogPostMeta> = [
+  {
+    slug: "xqc-vibe-coding-brutal-pelajaran-software-bisnis",
+    title: "Drama Vibe Coding xQc dan Pelajaran Mahal untuk Software Bisnis",
+    summary:
+      "Streamer xQc viral setelah menjalankan maraton vibe coding game memakai agen AI hingga tagihan membengkak, alur kacau, dan penuh bug. Ini pelajaran praktisnya untuk pemilik bisnis.",
+    metaTitle: "Drama Vibe Coding xQc: Pelajaran Mahal Software Bisnis",
+    metaDescription:
+      "Streamer xQc viral karena maraton vibe coding game pakai agen AI hingga tagihan membengkak dan penuh bug. Ini pelajaran pentingnya untuk pemilik bisnis.",
+    primaryKeyword: "xqc vibe coding pelajaran software bisnis",
+    keywords: [
+      "xqc vibe coding",
+      "vibe coding brutal",
+      "risiko vibe coding bisnis",
+      "agen ai coding",
+      "forward deployed engineer indonesia",
+    ],
+    category: "news",
+    categoryLabel: "Berita",
+    author: "Tim Engineering GiLabs",
+    publishedAt: "2026-12-15",
+    updatedAt: "2026-12-15",
+    coverImage:
+      "https://media.gilabs.id/gilabs-media/fde-company-profile/xqc-vibe-coding-live-2026.webp",
+    coverImageAlt:
+      "xQc saat siaran langsung vibe coding game Roblox menggunakan Claude Code",
+    coverCaption:
+      "xQc saat siaran langsung eksperimen vibe coding game Roblox memakai Claude Code. Sumber: YouTube @xQcOW.",
+    faqs: [
+      {
+        question: "Apa yang sebenarnya terjadi pada siaran vibe coding xQc?",
+        answer:
+          "Pada Desember 2026, streamer Felix xQc Lengyel mencoba membuat game dari nol di Roblox Studio hingga Unreal Engine 5 hanya dengan perintah suara dan kawanan agen AI tanpa menulis kode manual. Eksperimennya viral karena biaya pemakaian API melonjak hingga ribuan dolar, muncul bangunan acak yang tidak diminta, dan siklus perbaikan bug berulang.",
+      },
+      {
+        question: "Apakah artinya alat AI coding tidak berguna untuk bisnis?",
+        answer:
+          "Alat AI sangat membantu untuk membuat draf awal, mempercepat pekerjaan berulang, dan menguji ide secara cepat. Masalah muncul ketika AI dibiarkan berjalan tanpa arsitektur yang jelas, tanpa batas biaya, dan tanpa engineer yang memverifikasi keamanan serta alur data bisnis.",
+      },
+      {
+        question: "Bagaimana bisnis bisa mendapatkan kecepatan modern tanpa risiko vibe coding?",
+        answer:
+          "Perusahaan bisa memakai layanan Forward Deployed Engineer (FDE) berlangganan seperti GiLabs mulai Rp4.500.000/bulan. Tim engineer manusia tetap mengendalikan rancangan sistem, keamanan, dan kualitas rilis bertahap 1-7 hari kerja per tugas* dengan 100% kode menjadi milik perusahaan.",
+      },
+    ],
+    relatedLinks: [
+      {
+        href: "/signup",
+        label: "Daftar & Mulai Bersama Tim FDE GiLabs",
+        description:
+          "Satu langganan bulanan tetap mulai Rp4,5jt/bln tanpa kejutan tagihan token dan 100% kepemilikan kode.",
+      },
+      {
+        href: "/fde-indonesia",
+        label: "Pelajari Layanan FDE Indonesia",
+        description:
+          "Lihat bagaimana Forward Deployed Engineer GiLabs merapikan alur operasional menjadi software siap pakai.",
+      },
+      {
+        href: "/kalkulator-biaya-software",
+        label: "Hitung Estimasi Biaya Software",
+        description:
+          "Bandingkan biaya langganan GiLabs dengan rekrut tim internal atau proyek software house.",
+      },
+    ],
+  },
   {
     slug: "mengenal-forward-deployed-engineer-indonesia",
     title: "Mengenal Forward Deployed Engineer (FDE) di Indonesia dan Kapan Bisnis Membutuhkannya",

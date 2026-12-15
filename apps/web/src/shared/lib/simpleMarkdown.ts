@@ -11,6 +11,7 @@ export type MarkdownBlock =
   | { type: "ol"; items: string[] }
   | { type: "flow"; steps: string[] }
   | { type: "table"; headers: string[]; rows: string[][] }
+  | { type: "image"; src: string; alt: string }
   | { type: "note"; text: string };
 
 /**
@@ -76,6 +77,11 @@ export function parseMarkdownBlocks(body: string): MarkdownBlock[] {
       .split("|")
       .map((c) => c.trim());
 
+  const isImageLine = (line: string): boolean =>
+    /^!\[[^\]]*\]\((?:\/|https:\/\/media\.gilabs\.id\/)[^)\s]+\)$/.test(
+      line.trim()
+    );
+
   const isBlockBoundary = (line: string): boolean => {
     const trimmed = line.trim();
     return (
@@ -86,7 +92,8 @@ export function parseMarkdownBlocks(body: string): MarkdownBlock[] {
       /^\d+\.\s+/.test(trimmed) ||
       /^>\s?/.test(trimmed) ||
       /^```flow\s*$/.test(trimmed) ||
-      isTableRow(trimmed)
+      isTableRow(trimmed) ||
+      isImageLine(trimmed)
     );
   };
 
@@ -149,6 +156,19 @@ export function parseMarkdownBlocks(body: string): MarkdownBlock[] {
         i += 1;
       }
       blocks.push({ type: "ol", items });
+      continue;
+    }
+
+    const imgMatch = trimmed.match(
+      /^!\[([^\]]*)\]\(((?:\/|https:\/\/media\.gilabs\.id\/)[^)\s]+)\)$/
+    );
+    if (imgMatch) {
+      blocks.push({
+        type: "image",
+        alt: imgMatch[1].trim(),
+        src: imgMatch[2].trim(),
+      });
+      i += 1;
       continue;
     }
 

@@ -10,8 +10,8 @@ import {
 import { BLOG_POSTS, BLOG_SLUGS, getBlogPostBySlug } from "./blog.data";
 
 describe("blog content & SEO invariants", () => {
-  it("ensures all 6 blog slugs have valid long-form markdown files matching metadata", () => {
-    expect(BLOG_SLUGS.length).toBe(6);
+  it("ensures all 7 blog slugs have valid long-form markdown files matching metadata", () => {
+    expect(BLOG_SLUGS.length).toBe(7);
     expect(BLOG_POSTS.length).toBe(BLOG_SLUGS.length);
 
     for (const slug of BLOG_SLUGS) {

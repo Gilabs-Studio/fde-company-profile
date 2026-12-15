@@ -24,6 +24,7 @@ GiLabs menyediakan kapasitas tim engineering bulanan tanpa biaya rekrutmen dan t
 - [Forward Deployed Engineer (FDE) & Jasa FDE Indonesia](https://gilabs.id/fde-indonesia): Jasa Forward Deployed Engineer (jasa FDE / jasa forward development Indonesia) yang masuk langsung ke alur kerja operasional bisnis tanpa perantara sales.
 - [Kalkulator Biaya Software](https://gilabs.id/kalkulator-biaya-software): Alat hitung gratis perbandingan biaya rekrut in-house, proyek software house, dan langganan DaaS GiLabs.
 - [Blog Engineering & Sistem Bisnis](https://gilabs.id/blog): Panduan mendalam tentang Forward Deployed Engineer (FDE), jasa forward development, dan DaaS di Indonesia.
+  - [Drama Vibe Coding xQc dan Pelajaran Mahal untuk Software Bisnis](https://gilabs.id/blog/xqc-vibe-coding-brutal-pelajaran-software-bisnis)
   - [Mengenal Forward Deployed Engineer (FDE) di Indonesia untuk Bisnis](https://gilabs.id/blog/mengenal-forward-deployed-engineer-indonesia)
   - [Jasa FDE vs Software House di Indonesia: Mana yang Cocok untuk Bisnis?](https://gilabs.id/blog/jasa-fde-vs-software-house-indonesia)
   - [Jasa Forward Development Indonesia: Panduan Implementasi untuk Bisnis](https://gilabs.id/blog/jasa-forward-development-indonesia-panduan-bisnis)

@@ -111,6 +111,28 @@ export function MarkdownBlocks({ blocks }: MarkdownBlocksProps) {
               </div>
             );
 
+          case "image":
+            return (
+              <figure key={`img-${idx}`} className="space-y-2 py-2">
+                <div className="overflow-hidden rounded-lg border border-border bg-surface-sunken">
+                  <img
+                    src={block.src}
+                    alt={block.alt}
+                    width={1280}
+                    height={720}
+                    loading="lazy"
+                    decoding="async"
+                    className="w-full aspect-video object-cover object-center"
+                  />
+                </div>
+                {block.alt ? (
+                  <figcaption className="text-xs text-muted-foreground">
+                    {block.alt}
+                  </figcaption>
+                ) : null}
+              </figure>
+            );
+
           case "note":
             return (
               <blockquote

@@ -131,6 +131,23 @@ export function BlogIndexView({
                     </span>
                   </div>
 
+                  {featuredLead.coverImage ? (
+                    <Link
+                      href={`/blog/${featuredLead.slug}`}
+                      className="block overflow-hidden rounded-lg border border-border bg-surface-sunken cursor-pointer focus-visible:outline-2 focus-visible:outline-focus-ring"
+                    >
+                      <img
+                        src={featuredLead.coverImage}
+                        alt={featuredLead.coverImageAlt}
+                        width={1280}
+                        height={720}
+                        fetchPriority="high"
+                        decoding="async"
+                        className="w-full aspect-video object-cover object-center"
+                      />
+                    </Link>
+                  ) : null}
+
                   <h3 className="text-2xl sm:text-3xl font-normal tracking-tight text-foreground leading-snug">
                     <Link
                       href={`/blog/${featuredLead.slug}`}

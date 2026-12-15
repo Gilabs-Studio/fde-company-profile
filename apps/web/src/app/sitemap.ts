@@ -56,7 +56,11 @@ export default function sitemap(): MetadataRoute.Sitemap {
       lastModified: new Date(post.updatedAt),
       changeFrequency: "monthly" as const,
       priority: 0.85,
-      images: [`${SITE_URL}${post.coverImage}`],
+      images: [
+        post.coverImage.startsWith("http")
+          ? post.coverImage
+          : `${SITE_URL}${post.coverImage}`,
+      ],
     })),
     {
       url: `${SITE_URL}/cara-kerja`,

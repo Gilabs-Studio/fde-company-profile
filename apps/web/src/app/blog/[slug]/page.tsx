@@ -131,7 +131,9 @@ export default async function BlogDetailRoute({
         "@id": `${canonicalUrl}#blogposting`,
         headline: post.title,
         description: post.metaDescription,
-        image: `${SITE_URL}${post.coverImage}`,
+        image: post.coverImage.startsWith("http")
+          ? post.coverImage
+          : `${SITE_URL}${post.coverImage}`,
         datePublished: post.publishedAt,
         dateModified: post.updatedAt,
         wordCount: story.wordCount,
