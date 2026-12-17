@@ -15,6 +15,8 @@ export const BLOG_CATEGORIES: ReadonlyArray<{
 ];
 
 export const BLOG_SLUGS: ReadonlyArray<BlogSlug> = [
+  "hercules-ai-app-builder-vs-software-custom-bisnis",
+  "ai-app-builder-vs-daas-indonesia",
   "xqc-vibe-coding-brutal-pelajaran-software-bisnis",
   "mengenal-forward-deployed-engineer-indonesia",
   "jasa-fde-vs-software-house-indonesia",
@@ -25,6 +27,137 @@ export const BLOG_SLUGS: ReadonlyArray<BlogSlug> = [
 ];
 
 export const BLOG_POSTS: ReadonlyArray<BlogPostMeta> = [
+  {
+    slug: "hercules-ai-app-builder-vs-software-custom-bisnis",
+    title: "Hercules AI App Builder vs Software Custom untuk Bisnis Indonesia",
+    summary:
+      "Ulasan objektif tentang keunggulan Hercules AI app builder untuk prototipe cepat, 4 risiko nyata bagi operasional bisnis di Indonesia, serta perbandingan praktisnya dengan pengembangan software custom bersama tim FDE GiLabs.",
+    metaTitle: "Hercules AI App Builder untuk Bisnis Indonesia",
+    metaDescription:
+      "Review objektif Hercules AI app builder untuk bisnis Indonesia: fitur, biaya, 4 risiko operasional, dan kapan software custom lebih tepat.",
+    primaryKeyword: "hercules ai app builder untuk bisnis indonesia",
+    keywords: [
+      "hercules ai app builder untuk bisnis indonesia",
+      "hercules ai app builder",
+      "zeus ai labs hercules",
+      "vibe coding bisnis indonesia",
+      "software custom vs ai app builder",
+      "forward deployed engineer indonesia",
+    ],
+    category: "engineering",
+    categoryLabel: "Engineering",
+    author: "Tim Engineering GiLabs",
+    publishedAt: "2026-12-17",
+    updatedAt: "2026-12-17",
+    coverImage: "/images/og-image.webp",
+    coverImageAlt:
+      "Perbandingan Hercules AI app builder dan software custom self-hosted bersama tim FDE GiLabs untuk bisnis Indonesia",
+    faqs: [
+      {
+        question:
+          "Apakah kode aplikasi dari Hercules AI bisa dipindahkan ke server sendiri?",
+        answer:
+          "Paket berbayar Hercules menyediakan fitur unduh source code (.tar.gz) dan database (JSONL), tetapi tidak mendukung hosting eksternal karena aplikasinya bergantung pada Convex dan primitif internal Hercules. Memindahkannya ke server sendiri memerlukan pembangunan ulang fondasi infrastruktur.",
+      },
+      {
+        question:
+          "Apakah data bisnis di paket Pro dan Business Hercules aman dari pelatihan AI?",
+        answer:
+          "Pada paket self-serve (Free, Pro, dan Business), data yang masuk dapat dipakai untuk melatih model AI. Fitur Privacy Mode baru tersedia pada paket Enterprise, dan sebagian klaim kepatuhannya bersifat self-attested.",
+      },
+      {
+        question:
+          "Kapan bisnis di Indonesia sebaiknya beralih dari Hercules ke software custom?",
+        answer:
+          "Software custom bersama tim FDE lebih tepat saat aplikasi mulai mengelola data sensitif, stok, arus kas, mode offline-first, perangkat lokal, atau butuh integrasi dengan Accurate, Jurnal, SAP, QRIS (Xendit/Midtrans), Faktur Pajak/Coretax, BPJS, dan WhatsApp Business.",
+      },
+    ],
+    relatedLinks: [
+      {
+        href: "/blog/ai-app-builder-vs-daas-indonesia",
+        label: "AI App Builder vs Developer as a Service",
+        description:
+          "Matriks keputusan memilih AI app builder DIY atau langganan tim FDE DaaS untuk operasional bisnis.",
+      },
+      {
+        href: "/kalkulator-biaya-software",
+        label: "Kalkulator Biaya Software Bisnis",
+        description:
+          "Bandingkan estimasi biaya in-house, software house proyekan, dan langganan DaaS GiLabs.",
+      },
+      {
+        href: "/pricing",
+        label: "Lihat Paket Langganan GiLabs",
+        description:
+          "Mulai Rp4.500.000/bulan dengan 100% kepemilikan source code dan server self-hosted milik perusahaan Anda.",
+      },
+    ],
+  },
+  {
+    slug: "ai-app-builder-vs-daas-indonesia",
+    title: "AI App Builder vs Developer as a Service untuk Bisnis Indonesia",
+    summary:
+      "Bandingkan biaya, kepemilikan kode, privasi data, dan integrasi lokal antara AI app builder DIY dan langganan Developer as a Service (FDE) di Indonesia.",
+    metaTitle: "AI App Builder vs Developer as a Service Indonesia",
+    metaDescription:
+      "Panduan memilih AI app builder ($25-$199/bln) atau Developer as a Service mulai Rp4,5jt/bln untuk bisnis Indonesia, lengkap matriks keputusan.",
+    primaryKeyword: "ai app builder vs developer as a service",
+    keywords: [
+      "ai app builder vs developer as a service",
+      "ai app builder indonesia",
+      "developer as a service indonesia",
+      "vendor lock-in ai app builder",
+      "forward deployed engineer indonesia",
+    ],
+    category: "business-systems",
+    categoryLabel: "Business Systems",
+    author: "Tim Engineering GiLabs",
+    publishedAt: "2026-12-17",
+    updatedAt: "2026-12-17",
+    coverImage: "/images/og-image.webp",
+    coverImageAlt:
+      "Matriks perbandingan AI app builder DIY dengan langganan Developer as a Service GiLabs untuk perusahaan Indonesia",
+    faqs: [
+      {
+        question:
+          "Kapan bisnis cukup memakai AI app builder daripada berlangganan Developer as a Service?",
+        answer:
+          "AI app builder cukup untuk validasi ide awal, halaman promosi, atau alat catat internal bagi 2-5 pengguna tanpa data sensitif. Begitu aplikasi memegang stok gudang, kas cabang, atau integrasi lokal seperti QRIS dan Faktur Pajak, langganan Developer as a Service berbasis FDE lebih aman untuk jangka panjang.",
+      },
+      {
+        question:
+          "Apakah aplikasi yang terlanjur dibuat di AI app builder harus dibuang saat pindah ke DaaS?",
+        answer:
+          "Tidak. Aplikasi AI yang sudah berjalan justru menjadi acuan layar dan alur kerja paling jelas bagi Forward Deployed Engineer untuk membangun ulang sistem di repositori serta server perusahaan Anda secara bertahap dalam 1-7 hari kerja* per tugas.",
+      },
+      {
+        question:
+          "Berapa perbandingan biaya bulanan AI app builder dengan GiLabs DaaS?",
+        answer:
+          "AI app builder umumnya mulai dari $25 hingga $199 per bulan ditambah kredit pemakaian yang naik saat revisi atau trafik bertambah. GiLabs DaaS memakai tarif tetap Rupiah mulai Rp4.500.000/bulan (Starter), Rp8.000.000/bulan (Growth), dan Rp14.000.000/bulan (Scale) dengan 100% kepemilikan source code dan server self-hosted.",
+      },
+    ],
+    relatedLinks: [
+      {
+        href: "/blog/hercules-ai-app-builder-vs-software-custom-bisnis",
+        label: "Review Hercules AI App Builder untuk Bisnis",
+        description:
+          "Bedah fitur, biaya tersembunyi, dan 4 risiko nyata Hercules bagi operasional bisnis Indonesia.",
+      },
+      {
+        href: "/daas-indonesia",
+        label: "Layanan DaaS Indonesia",
+        description:
+          "Kenali skema langganan Developer as a Service GiLabs untuk membangun sistem internal tanpa lock-in.",
+      },
+      {
+        href: "/pricing",
+        label: "Daftar Paket & Harga GiLabs",
+        description:
+          "Pilih kapasitas Starter, Growth, atau Scale sesuai kecepatan rilis yang dibutuhkan tim Anda.",
+      },
+    ],
+  },
   {
     slug: "xqc-vibe-coding-brutal-pelajaran-software-bisnis",
     title: "Drama Vibe Coding xQc dan Pelajaran Mahal untuk Software Bisnis",
@@ -433,7 +566,7 @@ export const BLOG_POSTS: ReadonlyArray<BlogPostMeta> = [
     categoryLabel: "Engineering",
     author: "Tim Engineering GiLabs",
     publishedAt: "2026-12-14",
-    updatedAt: "2026-12-14",
+    updatedAt: "2026-12-17",
     coverImage: "/images/og-image.webp",
     coverImageAlt:
       "Ilustrasi pengamanan dan penyempurnaan aplikasi hasil AI oleh tim engineer GiLabs untuk operasional bisnis",

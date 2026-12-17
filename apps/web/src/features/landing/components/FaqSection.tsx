@@ -20,6 +20,16 @@ const FAQ_ITEMS: FaqItem[] = [
       "Tidak ada batasan jenis aplikasi maupun fitur. Di paket Starter, Anda tetap dapat mengajukan website bisnis, internal tools, aplikasi custom, integrasi API, hingga modul ERP bertahap. Perbedaannya hanya pada kapasitas pengerjaan (1 tugas aktif dalam satu waktu) dan SLA respons portal maksimal 2 hari kerja.",
   },
   {
+    question: "Kenapa berlangganan GiLabs mulai Rp4,5 juta/bulan jika sekarang ada AI app builder mulai $25/bulan?",
+    answer:
+      "AI app builder cocok untuk prototipe cepat atau aplikasi CRUD sederhana. Untuk operasional harian, platform serba ada umumnya mengunci infrastruktur sehingga aplikasi tidak bisa di-self-host, memakai data paket standar untuk pelatihan model, dan memunculkan biaya usage atau kredit tersembunyi saat pemakaian naik. Pemilik bisnis juga tetap tersita waktunya untuk mengatur prompt dan memperbaiki error sendiri. Di GiLabs, tim Forward Deployed Engineer menerjemahkan proses bisnis Anda, membangun integrasi lokal seperti payment gateway, pajak, atau sistem lama, lalu menyerahkan 100% kode dan database di server milik perusahaan Anda sendiri.",
+  },
+  {
+    question: "Bisakah GiLabs melanjutkan atau memigrasikan aplikasi yang sebelumnya dibuat di AI app builder?",
+    answer:
+      "Bisa. Jika Anda sudah punya prototipe atau sistem awal dari AI app builder maupun vibe coding, tim engineering kami dapat mengaudit alurnya, merapikan arsitektur serta keamanannya, lalu memigrasikannya menjadi sistem siap produksi di server milik Anda sendiri. Pengerjaan dilakukan bertahap sesuai antrean tugas* (estimasi 1-7 hari kerja per tugas*) tanpa mengganggu operasional yang sedang berjalan.",
+  },
+  {
     question: "Berapa lama estimasi pengerjaan satu fitur atau modul?",
     answer:
       "Setiap tugas* umumnya selesai dalam 1-7 hari kerja tergantung tingkat kerumitannya. Fitur atau modul yang lebih besar akan dipecah menjadi beberapa tugas kecil yang dirilis bertahap agar Anda bisa langsung meninjau progresnya.",

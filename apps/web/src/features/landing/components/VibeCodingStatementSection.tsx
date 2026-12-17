@@ -4,10 +4,10 @@ import * as React from "react";
 import type { LandingStatementRevealState } from "../types/landing.types";
 
 const VIBE_STATEMENT_SOLID_PREFIX =
-  "Vibe coding membuat aplikasi semakin mudah dibuat.";
+  "AI app builder kini membuat aplikasi bisa langsung jadi.";
 
 const VIBE_STATEMENT_REVEAL_TEXT =
-  "Namun, aplikasi bisnis tetap membutuhkan environment production yang proper, biaya pengembangan yang masuk akal, dan engineering yang memperhatikan keamanan";
+  "Namun, sistem bisnis tetap membutuhkan kepemilikan penuh tanpa vendor lock-in, privasi data di server sendiri, integrasi operasional lokal, dan engineering siap produksi.";
 
 export const VIBE_STATEMENT_REVEAL_WORDS = VIBE_STATEMENT_REVEAL_TEXT.split(" ");
 

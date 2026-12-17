@@ -78,6 +78,8 @@ Aturan keras: **Satu primary search intent hanya boleh dimiliki oleh satu URL.**
 | `/daas-indonesia` | developer as a service indonesia | Commercial / Transactional | Aktif |
 | `/fde-indonesia` | jasa fde dan forward deployed engineer indonesia | Commercial / Transactional | Aktif |
 | `/blog` | blog engineering dan sistem bisnis indonesia | Informational Hub | Aktif |
+| `/blog/hercules-ai-app-builder-vs-software-custom-bisnis` | hercules ai app builder untuk bisnis indonesia | News / Commercial Investigation | Aktif |
+| `/blog/ai-app-builder-vs-daas-indonesia` | ai app builder vs developer as a service | Commercial Investigation | Aktif |
 | `/blog/xqc-vibe-coding-brutal-pelajaran-software-bisnis` | xqc vibe coding pelajaran software bisnis | News / Informational | Aktif |
 | `/blog/mengenal-forward-deployed-engineer-indonesia` | apa itu forward deployed engineer indonesia | Informational | Aktif |
 | `/blog/jasa-fde-vs-software-house-indonesia` | jasa fde vs software house indonesia | Commercial Investigation | Aktif |

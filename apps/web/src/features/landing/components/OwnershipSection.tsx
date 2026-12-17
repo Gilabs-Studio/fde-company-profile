@@ -14,7 +14,7 @@ export function OwnershipSection() {
         id="ownership-heading"
         className="landing-title-grid2 text-3xl sm:text-4xl text-foreground mb-10"
       >
-        Kode dan infrastruktur sepenuhnya milik Anda.
+        100% milik Anda, bebas vendor lock-in dan siap self-host.
       </h2>
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
@@ -32,15 +32,15 @@ export function OwnershipSection() {
           </svg>
 
           <p className="relative z-10 landing-title-quote text-2xl sm:text-3xl lg:text-4xl max-w-xl">
-            Seluruh source code, repository Git, dan hak kekayaan intelektual 100% menjadi milik perusahaan Anda sejak hari pertama
+            Seluruh source code, repository Git, dan hak kekayaan intelektual 100% milik perusahaan Anda sejak hari pertama
           </p>
 
           <div className="relative z-10 flex items-center gap-3.5">
             <GitBranch className="h-6 w-6 shrink-0" aria-hidden="true" />
             <div>
-              <div className="text-sm font-normal">Hak Milik Penuh Kode Sumber</div>
+              <div className="text-sm font-normal">Bebas Vendor Lock-In</div>
               <div className="text-xs ownership-ink-muted">
-                Tanpa lock-in vendor, bebas dikelola tim internal Anda kapan saja
+                Kode terbuka untuk diaudit, dipindahkan, atau dilanjutkan tim internal Anda kapan saja
               </div>
             </div>
           </div>
@@ -48,15 +48,15 @@ export function OwnershipSection() {
 
         <div className="lg:col-span-5 ownership-card-accent p-7 sm:p-10 min-h-80 sm:min-h-96 flex flex-col justify-between gap-12">
           <p className="relative z-10 landing-title-quote text-2xl sm:text-3xl lg:text-4xl max-w-xl">
-            Aplikasi dan database berjalan langsung di server atau akun cloud milik Anda sendiri
+            Siap self-host langsung di server atau akun cloud milik Anda sendiri, tanpa terikat platform tertutup
           </p>
 
           <div className="flex items-center gap-3.5">
             <Server className="h-6 w-6 shrink-0" aria-hidden="true" />
             <div>
-              <div className="text-sm font-normal">Kendali Penuh Data &amp; Infrastruktur</div>
+              <div className="text-sm font-normal">Kendali Penuh Data &amp; Self-Hosting</div>
               <div className="text-xs ownership-ink-muted">
-                Akses penuh ke server, database, dan konfigurasi produksi
+                Data operasional tetap di server Anda dan tidak pernah dipakai untuk melatih model pihak ketiga
               </div>
             </div>
           </div>
@@ -65,7 +65,7 @@ export function OwnershipSection() {
 
       <div className="mt-6 pt-5 border-t border-border/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-muted-foreground">
         <span>
-          Berhenti berlangganan kapan saja tanpa kehilangan akses. Semua kode dan aplikasi tetap berjalan normal di server Anda.
+          Berhenti berlangganan kapan saja tanpa kehilangan akses. Semua kode, database, dan aplikasi tetap berjalan mandiri di server Anda.
         </span>
         <a
           href="#harga"

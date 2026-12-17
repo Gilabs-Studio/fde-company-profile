@@ -202,7 +202,7 @@ describe("HeroCategoryPill & LandingView hero layout", () => {
       )
     ).toBeTruthy();
     expect(vibeStatement?.textContent).toMatch(
-      /Vibe coding membuat aplikasi semakin mudah dibuat\.\s+Namun, aplikasi bisnis/
+      /AI app builder kini membuat aplikasi bisa langsung jadi\.\s+Namun, sistem bisnis/
     );
     const boldRevealWords = vibeStatement?.querySelectorAll("strong .vibe-statement-reveal-word");
     expect(boldRevealWords?.length).toBeGreaterThanOrEqual(16);

@@ -1,6 +1,8 @@
 import type { MarkdownBlock } from "@/shared/lib/simpleMarkdown";
 
 export type BlogSlug =
+  | "hercules-ai-app-builder-vs-software-custom-bisnis"
+  | "ai-app-builder-vs-daas-indonesia"
   | "xqc-vibe-coding-brutal-pelajaran-software-bisnis"
   | "mengenal-forward-deployed-engineer-indonesia"
   | "jasa-fde-vs-software-house-indonesia"

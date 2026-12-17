@@ -35,4 +35,9 @@ export const CARA_KERJA_FAQS: ReadonlyArray<IndustryFaqItem> = [
     answer:
       "Ya. Sejak hari pertama, seluruh source code dan database adalah 100% aset perusahaan Anda. Jika suatu saat Anda berhenti berlangganan, seluruh sistem tetap berjalan normal di server Anda tanpa biaya lisensi per pengguna ataupun ketergantungan pada vendor.",
   },
+  {
+    question: "Bisakah tim GiLabs melanjutkan atau memigrasikan aplikasi yang sebelumnya dibuat di AI app builder?",
+    answer:
+      "Bisa. Jika perusahaan Anda sudah membuat prototipe di AI app builder dan ingin memindahkannya ke server sendiri, tim Forward Deployed Engineer kami dapat mengaudit alurnya, merapikan keamanan dan struktur data, lalu merilisnya secara bertahap (estimasi 1-7 hari kerja per tugas*) di infrastruktur milik Anda.",
+  },
 ];

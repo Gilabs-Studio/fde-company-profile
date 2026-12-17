@@ -10,7 +10,7 @@ import {
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "https://gilabs.id";
 
 export default function sitemap(): MetadataRoute.Sitemap {
-  const lastModified = new Date("2026-12-14");
+  const lastModified = new Date("2026-12-17");
 
   return [
     {
