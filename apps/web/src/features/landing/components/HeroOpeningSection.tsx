@@ -59,7 +59,14 @@ export function HeroOpeningSection({
       return;
     }
 
+    const enforceMute = () => {
+      video.defaultMuted = true;
+      video.muted = true;
+      video.volume = 0;
+    };
+
     const syncPlayback = () => {
+      enforceMute();
       if (reducedMotion || showcaseInteractive || document.hidden || !videoSourceAttached) {
         video.pause();
       } else {
@@ -106,6 +113,14 @@ export function HeroOpeningSection({
               disablePictureInPicture
               disableRemotePlayback
               tabIndex={-1}
+              onVolumeChange={(event) => {
+                const target = event.currentTarget;
+                if (!target.muted || target.volume !== 0) {
+                  target.defaultMuted = true;
+                  target.muted = true;
+                  target.volume = 0;
+                }
+              }}
               className="hero-bg-image"
             >
               {videoSourceAttached && (
